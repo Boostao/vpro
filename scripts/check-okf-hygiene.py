@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import importlib.util
 from pathlib import Path
+import sys
 from typing import Any
 
 
@@ -14,6 +15,7 @@ def _load_check_okf() -> Any:
     if spec is None or spec.loader is None:
         raise RuntimeError(f"Unable to load {script_path}")
     mod = importlib.util.module_from_spec(spec)
+    sys.modules["blueprint_vendored_check_okf"] = mod
     spec.loader.exec_module(mod)
     return mod
 

@@ -4,6 +4,7 @@ import os
 from pathlib import Path
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 
@@ -18,6 +19,7 @@ def load_script_module(script_name: str, mod_name: str):
     spec = importlib.util.spec_from_file_location(mod_name, script_path)
     mod = importlib.util.module_from_spec(spec)
     assert spec and spec.loader
+    sys.modules[mod_name] = mod
     spec.loader.exec_module(mod)
     return mod
 
