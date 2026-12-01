@@ -12,3 +12,4 @@ r/DESCRIPTION text eol=lf
 r/NAMESPACE text eol=lf
 r/NEWS.md text eol=lf
 *.bas text eol=crlf
+scripts/check-okf.py linguist-vendored eol=lf

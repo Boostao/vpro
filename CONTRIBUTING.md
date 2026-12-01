@@ -23,7 +23,7 @@ bash scripts/format-r.sh
 (cd r && R CMD build . && R CMD check --no-manual vpro_*.tar.gz && rm -rf vpro_*.tar.gz vpro.Rcheck)
 
 # OKF hygiene, dependency lockstep, F1 help bundle, BC Gov portal & release verifier
-python3 scripts/check-okf-hygiene.py && python3 scripts/check-dep-lockstep.py
+python3 scripts/check-okf.py && python3 scripts/check-dep-lockstep.py
 python3 -m unittest discover -s scripts/tests -p 'test_*.py'
 node scripts/build-docs-src.mjs && node site/build.mjs && node --test scripts/tests/downloadPortal.test.cjs
 ```

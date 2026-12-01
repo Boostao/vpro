@@ -1,6 +1,13 @@
+---
+title: "Analytics, 3D GIS, Interchange & Cloud BECMaster Governance"
+status: proposed
+type: proposal
+verified_at: "2026-12-01"
+---
+
 # Data Governance, Spatial Interoperability, Interchange & Climate Analytics
 
-> **Navigation:** [Master Index](../00_index.md) | **Future Architecture:** [Transition & Adoption](./transition_and_adoption.md) · [Next-Gen Entry & OCR](./next_gen_entry_ocr.md) · `Analytics & Governance` · [Target Stack Recommendation](./target_stack_recommendation.md) · [Automations & Abstractions](./intelligent_automation_and_abstractions.md) · [Docs, Help & Release Portal](./documentation_help_and_release_portal.md) | **Related:** [Data Dictionary](../02_present_state/data_dictionary.md) · [Decisions & Gaps](../04_evidence_and_sources/decisions_and_gaps.md)
+> **Navigation:** [Master Index](../index.md) | **Future Architecture:** [Transition & Adoption](./transition_and_adoption.md) · [Next-Gen Entry & OCR](./next_gen_entry_ocr.md) · `Analytics & Governance` · [Target Stack Recommendation](./target_stack_recommendation.md) · [Automations & Abstractions](./intelligent_automation_and_abstractions.md) · [Docs, Help & Release Portal](./documentation_help_and_release_portal.md) | **Related:** [Data Dictionary](../02_present_state/data_dictionary.md) · [Decisions & Gaps](../04_evidence_and_sources/decisions_and_gaps.md)
 
 ---
 

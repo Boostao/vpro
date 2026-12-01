@@ -1,6 +1,13 @@
+---
+title: "Intelligent Automations & Domain Abstractions (Auto-1 to Auto-7)"
+status: proposed
+type: proposal
+verified_at: "2026-12-01"
+---
+
 # Intelligent Domain Automations & Higher-Level Abstractions Blueprint
 
-> **Navigation:** [Master Index](../00_index.md) | **Future Architecture:** [Transition & Adoption](./transition_and_adoption.md) · [Next-Gen Entry & OCR](./next_gen_entry_ocr.md) · [Analytics & Governance](./analytics_and_governance.md) · [Target Stack Recommendation](./target_stack_recommendation.md) · `Automations & Abstractions` · [Docs, Help & Release Portal](./documentation_help_and_release_portal.md) | **Related:** [Capability Matrix](../02_present_state/capability_matrix.md) · [Data Dictionary](../02_present_state/data_dictionary.md)
+> **Navigation:** [Master Index](../index.md) | **Future Architecture:** [Transition & Adoption](./transition_and_adoption.md) · [Next-Gen Entry & OCR](./next_gen_entry_ocr.md) · [Analytics & Governance](./analytics_and_governance.md) · [Target Stack Recommendation](./target_stack_recommendation.md) · `Automations & Abstractions` · [Docs, Help & Release Portal](./documentation_help_and_release_portal.md) | **Related:** [Capability Matrix](../02_present_state/capability_matrix.md) · [Data Dictionary](../02_present_state/data_dictionary.md)
 
 ---
 

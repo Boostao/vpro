@@ -1,3 +1,10 @@
+---
+title: "Short-Vegetation Layer & Strata Query-Stage Oracle"
+status: active
+type: oracle
+verified_at: "2026-12-01"
+---
+
 # Short-vegetation layer and strata query-stage oracle
 
 Date: 2026-09-23. Canonical source: `../VPRO_ACCESS/VPro64_forAI/Modules/V7mdlTableConversions.txt` (`ConvertProVeg2V2`: lines 29–97), `V7mdlCreateTables.txt` (`BuildStrataTable`: lines 291–369), `V7mdlReportsShortVeg.txt` (`BuildDataTable`: lines 1509–1525; `MakeSvQueries`: lines 1403–1409), and `../VPRO_ACCESS/VPro64_forAI/Tables_Data/LayerCode.csv`. Reproduce with `data-raw/oracle/run-short-veg-layer-strata-probe.ps1` on the Windows Access VM; retained observed results: `data-raw/oracle/short-veg-layer-strata-oracle.json`.

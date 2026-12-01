@@ -4,6 +4,7 @@ Ecological plot management, field validation, classification, 3D mapping, and sy
 
 - **Download & Documentation Portal:** <https://boostao.github.io/vpro/>
 - **R Companion Package Reference:** <https://boostao.github.io/vpro/r/>
+- **Operational Knowledge Base (OKF v0.3 Viewer):** <https://boostao.github.io/vpro/blueprint/>
 - **Source Repository:** <https://github.com/Boostao/vpro>
 
 ---
@@ -61,7 +62,7 @@ diag <- vpro_diagnostics(ws)
 |---|---|
 | **[`app/`](./app/)** | **VPro 2.0 Desktop Workstation** (`github.com/boostao/vpro/app`): Thin Wails host (`12` domain services), 4-layer acyclic `app/internal/*` Go DAG, embedded 2026 standards (`app/resources/`), and Svelte 5 + MapLibre v6/WebGPU frontend (`app/frontend/`). Guide: [`app/AGENTS.md`](./app/AGENTS.md). |
 | **[`r/`](./r/)** | **Headless `vpro` R Companion SDK** (`R >= 4.4.0`): `43` `r/R/*.R` modules, `testthat` suite, `6` vignettes, BC Gov Quarto templates (`r/inst/quarto/`), and `pkgdown` reference (<https://boostao.github.io/vpro/r/>). Guide: [`r/AGENTS.md`](./r/AGENTS.md). |
-| **[`okf/`](./okf/00_index.md)** | **Operational Knowledge Framework**: Past/Present/Future forensics, [`VP08` Data Dictionary](./okf/02_present_state/data_dictionary.md), [9 Empirical Access/BEC Oracles](./okf/02_present_state/oracles/), and [Deep Engineering Playbooks](./okf/05_engineering_and_agents/). |
+| **[`okf/`](./okf/index.md)** | **Operational Knowledge Framework**: Past/Present/Future forensics, [`VP08` Data Dictionary](./okf/02_present_state/data_dictionary.md), [9 Empirical Access/BEC Oracles](./okf/02_present_state/oracles/), and [Deep Engineering Playbooks](./okf/05_engineering_and_agents/). |
 | **[`docs-src/`](./docs-src/)** | Authored single-source JSON (`LMH25 2023` fields, user guides, 4 spotlight tours, keyboard shortcuts, `whats_new.json` release notes, and 9-clause `BECWeb` Data Use Agreement) compiled into `app/resources/help_bundle.json`. |
 | **[`site/`](./site/)** | BC Government Design System (`BC Sans`, `#003366` BC Navy, `#FCBA19` Gold) zero-API-call static-manifest release & documentation portal (<https://boostao.github.io/vpro/>). |
 | **[`scripts/`](./scripts/)** | Help bundle compiler (`build-docs-src.mjs`), cross-platform release orchestrator & Windows PE DLL validator (`release.py`, `release-windows.ps1`), and portal/packaging tests (`scripts/tests/`). |
@@ -72,7 +73,7 @@ diag <- vpro_diagnostics(ws)
 
 ## Authoritative Documentation (`okf/`)
 
-- **Master Manifest & BEC Domain Taxonomy:** [`okf/00_index.md`](./okf/00_index.md)
+- **Master Manifest & BEC Domain Taxonomy:** [`okf/index.md`](./okf/index.md)
 - **System Architecture (`app/` 4-Layer Go DAG + `r/` R SDK):** [`okf/02_present_state/system_architecture.md`](./okf/02_present_state/system_architecture.md)
 - **Capability & Client Triage Matrix:** [`okf/02_present_state/capability_matrix.md`](./okf/02_present_state/capability_matrix.md)
 - **Canonical `VP08` Data Dictionary & 2026 Standards:** [`okf/02_present_state/data_dictionary.md`](./okf/02_present_state/data_dictionary.md)

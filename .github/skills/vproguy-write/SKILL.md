@@ -16,7 +16,7 @@ Supported output types:
 - R condition / diagnostic warning text (`rlang::abort` / `rlang::warn`)
 
 Before writing:
-1. Inspect relevant domain oracle notes and references in `okf/00_index.md`, `okf/02_present_state/oracles/`, `app/internal/diagnostics/`, `app/internal/reports/`, `app/internal/rsidecar/assets/`, `r/`, and `/home/bruno/Work/MoF-Skeena-Research/`.
+1. Inspect relevant domain oracle notes and references in `okf/index.md`, `okf/02_present_state/oracles/`, `app/internal/diagnostics/`, `app/internal/reports/`, `app/internal/rsidecar/assets/`, `r/`, and `<WORK_DIR>/MoF-Skeena-Research/` (configured in gitignored `.agents.local.md`).
 2. Reuse canonical BEC and VPro terminology (`PlotNumber` text, `VP08`, `*_SU`, `*_Hierarchy` `~` breakpoints, `*_Lump` `99%` cap, `rSMR`/`aSMR`/`rSNR`, Presence `I–V`, Domin-Krajina Significance `+`/`1–9`, `UserSiteUnit` vs `BECSiteUnit`).
 3. State SQLite WAL concurrency and write-back boundaries plainly (read-only by default alongside VPro Desktop `app/`; opt-in `BEGIN IMMEDIATE` write-back only to candidate/working tables with `<Project>_Audit` + `__VPRO_*` provenance, never mutating `Master*` or `USys*` tables; governed Cloud `BECMaster` staging/merge via `r/R/cloud_*.R`).
 

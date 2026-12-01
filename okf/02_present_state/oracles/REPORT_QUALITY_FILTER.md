@@ -1,3 +1,10 @@
+---
+title: "Report Quality-Filter Oracle Contract"
+status: active
+type: oracle
+verified_at: "2026-12-01"
+---
+
 # Report quality-filter contract
 
 ## Access evidence

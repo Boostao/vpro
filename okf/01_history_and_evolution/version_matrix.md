@@ -1,6 +1,13 @@
+---
+title: "VPRO Chronological Version Matrix (1997-2026)"
+status: frozen
+type: history
+verified_at: "2026-12-01"
+---
+
 # VPRO Chronological Version Matrix (1997–2026)
 
-> **Navigation:** [Master Index](../00_index.md) | **History & Evolution:** `Version Matrix` · [Legacy Architecture](./legacy_architecture.md) · [Site Archive Manifest](./site_archive_manifest.md) | **Related:** [Capability Matrix](../02_present_state/capability_matrix.md) · [Citations Index](../04_evidence_and_sources/citations_index.md)
+> **Navigation:** [Master Index](../index.md) | **History & Evolution:** `Version Matrix` · [Legacy Architecture](./legacy_architecture.md) · [Site Archive Manifest](./site_archive_manifest.md) | **Related:** [Capability Matrix](../02_present_state/capability_matrix.md) · [Citations Index](../04_evidence_and_sources/citations_index.md)
 
 ---
 

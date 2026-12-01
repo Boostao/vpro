@@ -1,6 +1,13 @@
+---
+title: "Headless R Companion SDK Engineering Playbook (r/)"
+status: active
+type: playbook
+verified_at: "2026-12-01"
+---
+
 # Headless R Companion SDK Engineering Playbook (`r/` — `vpro` Package)
 
-> **Navigation:** [Master Index](../00_index.md) | **Engineering & Agents:** [Desktop App Engineering](./desktop_app_engineering.md) · `R SDK Engineering` | **Related:** [System Architecture](../02_present_state/system_architecture.md) · [Empirical Oracles](../02_present_state/oracles/DIAGNOSTIC_CLASSIFICATION.md) · [Analytics & Governance](../03_future_architecture/analytics_and_governance.md)
+> **Navigation:** [Master Index](../index.md) | **Engineering & Agents:** [Desktop App Engineering](./desktop_app_engineering.md) · `R SDK Engineering` | **Related:** [System Architecture](../02_present_state/system_architecture.md) · [Empirical Oracles](../02_present_state/oracles/DIAGNOSTIC_CLASSIFICATION.md) · [Analytics & Governance](../03_future_architecture/analytics_and_governance.md)
 
 ---
 
@@ -131,7 +138,7 @@ All ecological calculations and validators in `r/` are anchored to the 9 empiric
 
 ## 5. Sibling Asset Discovery, R Toolchain, `air` & Mandatory Quality Gates
 
-- **Explicit Sibling Paths:** Workspace `glob`/`grep` default to the `Boostao/vpro` monorepo root (`app/`, `r/`, `okf/`). Pass explicit absolute paths for external sibling references (`/home/bruno/Work/VPRO_ACCESS/`, `/home/bruno/Work/VPRO_ACCESS_1/VPro64/BECMaster_fixing.accdb` [strictly read-only], `/home/bruno/Work/becweb_standards_2025_2026/`, `/home/bruno/Work/MoF-Skeena-Research/`, `/home/bruno/Work/bcgov_ref/`, `/home/bruno/Work/spatial_assets/`).
+- **Explicit Sibling Paths:** Workspace `glob`/`grep` default to the `Boostao/vpro` monorepo root (`app/`, `r/`, `okf/`). Configure local sibling reference paths in gitignored `.agents.local.md` (template: [`.agents.local.md.example`](../../.agents.local.md.example)) and pass explicit absolute paths for external sibling references (`<WORK_DIR>/VPRO_ACCESS/`, `<WORK_DIR>/VPRO_ACCESS_1/VPro64/BECMaster_fixing.accdb` [strictly read-only], `<WORK_DIR>/becweb_standards_2025_2026/`, `<WORK_DIR>/MoF-Skeena-Research/`, `<WORK_DIR>/bcgov_ref/`, `<WORK_DIR>/spatial_assets/`).
 - **Local R Toolchain & Formatting:**
   - R 4.6 (`Rscript` on `PATH`; package `Depends: R (>= 4.4.0)`), `quarto` CLI, and optional Posit `air` formatter (`bash scripts/format-r.sh` using `r/air.toml`, skipping cleanly when `air` is not installed).
   - Keep `TMPDIR` / `TEMP` / `TMP` free of whitespace (`Rscript` aborts at C startup if `R_TempDir` contains spaces).
@@ -144,6 +151,6 @@ All ecological calculations and validators in `r/` are anchored to the 9 empiric
   ```
   *(Always run `R CMD check --no-manual` on the built `vpro_*.tar.gz` tarball rather than `R CMD check .`, which under R 4.6 spuriously flags derived `Author`/`Maintainer` fields. Keep `^AGENTS\.md$` in `r/.Rbuildignore` so `r/AGENTS.md` never triggers a top-level file `NOTE`.)*
 - **Multi-Agent Worktree Isolation & `roxygen2` Merge Gate:**
-  - Isolate parallel mutating subagents in `/home/bruno/Work/vpro.worktrees/waveN-<track>` with strictly disjoint `r/R/<domain>_*.R` and `r/tests/testthat/test-<domain>_*.R` file ownership.
+  - Isolate parallel mutating subagents in `../vpro.worktrees/waveN-<track>` with strictly disjoint `r/R/<domain>_*.R` and `r/tests/testthat/test-<domain>_*.R` file ownership.
   - Subagents must **not** edit `r/DESCRIPTION` concurrently or commit generated `r/NAMESPACE` / `r/man/*.Rd` files in parallel feature branches; regenerate `r/NAMESPACE` and `r/man/` via `roxygen2::roxygenise()` at wave merge gates, verify `test_local` + tarball `R CMD check`, and prune merged worktrees.
   - Specialized repo agents in `.github/agents/`: `vba-analyzer` (read-only Access VBA/SQL domain math oracle — never UI/forms) and `vproguy` (field-first `roxygen2`, vignettes, Quarto BEC guides, and ecological/SQLite WAL safety disclosures).

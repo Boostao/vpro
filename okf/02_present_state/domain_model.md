@@ -1,6 +1,13 @@
+---
+title: "VPRO Domain Model, Personas & BEC Taxonomy"
+status: active
+type: domain
+verified_at: "2026-12-01"
+---
+
 # VPRO Domain Model & Ecological User Personas
 
-> **Navigation:** [Master Index](../00_index.md) | **Present State:** `Domain Model` · [Core Workflows](./core_workflows.md) · [System Architecture](./system_architecture.md) · [Capability Matrix](./capability_matrix.md) · [Data Dictionary](./data_dictionary.md) | **Evidence:** [Citations Index](../04_evidence_and_sources/citations_index.md) · [Decisions & Gaps](../04_evidence_and_sources/decisions_and_gaps.md)
+> **Navigation:** [Master Index](../index.md) | **Present State:** `Domain Model` · [Core Workflows](./core_workflows.md) · [System Architecture](./system_architecture.md) · [Capability Matrix](./capability_matrix.md) · [Data Dictionary](./data_dictionary.md) | **Evidence:** [Citations Index](../04_evidence_and_sources/citations_index.md) · [Decisions & Gaps](../04_evidence_and_sources/decisions_and_gaps.md)
 
 ---
 
@@ -121,3 +128,21 @@ Any valid VPRO implementation (desktop, web, or batch R) must preserve seven dom
 5. **Working vs. Accredited Classification Separation (`VProXP_Userguide.pdf` PDF pp. 44, 65, 74; `FS882-8x6XL.txt:9734`):** `<Name>_SU.SiteUnit` is an analyst's mutable working hypothesis; `<Project>_Admin.UserSiteUnit` persists a plot's working assignment across SU switches (`SU Into Env` / `Env Into SU`); `<Project>_Admin.BECSiteUnit` is the official provincial correlation locked to accredited custodians.
 6. **Non-Destructive Taxonomic Lumping (`VProXP_Userguide.pdf` PDF pp. 97–99; `V7mdlLumping.txt:11-92`):** Combining subspecies/varieties (`8-char -> 7-char`) or applying a `<Name>_Lump` table (`SppCode -> LumpCode`) occurs strictly at query/profile/report time and **never mutates** raw field codes in `<Project>_Veg`.
 7. **Pre-Merge Staging & Auditability (`VProXP_Userguide.pdf` PDF pp. 36–40; `RE26OCF433` Schedule A `1.i–ii`):** Field plots enter an isolated staging project first, pass mandatory code/integrity validation, record field-level mutations in `<Project>_Audit` (`BeforeEdit`, `AfterEdit`, `User`, `EditWhen`), and undergo project comparison before controlled merge into a regional or provincial master database.
+
+---
+
+## 5. Canonical BEC & VPRO Domain Taxonomy
+
+| Term / Acronym | Canonical Definition |
+|---|---|
+| **BEC / BGC** | **Biogeoclimatic Ecosystem Classification / Biogeoclimatic Unit:** BC's hierarchical climate-and-site ecosystem framework (`Zone -> Subzone -> Variant -> Phase / Site Series`, fixed-width mask `ZZZZsssvp/##`, e.g., `SBS dk 1 /01`). |
+| **`BECMaster` & `BECdb`** | Provincial master plot repository (`71,567+` plots in `BECMaster_fixing.accdb` $\rightarrow$ target PostgreSQL) and official correlated classification unit names database (`BECdb v13`, `2026-05-28`, `8,900` rows in `USysSiteSeriesNames` & `6,067` in `MasterSiteUnitList`). |
+| **rSMR / aSMR & rSNR** | **Relative / Actual Soil Moisture Regime** (`0` Very Xeric to `8` Hydric; `aSMR` derived from `climr` Climatic Moisture Deficit `CMD` + site edaphics) and **Relative Soil Nutrient Regime** (`A` Very Poor to `F` Saline), forming the two axes of the **Edatopic Grid**. |
+| **`FS882` & `FS1333 (SIVI)`** | Standard BC terrestrial ecosystem field cards (`LMH25` 2nd Ed., `2015` & `2023`): `FS882(1–7)` (`400 m²` full plot: Site, Soil/Humus, Veg, Mensuration, WHA, TAW, CWD) and `FS1333` (**Site Visit** form for TEM/SIBEC Ground Inspections `G`, Visual Calls `V`, and Site Notes `N`). |
+| **`CHARS`** | **Canadian High Arctic Research Station:** Polar/subarctic survey extension adding shrub height sub-layers (`Cover5a..5c`, `Height5a..5c`), `SnowCoverregime` (`SCR`), and permafrost `ActiveLayerDepth` (`<Project>_Env`, `<Project>_Veg`). |
+| **`VP08`** | Table Version 8.0 (`2019–2026` canonical project schema): 8 relational tables per project (`_Env`, `_Admin`, `_Veg`, `_Humus`, `_Mineral`, `_Other`, `_Audit`, `_Metadata`) joined on `PlotNumber` (`Text 7`). |
+| **Site Unit (`*_SU`)** | Two-column (`PlotNumber, SiteUnit`) table serving simultaneously as VPRO's **active session plot filter** (`Filtered_Env`) and **mutable working classification hypothesis** (`UserSiteUnit` vs. custodian-locked `BECSiteUnit`). |
+| **Breakpoint (`~`)** | Prefix marker (`~NodeName`) placed on `<Name>_Hierarchy` nodes to aggregate descendant site units dynamically during reporting or analysis. |
+| **Lumping (`*_Lump`)** | Non-destructive query/report-time taxonomic mapping (`SppCode -> LumpCode`, `Use = True`) combining subspecies, varieties, or cryptic species complexes (summed cover capped at `99%`) without altering raw `<Project>_Veg` codes. |
+| **Plot Profiling (`*_Profile`)** | Ordered set-algebra query engine (`Add plots` $\cup$, `Common plots` $\cap$, `Subtract plots` $\setminus$) filtering plots across `Env`, `Veg` layers, species absence (`IS NULL`), and `Lump` criteria. |
+| **Diagnostic / Differential Taxa** | Phytosociological species fidelity classes (`d` Differential, `dd` Dominant Differential, `cd` Constant Dominant, `c` Constant, `ic` Important Companion) computed across BEC units via Presence (`I–V`) and Domin-Krajina Significance (`+`, `1–9`). |

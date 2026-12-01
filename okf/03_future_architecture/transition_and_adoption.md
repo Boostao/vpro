@@ -1,6 +1,13 @@
+---
+title: "Zero-Friction Transition, UX Continuity & Data Migration Strategy"
+status: proposed
+type: proposal
+verified_at: "2026-12-01"
+---
+
 # Zero-Friction Transition, UX Continuity & Data Migration Strategy
 
-> **Navigation:** [Master Index](../00_index.md) | **Future Architecture:** `Transition & Adoption` · [Next-Gen Entry & OCR](./next_gen_entry_ocr.md) · [Analytics & Governance](./analytics_and_governance.md) · [Target Stack Recommendation](./target_stack_recommendation.md) · [Automations & Abstractions](./intelligent_automation_and_abstractions.md) · [Docs, Help & Release Portal](./documentation_help_and_release_portal.md) | **Related:** [Capability Matrix](../02_present_state/capability_matrix.md) · [Decisions & Gaps](../04_evidence_and_sources/decisions_and_gaps.md)
+> **Navigation:** [Master Index](../index.md) | **Future Architecture:** `Transition & Adoption` · [Next-Gen Entry & OCR](./next_gen_entry_ocr.md) · [Analytics & Governance](./analytics_and_governance.md) · [Target Stack Recommendation](./target_stack_recommendation.md) · [Automations & Abstractions](./intelligent_automation_and_abstractions.md) · [Docs, Help & Release Portal](./documentation_help_and_release_portal.md) | **Related:** [Capability Matrix](../02_present_state/capability_matrix.md) · [Decisions & Gaps](../04_evidence_and_sources/decisions_and_gaps.md)
 
 ---
 

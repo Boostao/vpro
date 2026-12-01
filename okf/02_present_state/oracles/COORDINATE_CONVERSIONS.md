@@ -1,3 +1,10 @@
+---
+title: "Coordinate Conversion Oracle Contract"
+status: active
+type: oracle
+verified_at: "2026-12-01"
+---
+
 # Coordinate conversion contract
 
 ## Access evidence

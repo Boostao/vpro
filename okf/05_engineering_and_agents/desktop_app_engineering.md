@@ -1,6 +1,13 @@
+---
+title: "Desktop Workstation Engineering Playbook (app/)"
+status: active
+type: playbook
+verified_at: "2026-12-01"
+---
+
 # Desktop Workstation Engineering Playbook (`app/` — Go, Wails v3 & Svelte 5)
 
-> **Navigation:** [Master Index](../00_index.md) | **Engineering & Agents:** `Desktop App Engineering` · [R SDK Engineering](./r_sdk_engineering.md) | **Related:** [System Architecture](../02_present_state/system_architecture.md) · [Empirical Oracles](../02_present_state/oracles/DIAGNOSTIC_CLASSIFICATION.md) · [Analytics & Governance](../03_future_architecture/analytics_and_governance.md)
+> **Navigation:** [Master Index](../index.md) | **Engineering & Agents:** `Desktop App Engineering` · [R SDK Engineering](./r_sdk_engineering.md) | **Related:** [System Architecture](../02_present_state/system_architecture.md) · [Empirical Oracles](../02_present_state/oracles/DIAGNOSTIC_CLASSIFICATION.md) · [Analytics & Governance](../03_future_architecture/analytics_and_governance.md)
 
 ---
 
@@ -9,7 +16,7 @@
 This playbook preserves the complete engineering invariants, 4-layer Go architecture, Wails v3 IPC/COM guards, Access calibration contracts, and PostgreSQL `BECMaster` sync rules for the **VPro 2.0 Desktop Workstation** (`app/`, Go module `github.com/boostao/vpro/app`). For day-to-day agent routing inside `app/`, start at [`app/AGENTS.md`](../../app/AGENTS.md) and root [`AGENTS.md`](../../AGENTS.md).
 
 - **Authoritative In-Tree Specifications (`okf/`):**
-  - [`okf/00_index.md`](../00_index.md), [`okf/02_present_state/capability_matrix.md`](../02_present_state/capability_matrix.md), and [`okf/02_present_state/data_dictionary.md`](../02_present_state/data_dictionary.md)
+  - [`okf/index.md`](../index.md), [`okf/02_present_state/capability_matrix.md`](../02_present_state/capability_matrix.md), and [`okf/02_present_state/data_dictionary.md`](../02_present_state/data_dictionary.md)
   - Empirical Access/BEC oracle contracts in [`okf/02_present_state/oracles/`](../02_present_state/oracles/)
   - [`okf/03_future_architecture/transition_and_adoption.md`](../03_future_architecture/transition_and_adoption.md), [`target_stack_recommendation.md`](../03_future_architecture/target_stack_recommendation.md), [`analytics_and_governance.md`](../03_future_architecture/analytics_and_governance.md), [`intelligent_automation_and_abstractions.md`](../03_future_architecture/intelligent_automation_and_abstractions.md) (`Auto-1`..`Auto-7`), and [`documentation_help_and_release_portal.md`](../03_future_architecture/documentation_help_and_release_portal.md)
   - [`okf/04_evidence_and_sources/decisions_and_gaps.md`](../04_evidence_and_sources/decisions_and_gaps.md)
@@ -25,30 +32,30 @@ This playbook preserves the complete engineering invariants, 4-layer Go architec
 
 ---
 
-## 2. Surrounding Workspace & Sibling Asset Map (`/home/bruno/Work/`)
+## 2. Surrounding Workspace & Sibling Asset Map
 
-Workspace `glob` and `grep` tools default solely to the `Boostao/vpro` monorepo root. Always pass explicit absolute `paths` when inspecting external sibling directories under `/home/bruno/Work/`, include relevant sibling paths in subagent prompts, and **never mutate `.accdb`/`.mdb`/`.zip` source archives**:
+Workspace `glob` and `grep` tools default solely to the `Boostao/vpro` monorepo root. Store machine-specific sibling directory paths in gitignored [`.agents.local.md.example`](../../.agents.local.md.example) → `.agents.local.md` (with `<WORK_DIR>` pointing to your local workspace root), pass explicit absolute paths when inspecting external sibling directories, and **never mutate `.accdb`/`.mdb`/`.zip` source archives**:
 
 1. **In-Tree Monorepo Companions (`Boostao/vpro`):**
    - `okf/` — Authoritative Operational Knowledge Framework, 9 empirical oracles (`okf/02_present_state/oracles/`), and engineering playbooks (`okf/05_engineering_and_agents/`).
    - `r/` — Official headless `vpro` R Companion SDK (`r/R/*.R`, `r/inst/extdata/`, `r/inst/quarto/*.qmd`, `r/data-raw/oracle/`).
    - `docs-src/`, `site/`, `scripts/` — Authored single-source offline `F1` `LMH25 (2023)` help JSON (`docs-src/*.json`, CBC plain-language copy & `whatsNew` condenser per [`CONTRIBUTING.md`](../../CONTRIBUTING.md#6-user-facing-voice--plain-language-lexicon-cbc-standard)) compiled by `scripts/build-docs-src.mjs` $\rightarrow$ `app/resources/help_bundle.json`, BC Gov Design System download portal (`site/build.mjs` $\rightarrow$ `site/dist`), and release/PE verification scripts (`scripts/release.py`).
-2. **Legacy Manuals, Triage, Correspondence & Decompiled `VPro64` Exports (`/home/bruno/Work/VPRO_ACCESS/`):**
+2. **Legacy Manuals, Triage, Correspondence & Decompiled `VPro64` Exports (`<WORK_DIR>/VPRO_ACCESS/`):**
    - Field & Legacy Manuals: `LMH25_2023_web.pdf` (2023 ed.), `Lmh25_2015.pdf` (2015 ed.), `VProXP_Userguide.pdf`.
    - Client Scope & Triage: `VPro2.0_Functions to remove-retain-modify.pdf` (`.docx`), `_BEC_data_system_fs1a_schedule_of_services_v2 (13).md`, `VproMailExchange/` (106 emails incl. executed contract `RE26OCF433` in `0072`), `SCREENCAPS/` (21 VPro 64 PNGs).
    - Decompiled Access Forms/VBA/Tables: `VPro64_forAI/` (`Modules/`, `Queries/`, `Forms/`, `Tables_Data/`, `Tables_Def/`), `VPro64/`, `VLists/`, `VUser/`, `VMetaData/`, `Diagnostic10.xla`.
-3. **545 MB Production-Scale Provincial Dataset (`/home/bruno/Work/VPRO_ACCESS_1/VPro64/`):**
+3. **545 MB Production-Scale Provincial Dataset (`<WORK_DIR>/VPRO_ACCESS_1/VPro64/`):**
    - `BECMaster_fixing.accdb` (`71,567` plots, `1,651,842` veg rows, `597,277` audit rows, `BECMaster_fixing_edatopic` `57,023` rows, `spatial_overlay_BGCv13_4/8`), `Haida_Gwaii_2019.accdb`, `Manning_TEM_Vpro19.accdb` (strictly read-only).
-4. **2026 Official `BECWeb` Master Standards (`/home/bruno/Work/becweb_standards_2025_2026/`):**
+4. **2026 Official `BECWeb` Master Standards (`<WORK_DIR>/becweb_standards_2025_2026/`):**
    - `BECdb_v13_2026.zip` (`BECdb_v13_2026.accdb` `2026-05-28` Version 13 + `Current_BGCunits_v13.csv` + `Current_Unique_SiteUnits_v13.csv`).
    - `BCPlantTaxa2025_access.zip` (`BCPlantTaxonomy.accdb` `2026-02-09` Version 19 `USysAllSpecs`) + `Species_Readme_Feb_2025_Ver19.docx` + `Tree_codes_2021.docx`.
-5. **Staged BC Gov Spatial Layers (`/home/bruno/Work/spatial_assets/`):**
+5. **Staged BC Gov Spatial Layers (`<WORK_DIR>/spatial_assets/`):**
    - `bc-bgc-v13.pmtiles`, `bc-admin-ecosections-districts.pmtiles`, `bc_ecosections_epsg4326.geojson` (`139` polygons), `bc_nr_districts_epsg4326.geojson` (`23` polygons), plus live unauthenticated BC OpenMaps WFS `pub:WHSE_FOREST_VEGETATION.BEC_BIOGEOCLIMATIC_POLY` (`17,870` BGC polygons).
 6. **Cloned MoF & BCGov Reference Repos & CGO MDB Upstream:**
-   - `/home/bruno/Work/MoF-Skeena-Research/`: `BEC_R_working` (`_functions/*.R`), `BEC_Classification_Analysis`, `BEC_Unit_Reporting` (`unit.report.qmd`), `aSMR-x-rSMR` (`CMD -> aSMR`), `EdatopicGrid_Spp_Distribution`, `BEC_Clean_BECdb`, `BEC_soils_fixing`, `BGC_Postgres`, `CCISS_VectorTiles`.
-   - `/home/bruno/Work/bcgov_ref/`: `BEC_ReportR`, `cciss-docs`.
-   - `/home/bruno/Work/go-mdbtools/` (CGO `libmdb` upstream hardening reference).
-7. **Isolated Parallel Worktrees:** `/home/bruno/Work/vpro.worktrees/waveN-<track>` (`../vpro.worktrees/waveN-<track>`).
+   - `<WORK_DIR>/MoF-Skeena-Research/`: `BEC_R_working` (`_functions/*.R`), `BEC_Classification_Analysis`, `BEC_Unit_Reporting` (`unit.report.qmd`), `aSMR-x-rSMR` (`CMD -> aSMR`), `EdatopicGrid_Spp_Distribution`, `BEC_Clean_BECdb`, `BEC_soils_fixing`, `BGC_Postgres`, `CCISS_VectorTiles`.
+   - `<WORK_DIR>/bcgov_ref/`: `BEC_ReportR`, `cciss-docs`.
+   - `<WORK_DIR>/go-mdbtools/` (CGO `libmdb` upstream hardening reference).
+7. **Isolated Parallel Worktrees:** `../vpro.worktrees/waveN-<track>` (`<WORK_DIR>/vpro.worktrees/waveN-<track>`).
 
 ---
 
@@ -208,10 +215,10 @@ The Go backend in `app/` (`module github.com/boostao/vpro/app`) enforces a stric
 (cd app && GOTOOLCHAIN=go1.27.4+auto wails3 task windows:build)
 
 # Root single-source F1 help bundle, OKF/lockstep hygiene, BC Gov release portal & packaging unit tests
-python3 scripts/check-okf-hygiene.py && python3 scripts/check-dep-lockstep.py
+python3 scripts/check-okf.py && python3 scripts/check-dep-lockstep.py
 python3 -m unittest discover -s scripts/tests -p 'test_*.py'
 node scripts/build-docs-src.mjs && node site/build.mjs && node --test scripts/tests/downloadPortal.test.cjs
 ```
 
 - **CGO Rebuild Note (`app/internal/accessreader`):** After editing C headers or C sources included by an amalgamating CGO file, pass **`-a`** (`(cd app && go test -a ./internal/accessreader/...)`), because `-count=1` alone can reuse cached C object files. For full-repo `-race` runs on Windows, pass `-timeout 45m` (or `-timeout 150m` across all packages).
-- **Parallel Multi-Agent Worktree Rule:** Give each mutating parallel subagent an isolated worktree (`/home/bruno/Work/vpro.worktrees/waveN-<track>`) with strictly disjoint file ownership, especially around generated `app/frontend/bindings/` and shared root documentation/scripts.
+- **Parallel Multi-Agent Worktree Rule:** Give each mutating parallel subagent an isolated worktree (`../vpro.worktrees/waveN-<track>`) with strictly disjoint file ownership, especially around generated `app/frontend/bindings/` and shared root documentation/scripts.

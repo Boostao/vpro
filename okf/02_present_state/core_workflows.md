@@ -1,6 +1,13 @@
+---
+title: "VPRO Core Operational Workflows"
+status: active
+type: spec
+verified_at: "2026-12-01"
+---
+
 # VPRO Core Operational Workflows
 
-> **Navigation:** [Master Index](../00_index.md) | **Present State:** [Domain Model](./domain_model.md) · `Core Workflows` · [System Architecture](./system_architecture.md) · [Capability Matrix](./capability_matrix.md) · [Data Dictionary](./data_dictionary.md) | **Evidence:** [Citations Index](../04_evidence_and_sources/citations_index.md) · [Decisions & Gaps](../04_evidence_and_sources/decisions_and_gaps.md)
+> **Navigation:** [Master Index](../index.md) | **Present State:** [Domain Model](./domain_model.md) · `Core Workflows` · [System Architecture](./system_architecture.md) · [Capability Matrix](./capability_matrix.md) · [Data Dictionary](./data_dictionary.md) | **Evidence:** [Citations Index](../04_evidence_and_sources/citations_index.md) · [Decisions & Gaps](../04_evidence_and_sources/decisions_and_gaps.md)
 
 ---
 

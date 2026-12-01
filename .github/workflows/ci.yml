@@ -37,7 +37,9 @@ jobs:
               - 'docs-src/**'
               - 'scripts/**'
               - 'okf/**'
+              - 'okf.toml'
               - 'AGENTS.md'
+              - 'CLAUDE.md'
               - 'app/AGENTS.md'
               - 'r/AGENTS.md'
               - '.agents/**'
@@ -67,6 +69,8 @@ jobs:
               - 'docs-src/**'
               - 'scripts/**'
               - 'r/**'
+              - 'okf/**'
+              - 'okf.toml'
               - 'app/resources/standards-2026-provenance.json'
               - '.github/workflows/ci.yml'
               - '.github/workflows/pages.yml'
@@ -87,7 +91,7 @@ jobs:
       - name: Verify Go, Wails v3, WebGPU, and workflow dependency lockstep
         run: python3 scripts/check-dep-lockstep.py --strict-brand
       - name: Verify OKF curation, markdown allowlist, links, and anti-drift hygiene
-        run: python3 scripts/check-okf-hygiene.py
+        run: python3 scripts/check-okf.py
       - name: Compile docs-src and verify zero help_bundle drift
         run: |
           set -euo pipefail
@@ -496,7 +500,7 @@ jobs:
         run: go test -v ./internal/rsidecar/...
 
   website-dry-run:
-    name: Unified Website Dry-Run (/ + /r/)
+    name: Unified Website Dry-Run (/ + /r/ + /blueprint/)
     needs: changes
     if: github.event_name == 'pull_request' && needs.changes.outputs.website == 'true'
     runs-on: ubuntu-24.04
@@ -504,6 +508,7 @@ jobs:
       GITHUB_PAT: ${{ secrets.GITHUB_TOKEN }}
     steps:
       - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v5
       - uses: actions/setup-node@v7
         with:
           node-version: '24'
@@ -516,12 +521,13 @@ jobs:
         with:
           working-directory: r
           extra-packages: bcgov/climr, local::.
-      - name: Build root portal and pkgdown /r/ site
+      - name: Build root portal, pkgdown /r/, and Blueprint /blueprint/ sites
         run: |
           set -euo pipefail
           node scripts/build-docs-src.mjs
           node site/build.mjs
           (cd r && Rscript -e "pkgdown::build_site()")
+          uvx --from git+https://github.com/Boostao/blueprint blueprint viewer . --output site/dist/blueprint
       - name: Verify unified output assets and bidirectional navigation
         run: |
           set -euo pipefail
@@ -532,6 +538,7 @@ jobs:
           test -s site/dist/r/index.html
           test -s site/dist/r/logo.svg
           test -s site/dist/r/favicon.ico
+          test -s site/dist/blueprint/index.html
           grep -q 'href="./dev/"' site/dist/index.html
           grep -q 'href="./r/"' site/dist/index.html
           grep -q 'VPro Desktop &amp; Downloads' site/dist/r/index.html

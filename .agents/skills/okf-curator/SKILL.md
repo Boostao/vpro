@@ -1,37 +1,34 @@
 ---
 name: okf-curator
-description: Synchronizes the Operational Knowledge Framework (`okf/`), master index (`okf/00_index.md`), and decision ledger (`okf/04_evidence_and_sources/decisions_and_gaps.md`) after architectural changes, R export or Wails RPC additions, domain policy approvals, or before release commits, and enforces zero stray markdown sprawl.
+description: Curate OKF v0.3 docs in place, record numbered D-XX decisions, and run wave-boundary syncs after parallel agent worktree merges.
 ---
 
-# OKF Curator — Self-Curating Knowledge Sync Workflow
+# OKF Curator
 
-Follow [`okf/AGENTS.md`](../../../okf/AGENTS.md) whenever code, exports, Wails services, domain policies, or architectural specs change so `okf/` remains the single live source of truth at `HEAD`.
+Keep living knowledge under `okf/` accurate without bloating context or causing merge storms.
 
-## When to Trigger
+## In-Place Curation Rules
 
-Run this curation pass in the same commit whenever you:
-- Add, remove, or rename R exports in `r/NAMESPACE`, R modules in `r/R/*.R`, vignettes in `r/vignettes/`, or Quarto templates in `r/inst/quarto/`.
-- Add, remove, or change Wails services (`app/main.go`), `app/internal/*` DAG layers, or active frontend views (`app/frontend/src/`).
-- Approve, modify, or implement a domain oracle or product policy in `okf/02_present_state/oracles/`.
-- Ship a design previously documented under `okf/03_future_architecture/` or resolve a `D-XX` decision item.
-- Prepare a release or merge commit.
+1. **Edit living truth in place.** Update the canonical `okf/` doc directly instead of appending chronological "Update:" notes.
+2. **Keep frontmatter minimal.** Root `okf/index.md` requires `okf_version: "0.3"` and `title` (`<= 10 KB`, linking every doc under `okf/`). Leaf docs require `title` and `status` (`active`, `proposed`, or `frozen`). Use narrow public-contract `covers:` globs only — never blanket `src/**`.
+3. **Keep active vs. historical clean.** Never put living specs in `archive/` or `okf/history/`, and never add stray `.md` files outside allowlisted paths. Move machine-specific paths to gitignored `.agents.local.md`.
 
-## Step-by-Step Curation Protocol
+## Decision Records (`D-XX`)
 
-1. **Prevent stray markdown sprawl:**
-   - Do not leave ad-hoc `*.md` notes in `app/`, `r/`, `site/`, `docs-src/`, or `scripts/`.
-   - Consolidate active domain/engineering facts into the appropriate `okf/02_present_state/` or `okf/05_engineering_and_agents/` file, or move superseded prototype notes to `archive/` only if historical provenance is explicitly needed.
-2. **Update `02_present_state/` & `05_engineering_and_agents/` in place:**
-   - Overwrite stale counts (e.g., `r/NAMESPACE` export counts, `r/R/*.R` file counts, vignette counts, Wails service counts), symbol names, file paths, and `Status:` banners directly in place.
-   - Never append dated "update logs" to present-state specifications.
-   - Graduate any newly implemented feature out of `okf/03_future_architecture/` into `okf/02_present_state/` and update links accordingly.
-3. **Record settled decisions in `decisions_and_gaps.md`:**
-   - Log or update numbered **`D-XX`** ADR entries in `okf/04_evidence_and_sources/decisions_and_gaps.md` (including its summary Mermaid graph) with status, file references, and exact parameter/policy invariants.
-4. **Refresh `okf/00_index.md`:**
-   - Ensure the `**Audit Baseline Date:**` header, summary metrics (including `` `<N>` exports `` matching `r/NAMESPACE`), directory manifest tree, and module table match `okf/` on disk, and verify every `.md` file under `okf/01_*`..`okf/05_*` is indexed.
-5. **Run mechanical hygiene verification:**
-   ```bash
-   python3 scripts/check-okf-hygiene.py
-   python3 -m unittest discover -s scripts/tests -p 'test_*.py'
-   ```
-   Fix any reported allowlist violation, rule byte-budget breach (`>= 24,000` bytes), missing index reference, broken relative link, stale pre-monorepo repository name, `r/NAMESPACE` `vpro_*()` export drift, `r/inst/extdata/*.db.gz` 7-DB parity gap, or whitespace filename violation before committing.
+Record durable architectural choices, scope boundaries, and client sign-offs in `okf/decisions.md` using unique sequential `### D-XX: Short Title` headings:
+
+- Include **Status** (`Proposed` | `Needs Client Sign-Off` | `Accepted` | `Deferred` | `Superseded by D-YY`), **Date**, **Owner / Sign-Off**, **Context**, **Decision**, and **Consequences**.
+- Never reuse or delete accepted IDs — mark the old entry `Superseded by D-YY` and add a new `### D-YY:` entry.
+- For client sign-offs, summarize options, recommended default, and user-facing impact in plain language.
+
+## Wave-Boundary Curation (Parallel Worktrees)
+
+- During single-branch work, update affected `okf/` docs in the same commit as the code change.
+- During **parallel multi-agent worktree waves**, do **not** have every worker branch edit shared `okf/index.md` or `okf/decisions.md` (which causes merge conflicts and `D-XX` ID collisions). Defer shared OKF updates to **one dedicated post-merge curation pass** at the wave boundary.
+
+## Verification
+
+```bash
+python3 scripts/check-okf.py
+python3 scripts/check-okf.py --diff-base origin/main
+```

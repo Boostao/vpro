@@ -77,3 +77,10 @@ Thumbs.db
 /vpro-wails
 /app/vpro-wails
 /app/vpro
+
+# Boostao Blueprint local-only agent context & generated viewer/harvest artifacts
+.agents.local.md
+CLAUDE.local.md
+.blueprint-harvest/
+*.blueprint.new
+site/okf/

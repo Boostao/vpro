@@ -1,6 +1,13 @@
+---
+title: "VPRO Data Dictionary & Canonical Schema Reference"
+status: active
+type: reference
+verified_at: "2026-12-01"
+---
+
 # VPRO Data Dictionary & Canonical Schema Reference
 
-> **Navigation:** [Master Index](../00_index.md) | **Present State:** [Domain Model](./domain_model.md) · [Core Workflows](./core_workflows.md) · [System Architecture](./system_architecture.md) · [Capability Matrix](./capability_matrix.md) · `Data Dictionary` | **Related:** [Legacy Architecture](../01_history_and_evolution/legacy_architecture.md) · [Citations Index](../04_evidence_and_sources/citations_index.md)
+> **Navigation:** [Master Index](../index.md) | **Present State:** [Domain Model](./domain_model.md) · [Core Workflows](./core_workflows.md) · [System Architecture](./system_architecture.md) · [Capability Matrix](./capability_matrix.md) · `Data Dictionary` | **Related:** [Legacy Architecture](../01_history_and_evolution/legacy_architecture.md) · [Citations Index](../04_evidence_and_sources/citations_index.md)
 
 ---
 

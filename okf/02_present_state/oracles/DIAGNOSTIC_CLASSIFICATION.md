@@ -1,3 +1,10 @@
+---
+title: "Diagnostic Classification Boundary Oracle"
+status: active
+type: oracle
+verified_at: "2026-12-01"
+---
+
 # Diagnostic calculation boundary
 
 The source is `../VPRO_ACCESS/VPro64_forAI/Modules/V7mdlDiagnostic.txt` and the active caller is `Modules/V7mdlReportsShortVeg.txt`.

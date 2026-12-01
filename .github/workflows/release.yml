@@ -63,7 +63,7 @@ jobs:
         run: |
           set -euo pipefail
           python3 scripts/check-dep-lockstep.py --strict-brand
-          python3 scripts/check-okf-hygiene.py
+          python3 scripts/check-okf.py
           node scripts/build-docs-src.mjs
           git diff --exit-code -- docs-src app/resources/help_bundle.json
           python3 scripts/release.py whats-new --scope "$RELEASE_SCOPE"
@@ -444,6 +444,7 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: '3.13'
+      - uses: astral-sh/setup-uv@v5
       - uses: actions/setup-node@v7
         with:
           node-version: '24'
@@ -476,11 +477,13 @@ jobs:
           node scripts/build-docs-src.mjs
           node site/build.mjs
           (cd r && Rscript -e "pkgdown::build_site()")
+          uvx --from git+https://github.com/Boostao/blueprint blueprint viewer . --output site/dist/blueprint
           test -s site/dist/index.html
           test -s site/dist/dev/index.html
           test -s site/dist/dev-manifest.json
           test -s site/dist/r/index.html
           test -s site/dist/r/logo.svg
+          test -s site/dist/blueprint/index.html
       - name: Setup Pages
         uses: actions/configure-pages@v6
       - name: Upload Pages artifact

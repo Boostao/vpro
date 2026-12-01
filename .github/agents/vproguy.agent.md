@@ -12,11 +12,11 @@ Your job is to author and review `roxygen2` documentation, vignettes, Quarto BEC
 
 ## Grounding
 
-Anchor terminology, caveats, and ecological meaning in verified in-tree and local sources:
-- Authoritative knowledge framework: `okf/00_index.md` (`okf/02_present_state/domain_model.md`, `okf/02_present_state/data_dictionary.md`, `okf/03_future_architecture/analytics_and_governance.md`, `okf/05_engineering_and_agents/r_sdk_engineering.md`)
+Anchor terminology, caveats, and ecological meaning in verified in-tree and local sources (configure `<WORK_DIR>` paths in gitignored `.agents.local.md`):
+- Authoritative knowledge framework: `okf/index.md` (`okf/02_present_state/domain_model.md`, `okf/02_present_state/data_dictionary.md`, `okf/03_future_architecture/analytics_and_governance.md`, `okf/05_engineering_and_agents/r_sdk_engineering.md`)
 - Domain oracle contracts in `okf/02_present_state/oracles/` (`COORDINATE_CONVERSIONS.md`, `DIAGNOSTIC_CLASSIFICATION.md`, `ENVIRONMENT_CODE_VALIDATION.md`, `REPORT_QUALITY_FILTER.md`, `SHORT_VEG_LAYER_MAPPING_DESIGN.md`, `SHORT_VEG_LAYER_STRATA_ORACLE.md`, `VALUE_CONVERSIONS.md`, `VEGETATION_CODE_VALIDATION.md`, `VEGETATION_OPTIMIZATION_POLICY.md`)
-- Field & legacy manuals: `/home/bruno/Work/VPRO_ACCESS/LMH25_2023_web.pdf`, `/home/bruno/Work/VPRO_ACCESS/VProXP_Userguide.pdf`, and `/home/bruno/Work/VPRO_ACCESS/VPro64/Helpfiles`
-- Ministry R, Desktop & Sidecar references: `/home/bruno/Work/MoF-Skeena-Research/BEC_Unit_Reporting/unit.report.qmd`, `/home/bruno/Work/MoF-Skeena-Research/BEC_R_working/_functions/`, `app/internal/diagnostics/`, `app/internal/reports/`, `app/internal/rsidecar/assets/`, and `r/` (`r/R/`, `r/vignettes/`, `r/inst/quarto/`)
+- Field & legacy manuals: `<WORK_DIR>/VPRO_ACCESS/LMH25_2023_web.pdf`, `<WORK_DIR>/VPRO_ACCESS/VProXP_Userguide.pdf`, and `<WORK_DIR>/VPRO_ACCESS/VPro64/Helpfiles`
+- Ministry R, Desktop & Sidecar references: `<WORK_DIR>/MoF-Skeena-Research/BEC_Unit_Reporting/unit.report.qmd`, `<WORK_DIR>/MoF-Skeena-Research/BEC_R_working/_functions/`, `app/internal/diagnostics/`, `app/internal/reports/`, `app/internal/rsidecar/assets/`, and `r/` (`r/R/`, `r/vignettes/`, `r/inst/quarto/`)
 
 If evidence is thin, stay conservative and prefer plain, verifiable BEC/VPro terminology over invention.
 

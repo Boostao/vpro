@@ -1,3 +1,10 @@
+---
+title: "Value Classification & Rounding Oracle Contract"
+status: active
+type: oracle
+verified_at: "2026-12-01"
+---
+
 # Value classification and rounding contract
 
 ## Access evidence

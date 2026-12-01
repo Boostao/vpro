@@ -1,6 +1,13 @@
+---
+title: "VPro64 VBA SQLite Importer (V7mdlImportSQLite.bas) Guide"
+status: active
+type: guide
+verified_at: "2026-12-01"
+---
+
 # VPro64 VBA SQLite Importer (`V7mdlImportSQLite.bas`) — Setup & Operator Guide
 
-> **Navigation:** [Master Index](../00_index.md) | **Playbooks:** [Desktop App Engineering](./desktop_app_engineering.md) · [Headless R SDK](./r_sdk_engineering.md) · [Web Read-Only Deployment](./web_readonly_deployment.md) · `VPro64 SQLite Importer`
+> **Navigation:** [Master Index](../index.md) | **Playbooks:** [Desktop App Engineering](./desktop_app_engineering.md) · [Headless R SDK](./r_sdk_engineering.md) · [Web Read-Only Deployment](./web_readonly_deployment.md) · `VPro64 SQLite Importer`
 
 ---
 

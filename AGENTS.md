@@ -8,8 +8,8 @@ To avoid context bloat while preserving 100% of engineering invariants, instruct
 
 | Scope | Scoped Agent Contract | Deep Engineering Playbook / Specification |
 |---|---|---|
-| **Monorepo Root (`/*`)** | **`AGENTS.md`** *(this file)* · [`.github/copilot-instructions.md`](./.github/copilot-instructions.md) | [`okf/00_index.md`](./okf/00_index.md) · [`okf/04_evidence_and_sources/decisions_and_gaps.md`](./okf/04_evidence_and_sources/decisions_and_gaps.md) |
-| **Knowledge & Curation (`okf/`)** | **[`okf/AGENTS.md`](./okf/AGENTS.md)** | [`okf/00_index.md`](./okf/00_index.md) · [`okf/04_evidence_and_sources/decisions_and_gaps.md`](./okf/04_evidence_and_sources/decisions_and_gaps.md) |
+| **Monorepo Root (`/*`)** | **`AGENTS.md`** *(this file)* · [`CLAUDE.md`](./CLAUDE.md) · [`.github/copilot-instructions.md`](./.github/copilot-instructions.md) | [`okf/index.md`](./okf/index.md) · [`okf/04_evidence_and_sources/decisions_and_gaps.md`](./okf/04_evidence_and_sources/decisions_and_gaps.md) |
+| **Knowledge & Curation (`okf/`)** | **[`okf/AGENTS.md`](./okf/AGENTS.md)** | [`okf/index.md`](./okf/index.md) · [`okf/04_evidence_and_sources/decisions_and_gaps.md`](./okf/04_evidence_and_sources/decisions_and_gaps.md) |
 | **Desktop Workstation (`app/`)** | **[`app/AGENTS.md`](./app/AGENTS.md)** | **[`okf/05_engineering_and_agents/desktop_app_engineering.md`](./okf/05_engineering_and_agents/desktop_app_engineering.md)** · [`okf/02_present_state/system_architecture.md`](./okf/02_present_state/system_architecture.md) |
 | **Headless R SDK (`r/`)** | **[`r/AGENTS.md`](./r/AGENTS.md)** | **[`okf/05_engineering_and_agents/r_sdk_engineering.md`](./okf/05_engineering_and_agents/r_sdk_engineering.md)** · [`okf/03_future_architecture/analytics_and_governance.md`](./okf/03_future_architecture/analytics_and_governance.md) |
 | **Empirical Access & BEC Oracles** | [`okf/02_present_state/oracles/`](./okf/02_present_state/oracles/) | 9 disposable-VM DAO & BEC math/validation contracts + [`okf/02_present_state/data_dictionary.md`](./okf/02_present_state/data_dictionary.md) |
@@ -23,7 +23,7 @@ To avoid context bloat while preserving 100% of engineering invariants, instruct
 - **`okf/`** — **Operational Knowledge Framework**: authoritative specifications across `01_history_and_evolution/`, `02_present_state/` (incl. `oracles/`), `03_future_architecture/`, `04_evidence_and_sources/`, and `05_engineering_and_agents/`, governed by [`okf/AGENTS.md`](./okf/AGENTS.md) (in-place sync on every export/RPC/policy change; zero stray `.md` files outside allowlisted paths).
 - **`docs-src/`** — Authored single-source JSON (`lmh25_fields.json`, `guides.json`, `tours.json`, `shortcuts.json`, `whats_new.json`, `data_use_agreement.json`) compiled by `scripts/build-docs-src.mjs` into `app/resources/help_bundle.json` (plain CBC-level user copy; update `whats_new.json` before tagging any release per [`CONTRIBUTING.md`](./CONTRIBUTING.md#6-user-facing-voice--plain-language-lexicon-cbc-standard)).
 - **`site/`** — BC Government Design System (`BC Sans`, `#003366` BC Navy, `#FCBA19` Gold) static-manifest download & documentation portal (`site/build.mjs` $\rightarrow$ `site/dist`, `site/release-manifest.json`).
-- **`scripts/`** — Help compiler (`build-docs-src.mjs`), release packaging/PE DLL validator (`release.py`, `release-windows.ps1`), OKF hygiene linter (`check-okf-hygiene.py`), and portal/release test suites (`scripts/tests/`).
+- **`scripts/`** — Help compiler (`build-docs-src.mjs`), release packaging/PE DLL validator (`release.py`, `release-windows.ps1`), OKF v0.3 hygiene checker (`check-okf.py` + `okf_checks.d/vpro_domain_parity.py`), and portal/release test suites (`scripts/tests/`).
 - **`archive/`** — Historical October 2026 parity ledgers (`archive/oct2026-parity-ledgers/`) and September 2026 R prototype notes (`archive/sep2026-r-prototype-notes/`); **historical provenance only — never governs scope or feature gating**.
 - **`.github/`** — Unified CI/Pages/Release workflows, Copilot instructions, specialized agents (`vba-analyzer`, `vproguy`), and prompts (`vproguy-write`).
 
@@ -63,15 +63,15 @@ Go (`app/internal/sqlutil/sqlutil_foundation.go`: `UserDataDir()`, `UserConfigDi
 
 ---
 
-## 5. Local Sibling Assets (`/home/bruno/Work/`) & Worktree Isolation
+## 5. Local Sibling Assets & Worktree Isolation
 
-`glob` and `grep` default solely to this repository root. Pass explicit absolute `paths` when inspecting external local reference archives, include them in subagent prompts, and **never mutate `.accdb`/`.mdb`/`.zip` originals**:
+`glob` and `grep` default solely to this repository root. Keep machine-specific sibling archive paths in gitignored `.agents.local.md` (copy from [`.agents.local.md.example`](./.agents.local.md.example), never commit personal paths), pass explicit absolute paths when inspecting external reference archives, include them in subagent prompts, and **never mutate `.accdb`/`.mdb`/`.zip` originals**:
 
-- **`/home/bruno/Work/VPRO_ACCESS/`** — `LMH25_2023_web.pdf`, `Lmh25_2015.pdf`, `VProXP_Userguide.pdf`, `VPro2.0_Functions to remove-retain-modify.pdf`, `VproMailExchange/` (`RE26OCF433`), `SCREENCAPS/`, `Diagnostic10.xla`, and decompiled `VPro64_forAI/` (`Modules/`, `Queries/`, `Forms/`, `Tables_Data/`).
-- **`/home/bruno/Work/VPRO_ACCESS_1/VPro64/`** — `BECMaster_fixing.accdb` (`545 MB`, `71,567` plots, `1.65M` veg rows — strictly read-only), `Haida_Gwaii_2019.accdb`, `Manning_TEM_Vpro19.accdb`.
-- **`/home/bruno/Work/becweb_standards_2025_2026/`** — `BECdb_v13_2026.zip` & `BCPlantTaxa2025_access.zip`.
-- **`/home/bruno/Work/spatial_assets/`**, **`/home/bruno/Work/MoF-Skeena-Research/`**, **`/home/bruno/Work/bcgov_ref/`**, and **`/home/bruno/Work/go-mdbtools/`**.
-- **Parallel Multi-Agent Worktree Convention:** Isolate each mutating parallel subagent in `../vpro.worktrees/waveN-<track>` (`/home/bruno/Work/vpro.worktrees/waveN-<track>`) with strictly disjoint file ownership (never concurrently edit `app/frontend/bindings/`, `r/DESCRIPTION`, or generated `r/NAMESPACE` / `r/man/*.Rd`).
+- **`<WORK_DIR>/VPRO_ACCESS/`** — `LMH25_2023_web.pdf`, `Lmh25_2015.pdf`, `VProXP_Userguide.pdf`, `VPro2.0_Functions to remove-retain-modify.pdf`, `VproMailExchange/` (`RE26OCF433`), `SCREENCAPS/`, `Diagnostic10.xla`, and decompiled `VPro64_forAI/` (`Modules/`, `Queries/`, `Forms/`, `Tables_Data/`).
+- **`<WORK_DIR>/VPRO_ACCESS_1/VPro64/`** — `BECMaster_fixing.accdb` (`545 MB`, `71,567` plots, `1.65M` veg rows — strictly read-only), `Haida_Gwaii_2019.accdb`, `Manning_TEM_Vpro19.accdb`.
+- **`<WORK_DIR>/becweb_standards_2025_2026/`** — `BECdb_v13_2026.zip` & `BCPlantTaxa2025_access.zip`.
+- **`<WORK_DIR>/spatial_assets/`**, **`<WORK_DIR>/MoF-Skeena-Research/`**, **`<WORK_DIR>/bcgov_ref/`**, and **`<WORK_DIR>/go-mdbtools/`**.
+- **Parallel Multi-Agent Worktree Convention:** Isolate each mutating parallel subagent in `../vpro.worktrees/waveN-<track>` with strictly disjoint file ownership (never concurrently edit `app/frontend/bindings/`, `r/DESCRIPTION`, or generated `r/NAMESPACE` / `r/man/*.Rd`).
 
 ---
 
@@ -93,7 +93,7 @@ bash scripts/format-r.sh
 (cd r && R CMD build . && R CMD check --no-manual vpro_*.tar.gz && rm -rf vpro_*.tar.gz vpro.Rcheck)
 
 # 4. Root Offline F1 Help Bundle, OKF/Dep Hygiene, BC Gov Release Portal & Packaging Scripts
-python3 scripts/check-okf-hygiene.py && python3 scripts/check-dep-lockstep.py
+python3 scripts/check-okf.py && python3 scripts/check-dep-lockstep.py
 python3 -m unittest discover -s scripts/tests -p 'test_*.py'
 node scripts/build-docs-src.mjs && node site/build.mjs && node --test scripts/tests/downloadPortal.test.cjs
 ```

@@ -1,6 +1,13 @@
+---
+title: "Read-Only Web Server & Snapshot Deployment Runbook"
+status: active
+type: runbook
+verified_at: "2026-12-01"
+---
+
 # Read-Only Web Server & Snapshot Deployment Runbook (`vpro-web` & `vpro-snapshot`)
 
-> **Navigation:** [Master Index](../00_index.md) | **Engineering & Agents:** [Desktop App Engineering](./desktop_app_engineering.md) · [R SDK Engineering](./r_sdk_engineering.md) · `Web Read-Only Deployment` | **Related:** [System Architecture](../02_present_state/system_architecture.md) · [Decisions & Gaps (`D-14` · `D-15`)](../04_evidence_and_sources/decisions_and_gaps.md)
+> **Navigation:** [Master Index](../index.md) | **Engineering & Agents:** [Desktop App Engineering](./desktop_app_engineering.md) · [R SDK Engineering](./r_sdk_engineering.md) · `Web Read-Only Deployment` | **Related:** [System Architecture](../02_present_state/system_architecture.md) · [Decisions & Gaps (`D-14` · `D-15`)](../04_evidence_and_sources/decisions_and_gaps.md)
 
 ---
 
@@ -103,9 +110,10 @@ sudo systemctl enable --now docker
 # 2. Create a dedicated non-root deploy user in the docker group
 sudo useradd --create-home --shell /bin/bash deploy
 sudo usermod -aG docker deploy
-sudo install -d -m 0700 -o deploy -g deploy /home/deploy/.ssh
-# Add the public key corresponding to GitHub secret DO_SSH_KEY into /home/deploy/.ssh/authorized_keys
-# sudo chmod 0600 /home/deploy/.ssh/authorized_keys && sudo chown deploy:deploy /home/deploy/.ssh/authorized_keys
+DEPLOY_HOME="$(getent passwd deploy | cut -d: -f6)"
+sudo install -d -m 0700 -o deploy -g deploy "$DEPLOY_HOME/.ssh"
+# Add the public key corresponding to GitHub secret DO_SSH_KEY into "$DEPLOY_HOME/.ssh/authorized_keys"
+# sudo chmod 0600 "$DEPLOY_HOME/.ssh/authorized_keys" && sudo chown deploy:deploy "$DEPLOY_HOME/.ssh/authorized_keys"
 
 # 3. Create the canonical /srv/vpro host directory layout
 #    Owned deploy:10001 (0755) on /srv/vpro/{data,data/releases,pmtiles,pictures}

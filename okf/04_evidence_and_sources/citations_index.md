@@ -1,6 +1,13 @@
+---
+title: "Master Forensic Citations & Primary Evidence Index"
+status: active
+type: evidence
+verified_at: "2026-12-01"
+---
+
 # Master Forensic Citations & Primary Evidence Index
 
-> **Navigation:** [Master Index](../00_index.md) | **Evidence & Sources:** `Citations Index` · [Decisions & Gaps](./decisions_and_gaps.md) | **Sections:** [History](../01_history_and_evolution/version_matrix.md) · [Present State](../02_present_state/system_architecture.md) · [Future Architecture](../03_future_architecture/target_stack_recommendation.md)
+> **Navigation:** [Master Index](../index.md) | **Evidence & Sources:** `Citations Index` · [Decisions & Gaps](./decisions_and_gaps.md) | **Sections:** [History](../01_history_and_evolution/version_matrix.md) · [Present State](../02_present_state/system_architecture.md) · [Future Architecture](../03_future_architecture/target_stack_recommendation.md)
 
 ---
 

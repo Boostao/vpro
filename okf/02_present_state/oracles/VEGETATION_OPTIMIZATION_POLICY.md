@@ -1,3 +1,10 @@
+---
+title: "Deterministic Vegetation Optimization & Duplicate Diagnosis Policy"
+status: active
+type: oracle
+verified_at: "2026-12-01"
+---
+
 # Deterministic Vegetation Optimization & Duplicate Diagnosis Policy
 
 **Status: approved and implemented (`app/internal/projectops/optimizeveg.go`, 2026-11-15).** This policy intentionally replaces the unsafe legacy behavior of `V7mdlOptimizeVeg.OptimizeVeg` (canonical SaveAsText, lines 4–65) while retaining the independent read-only duplicate diagnostic (`V7mdlOptimizeVeg.Check4DuplicatedSpecies`). A clean duplicate diagnostic does **not** imply a safe merge, because the optimizer groups across layers; see historical diagnostic notes in [VEGETATION_DUPLICATES.md](../../../archive/sep2026-r-prototype-notes/VEGETATION_DUPLICATES.md) and full-run VM evidence in `r/data-raw/oracle/veg-optimize-full-oracle.json`.

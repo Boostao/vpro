@@ -1,3 +1,10 @@
+---
+title: "Environment-Code Validation Oracle Contract"
+status: active
+type: oracle
+verified_at: "2026-12-01"
+---
+
 # Environment-code validation contract
 
 ## Access evidence

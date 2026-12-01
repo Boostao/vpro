@@ -1,6 +1,13 @@
+---
+title: "vuser.ca Remote Site & Local Companion Archive Manifest"
+status: frozen
+type: history
+verified_at: "2026-12-01"
+---
+
 # `vuser.ca` Remote Site & Local Companion Archive Manifest
 
-> **Navigation:** [Master Index](../00_index.md) | **History & Evolution:** [Version Matrix](./version_matrix.md) · [Legacy Architecture](./legacy_architecture.md) · `Site Archive Manifest` | **Evidence:** [Citations Index](../04_evidence_and_sources/citations_index.md)
+> **Navigation:** [Master Index](../index.md) | **History & Evolution:** [Version Matrix](./version_matrix.md) · [Legacy Architecture](./legacy_architecture.md) · `Site Archive Manifest` | **Evidence:** [Citations Index](../04_evidence_and_sources/citations_index.md)
 
 ---
 

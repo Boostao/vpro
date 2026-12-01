@@ -1,3 +1,10 @@
+---
+title: "Short-Vegetation Layer Mapping Design"
+status: active
+type: oracle
+verified_at: "2026-12-01"
+---
+
 # Short-vegetation layer mapping design
 
 ## Scope and provenance

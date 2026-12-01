@@ -1,0 +1,54 @@
+# Boostao Blueprint — OKF v0.3 configuration (overrides only; defaults live in scripts/check-okf.py)
+# Docs: https://github.com/Boostao/blueprint
+
+[blueprint]
+version = "1.0.0"
+
+[project]
+name = "vpro"
+title = "VPro 2.0"
+repo = "Boostao/vpro"
+tier = "system"
+traits = [
+  "r-pkg",
+  "go-wails",
+  "service-deploy",
+  "client-delivery",
+]
+
+[hygiene]
+filename_spaces_mode = "error"
+
+[[hygiene.banned_tokens]]
+pattern = "vpro_wails"
+ignore_case = true
+message = "Stale repository name 'vpro_wails'"
+
+[[hygiene.banned_tokens]]
+pattern = "\\bentry_hash\\b"
+message = "Stale becmaster.audit column 'entry_hash' (use 'row_hash')"
+
+[[hygiene.banned_tokens]]
+pattern = "\\bconfirm_overwrite\\b"
+message = "Stale R write-back parameter 'confirm_overwrite' (use 'overwrite')"
+
+[[hygiene.banned_tokens]]
+pattern = "\\bvpro_master_con\\b"
+message = "Stale R S3 class 'vpro_master_con' (use 'vpro_pg_conn')"
+
+[paths]
+prune_dirs = [
+  "*.Rcheck",
+  "vpro.Rcheck",
+  "site/dist",
+  "app/frontend/node_modules",
+  "app/frontend/dist",
+  "app/build/bin",
+]
+
+[viewer]
+enabled = true
+output_dir = "site/dist/blueprint"
+title = "VPro 2.0 — Knowledge Base"
+subtitle = "B.C. Ministry of Forests — Biogeoclimatic Ecosystem Classification (BEC) Program"
+accent = "#003366"

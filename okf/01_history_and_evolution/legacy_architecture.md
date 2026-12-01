@@ -1,6 +1,13 @@
+---
+title: "Legacy Architecture: MS Access, DAO, VBA, ActiveX & COM Forensics"
+status: frozen
+type: history
+verified_at: "2026-12-01"
+---
+
 # Legacy Architecture: MS Access, DAO, VBA, ActiveX & COM Forensics
 
-> **Navigation:** [Master Index](../00_index.md) | **History & Evolution:** [Version Matrix](./version_matrix.md) · `Legacy Architecture` · [Site Archive Manifest](./site_archive_manifest.md) | **Related:** [Data Dictionary](../02_present_state/data_dictionary.md) · [Present System Architecture](../02_present_state/system_architecture.md) · [Citations Index](../04_evidence_and_sources/citations_index.md)
+> **Navigation:** [Master Index](../index.md) | **History & Evolution:** [Version Matrix](./version_matrix.md) · `Legacy Architecture` · [Site Archive Manifest](./site_archive_manifest.md) | **Related:** [Data Dictionary](../02_present_state/data_dictionary.md) · [Present System Architecture](../02_present_state/system_architecture.md) · [Citations Index](../04_evidence_and_sources/citations_index.md)
 
 ---
 

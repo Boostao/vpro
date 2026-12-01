@@ -1,6 +1,13 @@
+---
+title: "Decisions, Architecture Drift & Client Sign-Off Register"
+status: active
+type: decision-log
+verified_at: "2026-12-01"
+---
+
 # Unresolved Domain Ambiguities, Architecture Drift & Client Decisions Needed
 
-> **Navigation:** [Master Index](../00_index.md) | **Evidence & Sources:** [Citations Index](./citations_index.md) · `Decisions & Gaps` | **Related:** [Capability Matrix](../02_present_state/capability_matrix.md) · [Target Stack Recommendation](../03_future_architecture/target_stack_recommendation.md)
+> **Navigation:** [Master Index](../index.md) | **Evidence & Sources:** [Citations Index](./citations_index.md) · `Decisions & Gaps` | **Related:** [Capability Matrix](../02_present_state/capability_matrix.md) · [Target Stack Recommendation](../03_future_architecture/target_stack_recommendation.md)
 
 ---
 

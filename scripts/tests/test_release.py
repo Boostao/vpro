@@ -1129,7 +1129,7 @@ class ReleaseTests(unittest.TestCase):
         self.assertEqual(workflow.count("go-version: '1.27.4'"), 4)
         validate_job = workflow.split("  validate:", 1)[1].split("  build-windows:", 1)[0]
         self.assertIn("python3 scripts/check-dep-lockstep.py --strict-brand", validate_job)
-        self.assertIn("python3 scripts/check-okf-hygiene.py", validate_job)
+        self.assertIn("python3 scripts/check-okf.py", validate_job)
         self.assertIn("node scripts/build-docs-src.mjs", validate_job)
         self.assertIn("git diff --exit-code -- docs-src app/resources/help_bundle.json", validate_job)
         self.assertIn('python3 scripts/release.py whats-new --scope "$RELEASE_SCOPE"', validate_job)
@@ -1166,6 +1166,8 @@ class ReleaseTests(unittest.TestCase):
         self.assertIn("python scripts/release.py sync-release-manifest", pages)
         self.assertIn("node scripts/build-docs-src.mjs && node site/build.mjs", pages)
         self.assertIn("pkgdown::build_site()", pages)
+        self.assertIn("blueprint viewer . --output site/dist/blueprint", pages)
+        self.assertIn("test -s site/dist/blueprint/index.html", pages)
         self.assertIn("path: 'site/dist'", pages)
         ci = (ROOT / ".github/workflows/ci.yml").read_text()
         self.assertIn("dorny/paths-filter@v4", ci)
@@ -1177,6 +1179,8 @@ class ReleaseTests(unittest.TestCase):
         self.assertIn("actions: read", pages)
         self.assertIn('python3 scripts/release.py wait-pages-artifact --artifact-id "$PAGES_ARTIFACT_ID"', pages)
         self.assertIn("python scripts/release.py sync-dev-manifest --output site/dev-manifest.json --keep 5", deploy_pages_job)
+        self.assertIn("blueprint viewer . --output site/dist/blueprint", deploy_pages_job)
+        self.assertIn("test -s site/dist/blueprint/index.html", deploy_pages_job)
         self.assertIn("actions: read", deploy_pages_job)
         self.assertIn('python3 scripts/release.py wait-pages-artifact --artifact-id "$PAGES_ARTIFACT_ID"', deploy_pages_job)
 
@@ -1237,7 +1241,7 @@ class ReleaseTests(unittest.TestCase):
             non_app = release.dev_plan(
                 ROOT, commit_sha=head_sha, commit_subject="docs: update okf",
                 run_number=11, force=False, ci_runs_json=passing_ci,
-                releases_json=releases_prev, changed_files=["okf/00_index.md", "r/R/read.R", "README.md"],
+                releases_json=releases_prev, changed_files=["okf/index.md", "r/R/read.R", "README.md"],
                 now=fixed_now,
             )
             self.assertFalse(non_app["should_build"])

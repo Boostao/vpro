@@ -1,6 +1,13 @@
+---
+title: "Present State System Architecture (app/, vpro-web & r/)"
+status: active
+type: architecture
+verified_at: "2026-12-01"
+---
+
 # Present State System Architecture (`Boostao/vpro`: `app/`, `vpro-web` & `r/`)
 
-> **Navigation:** [Master Index](../00_index.md) | **Present State:** [Domain Model](./domain_model.md) · [Core Workflows](./core_workflows.md) · `System Architecture` · [Capability Matrix](./capability_matrix.md) · [Data Dictionary](./data_dictionary.md) · [Oracles](./oracles/DIAGNOSTIC_CLASSIFICATION.md) | **Playbooks:** [Desktop Engineering](../05_engineering_and_agents/desktop_app_engineering.md) · [R SDK Engineering](../05_engineering_and_agents/r_sdk_engineering.md) · [Web Read-Only Deployment](../05_engineering_and_agents/web_readonly_deployment.md)
+> **Navigation:** [Master Index](../index.md) | **Present State:** [Domain Model](./domain_model.md) · [Core Workflows](./core_workflows.md) · `System Architecture` · [Capability Matrix](./capability_matrix.md) · [Data Dictionary](./data_dictionary.md) · [Oracles](./oracles/DIAGNOSTIC_CLASSIFICATION.md) | **Playbooks:** [Desktop Engineering](../05_engineering_and_agents/desktop_app_engineering.md) · [R SDK Engineering](../05_engineering_and_agents/r_sdk_engineering.md) · [Web Read-Only Deployment](../05_engineering_and_agents/web_readonly_deployment.md)
 
 ---
 

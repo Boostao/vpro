@@ -1,0 +1,31 @@
+# Local Agent Context (Gitignored) — VPro 2.0 (`Boostao/vpro`)
+#
+# Copy this file to `.agents.local.md` (which is gitignored) to store
+# machine-specific sibling repository paths and local environment notes
+# without leaking personal paths into committed documentation.
+#
+#   cp .agents.local.md.example .agents.local.md
+#
+# NEVER commit `.agents.local.md` and NEVER store raw secrets or API keys here.
+
+## Local Sibling Repositories & Reference Directories
+
+Workspace `glob` and `grep` default solely to this repository root. Pass explicit absolute paths when inspecting external local reference archives, include them in subagent prompts, and **never mutate `.accdb`/`.mdb`/`.zip` originals**:
+
+- **`<WORK_DIR>/VPRO_ACCESS/`** — `LMH25_2023_web.pdf`, `Lmh25_2015.pdf`, `VProXP_Userguide.pdf`, `VPro2.0_Functions to remove-retain-modify.pdf`, `VproMailExchange/` (`RE26OCF433`), `SCREENCAPS/`, `Diagnostic10.xla`, and decompiled `VPro64_forAI/` (`Modules/`, `Queries/`, `Forms/`, `Tables_Data/`).
+- **`<WORK_DIR>/VPRO_ACCESS_1/VPro64/`** — `BECMaster_fixing.accdb` (`545 MB`, `71,567` plots, `1.65M` veg rows — strictly read-only), `Haida_Gwaii_2019.accdb`, `Manning_TEM_Vpro19.accdb`.
+- **`<WORK_DIR>/becweb_standards_2025_2026/`** — `BECdb_v13_2026.zip` & `BCPlantTaxa2025_access.zip`.
+- **`<WORK_DIR>/spatial_assets/`** — `bc-bgc-v13.pmtiles`, `bc-admin-ecosections-districts.pmtiles`, GeoJSON overlays.
+- **`<WORK_DIR>/MoF-Skeena-Research/`** — `BEC_R_working`, `BEC_Unit_Reporting`, `aSMR-x-rSMR`, `EdatopicGrid_Spp_Distribution`, `BGC_Postgres`, `CCISS_VectorTiles`.
+- **`<WORK_DIR>/bcgov_ref/`** — `BEC_ReportR`, `cciss-docs`.
+- **`<WORK_DIR>/go-mdbtools/`** — CGO `libmdb` upstream hardening reference.
+
+## Parallel Worktree Root
+
+- **`<WORK_DIR>/vpro.worktrees/waveN-<track>`** (`../vpro.worktrees/waveN-<track>`) — isolated worktrees for mutating parallel subagents with disjoint file ownership.
+
+## Local Environment & Tooling Notes
+
+- Go toolchain: `GOTOOLCHAIN=go1.27.4+auto` when `XDG_CONFIG_HOME` is isolated.
+- R toolchain: R `>= 4.4.0` (`TMPDIR` must contain no whitespace); optional Posit `air` formatter and `quarto` CLI.
+- Local PostgreSQL `BECMaster` test env vars: configure via gitignored `.env` (reference `.env` var names only, never credentials here).
