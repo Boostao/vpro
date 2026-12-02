@@ -330,6 +330,7 @@ test('GeospatialWorkbench imports bundled maplibre-gl-worker.mjs?worker&url and 
         };
       }
       if (name === 'svelte/internal/client') return client;
+      if (name === 'svelte/internal/init-operations') return {};
       if (name.startsWith('svelte/')) return require(name);
       if (name === 'maplibre-gl') return maplibreMock;
       if (name === 'maplibre-gl/dist/maplibre-gl.css') return {};

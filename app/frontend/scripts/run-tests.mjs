@@ -68,6 +68,39 @@ function parseTapCounts(output) {
   };
 }
 
+function extractTapFailureLines(output) {
+  const lines = output.split('\n');
+  const collected = [];
+  let yamlEndPattern = null;
+
+  for (let i = 0; i < lines.length; i += 1) {
+    const line = lines[i];
+    if (yamlEndPattern) {
+      collected.push(line);
+      if (yamlEndPattern.test(line)) {
+        yamlEndPattern = null;
+      }
+      continue;
+    }
+
+    if (/^\s*not ok\b/.test(line)) {
+      collected.push(line);
+      const next = lines[i + 1];
+      const yamlStart = next?.match(/^(\s+)---\s*$/);
+      if (yamlStart) {
+        yamlEndPattern = new RegExp(`^${yamlStart[1]}\\.\\.\\.\\s*$`);
+      }
+      continue;
+    }
+
+    if (/^#\s+[A-Za-z0-9_$]*Error\b[:\s]|^#\s{2,}at\s+\S+|^\s*(?:[A-Za-z0-9_$]*Error:|AssertionError\b)/.test(line)) {
+      collected.push(line);
+    }
+  }
+
+  return collected;
+}
+
 const verbose = process.argv.includes('--verbose');
 const filters = process.argv.slice(2).filter(arg => Boolean(arg) && arg !== '--verbose');
 const allDiscovered = discoverTestFiles(testsRoot);
@@ -108,30 +141,40 @@ const brwConcurrency = bothActive ? Math.max(2, Math.floor(cpuCount * 0.35)) : M
 
 const [standardResult, browserResult] = await Promise.all([
   standardSuites.length > 0
-    ? runBatch('standard', [`--test-concurrency=${stdConcurrency}`, '--test', ...standardSuites])
+    ? runBatch('standard', ['--test-reporter=tap', `--test-concurrency=${stdConcurrency}`, '--test', ...standardSuites])
     : Promise.resolve({ label: 'standard', code: 0, stdout: '', stderr: '' }),
   browserSuites.length > 0
-    ? runBatch('browser', ['--conditions=browser', `--test-concurrency=${brwConcurrency}`, '--test', ...browserSuites])
+    ? runBatch('browser', ['--conditions=browser', '--test-reporter=tap', `--test-concurrency=${brwConcurrency}`, '--test', ...browserSuites])
     : Promise.resolve({ label: 'browser', code: 0, stdout: '', stderr: '' }),
 ]);
 
-for (const res of [standardResult, browserResult]) {
-  if (verbose || res.code !== 0) {
-    const failedLines = (res.stdout + '\n' + res.stderr)
-      .split('\n')
-      .filter(line => verbose || /^not ok\b|^\s*Error:|^\s*AssertionError/i.test(line));
-    if (failedLines.length > 0) {
+const stdCounts = parseTapCounts(standardResult.stdout + '\n' + standardResult.stderr);
+const brwCounts = parseTapCounts(browserResult.stdout + '\n' + browserResult.stderr);
+
+for (const [res, counts] of [[standardResult, stdCounts], [browserResult, brwCounts]]) {
+  if (verbose) {
+    const combined = (res.stdout + (res.stderr ? '\n' + res.stderr : '')).trimEnd();
+    if (combined) {
       console.error(`[run-tests:${res.label}]`);
-      console.error(failedLines.join('\n'));
+      console.error(combined);
     }
-  }
-  if (!verbose && res.stderr) {
-    process.stderr.write(res.stderr);
+  } else {
+    if (res.code !== 0 || counts.fail > 0) {
+      const failedLines = extractTapFailureLines(res.stdout);
+      if (failedLines.length > 0) {
+        console.error(`[run-tests:${res.label}]`);
+        console.error(failedLines.join('\n'));
+      } else if (!res.stderr.trim() && res.stdout.trim()) {
+        console.error(`[run-tests:${res.label}]`);
+        console.error(res.stdout.trimEnd());
+      }
+    }
+    if (res.stderr) {
+      process.stderr.write(res.stderr);
+    }
   }
 }
 
-const stdCounts = parseTapCounts(standardResult.stdout + '\n' + standardResult.stderr);
-const brwCounts = parseTapCounts(browserResult.stdout + '\n' + browserResult.stderr);
 const totalTests = stdCounts.tests + brwCounts.tests;
 const totalPass = stdCounts.pass + brwCounts.pass;
 const totalFail = stdCounts.fail + brwCounts.fail;

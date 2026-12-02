@@ -266,6 +266,7 @@ test('ProjectAdminWorkbench routes lifecycle/compliance/optimizeveg outcomes to 
       require(name) {
         if (name === 'svelte') return { onDestroy: () => {} };
         if (name === 'svelte/internal/client') return client;
+        if (name === 'svelte/internal/init-operations') return {};
         if (name.startsWith('svelte/')) return require(name);
         if (name === './projectAdminWorkbench') return adminMod;
         throw new Error(`Unexpected module ${name}`);
@@ -389,6 +390,7 @@ test('CloudSyncWorkbench routes background notifications and scrubs DSNs, PGPASS
       require(name) {
         if (name === 'svelte') return { onMount: fn => fn(), onDestroy: () => {} };
         if (name === 'svelte/internal/client') return client;
+        if (name === 'svelte/internal/init-operations') return {};
         if (name.startsWith('svelte/')) return require(name);
         if (name === './cloudSyncWorkbench') return cloudMod;
         throw new Error(`Unexpected module ${name}`);
@@ -522,6 +524,7 @@ test('ProjectMetadataEditor and ProjectMetadataRestore route save/create/restore
       require(name) {
         if (name === 'svelte') return { onMount: fn => fn(), onDestroy: () => {} };
         if (name === 'svelte/internal/client') return client;
+        if (name === 'svelte/internal/init-operations') return {};
         if (name.startsWith('svelte/')) return require(name);
         if (name === '../shared/readRequests') return { ReadRequests: class { track(p) { return p; } cancelAll() {} }, formatError: e => (e instanceof Error ? e.message : String(e)) };
         if (name === './projectMetadataEditor') return metaMod;
@@ -591,6 +594,7 @@ test('ProjectMetadataEditor and ProjectMetadataRestore route save/create/restore
       require(name) {
         if (name === 'svelte') return { onMount: fn => fn(), onDestroy: () => {} };
         if (name === 'svelte/internal/client') return client;
+        if (name === 'svelte/internal/init-operations') return {};
         if (name.startsWith('svelte/')) return require(name);
         if (name === '../../bindings/github.com/boostao/vpro/app') return { AuditRestoreAction: { AuditRestoreRetain: 'retain', AuditRestorePrune: 'prune' } };
         if (name === '../shared/readRequests') return { ReadRequests: class { track(p) { return p; } cancelAll() {} }, formatError: e => (e instanceof Error ? e.message : String(e)) };
@@ -704,6 +708,7 @@ test('UniversalDatasheetGrid routes save, find/replace, delete, and Ctrl+S actio
       require(name) {
         if (name === 'svelte') return { onMount: fn => fn(), onDestroy: () => {}, untrack: client.untrack };
         if (name === 'svelte/internal/client') return client;
+        if (name === 'svelte/internal/init-operations') return {};
         if (name.startsWith('svelte/')) return require(name);
         if (name.endsWith('/readRequests')) return { ReadRequests: class { track(p) { return p; } cancelAll() {} }, formatError: e => (e instanceof Error ? e.message : String(e)) };
         if (name.endsWith('/notificationService.svelte')) return { notifications: notifCtrl };
@@ -827,6 +832,7 @@ test('RSidecarWorkbench routes runtime check, climate/aSMR, clustering, candidat
       require(name) {
         if (name === 'svelte') return { onDestroy: () => {} };
         if (name === 'svelte/internal/client') return client;
+        if (name === 'svelte/internal/init-operations') return {};
         if (name.startsWith('svelte/')) return require(name);
         if (name === './rSidecarWorkbench') return rMod;
         throw new Error(`Unexpected module ${name}`);

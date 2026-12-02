@@ -238,6 +238,7 @@ test('ClassificationExplorer avoids duplicate reload races on self-activated SU 
           };
         }
         if (name === 'svelte/internal/client') return client;
+        if (name === 'svelte/internal/init-operations') return {};
         if (name.startsWith('svelte/')) return require(name);
         const canon = canonicalLocalSpecifier(name);
         if (canon === './readRequests') return { ReadRequests: class { track(p) { return p; } cancelAll() {} } };
@@ -580,6 +581,7 @@ test('UX-CLASS-005: ClassificationLeftTreePane surfaces cyclic hierarchy nodes w
       CSS: { escape: s => s },
       require(name) {
         if (name === 'svelte/internal/client') return client;
+        if (name === 'svelte/internal/init-operations') return {};
         if (name.startsWith('svelte/')) return require(name);
         if (canonicalLocalSpecifier(name) === './classificationExplorer') return cls;
         throw new Error(`Unexpected module ${name}`);

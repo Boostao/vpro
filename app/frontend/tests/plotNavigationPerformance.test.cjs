@@ -438,6 +438,7 @@ test('LMH25DiagnosticsBar with waitForDraft=true fires once per matching draft a
           };
         }
         if (name === 'svelte/internal/client') return client;
+        if (name === 'svelte/internal/init-operations') return {};
         if (name.startsWith('svelte/')) return require(name);
         if (name.endsWith('/readRequests')) return { formatError: (e) => String(e) };
         if (name.endsWith('/notificationService.svelte')) return noopNotificationsStub;

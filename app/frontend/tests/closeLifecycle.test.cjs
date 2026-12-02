@@ -299,6 +299,7 @@ test('unsaved valid drafts in UniversalDatasheetGrid and ClassificationExplorer 
           };
         }
         if (name === 'svelte/internal/client') return client;
+        if (name === 'svelte/internal/init-operations') return {};
         if (name.startsWith('svelte/')) return require(name);
         if (name.endsWith('/readRequests')) return { ReadRequests: class { track(p) { return p; } cancelAll() {} } };
         if (name.endsWith('/universalDatasheetGrid')) return gridMod;
@@ -409,6 +410,7 @@ test('ProjectAdminWorkbench, ProjectMetadataPresets, RSidecarWorkbench, SIVIPare
           };
         }
         if (name === 'svelte/internal/client') return client;
+        if (name === 'svelte/internal/init-operations') return {};
         if (name.startsWith('svelte/')) return require(name);
         if (name.endsWith('/readRequests')) return { ReadRequests: class { track(p) { return p; } cancelAll() {} } };
         if (name.endsWith('/universalDatasheetGrid')) return gridMod;

@@ -440,6 +440,7 @@ test('CloudSyncWorkbench client rune actions are offline-first on mount, detach 
           };
         }
         if (name === 'svelte/internal/client') return client;
+        if (name === 'svelte/internal/init-operations') return {};
         if (name.startsWith('svelte/')) return require(name);
         if (name === './cloudSyncWorkbench') return cloudSync;
         throw new Error(`Unexpected module ${name}`);

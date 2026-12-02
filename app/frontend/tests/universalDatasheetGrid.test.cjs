@@ -282,6 +282,7 @@ test('UniversalDatasheetGrid preserves statusBanner across post-commit refreshTa
           return { onMount: fn => fn(), onDestroy: () => {}, untrack: client.untrack };
         }
         if (name === 'svelte/internal/client') return client;
+        if (name === 'svelte/internal/init-operations') return {};
         if (name.startsWith('svelte/')) return require(name);
         if (name.endsWith('/readRequests')) return { ReadRequests: class { track(p) { return p; } cancelAll() {} } };
         if (name.endsWith('/universalDatasheetGrid')) return grid;

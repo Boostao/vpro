@@ -265,6 +265,7 @@ test('client-compiled PictureMetadataEditor mounts with live PictureMetadataSess
     require(name) {
       if (name === 'svelte') return { untrack: client.untrack };
       if (name === 'svelte/internal/client') return client;
+      if (name === 'svelte/internal/init-operations') return {};
       if (name.startsWith('svelte/')) return require(name);
       if (name === './pictureMetadataEditor') return editor;
       throw new Error(`Unexpected PictureMetadataEditor dependency ${name}`);

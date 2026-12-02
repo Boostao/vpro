@@ -395,6 +395,7 @@ test('RSidecarWorkbench client actions detach Svelte 5 proxies via structuredClo
     require(name) {
       if (name === 'svelte') return { onDestroy: fn => destroyCallbacks.push(fn) };
       if (name === 'svelte/internal/client') return client;
+      if (name === 'svelte/internal/init-operations') return {};
       if (name.startsWith('svelte/')) return require(name);
       if (name === './rSidecarWorkbench') return wb;
       throw new Error(`Unexpected module ${name}`);
@@ -611,6 +612,7 @@ test('RSidecarWorkbench displays Climate Engine: Rscript Required (Unavailable) 
       require(name) {
         if (name === 'svelte') return { onDestroy: () => {} };
         if (name === 'svelte/internal/client') return client;
+        if (name === 'svelte/internal/init-operations') return {};
         if (name.startsWith('svelte/')) return require(name);
         if (name === './rSidecarWorkbench') return wb;
         throw new Error(`Unexpected module ${name}`);
