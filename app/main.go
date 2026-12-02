@@ -13,7 +13,6 @@ import (
 	lifecyclepkg "github.com/boostao/vpro/app/internal/lifecycle"
 	referencespkg "github.com/boostao/vpro/app/internal/references"
 	vprocorepkg "github.com/boostao/vpro/app/internal/vprocore"
-	"github.com/boostao/vpro/app/resources"
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/events"
 )
@@ -33,9 +32,6 @@ func resolveSpatialExtraDirs(lookup func(string) (string, bool), configured ...s
 		if trimmed := strings.TrimSpace(raw); trimmed != "" {
 			candidates = append(candidates, trimmed)
 		}
-	}
-	if repoRoot := resources.RepoRoot(); strings.TrimSpace(repoRoot) != "" {
-		candidates = append(candidates, filepath.Join(filepath.Dir(repoRoot), "spatial_assets"))
 	}
 	if exePath, err := os.Executable(); err == nil && strings.TrimSpace(exePath) != "" {
 		resolvedExe := exePath

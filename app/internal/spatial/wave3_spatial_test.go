@@ -2,9 +2,11 @@ package spatial
 
 import (
 	"bytes"
+	"compress/gzip"
 	"context"
 	"database/sql"
 	"encoding/base64"
+	"encoding/binary"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -13,12 +15,568 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/boostao/vpro/app/internal/vprocore/vprotest"
 	"github.com/boostao/vpro/app/resources"
 )
+
+type syntheticBenchmarkSpec struct {
+	city           string
+	lat            float64
+	lon            float64
+	bgcProps       map[string]string
+	ecosectionProp map[string]string
+	districtProps  map[string]string
+}
+
+var syntheticSpatialBenchmarks = []syntheticBenchmarkSpec{
+	{
+		city: "Prince George",
+		lat:  53.9171,
+		lon:  -122.7497,
+		bgcProps: map[string]string{
+			"BGC_LABEL": "SBS mk 1",
+			"MAP_LABEL": "SBSmk1",
+			"ZONE":      "SBS",
+			"SUBZONE":   "mk",
+			"VARIANT":   "1",
+			"PHASE":     "",
+			"ZONE_NAME": "Sub-Boreal Spruce",
+		},
+		ecosectionProp: map[string]string{
+			"ECOSECTION_CODE":       "NUL",
+			"ECOSECTION_NAME":       "Nechako Upland",
+			"PARENT_ECOREGION_CODE": "FAP",
+		},
+		districtProps: map[string]string{
+			"REGION_ORG_UNIT": "ROM",
+			"ORG_UNIT":        "DPG",
+			"DISTRICT_NAME":   "Prince George Natural Resource District",
+		},
+	},
+	{
+		city: "Victoria",
+		lat:  48.4284,
+		lon:  -123.3656,
+		bgcProps: map[string]string{
+			"BGC_LABEL": "CDF mm",
+			"MAP_LABEL": "CDFmm",
+			"ZONE":      "CDF",
+			"SUBZONE":   "mm",
+			"VARIANT":   "",
+			"PHASE":     "",
+			"ZONE_NAME": "Coastal Douglas-fir",
+		},
+		ecosectionProp: map[string]string{
+			"ECOSECTION_CODE":       "NAL",
+			"ECOSECTION_NAME":       "Nanaimo Lowland",
+			"PARENT_ECOREGION_CODE": "EVI",
+		},
+		districtProps: map[string]string{
+			"REGION_ORG_UNIT": "RWC",
+			"ORG_UNIT":        "DSI",
+			"DISTRICT_NAME":   "South Island Natural Resource District",
+		},
+	},
+	{
+		city: "Smithers",
+		lat:  54.7804,
+		lon:  -127.1743,
+		bgcProps: map[string]string{
+			"BGC_LABEL": "SBS dk",
+			"MAP_LABEL": "SBSdk",
+			"ZONE":      "SBS",
+			"SUBZONE":   "dk",
+			"VARIANT":   "",
+			"PHASE":     "",
+			"ZONE_NAME": "Sub-Boreal Spruce",
+		},
+		ecosectionProp: map[string]string{
+			"ECOSECTION_CODE":       "BUB",
+			"ECOSECTION_NAME":       "Bulkley Basin",
+			"PARENT_ECOREGION_CODE": "FAP",
+		},
+		districtProps: map[string]string{
+			"REGION_ORG_UNIT": "RSK",
+			"ORG_UNIT":        "DSS",
+			"DISTRICT_NAME":   "Skeena Stikine Natural Resource District",
+		},
+	},
+}
+
+type syntheticMVTFeature struct {
+	id         uint64
+	x0, y0     int64
+	x1, y1     int64
+	properties map[string]string
+}
+
+type syntheticMVTLayer struct {
+	name     string
+	extent   uint32
+	features []syntheticMVTFeature
+}
+
+type syntheticPMTilePayload struct {
+	tileID uint64
+	rawMVT []byte
+}
+
+func gzipDeterministicBytes(raw []byte) ([]byte, error) {
+	var buf bytes.Buffer
+	zw, err := gzip.NewWriterLevel(&buf, gzip.BestCompression)
+	if err != nil {
+		return nil, err
+	}
+	zw.Header.ModTime = time.Time{}
+	zw.Header.OS = 255
+	if _, err := zw.Write(raw); err != nil {
+		_ = zw.Close()
+		return nil, err
+	}
+	if err := zw.Close(); err != nil {
+		return nil, err
+	}
+	return buf.Bytes(), nil
+}
+
+func appendProtoBytesField(dst []byte, fieldNum uint64, payload []byte) []byte {
+	dst = binary.AppendUvarint(dst, (fieldNum<<3)|2)
+	dst = binary.AppendUvarint(dst, uint64(len(payload)))
+	return append(dst, payload...)
+}
+
+func appendProtoVarintField(dst []byte, fieldNum uint64, v uint64) []byte {
+	dst = binary.AppendUvarint(dst, (fieldNum<<3)|0)
+	return binary.AppendUvarint(dst, v)
+}
+
+func appendProtoPackedUint32Field(dst []byte, fieldNum uint64, vals []uint32) []byte {
+	var packed []byte
+	for _, v := range vals {
+		packed = binary.AppendUvarint(packed, uint64(v))
+	}
+	return appendProtoBytesField(dst, fieldNum, packed)
+}
+
+func encodeMVTZigZag(v int64) uint32 {
+	return uint32((v << 1) ^ (v >> 63))
+}
+
+func encodeSyntheticMVTTile(layers []syntheticMVTLayer) []byte {
+	var tileBuf []byte
+	for _, layer := range layers {
+		if len(layer.features) == 0 {
+			continue
+		}
+		extent := layer.extent
+		if extent == 0 {
+			extent = 4096
+		}
+		var keys []string
+		keyIdx := make(map[string]uint32)
+		var values []string
+		valIdx := make(map[string]uint32)
+
+		var rawFeatures [][]byte
+		for _, feat := range layer.features {
+			propKeys := make([]string, 0, len(feat.properties))
+			for k := range feat.properties {
+				propKeys = append(propKeys, k)
+			}
+			sort.Strings(propKeys)
+
+			tags := make([]uint32, 0, len(propKeys)*2)
+			for _, k := range propKeys {
+				v := feat.properties[k]
+				ki, ok := keyIdx[k]
+				if !ok {
+					ki = uint32(len(keys))
+					keys = append(keys, k)
+					keyIdx[k] = ki
+				}
+				vi, ok := valIdx[v]
+				if !ok {
+					vi = uint32(len(values))
+					values = append(values, v)
+					valIdx[v] = vi
+				}
+				tags = append(tags, ki, vi)
+			}
+
+			geom := []uint32{
+				(1 << 3) | 1, encodeMVTZigZag(feat.x0), encodeMVTZigZag(feat.y0), // MoveTo(1)
+				(3 << 3) | 2, // LineTo(3)
+				encodeMVTZigZag(feat.x1 - feat.x0), encodeMVTZigZag(0),
+				encodeMVTZigZag(0), encodeMVTZigZag(feat.y1 - feat.y0),
+				encodeMVTZigZag(feat.x0 - feat.x1), encodeMVTZigZag(0),
+				(1 << 3) | 7, // ClosePath(1)
+			}
+
+			var fb []byte
+			fb = appendProtoVarintField(fb, 1, feat.id)
+			fb = appendProtoPackedUint32Field(fb, 2, tags)
+			fb = appendProtoVarintField(fb, 3, 3) // POLYGON
+			fb = appendProtoPackedUint32Field(fb, 4, geom)
+			rawFeatures = append(rawFeatures, fb)
+		}
+
+		var lb []byte
+		lb = appendProtoVarintField(lb, 15, 2) // MVT v2.1
+		lb = appendProtoBytesField(lb, 1, []byte(layer.name))
+		for _, fb := range rawFeatures {
+			lb = appendProtoBytesField(lb, 2, fb)
+		}
+		for _, k := range keys {
+			lb = appendProtoBytesField(lb, 3, []byte(k))
+		}
+		for _, v := range values {
+			vb := appendProtoBytesField(nil, 1, []byte(v))
+			lb = appendProtoBytesField(lb, 4, vb)
+		}
+		lb = appendProtoVarintField(lb, 5, uint64(extent))
+
+		tileBuf = appendProtoBytesField(tileBuf, 3, lb)
+	}
+	return tileBuf
+}
+
+func projectSyntheticBoxToTile(lat, lon, halfDeg float64, z int, tx, ty uint64, extent uint32) (x0, y0, x1, y1 int64) {
+	n := float64(uint64(1) << uint(z))
+	ext := float64(extent)
+	toX := func(ln float64) float64 {
+		return ((ln+180.0)/360.0*n - float64(tx)) * ext
+	}
+	toY := func(lt float64) float64 {
+		rad := lt * math.Pi / 180.0
+		return ((1.0-math.Asinh(math.Tan(rad))/math.Pi)/2.0*n - float64(ty)) * ext
+	}
+	clamp := func(v float64) int64 {
+		iv := int64(math.Round(v))
+		if iv < 0 {
+			return 0
+		}
+		if iv > int64(extent) {
+			return int64(extent)
+		}
+		return iv
+	}
+	return clamp(math.Floor(toX(lon - halfDeg))),
+		clamp(math.Floor(toY(lat + halfDeg))),
+		clamp(math.Ceil(toX(lon + halfDeg))),
+		clamp(math.Ceil(toY(lat - halfDeg)))
+}
+
+func buildSyntheticPMTilesV3(minZoom, maxZoom uint8, metadataJSON string, tiles []syntheticPMTilePayload) ([]byte, error) {
+	sortedTiles := append([]syntheticPMTilePayload(nil), tiles...)
+	sort.Slice(sortedTiles, func(i, j int) bool {
+		return sortedTiles[i].tileID < sortedTiles[j].tileID
+	})
+
+	entries := make([]pmtilesDirEntry, 0, len(sortedTiles))
+	var tileData bytes.Buffer
+	for _, tp := range sortedTiles {
+		compTile, err := gzipDeterministicBytes(tp.rawMVT)
+		if err != nil {
+			return nil, err
+		}
+		entries = append(entries, pmtilesDirEntry{
+			tileID:    tp.tileID,
+			offset:    uint64(tileData.Len()),
+			length:    uint32(len(compTile)),
+			runLength: 1,
+		})
+		tileData.Write(compTile)
+	}
+
+	var rawDir []byte
+	rawDir = binary.AppendUvarint(rawDir, uint64(len(entries)))
+	var prevID uint64
+	for i, e := range entries {
+		delta := e.tileID
+		if i > 0 {
+			delta = e.tileID - prevID
+		}
+		rawDir = binary.AppendUvarint(rawDir, delta)
+		prevID = e.tileID
+	}
+	for _, e := range entries {
+		rawDir = binary.AppendUvarint(rawDir, uint64(e.runLength))
+	}
+	for _, e := range entries {
+		rawDir = binary.AppendUvarint(rawDir, uint64(e.length))
+	}
+	for i, e := range entries {
+		if i > 0 && e.offset == entries[i-1].offset+uint64(entries[i-1].length) {
+			rawDir = binary.AppendUvarint(rawDir, 0)
+		} else {
+			rawDir = binary.AppendUvarint(rawDir, e.offset+1)
+		}
+	}
+
+	compDir, err := gzipDeterministicBytes(rawDir)
+	if err != nil {
+		return nil, err
+	}
+	compMeta, err := gzipDeterministicBytes([]byte(metadataJSON))
+	if err != nil {
+		return nil, err
+	}
+
+	rootOff := uint64(127)
+	rootLen := uint64(len(compDir))
+	metaOff := rootOff + rootLen
+	metaLen := uint64(len(compMeta))
+	leafOff := metaOff + metaLen
+	leafLen := uint64(0)
+	dataOff := leafOff
+	dataLen := uint64(tileData.Len())
+
+	var hdr [127]byte
+	copy(hdr[0:7], "PMTiles")
+	hdr[7] = 3
+	binary.LittleEndian.PutUint64(hdr[8:16], rootOff)
+	binary.LittleEndian.PutUint64(hdr[16:24], rootLen)
+	binary.LittleEndian.PutUint64(hdr[24:32], metaOff)
+	binary.LittleEndian.PutUint64(hdr[32:40], metaLen)
+	binary.LittleEndian.PutUint64(hdr[40:48], leafOff)
+	binary.LittleEndian.PutUint64(hdr[48:56], leafLen)
+	binary.LittleEndian.PutUint64(hdr[56:64], dataOff)
+	binary.LittleEndian.PutUint64(hdr[64:72], dataLen)
+	binary.LittleEndian.PutUint64(hdr[72:80], uint64(len(entries)))
+	binary.LittleEndian.PutUint64(hdr[80:88], uint64(len(entries)))
+	binary.LittleEndian.PutUint64(hdr[88:96], uint64(len(entries)))
+	hdr[96] = 1 // clustered
+	hdr[97] = 2 // internalCompression = gzip
+	hdr[98] = 2 // tileCompression = gzip
+	hdr[99] = 1 // tileType = MVT
+	hdr[100] = minZoom
+	hdr[101] = maxZoom
+	putInt32LE := func(dst []byte, v int32) {
+		binary.LittleEndian.PutUint32(dst, uint32(v))
+	}
+	putInt32LE(hdr[102:106], -1390632040)
+	putInt32LE(hdr[106:110], 483000000)
+	putInt32LE(hdr[110:114], -1140541370)
+	putInt32LE(hdr[114:118], 600047790)
+	hdr[118] = 6
+	putInt32LE(hdr[119:123], -1230000000)
+	putInt32LE(hdr[123:127], 530000000)
+
+	out := make([]byte, 0, 127+len(compDir)+len(compMeta)+tileData.Len())
+	out = append(out, hdr[:]...)
+	out = append(out, compDir...)
+	out = append(out, compMeta...)
+	out = append(out, tileData.Bytes()...)
+	return out, nil
+}
+
+func buildSyntheticTestPMTilesFixtures() (bgcArchive, adminArchive []byte, err error) {
+	const (
+		minZ    = 3
+		maxZ    = 10
+		extent  = uint32(4096)
+		halfDeg = 0.04
+	)
+
+	type tileKey struct {
+		z      int
+		tx, ty uint64
+	}
+	type tileBucket struct {
+		tileID       uint64
+		bgcFeatures  []syntheticMVTFeature
+		ecoFeatures  []syntheticMVTFeature
+		distFeatures []syntheticMVTFeature
+	}
+
+	buckets := make(map[tileKey]*tileBucket)
+	var keys []tileKey
+	for z := minZ; z <= maxZ; z++ {
+		for idx, bm := range syntheticSpatialBenchmarks {
+			tx, ty, _, _ := LatLonToWebMercatorTile(bm.lat, bm.lon, z, extent)
+			tk := tileKey{z: z, tx: tx, ty: ty}
+			b, ok := buckets[tk]
+			if !ok {
+				b = &tileBucket{tileID: ZXYToPMTilesHilbertID(z, tx, ty)}
+				buckets[tk] = b
+				keys = append(keys, tk)
+			}
+			x0, y0, x1, y1 := projectSyntheticBoxToTile(bm.lat, bm.lon, halfDeg, z, tx, ty, extent)
+			featID := uint64(idx + 1)
+			b.bgcFeatures = append(b.bgcFeatures, syntheticMVTFeature{
+				id: featID, x0: x0, y0: y0, x1: x1, y1: y1, properties: bm.bgcProps,
+			})
+			b.ecoFeatures = append(b.ecoFeatures, syntheticMVTFeature{
+				id: featID, x0: x0, y0: y0, x1: x1, y1: y1, properties: bm.ecosectionProp,
+			})
+			b.distFeatures = append(b.distFeatures, syntheticMVTFeature{
+				id: featID, x0: x0, y0: y0, x1: x1, y1: y1, properties: bm.districtProps,
+			})
+		}
+	}
+
+	bgcTiles := make([]syntheticPMTilePayload, 0, len(keys))
+	adminTiles := make([]syntheticPMTilePayload, 0, len(keys))
+	for _, tk := range keys {
+		b := buckets[tk]
+		bgcTiles = append(bgcTiles, syntheticPMTilePayload{
+			tileID: b.tileID,
+			rawMVT: encodeSyntheticMVTTile([]syntheticMVTLayer{
+				{name: "bgc", extent: extent, features: b.bgcFeatures},
+			}),
+		})
+		adminTiles = append(adminTiles, syntheticPMTilePayload{
+			tileID: b.tileID,
+			rawMVT: encodeSyntheticMVTTile([]syntheticMVTLayer{
+				{name: "ecosections", extent: extent, features: b.ecoFeatures},
+				{name: "nr_districts", extent: extent, features: b.distFeatures},
+			}),
+		})
+	}
+
+	const bgcMeta = `{"name":"bc-bgc-v13.pmtiles","description":"Synthetic z3..z10 BC BGC v13 test fixture","format":"pbf","type":"overlay","version":"2","vector_layers":[{"id":"bgc","minzoom":3,"maxzoom":10,"fields":{"BGC_LABEL":"String","MAP_LABEL":"String","PHASE":"String","SUBZONE":"String","VARIANT":"String","ZONE":"String","ZONE_NAME":"String"}}]}`
+	const adminMeta = `{"name":"bc-admin-ecosections-districts.pmtiles","description":"Synthetic z3..z10 BC ecosections and natural resource districts test fixture","format":"pbf","type":"overlay","version":"2","vector_layers":[{"id":"ecosections","minzoom":3,"maxzoom":10,"fields":{"ECOSECTION_CODE":"String","ECOSECTION_NAME":"String","PARENT_ECOREGION_CODE":"String"}},{"id":"nr_districts","minzoom":3,"maxzoom":10,"fields":{"DISTRICT_NAME":"String","ORG_UNIT":"String","REGION_ORG_UNIT":"String"}}]}`
+
+	bgcArchive, err = buildSyntheticPMTilesV3(minZ, maxZ, bgcMeta, bgcTiles)
+	if err != nil {
+		return nil, nil, err
+	}
+	adminArchive, err = buildSyntheticPMTilesV3(minZ, maxZ, adminMeta, adminTiles)
+	if err != nil {
+		return nil, nil, err
+	}
+	return bgcArchive, adminArchive, nil
+}
+
+func TestSyntheticPMTilesFixturesDeterministicRoundTrip(t *testing.T) {
+	bgc1, admin1, err := buildSyntheticTestPMTilesFixtures()
+	if err != nil {
+		t.Fatalf("buildSyntheticTestPMTilesFixtures (pass 1): %v", err)
+	}
+	bgc2, admin2, err := buildSyntheticTestPMTilesFixtures()
+	if err != nil {
+		t.Fatalf("buildSyntheticTestPMTilesFixtures (pass 2): %v", err)
+	}
+	if !bytes.Equal(bgc1, bgc2) || !bytes.Equal(admin1, admin2) {
+		t.Fatalf("synthetic PMTiles builder is not deterministic across runs")
+	}
+	totalBytes := len(bgc1) + len(admin1)
+	if totalBytes >= 25*1024 {
+		t.Fatalf("synthetic PMTiles test fixtures total %d bytes, want < 25600 bytes", totalBytes)
+	}
+	if len(bgc1) <= 1024 || len(admin1) <= 1024 {
+		t.Fatalf("synthetic PMTiles test fixtures unexpectedly tiny: bgc=%d admin=%d", len(bgc1), len(admin1))
+	}
+
+	bgcPath := filepath.Join("testdata", PMTilesBGCArchiveName)
+	adminPath := filepath.Join("testdata", PMTilesAdminArchiveName)
+	if os.Getenv("VPRO_REGENERATE_SPATIAL_TESTDATA") == "1" {
+		if err := os.MkdirAll("testdata", 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(bgcPath, bgc1, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(adminPath, admin1, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	diskBGC, err := os.ReadFile(bgcPath)
+	if err != nil {
+		t.Fatalf("read committed %s: %v", bgcPath, err)
+	}
+	diskAdmin, err := os.ReadFile(adminPath)
+	if err != nil {
+		t.Fatalf("read committed %s: %v", adminPath, err)
+	}
+	if !bytes.Equal(diskBGC, bgc1) {
+		t.Fatalf("committed %s drifted from deterministic Go builder (run with VPRO_REGENERATE_SPATIAL_TESTDATA=1 to regenerate)", bgcPath)
+	}
+	if !bytes.Equal(diskAdmin, admin1) {
+		t.Fatalf("committed %s drifted from deterministic Go builder (run with VPRO_REGENERATE_SPATIAL_TESTDATA=1 to regenerate)", adminPath)
+	}
+
+	for _, tc := range []struct {
+		name string
+		path string
+	}{
+		{PMTilesBGCArchiveName, bgcPath},
+		{PMTilesAdminArchiveName, adminPath},
+	} {
+		_, _, minZ, maxZ, vErr := validatePMTilesArchiveFile(tc.path)
+		if vErr != nil {
+			t.Fatalf("validatePMTilesArchiveFile(%s): %v", tc.name, vErr)
+		}
+		if minZ != 3 || maxZ != 10 {
+			t.Fatalf("%s zoom range = z%d..z%d, want z3..z10", tc.name, minZ, maxZ)
+		}
+	}
+
+	// Verify z3..z10 tile decoding and exact point-in-polygon at every zoom level.
+	bgcRdr, err := openPMTilesReaderFromFile(bgcPath)
+	if err != nil {
+		t.Fatalf("openPMTilesReaderFromFile(%s): %v", bgcPath, err)
+	}
+	defer bgcRdr.Close()
+	adminRdr, err := openPMTilesReaderFromFile(adminPath)
+	if err != nil {
+		t.Fatalf("openPMTilesReaderFromFile(%s): %v", adminPath, err)
+	}
+	defer adminRdr.Close()
+
+	for z := 3; z <= 10; z++ {
+		for _, bm := range syntheticSpatialBenchmarks {
+			tx, ty, px, py := LatLonToWebMercatorTile(bm.lat, bm.lon, z, 4096)
+			tileID := ZXYToPMTilesHilbertID(z, tx, ty)
+
+			bgcLayers, ok, err := bgcRdr.getDecodedTileByID(tileID)
+			if err != nil || !ok || bgcLayers["bgc"] == nil {
+				t.Fatalf("z=%d %s missing bgc tile: ok=%v err=%v", z, bm.city, ok, err)
+			}
+			matchedBGC := false
+			for _, feat := range bgcLayers["bgc"].features {
+				if PointInMVTPolygonRings(px, py, feat.rings) && stringProp(feat.properties, "MAP_LABEL") == bm.bgcProps["MAP_LABEL"] {
+					matchedBGC = true
+					break
+				}
+			}
+			if !matchedBGC {
+				t.Fatalf("z=%d %s point (%.1f, %.1f) did not hit expected bgc polygon %s", z, bm.city, px, py, bm.bgcProps["MAP_LABEL"])
+			}
+
+			adminLayers, ok, err := adminRdr.getDecodedTileByID(tileID)
+			if err != nil || !ok || adminLayers["ecosections"] == nil || adminLayers["nr_districts"] == nil {
+				t.Fatalf("z=%d %s missing admin layers: ok=%v err=%v", z, bm.city, ok, err)
+			}
+			matchedEco := false
+			for _, feat := range adminLayers["ecosections"].features {
+				if PointInMVTPolygonRings(px, py, feat.rings) && stringProp(feat.properties, "ECOSECTION_CODE") == bm.ecosectionProp["ECOSECTION_CODE"] {
+					matchedEco = true
+					break
+				}
+			}
+			if !matchedEco {
+				t.Fatalf("z=%d %s point did not hit expected ecosection %s", z, bm.city, bm.ecosectionProp["ECOSECTION_CODE"])
+			}
+			matchedDist := false
+			for _, feat := range adminLayers["nr_districts"].features {
+				if PointInMVTPolygonRings(px, py, feat.rings) && stringProp(feat.properties, "ORG_UNIT") == bm.districtProps["ORG_UNIT"] {
+					matchedDist = true
+					break
+				}
+			}
+			if !matchedDist {
+				t.Fatalf("z=%d %s point did not hit expected nr_district %s", z, bm.city, bm.districtProps["ORG_UNIT"])
+			}
+		}
+	}
+}
 
 func TestWave3PMTilesHTTPByteRangeAndManifest(t *testing.T) {
 	fallbackHit := false
@@ -92,22 +650,40 @@ func TestWave3PMTilesHTTPByteRangeAndManifest(t *testing.T) {
 		t.Fatalf("unexpected fresh manifest: %+v", freshManifest)
 	}
 
-	// 4. Full-res extraDirs resolution if staged via VPRO_SPATIAL_ASSETS_DIR or bundle dirs
-	extraDirs := ResolveSpatialExtraDirs()
-	for _, dir := range extraDirs {
-		if info, err := os.Stat(filepath.Join(dir, PMTilesBGCArchiveName)); err == nil && info.Size() > 1024 {
-			fullHandler := NewPMTilesAssetHandler(fallback, "", dir)
-			fullReq := httptest.NewRequest(http.MethodGet, "/maps/bc-bgc-v13.pmtiles", nil)
-			fullReq.Header.Set("Range", "bytes=0-126")
-			fullRec := httptest.NewRecorder()
-			fullHandler.ServeHTTP(fullRec, fullReq)
-			if fullRec.Code != http.StatusPartialContent || fullRec.Header().Get("X-VPro-PMTiles-Source") != "extraDir" {
-				t.Fatalf("expected extraDir full-res PMTiles 206, got code=%d src=%q", fullRec.Code, fullRec.Header().Get("X-VPro-PMTiles-Source"))
-			}
-			if fullRec.Body.Bytes()[101] != 10 {
-				t.Fatalf("expected maxZoom=10 in bc-bgc-v13.pmtiles header, got %d", fullRec.Body.Bytes()[101])
-			}
-			break
+	// 4. Hermetic full-res extraDir serving using committed synthetic z3..z10 testdata fixtures (never skipped)
+	testdataDir := filepath.Join("testdata")
+	fullHandler := NewPMTilesAssetHandler(fallback, "", testdataDir)
+	for _, archiveName := range []string{PMTilesBGCArchiveName, PMTilesAdminArchiveName} {
+		fullReq := httptest.NewRequest(http.MethodGet, "/maps/"+archiveName, nil)
+		fullReq.Header.Set("Range", "bytes=0-126")
+		fullRec := httptest.NewRecorder()
+		fullHandler.ServeHTTP(fullRec, fullReq)
+		if fullRec.Code != http.StatusPartialContent || fullRec.Header().Get("X-VPro-PMTiles-Source") != "extraDir" {
+			t.Fatalf("%s: expected extraDir full-res PMTiles 206, got code=%d src=%q", archiveName, fullRec.Code, fullRec.Header().Get("X-VPro-PMTiles-Source"))
+		}
+		hdrSlice := fullRec.Body.Bytes()
+		if len(hdrSlice) != 127 || string(hdrSlice[:7]) != "PMTiles" || hdrSlice[7] != 3 {
+			t.Fatalf("%s: unexpected 127-byte PMTiles header slice: len=%d", archiveName, len(hdrSlice))
+		}
+		if hdrSlice[100] != 3 || hdrSlice[101] != 10 {
+			t.Fatalf("%s: expected z3..z10 in PMTiles header, got z%d..z%d", archiveName, hdrSlice[100], hdrSlice[101])
+		}
+	}
+
+	fullManReq := httptest.NewRequest(http.MethodGet, "/maps/manifest.json", nil)
+	fullManRec := httptest.NewRecorder()
+	fullHandler.ServeHTTP(fullManRec, fullManReq)
+	if fullManRec.Code != http.StatusOK {
+		t.Fatalf("full manifest status = %d, want 200", fullManRec.Code)
+	}
+	var fullManifest PMTilesManifest
+	if err := json.Unmarshal(fullManRec.Body.Bytes(), &fullManifest); err != nil {
+		t.Fatalf("unmarshal full manifest: %v", err)
+	}
+	for _, archiveName := range []string{PMTilesBGCArchiveName, PMTilesAdminArchiveName} {
+		st := fullManifest.Archives[archiveName]
+		if !st.Available || !st.FullResolution || st.FallbackOverview || st.Source != "extraDir" || st.MinZoom != 3 || st.MaxZoom != 10 {
+			t.Fatalf("unexpected full manifest status for %s: %+v", archiveName, st)
 		}
 	}
 
@@ -210,21 +786,15 @@ func TestWave3NAD83GeodesyAndBCGSMapSheets(t *testing.T) {
 }
 
 func TestWave3SuggestSpatialAttributesFullResAndEmbeddedOverview(t *testing.T) {
-	// Test both full-resolution (z=10) and embedded-overview-only (z=6) attributors!
+	// Hermetically test BOTH embedded-overview-z6 and full-res-z10 attributors on every run.
+	testdataDir := filepath.Join("testdata")
 	attributors := []struct {
-		label string
-		attr  *PMTilesAttributor
+		label         string
+		attr          *PMTilesAttributor
+		expectFullRes bool
 	}{
-		{"embedded-overview-z6", NewPMTilesAttributor("")},
-	}
-	for _, dir := range ResolveSpatialExtraDirs() {
-		if _, err := os.Stat(filepath.Join(dir, PMTilesBGCArchiveName)); err == nil {
-			attributors = append(attributors, struct {
-				label string
-				attr  *PMTilesAttributor
-			}{"full-res-z10", NewPMTilesAttributor("", dir)})
-			break
-		}
+		{"embedded-overview-z6", NewPMTilesAttributor(""), false},
+		{"full-res-z10", NewPMTilesAttributor("", testdataDir), true},
 	}
 	defer func() {
 		for _, a := range attributors {
@@ -232,30 +802,43 @@ func TestWave3SuggestSpatialAttributesFullResAndEmbeddedOverview(t *testing.T) {
 		}
 	}()
 
-	benchmarks := []struct {
-		city     string
-		lat, lon float64
-		wantZone string
-	}{
-		{"Prince George", 53.9171, -122.7497, "SBS"},
-		{"Victoria", 48.4284, -123.3656, "CDF"},
-		{"Smithers", 54.7804, -127.1743, "SBS"},
-	}
-
 	for _, a := range attributors {
-		for _, bm := range benchmarks {
+		for _, bm := range syntheticSpatialBenchmarks {
 			sug, err := a.attr.SuggestSpatialAttributes(bm.lat, bm.lon)
 			if err != nil {
 				t.Fatalf("[%s] %s SuggestSpatialAttributes error: %v", a.label, bm.city, err)
 			}
-			if sug.Zone != bm.wantZone {
-				t.Fatalf("[%s] %s Zone = %q (GISBGC=%q), want %q", a.label, bm.city, sug.Zone, sug.GISBGC, bm.wantZone)
+			wantZone := bm.bgcProps["ZONE"]
+			if sug.Zone != wantZone {
+				t.Fatalf("[%s] %s Zone = %q (GISBGC=%q), want %q", a.label, bm.city, sug.Zone, sug.GISBGC, wantZone)
 			}
 			if sug.GISBGC == "" || sug.Ecosection == "" || len(sug.FSRegionDistrict) != 7 || !strings.Contains(sug.FSRegionDistrict, ".") {
 				t.Fatalf("[%s] %s incomplete admin/BGC suggestion: %+v", a.label, bm.city, sug)
 			}
 			if sug.ProvinceStateTerritory != "BC" || sug.ExpectedElevationMaxM == nil {
 				t.Fatalf("[%s] %s expected Province=BC and elevation bounds, got %+v", a.label, bm.city, sug)
+			}
+			if a.expectFullRes {
+				wantDistrict := bm.districtProps["REGION_ORG_UNIT"] + "." + bm.districtProps["ORG_UNIT"]
+				if sug.BGCZoom != 10 || sug.BGCSource != PMTilesBGCArchiveName {
+					t.Fatalf("[%s] %s expected BGCZoom=10 BGCSource=%q, got zoom=%d src=%q", a.label, bm.city, PMTilesBGCArchiveName, sug.BGCZoom, sug.BGCSource)
+				}
+				if sug.AdminZoom != 10 || sug.AdminSource != PMTilesAdminArchiveName {
+					t.Fatalf("[%s] %s expected AdminZoom=10 AdminSource=%q, got zoom=%d src=%q", a.label, bm.city, PMTilesAdminArchiveName, sug.AdminZoom, sug.AdminSource)
+				}
+				if sug.GISBGC != bm.bgcProps["MAP_LABEL"] || sug.BGCLabel != bm.bgcProps["BGC_LABEL"] || sug.SubZone != bm.bgcProps["SUBZONE"] || sug.Variant != bm.bgcProps["VARIANT"] || sug.ZoneName != bm.bgcProps["ZONE_NAME"] {
+					t.Fatalf("[%s] %s BGC attributes mismatch: got %+v", a.label, bm.city, sug)
+				}
+				if sug.Ecosection != bm.ecosectionProp["ECOSECTION_CODE"] || sug.FSRegionDistrict != wantDistrict {
+					t.Fatalf("[%s] %s admin attributes mismatch: got eco=%q dist=%q, want eco=%q dist=%q", a.label, bm.city, sug.Ecosection, sug.FSRegionDistrict, bm.ecosectionProp["ECOSECTION_CODE"], wantDistrict)
+				}
+			} else {
+				if sug.BGCZoom <= 0 || sug.BGCZoom > 6 || sug.BGCSource != PMTilesOverviewArchiveName {
+					t.Fatalf("[%s] %s expected embedded overview BGC z<=6 src=%q, got zoom=%d src=%q", a.label, bm.city, PMTilesOverviewArchiveName, sug.BGCZoom, sug.BGCSource)
+				}
+				if sug.AdminZoom <= 0 || sug.AdminZoom > 6 || sug.AdminSource != PMTilesOverviewArchiveName {
+					t.Fatalf("[%s] %s expected embedded overview Admin z<=6 src=%q, got zoom=%d src=%q", a.label, bm.city, PMTilesOverviewArchiveName, sug.AdminZoom, sug.AdminSource)
+				}
 			}
 		}
 	}
@@ -273,8 +856,9 @@ func TestWave3FlatGeobufWorkbenchAuditStampAndAOIToSU(t *testing.T) {
 	`)
 
 	ctx := context.Background()
-	extraDirs := ResolveSpatialExtraDirs()
-	attr := NewPMTilesAttributor("", extraDirs...)
+	testdataDir := filepath.Join("testdata")
+	extraDirs := []string{testdataDir}
+	attr := NewPMTilesAttributor("", testdataDir)
 	defer attr.Close()
 
 	// 1. Workbench GeoArrow Payload
@@ -351,7 +935,7 @@ func TestWave3FlatGeobufWorkbenchAuditStampAndAOIToSU(t *testing.T) {
 		WHERE CAST(e.PlotNumber AS BLOB)=CAST('00337' AS BLOB)`).Scan(&lon, &utmZone, &eco, &dist, &mapSheet, &gisBGC, &gisVer); err != nil {
 		t.Fatalf("query stamped 00337: %v", err)
 	}
-	if lon >= 0 || utmZone != "10" || eco == "" || len(dist) != 7 || !strings.HasPrefix(gisBGC, "SBS") || gisVer != 13 || !strings.HasPrefix(mapSheet, "093G") {
+	if lon >= 0 || utmZone != "10" || eco != "NUL" || dist != "ROM.DPG" || gisBGC != "SBSmk1" || gisVer != 13 || !strings.HasPrefix(mapSheet, "093G") {
 		t.Fatalf("unexpected stamped values on 00337: lon=%v utm=%q eco=%q dist=%q sheet=%q gis=%q ver=%d", lon, utmZone, eco, dist, mapSheet, gisBGC, gisVer)
 	}
 	var auditCnt int

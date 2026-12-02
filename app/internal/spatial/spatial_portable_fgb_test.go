@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -14,33 +15,60 @@ func TestPortableSpatialAssetsDirAnd71kFlatGeobufPrealloc(t *testing.T) {
 	if err := os.MkdirAll(fakeRepo, 0o755); err != nil {
 		t.Fatal(err)
 	}
-
-	// 1. When neither env var nor sibling spatial_assets exists, resolveSpatialAssetsDir returns "".
-	if got := resolveSpatialAssetsDir(func(string) string { return "" }, fakeRepo); got != "" {
-		t.Fatalf("expected empty dir when no spatial_assets exists, got %q", got)
-	}
-
-	// 2. When sibling spatial_assets exists next to repo root (or worktree parent), it is discovered portably.
-	sibAssets := filepath.Join(tmpRoot, "spatial_assets")
-	if err := os.MkdirAll(sibAssets, 0o755); err != nil {
+	legacySibling := filepath.Join(tmpRoot, strings.Join([]string{"spatial", "assets"}, "_"))
+	if err := os.MkdirAll(legacySibling, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if got := resolveSpatialAssetsDir(func(string) string { return "" }, fakeRepo); got != sibAssets {
-		t.Fatalf("expected sibling spatial_assets %q, got %q", sibAssets, got)
+
+	// 1. When VPRO_SPATIAL_ASSETS_DIR is unset, neither sibling directories next to a repo
+	// nor host home directories are auto-discovered.
+	t.Setenv(SpatialAssetsEnvVar, "")
+	t.Chdir(fakeRepo)
+
+	if got := resolveSpatialAssetsDir(func(string) string { return "" }); got != "" {
+		t.Fatalf("expected empty dir when %s is unset, got %q", SpatialAssetsEnvVar, got)
+	}
+	if got := ResolveDefaultSpatialAssetsDir(); got != "" {
+		t.Fatalf("expected ResolveDefaultSpatialAssetsDir() == \"\" when %s is unset (must not auto-discover sibling or home directories), got %q", SpatialAssetsEnvVar, got)
+	}
+	for _, dir := range ResolveSpatialExtraDirs() {
+		if dir == legacySibling {
+			t.Fatalf("ResolveSpatialExtraDirs() must not auto-discover sibling directory %q", legacySibling)
+		}
 	}
 
-	// 3. Explicit VPRO_SPATIAL_ASSETS_DIR overrides sibling discovery when directory exists.
-	customAssets := filepath.Join(t.TempDir(), "custom_spatial")
-	if err := os.MkdirAll(customAssets, 0o755); err != nil {
-		t.Fatal(err)
+	// 2. Explicit VPRO_SPATIAL_ASSETS_DIR (including filepath.SplitList) and configured dirs ARE honored in strict order.
+	customAssetsA := filepath.Join(t.TempDir(), "custom_spatial_a")
+	customAssetsB := filepath.Join(t.TempDir(), "custom_spatial_b")
+	configuredAssets := filepath.Join(t.TempDir(), "configured_spatial")
+	missingAssets := filepath.Join(t.TempDir(), "does_not_exist")
+	for _, d := range []string{customAssetsA, customAssetsB, configuredAssets} {
+		if err := os.MkdirAll(d, 0o755); err != nil {
+			t.Fatal(err)
+		}
 	}
 	if got := resolveSpatialAssetsDir(func(k string) string {
-		if k == "VPRO_SPATIAL_ASSETS_DIR" {
-			return customAssets
+		if k == SpatialAssetsEnvVar {
+			return customAssetsA
 		}
 		return ""
-	}, fakeRepo); got != customAssets {
-		t.Fatalf("expected VPRO_SPATIAL_ASSETS_DIR override %q, got %q", customAssets, got)
+	}); got != customAssetsA {
+		t.Fatalf("expected %s override %q, got %q", SpatialAssetsEnvVar, customAssetsA, got)
+	}
+
+	envList := strings.Join([]string{missingAssets, customAssetsA, customAssetsB, customAssetsA}, string(filepath.ListSeparator))
+	t.Setenv(SpatialAssetsEnvVar, envList)
+	if got := ResolveDefaultSpatialAssetsDir(); got != customAssetsA {
+		t.Fatalf("expected ResolveDefaultSpatialAssetsDir() to return first existing dir %q from SplitList, got %q", customAssetsA, got)
+	}
+	extraDirs := ResolveSpatialExtraDirs(configuredAssets, missingAssets, customAssetsA)
+	if len(extraDirs) < 3 || extraDirs[0] != customAssetsA || extraDirs[1] != customAssetsB || extraDirs[2] != configuredAssets {
+		t.Fatalf("unexpected ResolveSpatialExtraDirs() precedence order: got %v, want prefix [%q %q %q]", extraDirs, customAssetsA, customAssetsB, configuredAssets)
+	}
+	for _, d := range extraDirs {
+		if d == legacySibling || d == missingAssets {
+			t.Fatalf("ResolveSpatialExtraDirs() included disallowed or missing dir %q in %v", d, extraDirs)
+		}
 	}
 
 	// 4. FlatGeobuf encoding of 71,567 plots must pre-size buffers (minimal heap allocs) and finish well under < 500 ms.

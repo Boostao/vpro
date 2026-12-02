@@ -183,10 +183,10 @@ func validatePMTilesArchiveFile(path string) (sizeBytes int64, modTime time.Time
 	return info.Size(), info.ModTime().UTC(), minZ, maxZ, nil
 }
 
-// ResolveSpatialExtraDirs discovers optional offline PMTiles directories from
-// VPRO_SPATIAL_ASSETS_DIR, optional configured paths (e.g. config.yml),
-// sibling developer spatial_assets (when present), and read-only bundle resource
-// locations adjacent to os.Executable().
+// ResolveSpatialExtraDirs discovers optional offline PMTiles directories strictly from
+// VPRO_SPATIAL_ASSETS_DIR (supporting filepath.SplitList), optional configured paths
+// (e.g. config.yml Spatial.AssetsDir), and read-only bundle resource locations adjacent
+// to os.Executable().
 func ResolveSpatialExtraDirs(configured ...string) []string {
 	var candidates []string
 	if envVal := strings.TrimSpace(os.Getenv(SpatialAssetsEnvVar)); envVal != "" {
@@ -200,9 +200,6 @@ func ResolveSpatialExtraDirs(configured ...string) []string {
 		if trimmed := strings.TrimSpace(raw); trimmed != "" {
 			candidates = append(candidates, trimmed)
 		}
-	}
-	if def := ResolveDefaultSpatialAssetsDir(); def != "" {
-		candidates = append(candidates, def)
 	}
 	if exePath, err := os.Executable(); err == nil && strings.TrimSpace(exePath) != "" {
 		resolvedExe := exePath

@@ -13,8 +13,6 @@ import (
 	"sort"
 	"strings"
 	"sync"
-
-	"github.com/boostao/vpro/app/resources"
 )
 
 const (
@@ -22,45 +20,36 @@ const (
 	CurrentBECGISVersion = 13
 )
 
-// DefaultSpatialAssetsDir resolves VPRO_SPATIAL_ASSETS_DIR or sibling spatial_assets dynamically across Linux, Windows, and macOS.
+// DefaultSpatialAssetsDir resolves VPRO_SPATIAL_ASSETS_DIR dynamically across Linux, Windows, and macOS.
 var DefaultSpatialAssetsDir = ResolveDefaultSpatialAssetsDir()
 
-func resolveSpatialAssetsDir(getenv func(string) string, repoRoot string) string {
-	if getenv != nil {
-		if envDir := strings.TrimSpace(getenv(SpatialAssetsEnvVar)); envDir != "" {
-			cleaned := filepath.Clean(envDir)
-			if info, err := os.Stat(cleaned); err == nil && info.IsDir() {
-				return cleaned
-			}
-		}
+func resolveSpatialAssetsDir(getenv func(string) string) string {
+	if getenv == nil {
+		return ""
 	}
-	if strings.TrimSpace(repoRoot) != "" {
-		parent := filepath.Dir(filepath.Clean(repoRoot))
-		candidates := []string{filepath.Join(parent, "spatial_assets")}
-		if strings.HasSuffix(strings.ToLower(filepath.Base(parent)), ".worktrees") {
-			candidates = append(candidates, filepath.Join(filepath.Dir(parent), "spatial_assets"))
+	envVal := strings.TrimSpace(getenv(SpatialAssetsEnvVar))
+	if envVal == "" {
+		return ""
+	}
+	for _, item := range filepath.SplitList(envVal) {
+		trimmed := strings.TrimSpace(item)
+		if trimmed == "" {
+			continue
 		}
-		for _, cand := range candidates {
-			if info, err := os.Stat(cand); err == nil && info.IsDir() {
-				return cand
-			}
+		cleaned := filepath.Clean(trimmed)
+		if cleaned == "" || cleaned == "." {
+			continue
+		}
+		if info, err := os.Stat(cleaned); err == nil && info.IsDir() {
+			return cleaned
 		}
 	}
 	return ""
 }
 
-// ResolveDefaultSpatialAssetsDir resolves VPRO_SPATIAL_ASSETS_DIR, sibling spatial_assets, or ~/Work/spatial_assets.
+// ResolveDefaultSpatialAssetsDir resolves VPRO_SPATIAL_ASSETS_DIR if set to an existing directory, else "".
 func ResolveDefaultSpatialAssetsDir() string {
-	if resolved := resolveSpatialAssetsDir(os.Getenv, resources.RepoRoot()); resolved != "" {
-		return resolved
-	}
-	if home, err := os.UserHomeDir(); err == nil && strings.TrimSpace(home) != "" {
-		cand := filepath.Join(home, "Work", "spatial_assets")
-		if info, statErr := os.Stat(cand); statErr == nil && info.IsDir() {
-			return cand
-		}
-	}
-	return ""
+	return resolveSpatialAssetsDir(os.Getenv)
 }
 
 type pmtilesHeaderV3 struct {
