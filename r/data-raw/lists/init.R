@@ -1,4 +1,4 @@
-accdb_path <- file.path(getwd(), "../VPRO_ACCESS/VPro64/VLists.accda")
+accdb_path <- if (isTRUE(validate)) resolve_fixture_path("vlists_accda") else NULL
 
 # Assuming working directory is the root of the project vpro.git
 workdir <- file.path(getwd(), "data-raw/lists")

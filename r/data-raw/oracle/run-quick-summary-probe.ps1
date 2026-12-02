@@ -1,10 +1,20 @@
+param(
+  [Parameter(Mandatory = $false)]
+  [string]$SourceDirectory = $env:VPRO_ORACLE_VPRO64_DIR
+)
+
 $ErrorActionPreference = 'Stop'
-$sourceDirectory = 'C:\Users\BrunoTremblay\Work\VPRO_ACCESS\VPro64'
-$source = Join-Path $sourceDirectory 'VPro64.accdb'
+if ([string]::IsNullOrWhiteSpace($SourceDirectory)) {
+  throw "SourceDirectory is required. Pass -SourceDirectory <path> or set VPRO_ORACLE_VPRO64_DIR to the VPro64 directory (provision via 'python3 scripts/setup-fixtures.py fetch')."
+}
+$source = Join-Path $SourceDirectory 'VPro64.accdb'
+if (-not (Test-Path -LiteralPath $source -PathType Leaf)) {
+  throw "VPro64.accdb not found in SourceDirectory: $source"
+}
 $before = (Get-FileHash $source -Algorithm SHA256).Hash
 $root = Join-Path $env:LOCALAPPDATA ('Temp\vpro-quick-summary-' + (Get-Date -Format 'yyyyMMdd-HHmmss-fff'))
 New-Item -ItemType Directory -Path $root | Out-Null
-Copy-Item -Path (Join-Path $sourceDirectory '*') -Destination $root -Recurse -Force
+Copy-Item -Path (Join-Path $SourceDirectory '*') -Destination $root -Recurse -Force
 $frontEnd = Join-Path $root 'VPro64.accdb'
 $copyHash = (Get-FileHash $frontEnd -Algorithm SHA256).Hash
 if ($copyHash -ne $before) { throw 'Disposable front-end copy hash mismatch' }

@@ -249,8 +249,7 @@ test_that("live simulated VPro desktop WAL workspace coexists with active writer
 })
 
 test_that("vpro_import_access streams real Access .accdb into VP08 SQLite with quarantine table", {
-  accdb_orig <- "/home/bruno/Work/VPRO_ACCESS_1/VPro64/Manning_TEM_Vpro19.accdb"
-  skip_if_not(file.exists(accdb_orig))
+  accdb_orig <- vpro_test_require_oracle_fixture("manning_tem_vpro19_accdb")
   skip_if_not_installed("mdbr")
 
   tmp_accdb <- tempfile("manning-", fileext = ".accdb")

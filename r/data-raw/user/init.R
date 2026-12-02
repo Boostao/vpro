@@ -1,4 +1,4 @@
-accdb_path <- file.path(getwd(), "../VPRO_ACCESS/VPro64/VUser.accda")
+accdb_path <- if (isTRUE(validate)) resolve_fixture_path("vuser_accda") else NULL
 
 workdir <- file.path(getwd(), "data-raw/user")
 

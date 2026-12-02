@@ -297,26 +297,32 @@ test_that("vpro_seed_imported_child_identities and vpro_import_access seed __VPR
     vpro:::vpro_reserve_next_id_in_tx(dbc, "ImpProj_Veg")
   })
   expect_gt(next_veg_id, 99L)
+})
 
-  # Also exercise real vpro_import_access() when local sibling Haida_Gwaii_2019.accdb and mdbr are available
-  accdb_path <- "/home/bruno/Work/VPRO_ACCESS_1/VPro64/Haida_Gwaii_2019.accdb"
-  if (file.exists(accdb_path) && requireNamespace("mdbr", quietly = TRUE)) {
-    imp_db <- file.path(scratch, "HGImported.db")
-    imp_res <- vpro_import_access(accdb_path, imp_db, dest_project = "HGImp", overwrite = TRUE)
-    expect_gt(imp_res$plot_count, 0L)
-    ro_imp <- vpro:::vpro_sqlite_ro(imp_db)
-    on.exit(if (DBI::dbIsValid(ro_imp)) DBI::dbDisconnect(ro_imp), add = TRUE)
-    has_ci <- DBI::dbGetQuery(
-      ro_imp,
-      "SELECT COUNT(*) AS n FROM sqlite_master WHERE type = 'table' AND name = '__VPRO_ChildIdentity'"
-    )$n[[1L]]
-    expect_equal(has_ci, 1L)
-    ci_rows <- DBI::dbGetQuery(
-      ro_imp,
-      'SELECT "ChildTable", MIN("ID") AS min_id, COUNT(*) AS n FROM "__VPRO_ChildIdentity" GROUP BY "ChildTable"'
-    )
-    expect_gt(nrow(ci_rows), 0L)
-    expect_true(all(ci_rows$min_id > 0L))
-    expect_true('"HGImp_Veg"' %in% ci_rows$ChildTable)
-  }
+test_that("vpro_import_access oracle seeds __VPRO_ChildIdentity on Haida_Gwaii_2019.accdb", {
+  accdb_path <- vpro_test_require_oracle_fixture("haida_gwaii_2019_accdb")
+  skip_if_not_installed("mdbr")
+
+  scratch <- new_w2_writeback_scratch("hgimp")
+  on.exit(unlink(scratch, recursive = TRUE, force = TRUE), add = TRUE)
+
+  imp_db <- file.path(scratch, "HGImported.db")
+  imp_res <- vpro_import_access(accdb_path, imp_db, dest_project = "HGImp", overwrite = TRUE)
+  expect_gt(imp_res$plot_count, 0L)
+
+  ro_imp <- vpro:::vpro_sqlite_ro(imp_db)
+  on.exit(if (DBI::dbIsValid(ro_imp)) DBI::dbDisconnect(ro_imp), add = TRUE)
+  has_ci <- DBI::dbGetQuery(
+    ro_imp,
+    "SELECT COUNT(*) AS n FROM sqlite_master WHERE type = 'table' AND name = '__VPRO_ChildIdentity'"
+  )$n[[1L]]
+  expect_equal(has_ci, 1L)
+
+  ci_rows <- DBI::dbGetQuery(
+    ro_imp,
+    'SELECT "ChildTable", MIN("ID") AS min_id, COUNT(*) AS n FROM "__VPRO_ChildIdentity" GROUP BY "ChildTable"'
+  )
+  expect_gt(nrow(ci_rows), 0L)
+  expect_true(all(ci_rows$min_id > 0L))
+  expect_true('"HGImp_Veg"' %in% ci_rows$ChildTable)
 })

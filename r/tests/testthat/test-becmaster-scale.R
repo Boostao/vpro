@@ -1,26 +1,33 @@
 test_that("BECMaster_fixing (71,567 plots, 1.65M veg rows) meets all Wave 5 scale and parity gates", {
   skip_on_cran()
-  skip_if_not(
-    identical(Sys.getenv("VPRO_RUN_BECMASTER"), "true"),
-    "Set VPRO_RUN_BECMASTER=true to run 545 MB BECMaster_fixing scale qualification"
-  )
-
-  cached_sqlite_candidates <- Sys.glob("/tmp/TestBECMasterProductionScaleQualification*/002/BECMaster_fixing.db")
-  accdb_source <- "/home/bruno/Work/VPRO_ACCESS_1/VPro64/BECMaster_fixing.accdb"
-  skip_if_not(length(cached_sqlite_candidates) > 0L || file.exists(accdb_source))
+  cached_db <- trimws(Sys.getenv("VPRO_BECMASTER_CACHED_DB", unset = ""))
+  if (nzchar(cached_db)) {
+    if (!vpro_test_oracle_enabled() && !vpro_test_env_truthy("VPRO_RUN_BECMASTER")) {
+      testthat::skip("Set VPRO_RUN_ORACLE_TESTS=1 or VPRO_RUN_BECMASTER=true to run 545 MB BECMaster_fixing scale qualification.")
+    }
+    if (!file.exists(cached_db) || dir.exists(cached_db)) {
+      stop(sprintf("VPRO_BECMASTER_CACHED_DB does not exist: %s", cached_db), call. = FALSE)
+    }
+    accdb_source <- NULL
+  } else {
+    accdb_source <- vpro_test_require_oracle_fixture(
+      "becmaster_fixing_accdb",
+      extra_opt_in_env = "VPRO_RUN_BECMASTER"
+    )
+    skip_if_not_installed("mdbr")
+  }
 
   work_db <- tempfile("vpro-becmaster-qual-", fileext = ".db")
   on.exit(unlink(c(work_db, paste0(work_db, "-wal"), paste0(work_db, "-shm"))), add = TRUE)
 
-  if (length(cached_sqlite_candidates) > 0L) {
-    src_db <- sort(cached_sqlite_candidates, decreasing = TRUE)[[1L]]
-    expect_true(file.copy(src_db, work_db, overwrite = TRUE))
+  if (nzchar(cached_db)) {
+    expect_true(file.copy(cached_db, work_db, overwrite = TRUE))
   } else {
     tmp_accdb <- tempfile("becmaster-src-", fileext = ".accdb")
     on.exit(unlink(tmp_accdb), add = TRUE)
     expect_true(file.copy(accdb_source, tmp_accdb, overwrite = TRUE))
     sha_before <- vpro:::vpro_sha256_file(tmp_accdb)
-    imp <- vpro_import_access(tmp_accdb, target_db = work_db, batch_rows = 25000L)
+    imp <- vpro_import_access(tmp_accdb, dest_db = work_db, batch_rows = 25000L)
     expect_equal(vpro:::vpro_sha256_file(tmp_accdb), sha_before)
     expect_gte(imp$plot_count, 71000L)
   }
@@ -90,10 +97,12 @@ test_that("BECMaster_fixing (71,567 plots, 1.65M veg rows) meets all Wave 5 scal
   expect_gt(nrow(diag_res$unit_species), 100L)
   expect_gt(nrow(pw_res$pairs), 0L)
 
-  # Direct cross-verification against VPro Go-generated BECMaster_PG_Diagnostics.xlsx when present
-  go_xlsx_candidates <- Sys.glob("/tmp/TestBECMasterProductionScaleQualification*/002/BECMaster_PG_Diagnostics.xlsx")
-  if (length(go_xlsx_candidates) > 0L && has_pg) {
-    go_xlsx <- sort(go_xlsx_candidates, decreasing = TRUE)[[1L]]
+  # Direct cross-verification against VPro Go-generated BECMaster_PG_Diagnostics.xlsx when explicitly supplied
+  go_xlsx <- trimws(Sys.getenv("VPRO_BECMASTER_GO_DIAG_XLSX", unset = ""))
+  if (nzchar(go_xlsx) && has_pg) {
+    if (!file.exists(go_xlsx) || dir.exists(go_xlsx)) {
+      stop(sprintf("VPRO_BECMASTER_GO_DIAG_XLSX does not exist: %s", go_xlsx), call. = FALSE)
+    }
     read_zip_entry <- function(zf, entry) {
       con_z <- unz(zf, entry, open = "rb")
       on.exit(close(con_z), add = TRUE)

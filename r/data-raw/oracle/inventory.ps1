@@ -1,5 +1,20 @@
+param(
+  [Parameter(Mandatory = $false)]
+  [string]$SourceDirectory = $env:VPRO_ORACLE_VPRO64_DIR
+)
+
 $ErrorActionPreference = "Stop"
-$source = "C:\Users\BrunoTremblay\Work\VPRO_ACCESS\VPro64"
+if ([string]::IsNullOrWhiteSpace($SourceDirectory)) {
+  throw "SourceDirectory is required. Pass -SourceDirectory <path> or set VPRO_ORACLE_VPRO64_DIR to the VPro64 directory (provision via 'python3 scripts/setup-fixtures.py fetch')."
+}
+if (-not (Test-Path -LiteralPath $SourceDirectory -PathType Container)) {
+  throw "VPro64 source directory does not exist: $SourceDirectory"
+}
+$source = $SourceDirectory
+$sourceFrontEnd = Join-Path $source "VPro64.accdb"
+if (-not (Test-Path -LiteralPath $sourceFrontEnd -PathType Leaf)) {
+  throw "VPro64.accdb not found in SourceDirectory: $sourceFrontEnd"
+}
 $stamp = Get-Date -Format "yyyyMMdd-HHmmss"
 $oracleRoot = Join-Path $env:LOCALAPPDATA "Temp\vpro-crud-oracle-$stamp"
 New-Item -ItemType Directory -Path $oracleRoot -Force | Out-Null

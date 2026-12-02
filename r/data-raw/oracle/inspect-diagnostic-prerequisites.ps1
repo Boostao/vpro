@@ -1,5 +1,16 @@
+param(
+  [Parameter(Mandatory = $false)]
+  [string]$SourceDirectory = $env:VPRO_ORACLE_VPRO64_DIR
+)
+
 $ErrorActionPreference = 'Stop'
-$source = 'C:\Users\BrunoTremblay\Work\VPRO_ACCESS\VPro64\VPro64.accdb'
+if ([string]::IsNullOrWhiteSpace($SourceDirectory)) {
+  throw "SourceDirectory is required. Pass -SourceDirectory <path> or set VPRO_ORACLE_VPRO64_DIR to the VPro64 directory (provision via 'python3 scripts/setup-fixtures.py fetch')."
+}
+$source = Join-Path $SourceDirectory 'VPro64.accdb'
+if (-not (Test-Path -LiteralPath $source -PathType Leaf)) {
+  throw "VPro64.accdb not found in SourceDirectory: $source"
+}
 $access = New-Object -ComObject Access.Application
 $db = $null
 try {

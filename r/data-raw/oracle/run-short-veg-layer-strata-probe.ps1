@@ -1,9 +1,16 @@
 param(
-  [string]$SourceDirectory = 'C:\Users\BrunoTremblay\Work\VPRO_ACCESS\VPro64'
+  [Parameter(Mandatory = $false)]
+  [string]$SourceDirectory = $env:VPRO_ORACLE_VPRO64_DIR
 )
 
 $ErrorActionPreference = 'Stop'
+if ([string]::IsNullOrWhiteSpace($SourceDirectory)) {
+  throw "SourceDirectory is required. Pass -SourceDirectory <path> or set VPRO_ORACLE_VPRO64_DIR to the VPro64 directory (provision via 'python3 scripts/setup-fixtures.py fetch')."
+}
 $source = Join-Path $SourceDirectory 'VPro64.accdb'
+if (-not (Test-Path -LiteralPath $source -PathType Leaf)) {
+  throw "VPro64.accdb not found in SourceDirectory: $source"
+}
 $before = (Get-FileHash -LiteralPath $source -Algorithm SHA256).Hash
 $root = Join-Path $env:LOCALAPPDATA ('Temp\vpro-short-veg-layer-strata-' + [guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $root -ErrorAction Stop | Out-Null

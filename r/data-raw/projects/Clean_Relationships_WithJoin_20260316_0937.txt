@@ -1,4 +1,4 @@
-Database: C:\Users\BrunoTremblay\Work\VPRO_ACCESS\VPro64\VPro64.accdb
+Database: VPro64.accdb
 Exported: 3/16/2026 9:37:12 AM
 Note: Join Type is the DEFAULT join used in new queries (INNER unless LEFT/RIGHT set)
 ------------------------------------------------------------
