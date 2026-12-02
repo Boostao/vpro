@@ -19,7 +19,7 @@
   "dependencies": {
     "@deck.gl/layers": "^9.4.2",
     "@deck.gl/mapbox": "^9.4.2",
-    "@lucide/svelte": "^1.73.0",
+    "@lucide/svelte": "^1.79.0",
     "@wailsio/runtime": "3.1.0",
     "maplibre-gl": "^6.19.0",
     "pmtiles": "^4.5.0"
