@@ -1,3 +1,6 @@
+// Package testfixtures resolves opt-in external oracle fixtures from the
+// repository's fixtures.manifest.yml registry and optional gitignored
+// fixtures.local.yml overrides.
 package testfixtures
 
 import (
