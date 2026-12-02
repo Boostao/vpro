@@ -59,8 +59,8 @@ test('UX-SPATIAL-001: corrupt PMTiles manifest warnings, error classification, a
 
 test('UX-SPATIAL-002: GeoPackage export path defaults to <dataDir>/exports/<Project>_plots.gpkg and never CWD', () => {
   assert.equal(
-    wb.buildDefaultGeoPackageExportPath('Sample', '/home/bruno/Work/vpro-qa/runs/UX-SPATIAL/data/projects/Sample.db'),
-    '/home/bruno/Work/vpro-qa/runs/UX-SPATIAL/data/exports/Sample_plots.gpkg'
+    wb.buildDefaultGeoPackageExportPath('Sample', '/home/ecologist/.local/share/vpro/projects/Sample.db'),
+    '/home/ecologist/.local/share/vpro/exports/Sample_plots.gpkg'
   );
   assert.equal(
     wb.buildDefaultGeoPackageExportPath('Haida Gwaii', 'C:\\Users\\ecologist\\AppData\\Local\\vpro\\projects\\Haida.db'),

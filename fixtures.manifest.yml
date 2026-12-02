@@ -1,0 +1,153 @@
+schema_version: 1
+default_cache_subdir: vpro-fixtures
+fixtures:
+  # tier: public (fetched by default via `scripts/setup-fixtures.py fetch`)
+  vpro64_accdb:
+    tier: public
+    kind: file
+    rel_path: vuser/VPro64/VPro64.accdb
+    source_type: zip_member
+    url: http://vuser.ca/vpro64/VPro64-23Feb2023.zip
+    zip_member: VPro64/VPro64.accdb
+    sha256: 01481b94569c7172f32a812e65365f78cea5e440dd63220d91a37dade5778423
+  template_vpro15_accdb:
+    tier: public
+    kind: file
+    rel_path: vuser/VPro64/Templates/TemplateVPro15.accdb
+    source_type: zip_member
+    url: http://vuser.ca/vpro64/VPro64-23Feb2023.zip
+    zip_member: VPro64/Templates/TemplateVPro15.accdb
+    sha256: 7255f150e88151097788263bf4f50e07bc808018aa296f477159aa873aae576c
+  template_vpro13_accdb:
+    tier: public
+    kind: file
+    rel_path: vuser/VPro64/Templates/TemplateVPro13.accdb
+    source_type: zip_member
+    url: http://vuser.ca/vpro64/VPro64-23Feb2023.zip
+    zip_member: VPro64/Templates/TemplateVPro13.accdb
+    sha256: 8789f039d2c6a1ab91e4e188b119eba57b7918312e22a712e05ca5738461b53e
+  template_vpro03_mdb:
+    tier: public
+    kind: file
+    rel_path: vuser/VPro64/Templates/TemplateVPro03.mdb
+    source_type: zip_member
+    url: http://vuser.ca/vpro64/VPro64-23Feb2023.zip
+    zip_member: VPro64/Templates/TemplateVPro03.mdb
+    sha256: fcbf14929b949f2dd8dc9de82b2b102a3e296a2ebea0e562bf9674aebcb9ca28
+  template_vproxp_mdb:
+    tier: public
+    kind: file
+    rel_path: vuser/VPro64/Templates/TemplateVProXP.mdb
+    source_type: zip_member
+    url: http://vuser.ca/vpro64/VPro64-23Feb2023.zip
+    zip_member: VPro64/Templates/TemplateVProXP.mdb
+    sha256: 0d2a14eed441e05397b74beb8f91723a2590d44a20b182f8d3636d5d0c27adb2
+  template_venus5_mdb:
+    tier: public
+    kind: file
+    rel_path: vuser/VPro64/Templates/TemplateVENUS5.mdb
+    source_type: zip_member
+    url: http://vuser.ca/vpro64/VPro64-23Feb2023.zip
+    zip_member: VPro64/Templates/TemplateVENUS5.mdb
+    sha256: 9223339c9a83108d96e08d511fcaada636c42841087a70663eff2b99c4cda4a4
+  vlists_accda:
+    tier: public
+    kind: file
+    rel_path: vuser/VPro64/VLists.accda
+    source_type: zip_member
+    url: http://vuser.ca/vpro64/VPro64-23Feb2023.zip
+    zip_member: VPro64/VLists.accda
+    sha256: 2a5ad098cf4665991acfbbca5f011c9488afcbb8272140ad262fe4f7b58f084d
+  vuser_accda:
+    tier: public
+    kind: file
+    rel_path: vuser/VPro64/VUser.accda
+    source_type: zip_member
+    url: http://vuser.ca/vpro64/VPro64-23Feb2023.zip
+    zip_member: VPro64/VUser.accda
+    sha256: dab83cabc8436e31bcb25d78fc0d766bb6f00683279a0959d2c988974b03bfb0
+  vmetadata_accda:
+    tier: public
+    kind: file
+    rel_path: vuser/VPro64/VMetaData.accda
+    source_type: zip_member
+    url: http://vuser.ca/vpro64/VPro64-23Feb2023.zip
+    zip_member: VPro64/VMetaData.accda
+    sha256: cffca7c365561923a68384f88b487aed501a9995ad630ff4e16f64dc5f25b6db
+  vmessageboard_accda:
+    tier: public
+    kind: file
+    rel_path: vuser/VPro64/VMessageBoard.accda
+    source_type: zip_member
+    url: http://vuser.ca/vpro64/VPro64-23Feb2023.zip
+    zip_member: VPro64/VMessageBoard.accda
+    sha256: 8c1c4babc458367808c7342ad559a12ceb9e87a1c3afa49ae676546424268c00
+  vpics_accdb:
+    tier: public
+    kind: file
+    rel_path: vuser/VPro64/PlotPictures/VPics.accdb
+    source_type: zip_member
+    url: http://vuser.ca/vpro64/VPro64-23Feb2023.zip
+    zip_member: VPro64/PlotPictures/VPics.accdb
+    sha256: b84312d7f19f5a84b54b98be80f6b46fd86223a24eb168d11a0a90b570debcea
+  becdb_v13_zip:
+    tier: public
+    kind: file
+    rel_path: becweb/BECdb_v13_2026.zip
+    source_type: http
+    url: https://www.for.gov.bc.ca/ftp/HRE/external/!publish/becweb/BECdb/BECdb_v13_2026.zip
+    sha256: 2dafc90ca934487a745199455c678b6b960c6f39684a9b2bb3e918292af1bdc6
+  bc_plant_taxa_zip:
+    tier: public
+    kind: file
+    rel_path: becweb/BCPlantTaxa2025_access.zip
+    source_type: http
+    url: https://www.for.gov.bc.ca/ftp/HRE/external/!publish/becweb/SpeciesList/BCPlantTaxa2025_access.zip
+    sha256: 3ec9f20d064b486e29f9dadc570b284866950e8874ac4a0043f49491d352d163
+  # tier: spatial (built from BC OpenMaps WFS via tippecanoe with --with-spatial)
+  spatial_assets_dir:
+    tier: spatial
+    kind: dir
+    rel_path: spatial
+    source_type: wfs_tippecanoe
+  spatial_bgc_v13_pmtiles:
+    tier: spatial
+    kind: file
+    rel_path: spatial/bc-bgc-v13.pmtiles
+    source_type: wfs_tippecanoe
+    wfs_layer: pub:WHSE_FOREST_VEGETATION.BEC_BIOGEOCLIMATIC_POLY
+  spatial_admin_pmtiles:
+    tier: spatial
+    kind: file
+    rel_path: spatial/bc-admin-ecosections-districts.pmtiles
+    source_type: wfs_tippecanoe
+    wfs_layers: pub:WHSE_TERRESTRIAL_ECOLOGY.ERC_ECOSECTIONS_SP,pub:WHSE_ADMIN_BOUNDARIES.ADM_NR_DISTRICTS_SPG
+  # tier: access_exports (sparse-cloned from Boostao/vpro_access with --with-access-exports)
+  vpro64_for_ai:
+    tier: access_exports
+    kind: dir
+    rel_path: vpro_access/VPro64_forAI
+    source_type: git_sparse
+    url: https://github.com/boostao/vpro_access.git
+    sparse_path: VPro64_forAI
+  # tier: private (local-only client/working DBs — NEVER downloaded or re-hosted; link via `scripts/setup-fixtures.py link key=path` into fixtures.local.yml)
+  becmaster_fixing_accdb:
+    tier: private
+    kind: file
+    rel_path: private/BECMaster_fixing.accdb
+    source_type: local
+  haida_gwaii_2019_accdb:
+    tier: private
+    kind: file
+    rel_path: private/Haida_Gwaii_2019.accdb
+    source_type: local
+  manning_tem_vpro19_accdb:
+    tier: private
+    kind: file
+    rel_path: private/Manning_TEM_Vpro19.accdb
+    source_type: local
+  sibec_all_2026_zip:
+    tier: private
+    kind: file
+    rel_path: private/SIBEC_All_2026.zip
+    source_type: local

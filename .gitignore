@@ -80,6 +80,7 @@ Thumbs.db
 
 # Boostao Blueprint local-only agent context & generated viewer/harvest artifacts
 .agents.local.md
+fixtures.local.yml
 CLAUDE.local.md
 .blueprint-harvest/
 *.blueprint.new

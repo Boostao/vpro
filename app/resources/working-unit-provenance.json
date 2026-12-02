@@ -12,27 +12,27 @@
   "typedCellsSha256": "12ac0eee4a6be40853ec02ce230ce71bfb68d088d91730b08e08e9f117bac4bc",
   "sourceCopies": [
     {
-      "Path": "C:\\Users\\BrunoTremblay\\Work\\becweb_standards_2025_2026\\BECdb_v13_2026.accdb",
+      "Path": "BECdb_v13_2026.accdb",
       "Hash": "7B19BD03E0A7CF0A9DF453118FE42D8FECD9433F9C85634DF3E556E6632161BA"
     },
     {
-      "Path": "C:\\Users\\BrunoTremblay\\Work\\VPRO_ACCESS\\VPro64\\VLists.accda",
+      "Path": "VLists.accda",
       "Hash": "2A5AD098CF4665991ACFBBCA5F011C9488AFCBB8272140AD262FE4F7B58F084D"
     },
     {
-      "Path": "C:\\Users\\BrunoTremblay\\Work\\VPRO_ACCESS\\VPro64\\VMessageBoard.accda",
+      "Path": "VMessageBoard.accda",
       "Hash": "8C1C4BABC458367808C7342AD559A12CEB9E87A1C3AFA49AE676546424268C00"
     },
     {
-      "Path": "C:\\Users\\BrunoTremblay\\Work\\VPRO_ACCESS\\VPro64\\VMetaData.accda",
+      "Path": "VMetaData.accda",
       "Hash": "CFFCA7C365561923A68384F88B487AED501A9995AD630FF4E16F64DC5F25B6DB"
     },
     {
-      "Path": "C:\\Users\\BrunoTremblay\\Work\\VPRO_ACCESS\\VPro64\\VPro64.accdb",
+      "Path": "VPro64.accdb",
       "Hash": "01481B94569C7172F32A812E65365F78CEA5E440DD63220D91A37DADE5778423"
     },
     {
-      "Path": "C:\\Users\\BrunoTremblay\\Work\\VPRO_ACCESS\\VPro64\\VUser.accda",
+      "Path": "VUser.accda",
       "Hash": "DAB83CABC8436E31BCB25D78FC0D766BB6F00683279A0959D2C988974B03BFB0"
     }
   ],
