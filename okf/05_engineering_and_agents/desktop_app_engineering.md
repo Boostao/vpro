@@ -32,30 +32,25 @@ This playbook preserves the complete engineering invariants, 4-layer Go architec
 
 ---
 
-## 2. Surrounding Workspace & Sibling Asset Map
+## 2. Self-Contained Workspace, Synthetic CI Fixtures & Optional External Manifest
 
-Workspace `glob` and `grep` tools default solely to the `Boostao/vpro` monorepo root. Store machine-specific sibling directory paths in gitignored [`.agents.local.md.example`](../../.agents.local.md.example) → `.agents.local.md` (with `<WORK_DIR>` pointing to your local workspace root), pass explicit absolute paths when inspecting external sibling directories, and **never mutate `.accdb`/`.mdb`/`.zip` source archives**:
+`Boostao/vpro` is **100% self-contained** — default builds, frontend checks, and Go unit/integration tests run hermetically (`CI == local`) with zero external sibling repository requirements. Store local machine/toolchain notes in gitignored `.agents.local.md` (template: [`.agents.local.md.example`](../../.agents.local.md.example)), never commit personal paths, and **never mutate `.accdb`/`.mdb`/`.zip` source archives**:
 
 1. **In-Tree Monorepo Companions (`Boostao/vpro`):**
    - `okf/` — Authoritative Operational Knowledge Framework, 9 empirical oracles (`okf/02_present_state/oracles/`), and engineering playbooks (`okf/05_engineering_and_agents/`).
-   - `r/` — Official headless `vpro` R Companion SDK (`r/R/*.R`, `r/inst/extdata/`, `r/inst/quarto/*.qmd`, `r/data-raw/oracle/`).
-   - `docs-src/`, `site/`, `scripts/` — Authored single-source offline `F1` `LMH25 (2023)` help JSON (`docs-src/*.json`, CBC plain-language copy & `whatsNew` condenser per [`CONTRIBUTING.md`](../../CONTRIBUTING.md#6-user-facing-voice--plain-language-lexicon-cbc-standard)) compiled by `scripts/build-docs-src.mjs` $\rightarrow$ `app/resources/help_bundle.json`, BC Gov Design System download portal (`site/build.mjs` $\rightarrow$ `site/dist`), and release/PE verification scripts (`scripts/release.py`).
-2. **Legacy Manuals, Triage, Correspondence & Decompiled `VPro64` Exports (`<WORK_DIR>/VPRO_ACCESS/`):**
-   - Field & Legacy Manuals: `LMH25_2023_web.pdf` (2023 ed.), `Lmh25_2015.pdf` (2015 ed.), `VProXP_Userguide.pdf`.
-   - Client Scope & Triage: `VPro2.0_Functions to remove-retain-modify.pdf` (`.docx`), `_BEC_data_system_fs1a_schedule_of_services_v2 (13).md`, `VproMailExchange/` (106 emails incl. executed contract `RE26OCF433` in `0072`), `SCREENCAPS/` (21 VPro 64 PNGs).
-   - Decompiled Access Forms/VBA/Tables: `VPro64_forAI/` (`Modules/`, `Queries/`, `Forms/`, `Tables_Data/`, `Tables_Def/`), `VPro64/`, `VLists/`, `VUser/`, `VMetaData/`, `Diagnostic10.xla`.
-3. **545 MB Production-Scale Provincial Dataset (`<WORK_DIR>/VPRO_ACCESS_1/VPro64/`):**
-   - `BECMaster_fixing.accdb` (`71,567` plots, `1,651,842` veg rows, `597,277` audit rows, `BECMaster_fixing_edatopic` `57,023` rows, `spatial_overlay_BGCv13_4/8`), `Haida_Gwaii_2019.accdb`, `Manning_TEM_Vpro19.accdb` (strictly read-only).
-4. **2026 Official `BECWeb` Master Standards (`<WORK_DIR>/becweb_standards_2025_2026/`):**
-   - `BECdb_v13_2026.zip` (`BECdb_v13_2026.accdb` `2026-05-28` Version 13 + `Current_BGCunits_v13.csv` + `Current_Unique_SiteUnits_v13.csv`).
-   - `BCPlantTaxa2025_access.zip` (`BCPlantTaxonomy.accdb` `2026-02-09` Version 19 `USysAllSpecs`) + `Species_Readme_Feb_2025_Ver19.docx` + `Tree_codes_2021.docx`.
-5. **Staged BC Gov Spatial Layers (`<WORK_DIR>/spatial_assets/`):**
-   - `bc-bgc-v13.pmtiles`, `bc-admin-ecosections-districts.pmtiles`, `bc_ecosections_epsg4326.geojson` (`139` polygons), `bc_nr_districts_epsg4326.geojson` (`23` polygons), plus live unauthenticated BC OpenMaps WFS `pub:WHSE_FOREST_VEGETATION.BEC_BIOGEOCLIMATIC_POLY` (`17,870` BGC polygons).
-6. **Cloned MoF & BCGov Reference Repos & CGO MDB Upstream:**
-   - `<WORK_DIR>/MoF-Skeena-Research/`: `BEC_R_working` (`_functions/*.R`), `BEC_Classification_Analysis`, `BEC_Unit_Reporting` (`unit.report.qmd`), `aSMR-x-rSMR` (`CMD -> aSMR`), `EdatopicGrid_Spp_Distribution`, `BEC_Clean_BECdb`, `BEC_soils_fixing`, `BGC_Postgres`, `CCISS_VectorTiles`.
-   - `<WORK_DIR>/bcgov_ref/`: `BEC_ReportR`, `cciss-docs`.
-   - `<WORK_DIR>/go-mdbtools/` (CGO `libmdb` upstream hardening reference).
-7. **Isolated Parallel Worktrees:** `../vpro.worktrees/waveN-<track>` (`<WORK_DIR>/vpro.worktrees/waveN-<track>`).
+   - `r/` — Official headless `vpro` R Companion SDK (`r/R/*.R`, `r/inst/extdata/*.db.gz`, `r/inst/quarto/*.qmd`, `r/data-raw/oracle/`).
+   - `docs-src/`, `site/`, `scripts/` — Authored single-source offline `F1` `LMH25 (2023)` help JSON (`docs-src/*.json`, CBC plain-language copy & `whatsNew` condenser per [`CONTRIBUTING.md`](../../CONTRIBUTING.md#6-user-facing-voice--plain-language-lexicon-cbc-standard)) compiled by `scripts/build-docs-src.mjs` $\rightarrow$ `app/resources/help_bundle.json`, BC Gov Design System download portal (`site/build.mjs` $\rightarrow$ `site/dist`), declarative fixture provisioner (`scripts/setup-fixtures.py`), Blueprint parity/path-leak guard (`scripts/okf_checks.d/vpro_domain_parity.py`), and release/PE verification scripts (`scripts/release.py`).
+2. **Hermetic Synthetic CI Micro-Fixtures (Unconditional Default Runs):**
+   - `app/internal/accessreader/accesstest` — Layer-0 multi-table Jet3 (`.mdb`) & Jet4/ACE (`.accdb`) binary builders (`WriteSynthVP08Project`, `WriteSynthVP07Project`, `WriteSynthVP06Project`, `WriteSynthVP05Project`, `WriteSynthVenus5MDB`, `WriteSynthMensurationACCDB`) exercising vendored `libmdb` imports, companion tables, orphan quarantine, and malformed-date handling hermetically in CI.
+   - `app/internal/spatial/testdata/` — Tiny (`< 25 KB`) committed deterministic `minZoom=3, maxZoom=10` PMTiles v3 test fixtures (`bc-bgc-v13.pmtiles`, `bc-admin-ecosections-districts.pmtiles`) so CI unconditionally verifies `extraDir` HTTP 206 byte-range serving and full-resolution `z10` Point-in-Polygon attribution alongside the embedded `z3..z6` overview.
+3. **Declarative External Fixture Manifest (`fixtures.manifest.yml` + `scripts/setup-fixtures.py`):**
+   - `tier: public` (`python3 scripts/setup-fixtures.py fetch`): downloads and SHA-256-verifies `VPro64.accdb`, legacy templates (`TemplateVPro15/13/03/XP`, `TemplateVENUS5`), support `.accda`/`.accdb` files from `vuser.ca`, and 2026 `BECWeb` master zips (`BECdb_v13_2026.zip`, `BCPlantTaxa2025_access.zip`) into `$VPRO_FIXTURE_DIR` (OS cache default: `${XDG_CACHE_HOME:-~/.cache}/vpro-fixtures`, `~/Library/Caches/vpro-fixtures`, or `%LOCALAPPDATA%/vpro-fixtures`).
+   - `tier: spatial` (`python3 scripts/setup-fixtures.py fetch --with-spatial --install-maps`): fetches BC OpenMaps WFS layers (`WHSE_FOREST_VEGETATION.BEC_BIOGEOCLIMATIC_POLY`, ecosections, NR districts), compiles `z3..z10` PMTiles via `tippecanoe`, and installs into `<vpro_data_dir>/maps/`. Runtime `resolveSpatialExtraDirs` / `ResolveSpatialExtraDirs` strictly honors `VPRO_SPATIAL_ASSETS_DIR`, configured directories (`config.yml` `Spatial.AssetsDir`), and executable-adjacent `maps/` directories (zero sibling directory probing).
+   - `tier: access_exports` (`python3 scripts/setup-fixtures.py fetch --with-access-exports`): sparse-clones decompiled `VPro64_forAI` (`vpro64_for_ai`) from `https://github.com/boostao/vpro_access.git`.
+   - `tier: private` (`python3 scripts/setup-fixtures.py link KEY=/abs/path`): binds local-only provincial/client databases (`becmaster_fixing_accdb`, `haida_gwaii_2019_accdb`, `manning_tem_vpro19_accdb`, `sibec_all_2026_zip`) into gitignored `fixtures.local.yml` (override file path via `VPRO_FIXTURES_FILE`); verify anytime via `python3 scripts/setup-fixtures.py status` or `verify --verify-hash`.
+4. **Opt-In Dev Oracle Verification (`app/internal/testfixtures`):**
+   - Default `go test ./...` skips manifest-backed real-archive oracle tests cleanly unless `VPRO_RUN_ORACLE_TESTS=1` is set; when enabled, missing public or broken overridden fixtures fail loudly (`t.Fatalf`) rather than silently skipping. Set `VPRO_RUN_PRIVATE_ORACLE_TESTS=1` to require linked `tier: private` fixtures as well.
+5. **Isolated Parallel Worktrees:** `../vpro.worktrees/waveN-<track>`.
 
 ---
 
@@ -66,8 +61,8 @@ The Go backend in `app/` (`module github.com/boostao/vpro/app`) enforces a stric
 1. **Layer 0 — Embedded Assets & Foundations (zero domain imports):**
    - `app/resources` (`app/resources/embed.go` exporting embedded `embed.FS` and `[]byte` assets + `RepoRoot()` / `Path(...)`),
    - `app/internal/sqlutil` (`UserDataDir`, `UserConfigDir`, `ValidateRawJSONWire`, `DecodeStrictJSON`),
-   - `app/internal/accessreader` (vendored `mdbtools` `1.0.1` C `libmdb` across `linux || windows || darwin`, compiled with `-fvisibility=hidden` on Linux CGO so vendored `fakeglib` never interposes on GTK4/WebKitGTK, and `-static` on Windows MinGW with zero non-inbox PE DLL imports; sticky `GO_MDB_ERROR_*` error guards),
-   - `app/internal/accessimport`, `app/internal/accessinventory`, `app/internal/accesslayout`, `app/internal/accesscompare`, `app/internal/fs882layout`, `app/internal/listcatalog`, `app/internal/reports/subzonematrix`.
+   - `app/internal/accessreader` (vendored `mdbtools` `1.0.1` C `libmdb` across `linux || windows || darwin`, compiled with `-fvisibility=hidden` on Linux CGO so vendored `fakeglib` never interposes on GTK4/WebKitGTK, and `-static` on Windows MinGW with zero non-inbox PE DLL imports; sticky `GO_MDB_ERROR_*` error guards; plus synthetic test builder `app/internal/accessreader/accesstest`),
+   - `app/internal/testfixtures` (manifest-backed opt-in oracle resolver reading `fixtures.manifest.yml` + `fixtures.local.yml`), `app/internal/accessimport`, `app/internal/accessinventory`, `app/internal/accesslayout`, `app/internal/accesscompare`, `app/internal/fs882layout`, `app/internal/listcatalog`, `app/internal/reports/subzonematrix`.
 2. **Layer 1 — Core Context, Reference Catalogues, Auth & Shared Engines:**
    - `app/internal/auth` (BC Gov CSS OIDC Authorization Code + PKCE over `127.0.0.1:0`, `<configDir>/auth_session.json` `0600` persistent one-time machine identity, offline role verification across `viewer`/`contributor`/`regional_ecologist`/`custodian`, `activity_queue.json` telemetry sink, and dev-only evaluation fallback compiled out of production builds via `buildmode_production.go`),
    - `app/internal/references` (`BECService`, `ReferenceService`, `Site/Soil/Parent/Geology/Region/Quality` code services),

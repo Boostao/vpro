@@ -1,31 +1,28 @@
 # Local Agent Context (Gitignored) — VPro 2.0 (`Boostao/vpro`)
 #
 # Copy this file to `.agents.local.md` (which is gitignored) to store
-# machine-specific sibling repository paths and local environment notes
-# without leaking personal paths into committed documentation.
+# machine-specific environment and toolchain notes without leaking personal
+# paths into committed documentation.
 #
 #   cp .agents.local.md.example .agents.local.md
 #
 # NEVER commit `.agents.local.md` and NEVER store raw secrets or API keys here.
 
-## Local Sibling Repositories & Reference Directories
+## Local Worktree Root
 
-Workspace `glob` and `grep` default solely to this repository root. Pass explicit absolute paths when inspecting external local reference archives, include them in subagent prompts, and **never mutate `.accdb`/`.mdb`/`.zip` originals**:
+- **Parallel Worktrees:** `../vpro.worktrees/waveN-<track>` — isolated worktrees for mutating parallel subagents with strictly disjoint file ownership.
 
-- **`<WORK_DIR>/VPRO_ACCESS/`** — `LMH25_2023_web.pdf`, `Lmh25_2015.pdf`, `VProXP_Userguide.pdf`, `VPro2.0_Functions to remove-retain-modify.pdf`, `VproMailExchange/` (`RE26OCF433`), `SCREENCAPS/`, `Diagnostic10.xla`, and decompiled `VPro64_forAI/` (`Modules/`, `Queries/`, `Forms/`, `Tables_Data/`).
-- **`<WORK_DIR>/VPRO_ACCESS_1/VPro64/`** — `BECMaster_fixing.accdb` (`545 MB`, `71,567` plots, `1.65M` veg rows — strictly read-only), `Haida_Gwaii_2019.accdb`, `Manning_TEM_Vpro19.accdb`.
-- **`<WORK_DIR>/becweb_standards_2025_2026/`** — `BECdb_v13_2026.zip` & `BCPlantTaxa2025_access.zip`.
-- **`<WORK_DIR>/spatial_assets/`** — `bc-bgc-v13.pmtiles`, `bc-admin-ecosections-districts.pmtiles`, GeoJSON overlays.
-- **`<WORK_DIR>/MoF-Skeena-Research/`** — `BEC_R_working`, `BEC_Unit_Reporting`, `aSMR-x-rSMR`, `EdatopicGrid_Spp_Distribution`, `BGC_Postgres`, `CCISS_VectorTiles`.
-- **`<WORK_DIR>/bcgov_ref/`** — `BEC_ReportR`, `cciss-docs`.
-- **`<WORK_DIR>/go-mdbtools/`** — CGO `libmdb` upstream hardening reference.
+## Optional External Fixtures (`fixtures.manifest.yml` & `fixtures.local.yml`)
 
-## Parallel Worktree Root
+`Boostao/vpro` builds and runs its default test suites hermetically (`CI == local`). To run opt-in real-archive oracle tests (`VPRO_RUN_ORACLE_TESTS=1` / `VPRO_RUN_PRIVATE_ORACLE_TESTS=1`) or inspect decompiled `VPro64` VBA exports (`vpro64_for_ai`), provision fixtures via `scripts/setup-fixtures.py`:
 
-- **`<WORK_DIR>/vpro.worktrees/waveN-<track>`** (`../vpro.worktrees/waveN-<track>`) — isolated worktrees for mutating parallel subagents with disjoint file ownership.
+- **Fixture Cache Directory:** set `VPRO_FIXTURE_DIR` to override the OS default (`${XDG_CACHE_HOME:-~/.cache}/vpro-fixtures` on Linux, `~/Library/Caches/vpro-fixtures` on macOS, `%LOCALAPPDATA%/vpro-fixtures` on Windows).
+- **Local Overrides (`fixtures.local.yml`, gitignored):** bind local-only `tier: private` archives or custom copies with `python3 scripts/setup-fixtures.py link KEY=/abs/path` (or override the file location via `VPRO_FIXTURES_FILE`).
+- **Status & Verification:** run `python3 scripts/setup-fixtures.py status` or `python3 scripts/setup-fixtures.py verify --verify-hash`. Never mutate original `.accdb`/`.mdb`/`.zip` source archives.
 
 ## Local Environment & Tooling Notes
 
-- Go toolchain: `GOTOOLCHAIN=go1.27.4+auto` when `XDG_CONFIG_HOME` is isolated.
-- R toolchain: R `>= 4.4.0` (`TMPDIR` must contain no whitespace); optional Posit `air` formatter and `quarto` CLI.
-- Local PostgreSQL `BECMaster` test env vars: configure via gitignored `.env` (reference `.env` var names only, never credentials here).
+- **Go toolchain:** export `GOTOOLCHAIN=go1.27.4+auto` when `XDG_CONFIG_HOME` is isolated so distros defaulting `/usr/bin/go` to `GOTOOLCHAIN=local` still switch to `go1.27.4` from `app/go.mod`.
+- **R toolchain:** R `>= 4.4.0` (`TMPDIR` / `TEMP` / `TMP` must contain no whitespace); optional Posit `air` formatter (`bash scripts/format-r.sh`) and `quarto` CLI.
+- **Optional Spatial Assets:** set `VPRO_SPATIAL_ASSETS_DIR` (or run `python3 scripts/setup-fixtures.py fetch --with-spatial --install-maps`) to serve full-resolution `z3..z10` BC `PMTiles` archives alongside the embedded `z3..z6` overview.
+- **Local PostgreSQL `BECMaster` Tests:** configure connection settings via gitignored `.env` / `becmaster.env` (reference env var names only, never credentials here).

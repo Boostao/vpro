@@ -23,7 +23,7 @@ To avoid context bloat while preserving 100% of engineering invariants, instruct
 - **`okf/`** — **Operational Knowledge Framework**: authoritative specifications across `01_history_and_evolution/`, `02_present_state/` (incl. `oracles/`), `03_future_architecture/`, `04_evidence_and_sources/`, and `05_engineering_and_agents/`, governed by [`okf/AGENTS.md`](./okf/AGENTS.md) (in-place sync on every export/RPC/policy change; zero stray `.md` files outside allowlisted paths).
 - **`docs-src/`** — Authored single-source JSON (`lmh25_fields.json`, `guides.json`, `tours.json`, `shortcuts.json`, `whats_new.json`, `data_use_agreement.json`) compiled by `scripts/build-docs-src.mjs` into `app/resources/help_bundle.json` (plain CBC-level user copy; update `whats_new.json` before tagging any release per [`CONTRIBUTING.md`](./CONTRIBUTING.md#6-user-facing-voice--plain-language-lexicon-cbc-standard)).
 - **`site/`** — BC Government Design System (`BC Sans`, `#003366` BC Navy, `#FCBA19` Gold) static-manifest download & documentation portal (`site/build.mjs` $\rightarrow$ `site/dist`, `site/release-manifest.json`).
-- **`scripts/`** — Help compiler (`build-docs-src.mjs`), release packaging/PE DLL validator (`release.py`, `release-windows.ps1`), OKF v0.3 hygiene checker (`check-okf.py` + `okf_checks.d/vpro_domain_parity.py`), and portal/release test suites (`scripts/tests/`).
+- **`scripts/`** — Help compiler (`build-docs-src.mjs`), declarative external fixture provisioner (`setup-fixtures.py`), release packaging/PE DLL validator (`release.py`, `release-windows.ps1`), OKF v0.3 hygiene checker (`check-okf.py` + `okf_checks.d/vpro_domain_parity.py`), and script/portal test suites (`scripts/tests/`).
 - **`archive/`** — Historical October 2026 parity ledgers (`archive/oct2026-parity-ledgers/`) and September 2026 R prototype notes (`archive/sep2026-r-prototype-notes/`); **historical provenance only — never governs scope or feature gating**.
 - **`.github/`** — Unified CI/Pages/Release workflows, Copilot instructions, specialized agents (`vba-analyzer`, `vproguy`), and prompts (`vproguy-write`).
 
@@ -63,15 +63,18 @@ Go (`app/internal/sqlutil/sqlutil_foundation.go`: `UserDataDir()`, `UserConfigDi
 
 ---
 
-## 5. Local Sibling Assets & Worktree Isolation
+## 5. Self-Contained Fixtures, Hermetic Tests & Worktree Isolation
 
-`glob` and `grep` default solely to this repository root. Keep machine-specific sibling archive paths in gitignored `.agents.local.md` (copy from [`.agents.local.md.example`](./.agents.local.md.example), never commit personal paths), pass explicit absolute paths when inspecting external reference archives, include them in subagent prompts, and **never mutate `.accdb`/`.mdb`/`.zip` originals**:
+`Boostao/vpro` is **100% self-contained** — default builds, frontend checks, Go tests, and R `testthat` / `R CMD check` runs are hermetic (`CI == local`) using in-tree synthetic micro-fixtures (`app/internal/accessreader/accesstest`, `app/internal/spatial/testdata/`, and `r/inst/extdata/*.db.gz`) with **zero external sibling repository requirements**.
 
-- **`<WORK_DIR>/VPRO_ACCESS/`** — `LMH25_2023_web.pdf`, `Lmh25_2015.pdf`, `VProXP_Userguide.pdf`, `VPro2.0_Functions to remove-retain-modify.pdf`, `VproMailExchange/` (`RE26OCF433`), `SCREENCAPS/`, `Diagnostic10.xla`, and decompiled `VPro64_forAI/` (`Modules/`, `Queries/`, `Forms/`, `Tables_Data/`).
-- **`<WORK_DIR>/VPRO_ACCESS_1/VPro64/`** — `BECMaster_fixing.accdb` (`545 MB`, `71,567` plots, `1.65M` veg rows — strictly read-only), `Haida_Gwaii_2019.accdb`, `Manning_TEM_Vpro19.accdb`.
-- **`<WORK_DIR>/becweb_standards_2025_2026/`** — `BECdb_v13_2026.zip` & `BCPlantTaxa2025_access.zip`.
-- **`<WORK_DIR>/spatial_assets/`**, **`<WORK_DIR>/MoF-Skeena-Research/`**, **`<WORK_DIR>/bcgov_ref/`**, and **`<WORK_DIR>/go-mdbtools/`**.
-- **Parallel Multi-Agent Worktree Convention:** Isolate each mutating parallel subagent in `../vpro.worktrees/waveN-<track>` with strictly disjoint file ownership (never concurrently edit `app/frontend/bindings/`, `r/DESCRIPTION`, or generated `r/NAMESPACE` / `r/man/*.Rd`).
+- **Declarative External Fixtures (`fixtures.manifest.yml` + `scripts/setup-fixtures.py`):** Optional real Access archives (`vuser.ca`, `BECWeb`), full-resolution `z3..z10` BC OpenMaps `PMTiles`, and decompiled VBA exports (`vpro64_for_ai`) are provisioned on demand into the OS cache dir (`$VPRO_FIXTURE_DIR`, defaulting to `${XDG_CACHE_HOME:-~/.cache}/vpro-fixtures`, `~/Library/Caches/vpro-fixtures`, or `%LOCALAPPDATA%/vpro-fixtures`) — **never mutate original `.accdb`/`.mdb`/`.zip` files**:
+  - `python3 scripts/setup-fixtures.py fetch` — download and SHA-256-verify `tier: public` fixtures (`VPro64.accdb`, legacy templates, `BECdb_v13_2026.zip`, `BCPlantTaxa2025_access.zip`).
+  - `python3 scripts/setup-fixtures.py fetch --with-spatial --install-maps` — build `bc-bgc-v13.pmtiles` & `bc-admin-ecosections-districts.pmtiles` from BC OpenMaps WFS via `tippecanoe` and install into `<vpro_data_dir>/maps/`.
+  - `python3 scripts/setup-fixtures.py fetch --with-access-exports` — sparse-clone `VPro64_forAI` (`vpro64_for_ai`) from `https://github.com/boostao/vpro_access.git`.
+  - `python3 scripts/setup-fixtures.py link KEY=/abs/path` — bind local-only `tier: private` databases (`becmaster_fixing_accdb`, `haida_gwaii_2019_accdb`, `manning_tem_vpro19_accdb`, `sibec_all_2026_zip`) or custom local copies into gitignored `fixtures.local.yml` (override file path via `VPRO_FIXTURES_FILE`).
+  - `python3 scripts/setup-fixtures.py status` / `verify --verify-hash` — inspect resolved fixture paths and validate checksums.
+- **Opt-In Dev Oracle Verification (`CI == local` by Default):** Real-archive Go (`app/internal/testfixtures`) and R (`r/tests/testthat/helper-fixtures.R`) oracle tests skip cleanly unless `VPRO_RUN_ORACLE_TESTS=1` is set (and fail loudly if a required public or overridden fixture is missing). Set `VPRO_RUN_PRIVATE_ORACLE_TESTS=1` to require linked `tier: private` fixtures as well.
+- **Local Machine Notes & Parallel Worktree Convention:** Keep machine-specific toolchain or environment notes in gitignored `.agents.local.md` (copy from [`.agents.local.md.example`](./.agents.local.md.example); never commit personal paths). Isolate each mutating parallel subagent in `../vpro.worktrees/waveN-<track>` with strictly disjoint file ownership (never concurrently edit `app/frontend/bindings/`, `r/DESCRIPTION`, or generated `r/NAMESPACE` / `r/man/*.Rd`).
 
 ---
 

@@ -26,6 +26,7 @@ flowchart LR
         D12["D-12: Wave 1–5 Parity Sign-Offs<br/>(OptimizeVeg, Cover Precedence, >250 Plots,<br/>Case Rules, 89-Export R SDK)"]
         D13["D-13: Instant Plot Navigation<br/>(GetPlotBundle, Multi-Tier Caching,<br/>In-Place Plot Switching)"]
         D15["D-15: Nov 26 Client-Feedback Eval<br/>(4-Card FS882 + Mensuration, BC Gov OIDC,<br/>VPro64 Export, Compact Reports, Map-First Web)"]
+        D16["D-16: Self-Contained Fixtures & Guards<br/>(fixtures.manifest.yml, Synth CI Micro-Fixtures,<br/>Spatial Decoupling & Code-Wide Path Guard)"]
     end
 
     subgraph ClientConfirm["Client Governance & Domain Confirmation"]
@@ -211,3 +212,20 @@ flowchart LR
 * **Client Follow-Up Items:**
   * Provide BC Government CSS OIDC Client ID (`VPRO_OIDC_CLIENT_ID`) and confirm role-claim mapping for production desktop builds.
   * Confirm DigitalOcean Droplet domain/IP, GitHub Environment secrets, and `D-14` `prod` coordinate-redaction sign-off to activate live `vpro-web` hosting.
+
+---
+
+### D-16: External Fixture Manifest (`fixtures.manifest.yml`), Hermetic CI Micro-Fixtures, Runtime Spatial Decoupling & Code-Wide Personal-Path Guard (2026-12-01)
+* **Status:** **Implemented (`2026-12-01`)**
+* **Evidence & Settled Architecture:**
+  1. **Declarative External Fixture Manifest & Zero-Dependency Provisioner (`fixtures.manifest.yml`, `scripts/setup-fixtures.py`, `fixtures.local.yml`):**
+     * Replaced ad-hoc sibling-directory conventions with a canonical 4-tier YAML manifest at repo root (`schema_version: 1`, `default_cache_subdir: vpro-fixtures`) consumable identically by Python stdlib, Go `yaml/v3`, and R `yaml::read_yaml`: `tier: public` (`vuser.ca` `VPro64.accdb`, legacy templates, support `.accda`/`.accdb` files, and 2026 `BECWeb` zips with pinned SHA-256 checksums), `tier: spatial` (`bc-bgc-v13.pmtiles` & `bc-admin-ecosections-districts.pmtiles` built from BC OpenMaps WFS via `tippecanoe`), `tier: access_exports` (`vpro64_for_ai` sparse-cloned from `https://github.com/boostao/vpro_access.git`), and `tier: private` (local-only provincial/client databases `becmaster_fixing_accdb`, `haida_gwaii_2019_accdb`, `manning_tem_vpro19_accdb`, `sibec_all_2026_zip` bound via `link` into gitignored `fixtures.local.yml`, never downloaded or re-hosted).
+     * Stdlib-only `scripts/setup-fixtures.py` provides `fetch` (deduplicated zip-slip-safe archive extraction and SHA-256 verification into `$VPRO_FIXTURE_DIR` / OS cache defaults), `--with-spatial --install-maps`, `--with-access-exports`, `link KEY=PATH`, and `status`/`verify --verify-hash`.
+  2. **Hermetic Synthetic CI Micro-Fixtures & Fail-Loud Opt-In Oracle Gating (`app/internal/accessreader/accesstest`, `app/internal/spatial/testdata/`, `app/internal/testfixtures`, `r/tests/testthat/helper-fixtures.R`):**
+     * Extracted and expanded a Layer-0 Go multi-table Jet3 (`.mdb`) / Jet4-ACE (`.accdb`) binary builder (`app/internal/accessreader/accesstest`) synthesizing `VP05`–`VP08` projects, companion tables, `VENUS 5.0`, and Mensuration quarantine cases, paired with tiny (`< 25 KB`) committed deterministic `minZoom=3, maxZoom=10` PMTiles v3 test archives (`app/internal/spatial/testdata/`) so CI unconditionally exercises `libmdb` imports, HTTP 206 byte-range serving, and full-resolution `z10` Point-in-Polygon attribution without external archives.
+     * Gated all real-archive Go and R oracle tests behind `VPRO_RUN_ORACLE_TESTS=1` (plus `VPRO_RUN_PRIVATE_ORACLE_TESTS=1` for `tier: private` keys) so default `go test ./...`, `testthat::test_local()`, and tarball `R CMD check` runs remain 100% hermetic (`CI == local`), while dev oracle runs fail loudly on missing public or broken overridden fixtures instead of passing via silent skips.
+  3. **Runtime Spatial Discovery Decoupling (`app/main.go`, `app/internal/spatial/{pip,pmtilesserver}.go`):**
+     * Removed implicit developer-workstation and sibling `spatial_assets` directory probing from runtime spatial asset resolution. `resolveSpatialExtraDirs` / `ResolveSpatialExtraDirs` strictly honors `VPRO_SPATIAL_ASSETS_DIR`, explicit configured directories (`config.yml` `Spatial.AssetsDir`), and executable-adjacent `maps/` directories (after `<dataDir>/maps` and before the embedded `z3..z6` overview).
+  4. **Code-Wide Blueprint Personal-Path & External-Sibling Guard (`scripts/okf_checks.d/vpro_domain_parity.py`, `scripts/tests/test_vpro_domain_parity.py`):**
+     * Extended `scripts/check-okf.py`'s VPro domain parity plugin with Check #5 scanning tracked/walked non-binary text files across 21 code, test, script, config, and doc extensions (pruning build/packaging outputs and skipping files `> 2 MB` or containing NUL bytes) for personal machine paths (`vpro-personal-path`: Unix `/home/<user>/` & `/Users/<user>/`, Windows single- and JSON-escaped `<drive>:\Users\<user>\`, and local Antigravity `.gemini` agent scratch paths, while allowing Blueprint + VPro synthetic test placeholder usernames and raw historical/oracle fixtures) and hardcoded external sibling directory references (`vpro-external-sibling-path`, while allowing clean upstream GitHub URLs and historical/oracle/decision OKF directories).
+     * Aligned `AGENTS.md`, `.agents.local.md.example`, `.github/agents/{vproguy,vba-analyzer}.agent.md`, `vproguy-write` skills, and `okf/05_engineering_and_agents/{desktop_app,r_sdk}_engineering.md` to the self-contained fixture contract and scrubbed personal machine paths from committed code, JSON, R, and PowerShell files.
