@@ -13,7 +13,9 @@ import (
 	"testing"
 
 	"github.com/boostao/vpro/app/internal/accessreader"
+	"github.com/boostao/vpro/app/internal/accessreader/accesstest"
 	"github.com/boostao/vpro/app/internal/sqlutil"
+	"github.com/boostao/vpro/app/internal/testfixtures"
 	"github.com/boostao/vpro/app/internal/vprocore/vprotest"
 )
 
@@ -134,29 +136,43 @@ func TestAccessStreamProgressEventsAndMidStreamCancellation(t *testing.T) {
 	}
 }
 
-func TestImportAccessProjectCancellationLeavesZeroPartialOrStagedDBFiles(t *testing.T) {
+func assertImportAccessCancellationClean(t *testing.T, srcPath, sourceProject string, maxVegRowsExpected int) {
+	t.Helper()
 	service, state := vprotest.ContextServiceFixture(t)
-	srcPath := firstExistingPath(`/home/bruno/Work/VPRO_ACCESS/VPro64/VPro64.accdb`, `C:\Users\BrunoTremblay\Work\VPRO_ACCESS\VPro64\VPro64.accdb`)
-	if _, err := os.Stat(srcPath); err != nil {
-		t.Skipf("fixture %s not present: %v", srcPath, err)
-	}
 
 	destDir := t.TempDir()
 	destFile := filepath.Join(destDir, "CancelledImport.db")
 
 	ctx, cancel := context.WithCancel(context.Background())
-	var stages []string
+	defer cancel()
+
+	var (
+		mu              sync.Mutex
+		stages          []string
+		sawEnv          bool
+		sawVeg          bool
+		maxVegProcessed int
+	)
 	progressCtx := WithAccessImportProgress(ctx, state.ContextID, "import", func(ev AccessImportProgress) {
+		mu.Lock()
+		defer mu.Unlock()
 		stages = append(stages, ev.Phase+":"+ev.SourceTable)
-		if ev.SourceTable != "" {
-			// Cancel as soon as streaming the first source table begins.
+		if strings.EqualFold(ev.SourceTable, sourceProject+"_Env") {
+			sawEnv = true
+		}
+		if strings.EqualFold(ev.SourceTable, sourceProject+"_Veg") {
+			sawVeg = true
+			if ev.TableRowsProcessed > maxVegProcessed {
+				maxVegProcessed = ev.TableRowsProcessed
+			}
+			// Cancel as soon as streaming _Veg begins (after _Env rows are already staged).
 			cancel()
 		}
 	})
 
 	_, err := ImportAccessProject(service, progressCtx, state.ContextID, AccessProjectImportRequest{
 		SourcePath:        srcPath,
-		SourceProject:     "Sample",
+		SourceProject:     sourceProject,
 		TargetProject:     "CancelledImport",
 		DestinationPath:   destFile,
 		ActivateOnSuccess: true,
@@ -164,8 +180,17 @@ func TestImportAccessProjectCancellationLeavesZeroPartialOrStagedDBFiles(t *test
 	if !errors.Is(err, context.Canceled) {
 		t.Fatalf("expected context.Canceled on aborted Access import, got %v", err)
 	}
-	if len(stages) == 0 {
-		t.Fatal("expected progress callback to fire before cancellation")
+	mu.Lock()
+	gotStages := len(stages)
+	gotEnv := sawEnv
+	gotVeg := sawVeg
+	gotMaxVeg := maxVegProcessed
+	mu.Unlock()
+	if gotStages == 0 || !gotEnv || !gotVeg {
+		t.Fatalf("expected progress callbacks for _Env and _Veg before cancellation, got stages=%d sawEnv=%v sawVeg=%v", gotStages, gotEnv, gotVeg)
+	}
+	if maxVegRowsExpected > 0 && gotMaxVeg >= maxVegRowsExpected {
+		t.Fatalf("expected mid-table cancellation before completing all %d _Veg rows, got TableRowsProcessed=%d", maxVegRowsExpected, gotMaxVeg)
 	}
 	if _, statErr := os.Stat(destFile); !errors.Is(statErr, os.ErrNotExist) {
 		t.Fatalf("cancelled import must not publish destination .db, statErr=%v", statErr)
@@ -181,6 +206,21 @@ func TestImportAccessProjectCancellationLeavesZeroPartialOrStagedDBFiles(t *test
 		}
 		t.Fatalf("cancelled import left residual staged files in %s: %v", destDir, names)
 	}
+}
+
+func TestImportAccessProjectCancellationLeavesZeroPartialOrStagedDBFiles(t *testing.T) {
+	t.Run("SyntheticVP08", func(t *testing.T) {
+		const extraVegRows = 2500
+		srcPath := accesstest.WriteSynthVP08Project(t, "Sample", accesstest.VP08Options{
+			ExtraVegRows: extraVegRows,
+		})
+		assertImportAccessCancellationClean(t, srcPath, "Sample", 4+extraVegRows)
+	})
+
+	t.Run("OracleVPro64", func(t *testing.T) {
+		srcPath := testfixtures.RequireOracle(t, "vpro64_accdb")
+		assertImportAccessCancellationClean(t, srcPath, "Sample", 0)
+	})
 }
 
 func TestInspectAccessDatabasePlainLanguageErrorsWithoutSyscallNoise(t *testing.T) {

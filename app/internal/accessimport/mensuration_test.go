@@ -7,11 +7,14 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/boostao/vpro/app/internal/accessreader"
+	"github.com/boostao/vpro/app/internal/accessreader/accesstest"
 	"github.com/boostao/vpro/app/internal/sqlutil"
+	"github.com/boostao/vpro/app/internal/testfixtures"
 )
 
 type fakeMensurationSource struct {
@@ -149,11 +152,129 @@ func TestStreamMensurationSourceAdaptationBooleansAndQuarantine(t *testing.T) {
 	}
 }
 
-func TestImportMensurationFromRealClientSIBECArchive(t *testing.T) {
-	const zipPath = "/home/bruno/.gemini/antigravity/brain/9194dc2b-818c-4d35-a8e4-9896e64ca479/.user_uploaded/media_1795650659121_6cc58cd3.zip"
-	if _, err := os.Stat(zipPath); err != nil {
-		t.Skipf("client SIBEC archive not present in this environment: %v", err)
+func TestDiscoverAndImportMensurationSyntheticACCDB(t *testing.T) {
+	accdbPath := accesstest.WriteSynthMensurationACCDB(t, "SIBEC_Synth")
+
+	// 1. Discover standalone tree-only candidate (no _Env table).
+	candidates, err := DiscoverMensurationTablesInFile(accdbPath)
+	if err != nil {
+		t.Fatalf("DiscoverMensurationTablesInFile failed: %v", err)
 	}
+	if len(candidates) != 1 {
+		t.Fatalf("expected 1 mensuration candidate, got %+v", candidates)
+	}
+	c := candidates[0]
+	if c.SourceProject != "SIBEC_Synth" || !c.HasTreePlot || !c.HasTrees || !c.StandaloneTreeOnly || c.HasEnvTable ||
+		c.TreePlotTable != "SIBEC_Synth_TreePlot" || c.TreesTable != "SIBEC_Synth_Trees" {
+		t.Fatalf("unexpected synthetic mensuration candidate metadata: %+v", c)
+	}
+
+	// 2. Import into a fresh SQLite DB: row #1 ('0002801') and row #3 ('0002803') import;
+	// malformed legacy date row #2 ('0002802') is deterministically quarantined.
+	ctx := context.Background()
+	destDB := filepath.Join(t.TempDir(), "SIBEC_Synth_Imported.db")
+	res, err := ImportMensurationFromAccess(ctx, accdbPath, destDB, ImportMensurationOptions{
+		TargetProject:         "SIBECSynth",
+		CreateTablesIfMissing: true,
+		RecordQuarantine:      true,
+	})
+	if err != nil {
+		t.Fatalf("ImportMensurationFromAccess failed: %v", err)
+	}
+	if res.SourceProject != "SIBEC_Synth" || res.TargetProject != "SIBECSynth" || !res.StandaloneTreeOnly {
+		t.Fatalf("unexpected mensuration import metadata: %+v", res)
+	}
+	if res.TreePlotRowsImported != 2 || res.TreePlotMalformedRows != 1 {
+		t.Fatalf("expected TreePlot imported=2 malformed=1, got %+v", res)
+	}
+	if res.TreesRowsImported != 3 || res.TreesMalformedRows != 0 {
+		t.Fatalf("expected Trees imported=3 malformed=0, got %+v", res)
+	}
+
+	// 3. Verify leading-zero '0002801', valid row #3 '0002803', -1/0 booleans, quarantine row #2, and _Trees rows.
+	checkDB, err := sql.Open("sqlite3", sqlutil.SqliteFileURI(destDB, "ro"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer checkDB.Close()
+
+	var tpCount, treesCount, qCount int
+	if err := checkDB.QueryRow(`SELECT COUNT(*) FROM "SIBECSynth_TreePlot"`).Scan(&tpCount); err != nil {
+		t.Fatal(err)
+	}
+	if err := checkDB.QueryRow(`SELECT COUNT(*) FROM "SIBECSynth_Trees"`).Scan(&treesCount); err != nil {
+		t.Fatal(err)
+	}
+	if err := checkDB.QueryRow(`SELECT COUNT(*) FROM "__VPRO_Quarantine"`).Scan(&qCount); err != nil {
+		t.Fatal(err)
+	}
+	if tpCount != 2 || treesCount != 3 || qCount != 1 {
+		t.Fatalf("SQLite row counts mismatch: tp=%d (want 2) trees=%d (want 3) q=%d (want 1)", tpCount, treesCount, qCount)
+	}
+
+	var plotType, zone string
+	var cruise, cwd, siPlot int64
+	if err := checkDB.QueryRow(`
+		SELECT typeof("PlotNumber"), "Zone", "CruisePlot", "CWDPlot", "SiteIndexPlot"
+		FROM "SIBECSynth_TreePlot"
+		WHERE typeof("PlotNumber") = 'text' AND CAST("PlotNumber" AS BLOB) = CAST('0002801' AS BLOB)
+	`).Scan(&plotType, &zone, &cruise, &cwd, &siPlot); err != nil {
+		t.Fatalf("leading-zero plot '0002801' lookup failed: %v", err)
+	}
+	if plotType != "text" || zone != "CWH" || cruise != -1 || cwd != 0 || siPlot != -1 {
+		t.Fatalf("unexpected row #1 ('0002801'): type=%s zone=%q cruise=%d cwd=%d siPlot=%d", plotType, zone, cruise, cwd, siPlot)
+	}
+
+	if err := checkDB.QueryRow(`
+		SELECT typeof("PlotNumber"), "Zone", "CruisePlot", "CWDPlot", "SiteIndexPlot"
+		FROM "SIBECSynth_TreePlot"
+		WHERE typeof("PlotNumber") = 'text' AND CAST("PlotNumber" AS BLOB) = CAST('0002803' AS BLOB)
+	`).Scan(&plotType, &zone, &cruise, &cwd, &siPlot); err != nil {
+		t.Fatalf("valid row #3 ('0002803') lookup failed: %v", err)
+	}
+	if plotType != "text" || zone != "SBS" || cruise != 0 || cwd != -1 || siPlot != -1 {
+		t.Fatalf("unexpected row #3 ('0002803'): type=%s zone=%q cruise=%d cwd=%d siPlot=%d", plotType, zone, cruise, cwd, siPlot)
+	}
+
+	var row2Count int
+	if err := checkDB.QueryRow(`SELECT COUNT(*) FROM "SIBECSynth_TreePlot" WHERE "PlotNumber" = '0002802'`).Scan(&row2Count); err != nil || row2Count != 0 {
+		t.Fatalf("quarantined row #2 ('0002802') must not appear in SIBECSynth_TreePlot: got %d (err=%v)", row2Count, err)
+	}
+
+	var qSrcTable, qReason string
+	var qOrdinal int
+	if err := checkDB.QueryRow(`SELECT "SourceTable", "RowOrdinal", "Reason" FROM "__VPRO_Quarantine"`).Scan(&qSrcTable, &qOrdinal, &qReason); err != nil {
+		t.Fatalf("quarantine entry lookup failed: %v", err)
+	}
+	if qSrcTable != "SIBEC_Synth_TreePlot" || qOrdinal != 2 || !strings.HasPrefix(qReason, "access_decode:") {
+		t.Fatalf("unexpected quarantine entry: table=%q ordinal=%d reason=%q", qSrcTable, qOrdinal, qReason)
+	}
+
+	var trueCruiseCount, falseCruiseCount, invalidBoolCount int
+	if err := checkDB.QueryRow(`SELECT COUNT(*) FROM "SIBECSynth_TreePlot" WHERE "CruisePlot" = -1`).Scan(&trueCruiseCount); err != nil {
+		t.Fatal(err)
+	}
+	if err := checkDB.QueryRow(`SELECT COUNT(*) FROM "SIBECSynth_TreePlot" WHERE "CruisePlot" = 0`).Scan(&falseCruiseCount); err != nil {
+		t.Fatal(err)
+	}
+	if err := checkDB.QueryRow(`SELECT COUNT(*) FROM "SIBECSynth_TreePlot" WHERE "CruisePlot" NOT IN (-1, 0)`).Scan(&invalidBoolCount); err != nil {
+		t.Fatal(err)
+	}
+	if trueCruiseCount != 1 || falseCruiseCount != 1 || invalidBoolCount != 0 {
+		t.Fatalf("expected Access -1/0 booleans on CruisePlot, got true=%d false=%d invalid=%d", trueCruiseCount, falseCruiseCount, invalidBoolCount)
+	}
+
+	var trees0002801, trees0002803 int
+	if err := checkDB.QueryRow(`SELECT COUNT(*) FROM "SIBECSynth_Trees" WHERE typeof("PlotNumber")='text' AND CAST("PlotNumber" AS BLOB)=CAST('0002801' AS BLOB)`).Scan(&trees0002801); err != nil || trees0002801 != 2 {
+		t.Fatalf("expected 2 _Trees rows for '0002801', got %d (err=%v)", trees0002801, err)
+	}
+	if err := checkDB.QueryRow(`SELECT COUNT(*) FROM "SIBECSynth_Trees" WHERE typeof("PlotNumber")='text' AND CAST("PlotNumber" AS BLOB)=CAST('0002803' AS BLOB)`).Scan(&trees0002803); err != nil || trees0002803 != 1 {
+		t.Fatalf("expected 1 _Trees row for '0002803', got %d (err=%v)", trees0002803, err)
+	}
+}
+
+func TestImportMensurationFromRealClientSIBECArchiveOracle(t *testing.T) {
+	zipPath := testfixtures.RequireOracle(t, "sibec_all_2026_zip")
 
 	tmpDir := t.TempDir()
 	accdbPath := filepath.Join(tmpDir, "sibec_trees.accdb")
