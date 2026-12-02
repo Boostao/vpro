@@ -15,6 +15,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/boostao/vpro/app/internal/testfixtures"
 )
 
 //go:embed testdata/*.gz
@@ -410,31 +412,55 @@ func TestCommittedSyntheticJet3MDBAndJet4ACCDBHermeticScanSchemaAndQuarantine(t 
 	}
 }
 
-func TestOptionalLocalTemplatesScanWhenAvailable(t *testing.T) {
-	workRoot := os.Getenv("VPRO_EXTERNAL_ARCHIVE_ROOT")
-	if workRoot == "" {
-		if home, err := os.UserHomeDir(); err == nil {
-			workRoot = filepath.Join(home, "Work")
-		}
+func TestOracleAccessTemplatesScan(t *testing.T) {
+	if !testfixtures.OracleEnabled() {
+		t.Skipf("oracle test skipped (set %s=1 to run manifest-backed real-archive tests)", testfixtures.EnvRunOracleTests)
 	}
-	if workRoot == "" {
-		return
-	}
-	for _, candidate := range []struct {
-		relPath string
-		project string
-		version string
+
+	candidates := []struct {
+		fixtureKey string
+		project    string
+		version    string
 	}{
-		{filepath.Join("VPRO_ACCESS", "VPro64", "VPro64.accdb"), "Sample", "VP08"},
-		{filepath.Join("VPRO_ACCESS", "VPro64", "Templates", "TemplateVPro15.accdb"), "VPro15", "VP07"},
-		{filepath.Join("VPRO_ACCESS", "VPro64", "Templates", "TemplateVPro13.accdb"), "VPro13", "VP06"},
-		{filepath.Join("VPRO_ACCESS", "VPro64", "Templates", "TemplateVPro03.mdb"), "VPro03", "VP05"},
-		{filepath.Join("VPRO_ACCESS", "VPro64", "Templates", "TemplateVProXP.mdb"), "VProXP", "VP05"},
-	} {
-		fullPath := filepath.Join(workRoot, candidate.relPath)
-		if _, err := os.Stat(fullPath); err != nil {
-			continue
-		}
+		{"vpro64_accdb", "Sample", "VP08"},
+		{"template_vpro15_accdb", "VPro15", "VP07"},
+		{"template_vpro13_accdb", "VPro13", "VP06"},
+		{"template_vpro03_mdb", "VPro03", "VP05"},
+		{"template_vproxp_mdb", "VProXP", "VP05"},
+	}
+	for _, candidate := range candidates {
+		t.Run(candidate.fixtureKey, func(t *testing.T) {
+			fullPath := testfixtures.RequireOracle(t, candidate.fixtureKey)
+			db, err := Open(fullPath)
+			if err != nil {
+				t.Fatalf("Open(%s): %v", fullPath, err)
+			}
+			tables, err := db.Tables()
+			if err != nil {
+				t.Fatalf("Tables(%s): %v", fullPath, err)
+			}
+			envName := candidate.project + "_Env"
+			found := false
+			for _, tbl := range tables {
+				if strings.EqualFold(tbl.Name, envName) {
+					found = true
+					if tbl.Description != candidate.version {
+						t.Fatalf("%s.%s description = %q, want %q", fullPath, tbl.Name, tbl.Description, candidate.version)
+					}
+					cols, rows, err := db.ReadAll(tbl.Name)
+					if err != nil || len(cols) == 0 {
+						t.Fatalf("ReadAll(%s.%s): cols=%d rows=%d err=%v", fullPath, tbl.Name, len(cols), len(rows), err)
+					}
+				}
+			}
+			if !found {
+				t.Fatalf("%s missing expected table %s", fullPath, envName)
+			}
+		})
+	}
+
+	t.Run("template_venus5_mdb", func(t *testing.T) {
+		fullPath := testfixtures.RequireOracle(t, "template_venus5_mdb")
 		db, err := Open(fullPath)
 		if err != nil {
 			t.Fatalf("Open(%s): %v", fullPath, err)
@@ -443,22 +469,25 @@ func TestOptionalLocalTemplatesScanWhenAvailable(t *testing.T) {
 		if err != nil {
 			t.Fatalf("Tables(%s): %v", fullPath, err)
 		}
-		envName := candidate.project + "_Env"
-		found := false
+		foundVersion, foundPlotData := false, false
 		for _, tbl := range tables {
-			if strings.EqualFold(tbl.Name, envName) {
-				found = true
-				if tbl.Description != candidate.version {
-					t.Fatalf("%s.%s description = %q, want %q", fullPath, tbl.Name, tbl.Description, candidate.version)
-				}
-				cols, rows, err := db.ReadAll(tbl.Name)
+			if strings.EqualFold(tbl.Name, "USysVersion") {
+				foundVersion = true
+				cols, _, err := db.ReadAll(tbl.Name)
 				if err != nil || len(cols) == 0 {
-					t.Fatalf("ReadAll(%s.%s): cols=%d rows=%d err=%v", fullPath, tbl.Name, len(cols), len(rows), err)
+					t.Fatalf("ReadAll(%s.%s): cols=%d err=%v", fullPath, tbl.Name, len(cols), err)
+				}
+			}
+			if strings.EqualFold(tbl.Name, "tblPlotData") {
+				foundPlotData = true
+				cols, _, err := db.ReadAll(tbl.Name)
+				if err != nil || len(cols) == 0 {
+					t.Fatalf("ReadAll(%s.%s): cols=%d err=%v", fullPath, tbl.Name, len(cols), err)
 				}
 			}
 		}
-		if !found {
-			t.Fatalf("%s missing expected table %s", fullPath, envName)
+		if !foundVersion || !foundPlotData {
+			t.Fatalf("%s missing expected VENUS 5 tables (USysVersion=%v tblPlotData=%v)", fullPath, foundVersion, foundPlotData)
 		}
-	}
+	})
 }

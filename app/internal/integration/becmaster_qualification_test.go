@@ -20,6 +20,7 @@ import (
 	"github.com/boostao/vpro/app/internal/diagnostics"
 	"github.com/boostao/vpro/app/internal/interchange"
 	"github.com/boostao/vpro/app/internal/spatial"
+	"github.com/boostao/vpro/app/internal/testfixtures"
 	"github.com/boostao/vpro/app/internal/vegreport"
 	"github.com/boostao/vpro/app/internal/vprocore/vprotest"
 	"github.com/boostao/vpro/app/resources"
@@ -28,39 +29,45 @@ import (
 
 func locateDisposableBECMasterCopy(t *testing.T) string {
 	t.Helper()
-	var candidates []string
-	if home, err := os.UserHomeDir(); err == nil && home != "" {
-		candidates = append(candidates, filepath.Join(home, "Work", "VPRO_ACCESS_1", "VPro64", "BECMaster_fixing.accdb"))
+	src := testfixtures.RequireOracleWithEnvFallback(t, "becmaster_fixing_accdb", "VPRO_BECMASTER_ACCDB")
+	st, err := os.Stat(src)
+	if err != nil {
+		t.Fatalf("stat BECMaster source %s: %v", src, err)
 	}
-	for _, src := range candidates {
-		if st, err := os.Stat(src); err == nil && st.Mode().IsRegular() && st.Size() > 100*1024*1024 {
-			dst := filepath.Join(t.TempDir(), "BECMaster_fixing_disposable.accdb")
-			inF, err := os.Open(src)
-			if err != nil {
-				t.Fatalf("open BECMaster source: %v", err)
-			}
-			outF, err := os.OpenFile(dst, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
-			if err != nil {
-				inF.Close()
-				t.Fatalf("create disposable BECMaster copy: %v", err)
-			}
-			if _, err := io.Copy(outF, inF); err != nil {
-				inF.Close()
-				outF.Close()
-				t.Fatalf("copy BECMaster to disposable temp: %v", err)
-			}
-			if err := inF.Close(); err != nil {
-				outF.Close()
-				t.Fatalf("close BECMaster source: %v", err)
-			}
-			if err := outF.Close(); err != nil {
-				t.Fatalf("close disposable BECMaster copy: %v", err)
-			}
-			return dst
-		}
+	if !st.Mode().IsRegular() || st.Size() <= 100*1024*1024 {
+		t.Fatalf("BECMaster source %s is not a production-scale regular file (size=%d)", src, st.Size())
 	}
-	t.Skip("BECMaster_fixing.accdb production dataset not available")
-	return ""
+	dst := filepath.Join(t.TempDir(), "BECMaster_fixing_disposable.accdb")
+	inF, err := os.Open(src)
+	if err != nil {
+		t.Fatalf("open BECMaster source: %v", err)
+	}
+	outF, err := os.OpenFile(dst, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+	if err != nil {
+		inF.Close()
+		t.Fatalf("create disposable BECMaster copy: %v", err)
+	}
+	if _, err := io.Copy(outF, inF); err != nil {
+		inF.Close()
+		outF.Close()
+		t.Fatalf("copy BECMaster to disposable temp: %v", err)
+	}
+	if err := inF.Close(); err != nil {
+		outF.Close()
+		t.Fatalf("close BECMaster source: %v", err)
+	}
+	if err := outF.Close(); err != nil {
+		t.Fatalf("close disposable BECMaster copy: %v", err)
+	}
+	return dst
+}
+
+func resolveQualificationSpatialExtraDirs() []string {
+	var configured []string
+	if res, err := testfixtures.Resolve("spatial_assets_dir"); err == nil && res.Exists {
+		configured = append(configured, res.Path)
+	}
+	return spatial.ResolveSpatialExtraDirs(configured...)
 }
 
 func TestBECMasterProductionScaleQualification(t *testing.T) {
@@ -181,7 +188,8 @@ func TestBECMasterProductionScaleQualification(t *testing.T) {
 	}
 
 	// 3. Spatial FlatGeobuf streaming + Polygon Lasso AOI -> *_SU + PMTiles Point-in-Polygon + Headless Chromium MapLibre v6 WebGPU/WebGL2 check
-	attr := spatial.NewPMTilesAttributor(workDir, spatial.ResolveSpatialExtraDirs()...)
+	spatialExtraDirs := resolveQualificationSpatialExtraDirs()
+	attr := spatial.NewPMTilesAttributor(workDir, spatialExtraDirs...)
 	tFgb0 := time.Now()
 	fgbBytes, err := spatial.GetSpatialPlotsFlatGeobuf(ctx, svc, activeCtxID, attr)
 	fgbDur := time.Since(tFgb0)
@@ -227,7 +235,7 @@ func TestBECMasterProductionScaleQualification(t *testing.T) {
 	)
 
 	// Headless Chromium check: boot real HTTP server serving MapLibre v6 + PMTiles HTTP 206 + WebGPU/WebGL2 probe + BECMaster plot points
-	runHeadlessChromiumWebGPUMapQualification(t, fgbBytes, decodedPlots, workDir)
+	runHeadlessChromiumWebGPUMapQualification(t, fgbBytes, decodedPlots, workDir, spatialExtraDirs)
 
 	// 4. Create scoped BECMaster subzone cohort *_SU via AssignSpatialAOIToSU + CreateSUFromEnvFields, run Reactive Diagnostics (<50ms reassignment) & Summary Veg .xlsx export
 	tCohort0 := time.Now()
@@ -364,7 +372,7 @@ func TestBECMasterProductionScaleQualification(t *testing.T) {
 	)
 }
 
-func runHeadlessChromiumWebGPUMapQualification(t *testing.T, fgbBytes []byte, plots []spatial.SpatialPlotRecord, workDir string) {
+func runHeadlessChromiumWebGPUMapQualification(t *testing.T, fgbBytes []byte, plots []spatial.SpatialPlotRecord, workDir string, spatialExtraDirs []string) {
 	t.Helper()
 	chromiumBin, err := exec.LookPath("chromium-browser")
 	if err != nil {
@@ -395,7 +403,7 @@ func runHeadlessChromiumWebGPUMapQualification(t *testing.T, fgbBytes []byte, pl
 
 	reportCh := make(chan string, 1)
 	mux := http.NewServeMux()
-	pmHandler := spatial.NewPMTilesAssetHandler(http.NotFoundHandler(), workDir, spatial.ResolveSpatialExtraDirs()...)
+	pmHandler := spatial.NewPMTilesAssetHandler(http.NotFoundHandler(), workDir, spatialExtraDirs...)
 	mux.Handle("/maps/", pmHandler)
 	mux.HandleFunc("/api/fgb-meta", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")

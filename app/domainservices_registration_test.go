@@ -9,12 +9,12 @@ import (
 	"strings"
 	"testing"
 
-	picturespkg "github.com/boostao/vpro/app/internal/pictures"
-
+	"github.com/boostao/vpro/app/internal/accessreader/accesstest"
 	lifecyclepkg "github.com/boostao/vpro/app/internal/lifecycle"
+	picturespkg "github.com/boostao/vpro/app/internal/pictures"
 	"github.com/boostao/vpro/app/internal/projectops"
+	"github.com/boostao/vpro/app/internal/testfixtures"
 	vprocorepkg "github.com/boostao/vpro/app/internal/vprocore"
-	"github.com/boostao/vpro/app/resources"
 	"github.com/wailsapp/wails/v3/pkg/application"
 )
 
@@ -313,14 +313,93 @@ func TestLifecycleServiceConsolidatesStartupAndCloseHandshake(t *testing.T) {
 	}
 }
 
-func resolveExternalArchiveRootForTest() string {
-	if env, ok := os.LookupEnv("VPRO_EXTERNAL_ARCHIVE_ROOT"); ok {
-		return strings.TrimSpace(env)
+func verifyImportedAccessArchiveRegistration(
+	t *testing.T,
+	ctx context.Context,
+	sourcePath, sourceProject, targetProject string,
+) {
+	t.Helper()
+	services, _, dataDir, _ := openTestDesktopServices(t)
+	contextSvc := findRegisteredService[ContextService](t, services)
+	plotEntrySvc := findRegisteredService[PlotEntryService](t, services)
+	importExportSvc := findRegisteredService[ImportExportService](t, services)
+
+	curState, err := contextSvc.GetState(ctx)
+	if err != nil {
+		t.Fatal(err)
 	}
-	if repoRoot := resources.RepoRoot(); repoRoot != "" {
-		return filepath.Dir(filepath.Dir(repoRoot))
+	insp, err := importExportSvc.InspectAccessDatabase(ctx, curState.ContextID, sourcePath)
+	if err != nil {
+		t.Fatalf("InspectAccessDatabase(%s) failed: %v", sourcePath, err)
 	}
-	return ""
+	foundCandidate := false
+	for _, cand := range insp.Projects {
+		if strings.EqualFold(cand.SourceProject, sourceProject) {
+			foundCandidate = true
+			if !cand.Compatible {
+				t.Fatalf("InspectAccessDatabase(%s) reported %q incompatible: %+v", sourcePath, sourceProject, cand)
+			}
+			break
+		}
+	}
+	if !foundCandidate {
+		t.Fatalf("InspectAccessDatabase(%s) did not list project %q in %+v", sourcePath, sourceProject, insp.Projects)
+	}
+
+	destPath := filepath.Join(dataDir, "projects", targetProject+".db")
+	impRes, err := importExportSvc.ImportAccessProject(ctx, curState.ContextID, AccessProjectImportRequest{
+		SourcePath:        sourcePath,
+		SourceProject:     sourceProject,
+		TargetProject:     targetProject,
+		DestinationPath:   destPath,
+		ActivateOnSuccess: true,
+	})
+	if err != nil {
+		t.Fatalf("ImportAccessProject(%s -> %s) failed: %v", sourceProject, targetProject, err)
+	}
+	if !impRes.Activated || impRes.State == nil || impRes.State.ActiveProject != targetProject {
+		t.Fatalf("expected activated %s state, got %+v", targetProject, impRes)
+	}
+	page, err := contextSvc.ListPlots(ctx, 0, 50)
+	if err != nil || len(page.Plots) == 0 {
+		t.Fatalf("ListPlots on renamed project failed: page=%+v err=%v", page, err)
+	}
+	totalAuditRows := 0
+	for _, summary := range page.Plots {
+		pNum := summary.PlotNumber
+		if _, err := plotEntrySvc.GetPlot(ctx, pNum); err != nil {
+			t.Fatalf("PlotEntryService.GetPlot(%s) failed: %v", pNum, err)
+		}
+		if _, err := plotEntrySvc.ListVegRecords(ctx, pNum); err != nil {
+			t.Fatalf("PlotEntryService.ListVegRecords(%s) failed: %v", pNum, err)
+		}
+		if _, err := plotEntrySvc.ListHumusRecords(ctx, pNum); err != nil {
+			t.Fatalf("PlotEntryService.ListHumusRecords(%s) failed: %v", pNum, err)
+		}
+		if _, err := plotEntrySvc.ListMineralRecords(ctx, pNum); err != nil {
+			t.Fatalf("PlotEntryService.ListMineralRecords(%s) failed: %v", pNum, err)
+		}
+		if _, err := plotEntrySvc.ListOtherRecords(ctx, pNum); err != nil {
+			t.Fatalf("PlotEntryService.ListOtherRecords(%s) failed: %v", pNum, err)
+		}
+		entries, err := plotEntrySvc.ListAuditReadEntries(ctx, pNum)
+		if err != nil {
+			t.Fatalf("PlotEntryService.ListAuditReadEntries(%s) failed: %v", pNum, err)
+		}
+		for _, entry := range entries {
+			if entry.Project != targetProject {
+				t.Fatalf("audit row %s for plot %s retained foreign Project=%q instead of %q", entry.RowID, pNum, entry.Project, targetProject)
+			}
+		}
+		trail, err := plotEntrySvc.ListAuditEntries(ctx, pNum)
+		if err != nil {
+			t.Fatalf("PlotEntryService.ListAuditEntries(%s) failed: %v", pNum, err)
+		}
+		totalAuditRows += len(trail)
+	}
+	if totalAuditRows == 0 {
+		t.Fatalf("expected non-zero audit trail rows across %s plots", targetProject)
+	}
 }
 
 func TestImportAccessProjectRenamedAuditAndChildLoadingViaPlotEntryService(t *testing.T) {
@@ -330,7 +409,6 @@ func TestImportAccessProjectRenamedAuditAndChildLoadingViaPlotEntryService(t *te
 	services, _, dataDir, _ := openTestDesktopServices(t)
 	contextSvc := findRegisteredService[ContextService](t, services)
 	plotEntrySvc := findRegisteredService[PlotEntryService](t, services)
-	importExportSvc := findRegisteredService[ImportExportService](t, services)
 
 	initState, err := contextSvc.GetState(ctx)
 	if err != nil {
@@ -381,100 +459,20 @@ func TestImportAccessProjectRenamedAuditAndChildLoadingViaPlotEntryService(t *te
 		t.Fatalf("expected additional audit entry after UpdatePlot, before=%d after=%d err=%v", len(auditEntries), len(afterAudits), err)
 	}
 
-	// 2. Optional read-only sibling Access archive check when VPRO_EXTERNAL_ARCHIVE_ROOT / sibling archives exist on disk.
-	archiveRoot := resolveExternalArchiveRootForTest()
-	if archiveRoot == "" {
-		return
-	}
-	candidates := []struct {
-		relPath       string
-		sourceProject string
-		targetProject string
-	}{
-		{
-			relPath:       filepath.Join("VPRO_ACCESS_1", "VPro64", "Haida_Gwaii_2019.accdb"),
-			sourceProject: "Haida_Gwaii_VPro19_2019",
-			targetProject: "Haida2019",
-		},
-		{
-			relPath:       filepath.Join("VPRO_ACCESS", "VPro64", "VPro64.accdb"),
-			sourceProject: "Sample",
-			targetProject: "AccessRenamed",
-		},
-	}
-	var chosenPath, sourceProject, targetProject string
-	for _, cand := range candidates {
-		full := filepath.Join(archiveRoot, cand.relPath)
-		if _, statErr := os.Stat(full); statErr == nil {
-			chosenPath = full
-			sourceProject = cand.sourceProject
-			targetProject = cand.targetProject
-			break
-		}
-	}
-	if chosenPath == "" {
-		return
-	}
+	// 2. Always-run CI-hermetic Access inspection + renamed import + child/audit loading via accesstest.
+	t.Run("SyntheticVP08AccessImport", func(t *testing.T) {
+		synthPath := accesstest.WriteSynthVP08Project(t, "SynthSource", accesstest.VP08Options{IncludeCompanions: true})
+		verifyImportedAccessArchiveRegistration(t, ctx, synthPath, "SynthSource", "SynthRenamed")
+	})
 
-	t.Run("OptionalLocalAccessArchive", func(t *testing.T) {
-		curState, err := contextSvc.GetState(ctx)
-		if err != nil {
-			t.Fatal(err)
-		}
-		destPath := filepath.Join(dataDir, "projects", targetProject+".db")
-		impRes, err := importExportSvc.ImportAccessProject(ctx, curState.ContextID, AccessProjectImportRequest{
-			SourcePath:        chosenPath,
-			SourceProject:     sourceProject,
-			TargetProject:     targetProject,
-			DestinationPath:   destPath,
-			ActivateOnSuccess: true,
-		})
-		if err != nil {
-			t.Fatalf("ImportAccessProject(%s -> %s) failed: %v", sourceProject, targetProject, err)
-		}
-		if !impRes.Activated || impRes.State == nil || impRes.State.ActiveProject != targetProject {
-			t.Fatalf("expected activated %s state, got %+v", targetProject, impRes)
-		}
-		page, err := contextSvc.ListPlots(ctx, 0, 50)
-		if err != nil || len(page.Plots) == 0 {
-			t.Fatalf("ListPlots on renamed project failed: page=%+v err=%v", page, err)
-		}
-		totalAuditRows := 0
-		for _, summary := range page.Plots {
-			pNum := summary.PlotNumber
-			if _, err := plotEntrySvc.GetPlot(ctx, pNum); err != nil {
-				t.Fatalf("PlotEntryService.GetPlot(%s) failed: %v", pNum, err)
-			}
-			if _, err := plotEntrySvc.ListVegRecords(ctx, pNum); err != nil {
-				t.Fatalf("PlotEntryService.ListVegRecords(%s) failed: %v", pNum, err)
-			}
-			if _, err := plotEntrySvc.ListHumusRecords(ctx, pNum); err != nil {
-				t.Fatalf("PlotEntryService.ListHumusRecords(%s) failed: %v", pNum, err)
-			}
-			if _, err := plotEntrySvc.ListMineralRecords(ctx, pNum); err != nil {
-				t.Fatalf("PlotEntryService.ListMineralRecords(%s) failed: %v", pNum, err)
-			}
-			if _, err := plotEntrySvc.ListOtherRecords(ctx, pNum); err != nil {
-				t.Fatalf("PlotEntryService.ListOtherRecords(%s) failed: %v", pNum, err)
-			}
-			entries, err := plotEntrySvc.ListAuditReadEntries(ctx, pNum)
-			if err != nil {
-				t.Fatalf("PlotEntryService.ListAuditReadEntries(%s) failed: %v", pNum, err)
-			}
-			for _, entry := range entries {
-				if entry.Project != targetProject {
-					t.Fatalf("audit row %s for plot %s retained foreign Project=%q instead of %q", entry.RowID, pNum, entry.Project, targetProject)
-				}
-			}
-			trail, err := plotEntrySvc.ListAuditEntries(ctx, pNum)
-			if err != nil {
-				t.Fatalf("PlotEntryService.ListAuditEntries(%s) failed: %v", pNum, err)
-			}
-			totalAuditRows += len(trail)
-		}
-		if totalAuditRows == 0 {
-			t.Fatalf("expected non-zero audit trail rows across %s plots", targetProject)
-		}
+	// 3. Opt-in manifest-backed real-archive oracle subtests (skipped unless VPRO_RUN_ORACLE_TESTS=1).
+	t.Run("OracleVPro64AccessArchive", func(t *testing.T) {
+		archivePath := testfixtures.RequireOracle(t, "vpro64_accdb")
+		verifyImportedAccessArchiveRegistration(t, ctx, archivePath, "Sample", "AccessRenamed")
+	})
+	t.Run("OracleHaidaGwaiiAccessArchive", func(t *testing.T) {
+		archivePath := testfixtures.RequireOracle(t, "haida_gwaii_2019_accdb")
+		verifyImportedAccessArchiveRegistration(t, ctx, archivePath, "Haida_Gwaii_VPro19_2019", "Haida2019")
 	})
 }
 

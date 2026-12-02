@@ -14,6 +14,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/boostao/vpro/app/internal/testfixtures"
 )
 
 const synthQuarantineTable = "QuarantineTest"
@@ -796,170 +798,196 @@ func extractZipMemberReadOnly(t *testing.T, zipPath, memberSuffix string) string
 	return ""
 }
 
-// Optional read-only verification against local developer reference archives when present on disk.
-// Never calls t.Skip when external archives are absent (e.g. in CI or when VPRO_EXTERNAL_ARCHIVE_ROOT
-// points to an empty directory).
-func TestOptionalLocalReferenceArchivesQuarantineAdjacency(t *testing.T) {
-	workRoot := os.Getenv("VPRO_EXTERNAL_ARCHIVE_ROOT")
-	if workRoot == "" {
-		if home, err := os.UserHomeDir(); err == nil {
-			workRoot = filepath.Join(home, "Work")
+// Opt-in manifest-backed verification against real reference archives via fixtures.manifest.yml.
+func TestOracleReferenceArchivesQuarantineAdjacency(t *testing.T) {
+	if !testfixtures.OracleEnabled() {
+		t.Skipf("oracle test skipped (set %s=1 to run manifest-backed real-archive tests)", testfixtures.EnvRunOracleTests)
+	}
+
+	t.Run("TemplateVPro15", func(t *testing.T) {
+		templatePath := testfixtures.RequireOracle(t, "template_vpro15_accdb")
+		db, err := Open(templatePath)
+		if err != nil {
+			t.Fatal(err)
 		}
-	}
-	if workRoot == "" {
-		return
-	}
-
-	templatePath := filepath.Join(workRoot, "VPRO_ACCESS", "VPro64", "Templates", "TemplateVPro15.accdb")
-	if _, err := os.Stat(templatePath); err == nil {
-		t.Run("TemplateVPro15", func(t *testing.T) {
-			db, err := Open(templatePath)
+		_, all, err := db.ReadAll("VPro15_Audit")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(all) != 3 {
+			t.Fatalf("want 3 rows in VPro15_Audit, got %d", len(all))
+		}
+		for bad := 1; bad <= len(all); bad++ {
+			reader, err := db.Scan("VPro15_Audit")
 			if err != nil {
 				t.Fatal(err)
 			}
-			_, all, err := db.ReadAll("VPro15_Audit")
-			if err != nil {
-				t.Fatal(err)
-			}
-			if len(all) != 3 {
-				t.Fatalf("want 3 rows in VPro15_Audit, got %d", len(all))
-			}
-			for bad := 1; bad <= len(all); bad++ {
-				reader, err := db.Scan("VPro15_Audit")
-				if err != nil {
-					t.Fatal(err)
-				}
-				reader.EnableRowQuarantine()
-				reader.postFetchCheck = func(rowNumber int, _ Row) error {
-					if rowNumber == bad {
-						return errors.New("forced post-fetch quarantine")
-					}
-					return nil
-				}
-				var got []Row
-				for reader.Next() {
-					got = append(got, append(Row(nil), reader.Row()...))
-				}
-				if err := reader.Err(); err != nil {
-					reader.Close()
-					t.Fatal(err)
-				}
-				reader.Close()
-				want := append(append([]Row(nil), all[:bad-1]...), all[bad:]...)
-				if !reflect.DeepEqual(got, want) {
-					t.Fatalf("quarantining row %d: got %d rows, want %d", bad, len(got), len(want))
-				}
-				if len(reader.Quarantined) != 1 || reader.Quarantined[0].RowNumber != bad {
-					t.Fatalf("Quarantined = %+v", reader.Quarantined)
-				}
-			}
-		})
-	}
-
-	taxaZip := filepath.Join(workRoot, "becweb_standards_2025_2026", "BCPlantTaxa2025_access.zip")
-	if _, err := os.Stat(taxaZip); err == nil {
-		t.Run("BCPlantTaxonomy", func(t *testing.T) {
-			accdbPath := extractZipMemberReadOnly(t, taxaZip, ".accdb")
-			db, err := Open(accdbPath)
-			if err != nil {
-				t.Fatal(err)
-			}
-			rCheck, err := db.Scan("USysAllSpecs")
-			if err != nil {
-				t.Fatal(err)
-			}
-			sciCol := 0
-			for i, c := range rCheck.Columns {
-				if c.Name == "ScientificName" {
-					sciCol = i
-				}
-			}
-			var scis []any
-			for i := 0; i < 6 && rCheck.Next(); i++ {
-				scis = append(scis, rCheck.Row()[sciCol])
-			}
-			if err := rCheck.Err(); err != nil {
-				rCheck.Close()
-				t.Fatal(err)
-			}
-			rCheck.Close()
-
-			r4, err := db.Scan("USysAllSpecs")
-			if err != nil {
-				t.Fatal(err)
-			}
-			defer r4.Close()
-			r4.EnableRowQuarantine()
-			r4.Columns[0].Type = "integer"
-			var gotScis []any
-			for i := 0; i < 4 && r4.Next(); i++ {
-				gotScis = append(gotScis, r4.Row()[sciCol])
-			}
-			// scis[2] ("Abies bifolia") is 1-based RowNumber 3; scis[3] ("Abies excelsior") is 1-based RowNumber 4.
-			if gotScis[2] != scis[3] {
-				t.Fatalf("post-fetch quarantine of 0-based row 2 (%q) skipped valid row 3 (%q) and jumped to (%q)",
-					scis[2], scis[3], gotScis[2])
-			}
-			if len(r4.Quarantined) != 1 || r4.Quarantined[0].RowNumber != 3 {
-				t.Fatalf("Quarantined = %+v", r4.Quarantined)
-			}
-		})
-	}
-
-	becMasterPath := filepath.Join(workRoot, "VPRO_ACCESS_1", "VPro64", "BECMaster_fixing.accdb")
-	if _, err := os.Stat(becMasterPath); err == nil {
-		t.Run("BECMasterFixing", func(t *testing.T) {
-			db, err := Open(becMasterPath)
-			if err != nil {
-				t.Fatal(err)
-			}
-			baseReader, err := db.Scan("BECMaster_fixing_Env")
-			if err != nil {
-				t.Fatal(err)
-			}
-			var firstFivePlots []any
-			total := 0
-			for baseReader.Next() {
-				total++
-				if total <= 5 {
-					firstFivePlots = append(firstFivePlots, baseReader.Row()[0])
-				}
-			}
-			if err := baseReader.Err(); err != nil {
-				baseReader.Close()
-				t.Fatal(err)
-			}
-			baseReader.Close()
-
-			qReader, err := db.Scan("BECMaster_fixing_Env")
-			if err != nil {
-				t.Fatal(err)
-			}
-			defer qReader.Close()
-			qReader.EnableRowQuarantine()
-			qReader.postFetchCheck = func(rowNumber int, _ Row) error {
-				if rowNumber == 2 || rowNumber == 500 {
-					return errors.New("forced quarantine")
+			reader.EnableRowQuarantine()
+			reader.postFetchCheck = func(rowNumber int, _ Row) error {
+				if rowNumber == bad {
+					return errors.New("forced post-fetch quarantine")
 				}
 				return nil
 			}
-			imported := 0
-			var gotAfterRow2 any
-			for qReader.Next() {
-				imported++
-				if imported == 2 {
-					gotAfterRow2 = qReader.Row()[0]
-				}
+			var got []Row
+			for reader.Next() {
+				got = append(got, append(Row(nil), reader.Row()...))
 			}
-			if err := qReader.Err(); err != nil {
+			if err := reader.Err(); err != nil {
+				reader.Close()
 				t.Fatal(err)
 			}
-			if imported+len(qReader.Quarantined) != total || len(qReader.Quarantined) != 2 {
-				t.Fatalf("imported=%d quarantined=%d total=%d", imported, len(qReader.Quarantined), total)
+			reader.Close()
+			want := append(append([]Row(nil), all[:bad-1]...), all[bad:]...)
+			if !reflect.DeepEqual(got, want) {
+				t.Fatalf("quarantining row %d: got %d rows, want %d", bad, len(got), len(want))
 			}
-			if gotAfterRow2 != firstFivePlots[2] {
-				t.Fatalf("row after quarantined row 2 = %v, want %v", gotAfterRow2, firstFivePlots[2])
+			if len(reader.Quarantined) != 1 || reader.Quarantined[0].RowNumber != bad {
+				t.Fatalf("Quarantined = %+v", reader.Quarantined)
 			}
-		})
-	}
+		}
+	})
+
+	t.Run("VPro64Sample", func(t *testing.T) {
+		vpro64Path := testfixtures.RequireOracle(t, "vpro64_accdb")
+		db, err := Open(vpro64Path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, all, err := db.ReadAll("Sample_Env")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(all) < 10 {
+			t.Fatalf("want >= 10 rows in Sample_Env, got %d", len(all))
+		}
+		qReader, err := db.Scan("Sample_Env")
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer qReader.Close()
+		qReader.EnableRowQuarantine()
+		qReader.postFetchCheck = func(rowNumber int, _ Row) error {
+			if rowNumber == 2 || rowNumber == 10 {
+				return errors.New("forced post-fetch quarantine")
+			}
+			return nil
+		}
+		var got []Row
+		for qReader.Next() {
+			got = append(got, append(Row(nil), qReader.Row()...))
+		}
+		if err := qReader.Err(); err != nil {
+			t.Fatal(err)
+		}
+		if len(got)+len(qReader.Quarantined) != len(all) || len(qReader.Quarantined) != 2 {
+			t.Fatalf("imported=%d quarantined=%d total=%d", len(got), len(qReader.Quarantined), len(all))
+		}
+		if !reflect.DeepEqual(got[1], all[2]) {
+			t.Fatalf("row after quarantined row 2 = %#v, want %#v", got[1], all[2])
+		}
+	})
+
+	t.Run("BCPlantTaxonomy", func(t *testing.T) {
+		taxaZip := testfixtures.RequireOracle(t, "bc_plant_taxa_zip")
+		accdbPath := extractZipMemberReadOnly(t, taxaZip, ".accdb")
+		db, err := Open(accdbPath)
+		if err != nil {
+			t.Fatal(err)
+		}
+		rCheck, err := db.Scan("USysAllSpecs")
+		if err != nil {
+			t.Fatal(err)
+		}
+		sciCol := 0
+		for i, c := range rCheck.Columns {
+			if c.Name == "ScientificName" {
+				sciCol = i
+			}
+		}
+		var scis []any
+		for i := 0; i < 6 && rCheck.Next(); i++ {
+			scis = append(scis, rCheck.Row()[sciCol])
+		}
+		if err := rCheck.Err(); err != nil {
+			rCheck.Close()
+			t.Fatal(err)
+		}
+		rCheck.Close()
+
+		r4, err := db.Scan("USysAllSpecs")
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer r4.Close()
+		r4.EnableRowQuarantine()
+		r4.Columns[0].Type = "integer"
+		var gotScis []any
+		for i := 0; i < 4 && r4.Next(); i++ {
+			gotScis = append(gotScis, r4.Row()[sciCol])
+		}
+		// scis[2] ("Abies bifolia") is 1-based RowNumber 3; scis[3] ("Abies excelsior") is 1-based RowNumber 4.
+		if gotScis[2] != scis[3] {
+			t.Fatalf("post-fetch quarantine of 0-based row 2 (%q) skipped valid row 3 (%q) and jumped to (%q)",
+				scis[2], scis[3], gotScis[2])
+		}
+		if len(r4.Quarantined) != 1 || r4.Quarantined[0].RowNumber != 3 {
+			t.Fatalf("Quarantined = %+v", r4.Quarantined)
+		}
+	})
+
+	t.Run("BECMasterFixing", func(t *testing.T) {
+		becMasterPath := testfixtures.RequireOracle(t, "becmaster_fixing_accdb")
+		db, err := Open(becMasterPath)
+		if err != nil {
+			t.Fatal(err)
+		}
+		baseReader, err := db.Scan("BECMaster_fixing_Env")
+		if err != nil {
+			t.Fatal(err)
+		}
+		var firstFivePlots []any
+		total := 0
+		for baseReader.Next() {
+			total++
+			if total <= 5 {
+				firstFivePlots = append(firstFivePlots, baseReader.Row()[0])
+			}
+		}
+		if err := baseReader.Err(); err != nil {
+			baseReader.Close()
+			t.Fatal(err)
+		}
+		baseReader.Close()
+
+		qReader, err := db.Scan("BECMaster_fixing_Env")
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer qReader.Close()
+		qReader.EnableRowQuarantine()
+		qReader.postFetchCheck = func(rowNumber int, _ Row) error {
+			if rowNumber == 2 || rowNumber == 500 {
+				return errors.New("forced quarantine")
+			}
+			return nil
+		}
+		imported := 0
+		var gotAfterRow2 any
+		for qReader.Next() {
+			imported++
+			if imported == 2 {
+				gotAfterRow2 = qReader.Row()[0]
+			}
+		}
+		if err := qReader.Err(); err != nil {
+			t.Fatal(err)
+		}
+		if imported+len(qReader.Quarantined) != total || len(qReader.Quarantined) != 2 {
+			t.Fatalf("imported=%d quarantined=%d total=%d", imported, len(qReader.Quarantined), total)
+		}
+		if gotAfterRow2 != firstFivePlots[2] {
+			t.Fatalf("row after quarantined row 2 = %v, want %v", gotAfterRow2, firstFivePlots[2])
+		}
+	})
 }

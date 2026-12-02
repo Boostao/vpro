@@ -20,6 +20,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/boostao/vpro/app/internal/testfixtures"
 	"github.com/boostao/vpro/app/internal/vprocore/vprotest"
 	"github.com/boostao/vpro/app/resources"
 )
@@ -1056,5 +1057,98 @@ func TestWave3SharedFlatGeobufWireFixtureMatchesGoEncoder(t *testing.T) {
 	roundTrip, err := DecodeSpatialPlotsFlatGeobuf(encoded)
 	if err != nil || len(roundTrip) != 2 || roundTrip[0].PlotNumber != "00337" || !roundTrip[0].BGCMismatch || roundTrip[1].SiteUnit != "CDFmm/01" {
 		t.Fatalf("Go round-trip mismatch: %+v (%v)", roundTrip, err)
+	}
+}
+
+func TestWave3OracleProvincialPMTiles(t *testing.T) {
+	spatialDir := testfixtures.RequireOracle(t, "spatial_assets_dir")
+
+	// 1. Validate both provincial PMTiles archives directly on disk (z<=6..z>=10).
+	for _, archiveName := range []string{PMTilesBGCArchiveName, PMTilesAdminArchiveName} {
+		archivePath := filepath.Join(spatialDir, archiveName)
+		sizeBytes, _, minZ, maxZ, err := validatePMTilesArchiveFile(archivePath)
+		if err != nil {
+			t.Fatalf("validatePMTilesArchiveFile(%s): %v", archivePath, err)
+		}
+		if sizeBytes <= 1024 || minZ > 6 || maxZ < 10 {
+			t.Fatalf("%s unexpected archive header: size=%d zoom=z%d..z%d (want size>1024 and maxZ>=10)", archiveName, sizeBytes, minZ, maxZ)
+		}
+	}
+
+	// 2. Validate RFC 7233 HTTP 206 Partial Content byte-range serving and /maps/manifest.json.
+	handler := NewPMTilesAssetHandler(http.NotFoundHandler(), "", spatialDir)
+	for _, archiveName := range []string{PMTilesBGCArchiveName, PMTilesAdminArchiveName} {
+		req := httptest.NewRequest(http.MethodGet, "/maps/"+archiveName, nil)
+		req.Header.Set("Range", "bytes=0-126")
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, req)
+		if rec.Code != http.StatusPartialContent {
+			t.Fatalf("%s HTTP Range status = %d, want 206", archiveName, rec.Code)
+		}
+		if got := rec.Header().Get("X-VPro-PMTiles-Source"); got != "extraDir" {
+			t.Fatalf("%s X-VPro-PMTiles-Source = %q, want extraDir", archiveName, got)
+		}
+		if got := rec.Header().Get("Content-Type"); got != PMTilesContentType {
+			t.Fatalf("%s Content-Type = %q, want %q", archiveName, got, PMTilesContentType)
+		}
+		hdrSlice := rec.Body.Bytes()
+		if len(hdrSlice) != 127 || string(hdrSlice[:7]) != "PMTiles" || hdrSlice[7] != 3 {
+			t.Fatalf("%s unexpected 127-byte PMTiles header slice: len=%d", archiveName, len(hdrSlice))
+		}
+		if hdrSlice[101] < 10 {
+			t.Fatalf("%s header maxZoom = %d, want >= 10", archiveName, hdrSlice[101])
+		}
+	}
+
+	manReq := httptest.NewRequest(http.MethodGet, "/maps/manifest.json", nil)
+	manRec := httptest.NewRecorder()
+	handler.ServeHTTP(manRec, manReq)
+	if manRec.Code != http.StatusOK {
+		t.Fatalf("/maps/manifest.json status = %d, want 200", manRec.Code)
+	}
+	var manifest PMTilesManifest
+	if err := json.Unmarshal(manRec.Body.Bytes(), &manifest); err != nil {
+		t.Fatalf("unmarshal /maps/manifest.json: %v", err)
+	}
+	for _, archiveName := range []string{PMTilesBGCArchiveName, PMTilesAdminArchiveName} {
+		st := manifest.Archives[archiveName]
+		if !st.Available || !st.FullResolution || st.FallbackOverview || st.Source != "extraDir" || st.MaxZoom < 10 {
+			t.Fatalf("unexpected manifest status for %s: %+v", archiveName, st)
+		}
+	}
+
+	// 3. Validate z10 Point-in-Polygon (PiP) attribution against real provincial BGC v13 & Admin layers.
+	attr := NewPMTilesAttributor("", spatialDir)
+	defer attr.Close()
+
+	benchmarks := []struct {
+		city     string
+		lat, lon float64
+		wantZone string
+	}{
+		{"Prince George", 53.9171, -122.7497, "SBS"},
+		{"Victoria", 48.4284, -123.3656, "CDF"},
+		{"Smithers", 54.7804, -127.1743, "SBS"},
+	}
+	for _, bm := range benchmarks {
+		sug, err := attr.SuggestSpatialAttributes(bm.lat, bm.lon)
+		if err != nil {
+			t.Fatalf("%s SuggestSpatialAttributes error: %v", bm.city, err)
+		}
+		if sug.BGCZoom < 10 || sug.BGCSource != PMTilesBGCArchiveName {
+			t.Fatalf("%s expected BGC z>=10 from %s, got z=%d src=%q", bm.city, PMTilesBGCArchiveName, sug.BGCZoom, sug.BGCSource)
+		}
+		if sug.AdminZoom < 10 || sug.AdminSource != PMTilesAdminArchiveName {
+			t.Fatalf("%s expected Admin z>=10 from %s, got z=%d src=%q", bm.city, PMTilesAdminArchiveName, sug.AdminZoom, sug.AdminSource)
+		}
+		if sug.Zone != bm.wantZone {
+			t.Fatalf("%s Zone = %q (GISBGC=%q), want %q", bm.city, sug.Zone, sug.GISBGC, bm.wantZone)
+		}
+		if sug.GISBGC == "" || sug.Ecosection == "" || len(sug.FSRegionDistrict) != 7 || !strings.Contains(sug.FSRegionDistrict, ".") {
+			t.Fatalf("%s incomplete admin/BGC suggestion: %+v", bm.city, sug)
+		}
+		if sug.ProvinceStateTerritory != "BC" || sug.ExpectedElevationMaxM == nil {
+			t.Fatalf("%s expected Province=BC and elevation bounds, got %+v", bm.city, sug)
+		}
 	}
 }

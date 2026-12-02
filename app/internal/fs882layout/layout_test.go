@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/boostao/vpro/app/internal/accessinventory"
+	"github.com/boostao/vpro/app/internal/testfixtures"
 )
 
 func fixture(t *testing.T) string {
@@ -381,10 +382,7 @@ func TestColumnIdentifiers(t *testing.T) {
 }
 
 func TestRealFS882(t *testing.T) {
-	root := os.Getenv("ACCESS_EXPORT_DIR")
-	if root == "" {
-		t.Skip("opt in with ACCESS_EXPORT_DIR")
-	}
+	root := testfixtures.RequireOracleWithEnvFallback(t, "vpro64_for_ai", "ACCESS_EXPORT_DIR")
 	layout, err := Build(root, "FS882-6x4XL")
 	if err != nil {
 		t.Fatal(err)

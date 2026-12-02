@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 	"unicode/utf16"
+
+	"github.com/boostao/vpro/app/internal/testfixtures"
 )
 
 func mustParse(t *testing.T, text string) *Document {
@@ -516,10 +518,7 @@ func TestParseFileMissing(t *testing.T) {
 // Canonical exports are read-only and optional. The independent source counts
 // below include type defaults, but exclude opaque-property Begin blocks.
 func TestAccessExports(t *testing.T) {
-	dir := os.Getenv("ACCESS_EXPORT_DIR")
-	if dir == "" {
-		t.Skip("set ACCESS_EXPORT_DIR to opt into read-only real Access export tests")
-	}
+	dir := testfixtures.RequireOracleWithEnvFallback(t, "vpro64_for_ai", "ACCESS_EXPORT_DIR")
 	dirs := []string{dir}
 	if info, err := os.Stat(filepath.Join(dir, "Forms")); err == nil && info.IsDir() {
 		dirs = []string{filepath.Join(dir, "Forms"), filepath.Join(dir, "Reports"), filepath.Join(dir, "Queries")}

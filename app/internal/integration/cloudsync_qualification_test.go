@@ -18,6 +18,7 @@ import (
 	"github.com/boostao/vpro/app/internal/cloudsync"
 	"github.com/boostao/vpro/app/internal/interchange"
 	"github.com/boostao/vpro/app/internal/sqlutil"
+	"github.com/boostao/vpro/app/internal/testfixtures"
 	"github.com/boostao/vpro/app/internal/validation"
 	"github.com/boostao/vpro/app/internal/vprocore"
 	"github.com/boostao/vpro/app/internal/vprocore/vprotest"
@@ -25,34 +26,37 @@ import (
 
 func locateBECMasterForPGQualification(t *testing.T) string {
 	t.Helper()
-	var candidates []string
-	if home, err := os.UserHomeDir(); err == nil && home != "" {
-		candidates = append(candidates, filepath.Join(home, "Work", "VPRO_ACCESS_1", "VPro64", "BECMaster_fixing.accdb"))
+	src := testfixtures.RequireOracleWithEnvFallback(t, "becmaster_fixing_accdb", "VPRO_BECMASTER_ACCDB")
+	st, err := os.Stat(src)
+	if err != nil {
+		t.Fatalf("stat BECMaster source %s: %v", src, err)
 	}
-	for _, src := range candidates {
-		if st, err := os.Stat(src); err == nil && st.Mode().IsRegular() && st.Size() > 100*1024*1024 {
-			dst := filepath.Join(t.TempDir(), "BECMaster_fixing_disposable.accdb")
-			inF, err := os.Open(src)
-			if err != nil {
-				t.Fatalf("open BECMaster source: %v", err)
-			}
-			outF, err := os.OpenFile(dst, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
-			if err != nil {
-				inF.Close()
-				t.Fatalf("create disposable BECMaster copy: %v", err)
-			}
-			if _, err := io.Copy(outF, inF); err != nil {
-				inF.Close()
-				outF.Close()
-				t.Fatalf("copy BECMaster: %v", err)
-			}
-			_ = inF.Close()
-			_ = outF.Close()
-			return dst
-		}
+	if !st.Mode().IsRegular() || st.Size() <= 100*1024*1024 {
+		t.Fatalf("BECMaster source %s is not a production-scale regular file (size=%d)", src, st.Size())
 	}
-	t.Skip("BECMaster_fixing.accdb not available; skipping 71,567-plot live PostgreSQL qualification")
-	return ""
+	dst := filepath.Join(t.TempDir(), "BECMaster_fixing_disposable.accdb")
+	inF, err := os.Open(src)
+	if err != nil {
+		t.Fatalf("open BECMaster source: %v", err)
+	}
+	outF, err := os.OpenFile(dst, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+	if err != nil {
+		inF.Close()
+		t.Fatalf("create disposable BECMaster copy: %v", err)
+	}
+	if _, err := io.Copy(outF, inF); err != nil {
+		inF.Close()
+		outF.Close()
+		t.Fatalf("copy BECMaster: %v", err)
+	}
+	if err := inF.Close(); err != nil {
+		outF.Close()
+		t.Fatalf("close BECMaster source: %v", err)
+	}
+	if err := outF.Close(); err != nil {
+		t.Fatalf("close disposable BECMaster copy: %v", err)
+	}
+	return dst
 }
 
 func makeLayer3ComplianceValidator() cloudsync.ComplianceValidatorFunc {

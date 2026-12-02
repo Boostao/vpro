@@ -6,6 +6,8 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+
+	"github.com/boostao/vpro/app/internal/testfixtures"
 )
 
 func writeExport(t *testing.T, root, folder, name, data string) {
@@ -247,10 +249,7 @@ func TestModuleAndMacroInventory(t *testing.T) {
 }
 
 func TestRealFS882Inventory(t *testing.T) {
-	root := os.Getenv("ACCESS_EXPORT_DIR")
-	if root == "" {
-		t.Skip("set ACCESS_EXPORT_DIR to run against local Access source exports")
-	}
+	root := testfixtures.RequireOracleWithEnvFallback(t, "vpro64_for_ai", "ACCESS_EXPORT_DIR")
 	inventory, err := Build(root)
 	if err != nil {
 		t.Fatal(err)
