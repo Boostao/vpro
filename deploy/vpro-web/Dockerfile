@@ -19,7 +19,8 @@ WORKDIR /src
 
 # Install frontend dependencies first for optimal build-cache reuse
 COPY app/frontend/package.json app/frontend/package-lock.json app/frontend/.npmrc ./app/frontend/
-RUN cd /src/app/frontend && npm ci
+RUN --mount=type=cache,target=/root/.npm \
+    cd /src/app/frontend && npm ci
 
 # Copy only the source inputs needed for RPC map verification and Vite web build
 COPY scripts/generate-web-rpc-map.mjs ./scripts/generate-web-rpc-map.mjs
@@ -48,7 +49,8 @@ ENV CGO_ENABLED=1 \
 WORKDIR /src/app
 
 COPY app/go.mod app/go.sum ./
-RUN go mod download
+RUN --mount=type=cache,target=/go/pkg/mod \
+    go mod download
 
 COPY app/cmd ./cmd
 COPY app/internal ./internal
@@ -58,7 +60,9 @@ COPY app/resources ./resources
 RUN rm -rf /src/app/cmd/vpro-web/static
 COPY --from=frontend-builder /src/app/frontend/dist-web/ /src/app/cmd/vpro-web/static/
 
-RUN mkdir -p /out \
+RUN --mount=type=cache,target=/go/pkg/mod \
+    --mount=type=cache,target=/root/.cache/go-build \
+    mkdir -p /out \
     && go build -tags vpro_headless -trimpath -ldflags="-s -w" -o /out/vpro-web ./cmd/vpro-web \
     && go build -tags vpro_headless -trimpath -ldflags="-s -w" -o /out/vpro-snapshot ./cmd/vpro-snapshot
 

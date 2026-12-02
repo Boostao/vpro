@@ -26,6 +26,7 @@ jobs:
   plan:
     name: Check CI & Plan Dev Build
     runs-on: ubuntu-24.04
+    timeout-minutes: 15
     outputs:
       should_build: ${{ steps.plan.outputs.should_build }}
       reason: ${{ steps.plan.outputs.reason }}
@@ -77,6 +78,7 @@ jobs:
     needs: plan
     if: needs.plan.outputs.should_build == 'true'
     runs-on: windows-2022
+    timeout-minutes: 35
     env:
       RELEASE_VERSION: ${{ needs.plan.outputs.version }}
       RELEASE_BUILD_MODE: ${{ needs.plan.outputs.build_mode }}
@@ -108,14 +110,23 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "Packaging tools installation failed" }
           "C:\Program Files (x86)\NSIS" >> $env:GITHUB_PATH
           "C:\Program Files\7-Zip" >> $env:GITHUB_PATH
+      - name: Cache Wails v3 CLI
+        id: cache-wails3
+        uses: actions/cache@v6
+        with:
+          path: ~/go/bin/wails3.exe
+          key: wails3-v3.1.0-${{ runner.os }}-${{ runner.arch }}-go1.27.4
       - name: Install Wails CLI
         env:
           CGO_ENABLED: '0'
         shell: bash
         run: |
           set -euo pipefail
-          go install github.com/wailsapp/wails/v3/cmd/wails3@v3.1.0
-          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+          gopath_bin="$(go env GOPATH)/bin"
+          if [ "${{ steps.cache-wails3.outputs.cache-hit }}" != "true" ] || [ ! -x "${gopath_bin}/wails3.exe" ]; then
+            go install github.com/wailsapp/wails/v3/cmd/wails3@v3.1.0
+          fi
+          echo "${gopath_bin}" >> "$GITHUB_PATH"
       - name: Install pinned x64 cgo toolchain
         shell: pwsh
         run: ./scripts/release-windows.ps1
@@ -146,6 +157,7 @@ jobs:
     needs: plan
     if: needs.plan.outputs.should_build == 'true'
     runs-on: ubuntu-24.04
+    timeout-minutes: 30
     env:
       RELEASE_VERSION: ${{ needs.plan.outputs.version }}
       RELEASE_BUILD_MODE: ${{ needs.plan.outputs.build_mode }}
@@ -159,6 +171,7 @@ jobs:
       GIT_COMMITTER_EMAIL: noreply@github.com
     steps:
       - uses: actions/checkout@v7
+      - uses: ./.github/actions/fix-ubuntu-mirror
       - uses: actions/setup-python@v7
         with:
           python-version: '3.13'
@@ -181,11 +194,22 @@ jobs:
           test "$(go env GOHOSTARCH)" = "$RELEASE_ARCH"
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends libgtk-4-dev libwebkitgtk-6.0-dev libx11-dev pkg-config build-essential file patchelf desktop-file-utils squashfs-tools
+      - name: Cache Wails v3 CLI
+        id: cache-wails3
+        uses: actions/cache@v6
+        with:
+          path: ~/go/bin/wails3
+          key: wails3-v3.1.0-${{ runner.os }}-${{ runner.arch }}-go1.27.4
       - name: Install Wails CLI
+        env:
+          CGO_ENABLED: '0'
         run: |
           set -euo pipefail
-          go install github.com/wailsapp/wails/v3/cmd/wails3@v3.1.0
-          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+          gopath_bin="$(go env GOPATH)/bin"
+          if [ "${{ steps.cache-wails3.outputs.cache-hit }}" != "true" ] || [ ! -x "${gopath_bin}/wails3" ]; then
+            go install github.com/wailsapp/wails/v3/cmd/wails3@v3.1.0
+          fi
+          echo "${gopath_bin}" >> "$GITHUB_PATH"
       - name: Prepare CI-only version metadata
         run: python scripts/release.py metadata
       - name: Install frontend dependencies
@@ -208,6 +232,7 @@ jobs:
     needs: plan
     if: needs.plan.outputs.should_build == 'true'
     runs-on: ubuntu-24.04
+    timeout-minutes: 15
     env:
       RELEASE_VERSION: ${{ needs.plan.outputs.version }}
     steps:
@@ -229,6 +254,7 @@ jobs:
     needs: [plan, build-windows, build-linux, build-vpro64-bridge]
     if: ${{ !failure() && !cancelled() && needs.plan.outputs.should_build == 'true' && needs.build-windows.result == 'success' && needs.build-linux.result == 'success' && needs.build-vpro64-bridge.result == 'success' }}
     runs-on: ubuntu-24.04
+    timeout-minutes: 15
     permissions:
       contents: write
     env:
@@ -272,6 +298,7 @@ jobs:
     needs: [plan, publish-dev]
     if: ${{ !failure() && !cancelled() && needs.plan.outputs.should_build == 'true' && needs.publish-dev.result == 'success' }}
     runs-on: ubuntu-24.04
+    timeout-minutes: 20
     concurrency:
       group: 'pages'
       cancel-in-progress: false
@@ -288,13 +315,16 @@ jobs:
       GITHUB_PAT: ${{ secrets.GITHUB_TOKEN }}
     steps:
       - uses: actions/checkout@v7
+      - uses: ./.github/actions/fix-ubuntu-mirror
       - uses: actions/setup-python@v7
         with:
           python-version: '3.13'
+      - uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: false
       - uses: actions/setup-node@v7
         with:
           node-version: '24'
-      - uses: quarto-dev/quarto-actions/setup@v2
       - uses: r-lib/actions/setup-r@v2
         with:
           r-version: 'release'
@@ -302,24 +332,32 @@ jobs:
       - uses: r-lib/actions/setup-r-dependencies@v2
         with:
           working-directory: r
-          extra-packages: bcgov/climr, local::.
+          dependencies: '"hard"'
+          install-quarto: false
+          extra-packages: any::pkgdown, any::rmarkdown, any::knitr, any::ggplot2, any::vegan, any::cluster, any::vegclust, any::indicspecies, local::.
       - name: Hydrate release and dev manifests from GitHub Releases
         run: |
           set -euo pipefail
           python3 scripts/release.py sync-release-manifest --base-manifest site/release-manifest.json --output site/release-manifest.json
           python3 scripts/release.py sync-dev-manifest --output site/dev-manifest.json --keep 5
-      - name: Build unified Pages portal, Dev Builds tab, and pkgdown /r/ site
+      - name: Build unified Pages portal, Dev Builds tab, pkgdown /r/, and Blueprint /blueprint/ sites
         run: |
           set -euo pipefail
           node scripts/build-docs-src.mjs
           node site/build.mjs
           (cd r && Rscript -e "pkgdown::build_site()")
+          uvx --from git+https://github.com/Boostao/blueprint blueprint viewer . --output site/dist/blueprint
           test -s site/dist/index.html
           test -s site/dist/dev/index.html
           test -s site/dist/dev-manifest.json
+          test -s site/dist/r-logo.svg
           test -s site/dist/r/index.html
           test -s site/dist/r/logo.svg
+          test -s site/dist/r/favicon.ico
+          test -s site/dist/blueprint/index.html
           grep -q 'href="./dev/"' site/dist/index.html
+          grep -q 'href="./r/"' site/dist/index.html
+          grep -q 'VPro Desktop &amp; Downloads' site/dist/r/index.html
       - name: Setup Pages
         uses: actions/configure-pages@v6
       - name: Upload Pages artifact

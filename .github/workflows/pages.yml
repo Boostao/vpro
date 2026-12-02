@@ -13,6 +13,7 @@ on:
       - 'okf.toml'
       - 'app/resources/standards-2026-provenance.json'
       - '.github/workflows/pages.yml'
+      - '.github/actions/fix-ubuntu-mirror/**'
   workflow_dispatch:
 
 # Sets permissions of the GITHUB_TOKEN to allow deployment to GitHub Pages
@@ -25,7 +26,7 @@ permissions:
 # Allow one concurrent deployment
 concurrency:
   group: 'pages'
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   deploy:
@@ -33,11 +34,15 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     runs-on: ubuntu-24.04
+    timeout-minutes: 20
     env:
       GITHUB_PAT: ${{ secrets.GITHUB_TOKEN }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
+
+      - name: Guard against throttled EC2 Ubuntu APT mirrors
+        uses: ./.github/actions/fix-ubuntu-mirror
 
       - name: Setup Python 3.13
         uses: actions/setup-python@v7
@@ -45,15 +50,14 @@ jobs:
           python-version: '3.13'
 
       - name: Setup uv (Boostao Blueprint OKF viewer)
-        uses: astral-sh/setup-uv@v5
+        uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: false
 
       - name: Setup Node.js 24
         uses: actions/setup-node@v7
         with:
           node-version: '24'
-
-      - name: Setup Quarto
-        uses: quarto-dev/quarto-actions/setup@v2
 
       - name: Setup R
         uses: r-lib/actions/setup-r@v2
@@ -65,7 +69,9 @@ jobs:
         uses: r-lib/actions/setup-r-dependencies@v2
         with:
           working-directory: r
-          extra-packages: bcgov/climr, local::.
+          dependencies: '"hard"'
+          install-quarto: false
+          extra-packages: any::pkgdown, any::rmarkdown, any::knitr, any::ggplot2, any::vegan, any::cluster, any::vegclust, any::indicspecies, local::.
 
       - name: Hydrate release-manifest.json and dev-manifest.json from published GitHub Releases
         env:

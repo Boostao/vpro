@@ -39,6 +39,7 @@ jobs:
   plan:
     name: Plan Image & Target Environment
     runs-on: ubuntu-24.04
+    timeout-minutes: 15
     outputs:
       target_env: ${{ steps.plan.outputs.target_env }}
       include_r: ${{ steps.plan.outputs.include_r }}
@@ -53,12 +54,21 @@ jobs:
         id: filter
         if: github.event_name == 'push' && !startsWith(github.ref, 'refs/tags/web-v')
         with:
+          predicate-quantifier: 'some-with-excludes'
           filters: |
             web:
               - 'app/**'
               - 'r/**'
               - 'deploy/vpro-web/**'
+              - 'scripts/generate-web-rpc-map.mjs'
               - '.github/workflows/web-deploy.yml'
+              - '!**/*_test.go'
+              - '!app/internal/testfixtures/**'
+              - '!app/internal/accessreader/**'
+              - '!app/build/**'
+              - '!r/tests/**'
+              - '!r/vignettes/**'
+              - '!r/man/**'
       - name: Resolve deployment parameters
         id: plan
         env:
@@ -130,6 +140,7 @@ jobs:
     needs: plan
     if: needs.plan.outputs.should_build == 'true'
     runs-on: ubuntu-24.04
+    timeout-minutes: 30
     permissions:
       contents: read
       packages: write
@@ -170,8 +181,8 @@ jobs:
             INCLUDE_R=${{ needs.plan.outputs.include_r }}
           secrets: |
             github_pat=${{ secrets.GITHUB_TOKEN }}
-          cache-from: type=gha,scope=vpro-web-r-${{ needs.plan.outputs.include_r }}
-          cache-to: type=gha,mode=max,scope=vpro-web-r-${{ needs.plan.outputs.include_r }}
+          cache-from: type=registry,ref=${{ needs.plan.outputs.image_repo }}:${{ needs.plan.outputs.include_r == 'true' && 'buildcache' || 'buildcache-lean' }}
+          cache-to: type=registry,ref=${{ needs.plan.outputs.image_repo }}:${{ needs.plan.outputs.include_r == 'true' && 'buildcache' || 'buildcache-lean' }},mode=max
 
   deploy-dev:
     name: Deploy to DigitalOcean (dev)
@@ -183,6 +194,7 @@ jobs:
       needs.plan.outputs.target_env == 'dev' &&
       (needs.build-and-push.result == 'success' || needs.build-and-push.result == 'skipped')
     runs-on: ubuntu-24.04
+    timeout-minutes: 15
     environment: dev
     permissions:
       contents: read
@@ -334,6 +346,7 @@ jobs:
       needs.plan.outputs.target_env == 'prod' &&
       (needs.build-and-push.result == 'success' || needs.build-and-push.result == 'skipped')
     runs-on: ubuntu-24.04
+    timeout-minutes: 15
     environment: prod
     permissions:
       contents: read

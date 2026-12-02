@@ -33,6 +33,7 @@ concurrency:
 jobs:
   validate:
     runs-on: ubuntu-24.04
+    timeout-minutes: 30
     outputs:
       version: ${{ steps.version.outputs.version }}
       numeric: ${{ steps.version.outputs.numeric }}
@@ -41,6 +42,7 @@ jobs:
       scope: ${{ steps.version.outputs.scope }}
     steps:
       - uses: actions/checkout@v7
+      - uses: ./.github/actions/fix-ubuntu-mirror
       - uses: actions/setup-python@v7
         with:
           python-version: '3.13'
@@ -105,6 +107,7 @@ jobs:
     needs: validate
     if: needs.validate.outputs.scope == 'full'
     runs-on: windows-2022
+    timeout-minutes: 35
     strategy:
       fail-fast: false
       matrix:
@@ -139,14 +142,23 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "Packaging tools installation failed" }
           "C:\Program Files (x86)\NSIS" >> $env:GITHUB_PATH
           "C:\Program Files\7-Zip" >> $env:GITHUB_PATH
+      - name: Cache Wails v3 CLI
+        id: cache-wails3
+        uses: actions/cache@v6
+        with:
+          path: ~/go/bin/wails3.exe
+          key: wails3-v3.1.0-${{ runner.os }}-${{ runner.arch }}-go1.27.4
       - name: Install Wails CLI
         env:
           CGO_ENABLED: '0'
         shell: bash
         run: |
           set -euo pipefail
-          go install github.com/wailsapp/wails/v3/cmd/wails3@v3.1.0
-          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+          gopath_bin="$(go env GOPATH)/bin"
+          if [ "${{ steps.cache-wails3.outputs.cache-hit }}" != "true" ] || [ ! -x "${gopath_bin}/wails3.exe" ]; then
+            go install github.com/wailsapp/wails/v3/cmd/wails3@v3.1.0
+          fi
+          echo "${gopath_bin}" >> "$GITHUB_PATH"
       - name: Install pinned architecture-compatible cgo toolchain
         shell: pwsh
         run: ./scripts/release-windows.ps1
@@ -178,6 +190,7 @@ jobs:
     needs: validate
     if: needs.validate.outputs.scope == 'full'
     runs-on: macos-15-intel
+    timeout-minutes: 35
     env:
       RELEASE_VERSION: ${{ needs.validate.outputs.version }}
       RELEASE_BUILD_MODE: ${{ needs.validate.outputs.build_mode }}
@@ -200,11 +213,22 @@ jobs:
         with:
           version: 3.x
           repo-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Cache Wails v3 CLI
+        id: cache-wails3
+        uses: actions/cache@v6
+        with:
+          path: ~/go/bin/wails3
+          key: wails3-v3.1.0-${{ runner.os }}-${{ runner.arch }}-go1.27.4
       - name: Install Wails CLI
+        env:
+          CGO_ENABLED: '0'
         run: |
           set -euo pipefail
-          go install github.com/wailsapp/wails/v3/cmd/wails3@v3.1.0
-          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+          gopath_bin="$(go env GOPATH)/bin"
+          if [ "${{ steps.cache-wails3.outputs.cache-hit }}" != "true" ] || [ ! -x "${gopath_bin}/wails3" ]; then
+            go install github.com/wailsapp/wails/v3/cmd/wails3@v3.1.0
+          fi
+          echo "${gopath_bin}" >> "$GITHUB_PATH"
       - name: Prepare CI-only version metadata
         run: python scripts/release.py metadata
       - name: Install frontend dependencies
@@ -228,6 +252,7 @@ jobs:
     needs: validate
     if: needs.validate.outputs.scope == 'full'
     runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
@@ -249,6 +274,7 @@ jobs:
       GIT_COMMITTER_EMAIL: noreply@github.com
     steps:
       - uses: actions/checkout@v7
+      - uses: ./.github/actions/fix-ubuntu-mirror
       - uses: actions/setup-python@v7
         with:
           python-version: '3.13'
@@ -271,11 +297,22 @@ jobs:
           test "$(go env GOHOSTARCH)" = "$RELEASE_ARCH"
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends libgtk-4-dev libwebkitgtk-6.0-dev libx11-dev pkg-config build-essential file patchelf desktop-file-utils squashfs-tools
+      - name: Cache Wails v3 CLI
+        id: cache-wails3
+        uses: actions/cache@v6
+        with:
+          path: ~/go/bin/wails3
+          key: wails3-v3.1.0-${{ runner.os }}-${{ runner.arch }}-go1.27.4
       - name: Install Wails CLI
+        env:
+          CGO_ENABLED: '0'
         run: |
           set -euo pipefail
-          go install github.com/wailsapp/wails/v3/cmd/wails3@v3.1.0
-          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+          gopath_bin="$(go env GOPATH)/bin"
+          if [ "${{ steps.cache-wails3.outputs.cache-hit }}" != "true" ] || [ ! -x "${gopath_bin}/wails3" ]; then
+            go install github.com/wailsapp/wails/v3/cmd/wails3@v3.1.0
+          fi
+          echo "${gopath_bin}" >> "$GITHUB_PATH"
       - name: Prepare CI-only version metadata
         run: python scripts/release.py metadata
       - name: Install frontend dependencies
@@ -296,6 +333,7 @@ jobs:
   build-r:
     needs: validate
     runs-on: ubuntu-24.04
+    timeout-minutes: 30
     env:
       RELEASE_VERSION: ${{ needs.validate.outputs.version }}
       RELEASE_NUMERIC: ${{ needs.validate.outputs.numeric }}
@@ -304,6 +342,7 @@ jobs:
       _R_CHECK_FORCE_SUGGESTS_: 'false'
     steps:
       - uses: actions/checkout@v7
+      - uses: ./.github/actions/fix-ubuntu-mirror
       - uses: actions/setup-python@v7
         with:
           python-version: '3.13'
@@ -335,6 +374,7 @@ jobs:
     needs: validate
     if: needs.validate.outputs.scope == 'full'
     runs-on: ubuntu-24.04
+    timeout-minutes: 15
     env:
       RELEASE_VERSION: ${{ needs.validate.outputs.version }}
       RELEASE_SCOPE: ${{ needs.validate.outputs.scope }}
@@ -356,6 +396,7 @@ jobs:
     needs: [validate, build-windows, build-macos, build-linux, build-r, build-vpro64-bridge]
     if: ${{ !failure() && !cancelled() && needs.validate.result == 'success' && needs.build-r.result == 'success' && (needs.validate.outputs.scope == 'r-only' || (needs.build-windows.result == 'success' && needs.build-macos.result == 'success' && needs.build-linux.result == 'success' && needs.build-vpro64-bridge.result == 'success')) }}
     runs-on: ubuntu-24.04
+    timeout-minutes: 20
     permissions:
       contents: write
     env:
@@ -423,6 +464,7 @@ jobs:
     needs: [validate, release]
     if: ${{ !failure() && !cancelled() && needs.release.result == 'success' && inputs.draft != true }}
     runs-on: ubuntu-24.04
+    timeout-minutes: 20
     concurrency:
       group: 'pages'
       cancel-in-progress: false
@@ -441,14 +483,16 @@ jobs:
       GITHUB_PAT: ${{ secrets.GITHUB_TOKEN }}
     steps:
       - uses: actions/checkout@v7
+      - uses: ./.github/actions/fix-ubuntu-mirror
       - uses: actions/setup-python@v7
         with:
           python-version: '3.13'
-      - uses: astral-sh/setup-uv@v5
+      - uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: false
       - uses: actions/setup-node@v7
         with:
           node-version: '24'
-      - uses: quarto-dev/quarto-actions/setup@v2
       - uses: r-lib/actions/setup-r@v2
         with:
           r-version: 'release'
@@ -456,7 +500,9 @@ jobs:
       - uses: r-lib/actions/setup-r-dependencies@v2
         with:
           working-directory: r
-          extra-packages: bcgov/climr, local::.
+          dependencies: '"hard"'
+          install-quarto: false
+          extra-packages: any::pkgdown, any::rmarkdown, any::knitr, any::ggplot2, any::vegan, any::cluster, any::vegclust, any::indicspecies, local::.
       - uses: actions/download-artifact@v8
         if: needs.validate.outputs.scope == 'full'
         with:
@@ -473,7 +519,6 @@ jobs:
             python scripts/release.py metadata --target r --scope r-only
           fi
           python scripts/release.py sync-dev-manifest --output site/dev-manifest.json --keep 5
-          R CMD INSTALL --no-multiarch --with-keep.source r
           node scripts/build-docs-src.mjs
           node site/build.mjs
           (cd r && Rscript -e "pkgdown::build_site()")

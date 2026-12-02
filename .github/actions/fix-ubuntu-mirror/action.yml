@@ -1,0 +1,37 @@
+name: Fix Ubuntu EC2 APT Mirror
+description: >-
+  Rewrite throttled AWS EC2 Ubuntu APT mirrors (*.ec2.archive.ubuntu.com) to
+  azure.archive.ubuntu.com on ubuntu-24.04 runners. Safe no-op on Azure or
+  non-EC2 runners.
+
+runs:
+  using: 'composite'
+  steps:
+    - name: Switch throttled EC2 Ubuntu APT mirrors to Azure mirror
+      shell: bash
+      run: |
+        set -euo pipefail
+        shopt -s nullglob
+
+        sources=()
+        if [ -f /etc/apt/sources.list ]; then
+          sources+=(/etc/apt/sources.list)
+        fi
+        for f in /etc/apt/sources.list.d/*.sources /etc/apt/sources.list.d/*.list; do
+          if [ -f "$f" ]; then
+            sources+=("$f")
+          fi
+        done
+
+        rewritten=0
+        for f in "${sources[@]}"; do
+          if grep -Eq '([a-z0-9-]+\.)*ec2\.archive\.ubuntu\.com' "$f"; then
+            sudo sed -i -E 's#([a-z0-9-]+\.)*ec2\.archive\.ubuntu\.com#azure.archive.ubuntu.com#g' "$f"
+            rewritten=$((rewritten + 1))
+            echo "Rewrote EC2 Ubuntu APT mirror to azure.archive.ubuntu.com in $f"
+          fi
+        done
+
+        if [ "$rewritten" -eq 0 ]; then
+          echo "Ubuntu APT sources already non-EC2 (no mirror rewrite needed)."
+        fi

@@ -13,15 +13,17 @@ permissions:
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
   changes:
     name: Detect Changed Subsystems
     runs-on: ubuntu-24.04
+    timeout-minutes: 15
     outputs:
       portal: ${{ steps.filter.outputs.portal }}
-      app: ${{ steps.filter.outputs.app }}
+      app_frontend: ${{ steps.filter.outputs.app_frontend }}
+      app_backend: ${{ steps.filter.outputs.app_backend }}
       web: ${{ steps.filter.outputs.web }}
       r: ${{ steps.filter.outputs.r }}
       rsidecar: ${{ steps.filter.outputs.rsidecar }}
@@ -44,26 +46,61 @@ jobs:
               - 'r/AGENTS.md'
               - '.agents/**'
               - 'r/NAMESPACE'
+              - 'app/go.mod'
+              - 'app/frontend/package.json'
+              - 'app/build/**'
+              - 'app/frontend/public/**'
               - 'app/resources/standards-2026-provenance.json'
               - 'app/resources/help_bundle.json'
+              - '.github/actions/**'
               - '.github/**'
-            app:
-              - 'app/**'
+            app_frontend:
+              - 'app/frontend/**'
+              - 'app/wails.json'
               - 'docs-src/**'
               - '.github/workflows/ci.yml'
+              - '.github/actions/**'
+            app_backend:
+              - 'app/**/*.go'
+              - 'app/**/*.c'
+              - 'app/**/*.h'
+              - 'app/go.mod'
+              - 'app/go.sum'
+              - 'app/resources/**'
+              - 'app/build/**'
+              - 'app/Taskfile.yml'
+              - 'app/frontend/bindings/**'
+              - 'docs-src/**'
+              - 'scripts/build-docs-src.mjs'
+              - '.github/workflows/ci.yml'
+              - '.github/actions/**'
             web:
-              - 'app/**'
+              - 'app/frontend/**'
+              - 'app/cmd/vpro-web/**'
+              - 'app/cmd/vpro-snapshot/**'
+              - 'app/internal/**'
+              - 'app/resources/**'
+              - 'app/go.mod'
+              - 'app/go.sum'
               - 'deploy/vpro-web/**'
               - 'scripts/generate-web-rpc-map.mjs'
               - '.github/workflows/ci.yml'
               - '.github/workflows/web-deploy.yml'
+              - '.github/actions/**'
             r:
               - 'r/**'
               - '.github/workflows/ci.yml'
+              - '.github/actions/**'
             rsidecar:
               - 'r/**'
-              - 'app/**'
+              - 'app/internal/rsidecar/**'
+              - 'app/internal/vprocore/**'
+              - 'app/internal/sqlutil/**'
+              - 'app/resources/**'
+              - 'app/go.mod'
+              - 'app/go.sum'
               - '.github/workflows/ci.yml'
+              - '.github/actions/**'
             website:
               - 'site/**'
               - 'docs-src/**'
@@ -74,12 +111,14 @@ jobs:
               - 'app/resources/standards-2026-provenance.json'
               - '.github/workflows/ci.yml'
               - '.github/workflows/pages.yml'
+              - '.github/actions/**'
 
   portal-and-scripts:
     name: Portal, Docs Bundle & Release Verifier
     needs: changes
     if: needs.changes.outputs.portal == 'true'
     runs-on: ubuntu-24.04
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
@@ -107,8 +146,9 @@ jobs:
   app-frontend:
     name: Desktop Frontend (Svelte 5 & TypeScript)
     needs: changes
-    if: needs.changes.outputs.app == 'true'
+    if: needs.changes.outputs.app_frontend == 'true'
     runs-on: ubuntu-24.04
+    timeout-minutes: 20
     defaults:
       run:
         working-directory: app/frontend
@@ -131,8 +171,9 @@ jobs:
   app-backend:
     name: Desktop Backend (Go, CGO, DAG & Live PG16)
     needs: changes
-    if: needs.changes.outputs.app == 'true'
+    if: needs.changes.outputs.app_backend == 'true'
     runs-on: ubuntu-24.04
+    timeout-minutes: 30
     services:
       postgres:
         image: postgres:16
@@ -160,12 +201,16 @@ jobs:
       VPRO_RUN_LIVE_PG_TESTS: 'true'
     steps:
       - uses: actions/checkout@v7
+      - uses: ./.github/actions/fix-ubuntu-mirror
       - name: Install GTK4, WebKitGTK 6.0, and PostgreSQL client headers
         run: |
           set -euo pipefail
+          apt_pkgs=(libgtk-4-dev libwebkitgtk-6.0-dev libx11-dev pkg-config build-essential)
+          if ! command -v psql >/dev/null 2>&1; then
+            apt_pkgs+=(postgresql-client)
+          fi
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            libgtk-4-dev libwebkitgtk-6.0-dev libx11-dev pkg-config build-essential postgresql-client
+          sudo apt-get install -y --no-install-recommends "${apt_pkgs[@]}"
       - name: Bootstrap distinct PostgreSQL contributor and custodian roles
         env:
           PGPASSWORD: ci_pg_superuser_pw
@@ -182,22 +227,35 @@ jobs:
         with:
           go-version: '1.27.4'
           cache-dependency-path: app/go.sum
+      - name: Cache Go build cache (GOCACHE)
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/go-build
+          key: go-build-${{ runner.os }}-${{ runner.arch }}-go1.27.4-${{ hashFiles('app/go.sum') }}-${{ hashFiles('app/**/*.go', 'app/**/*.c', 'app/**/*.h') }}
+          restore-keys: |
+            go-build-${{ runner.os }}-${{ runner.arch }}-go1.27.4-${{ hashFiles('app/go.sum') }}-
+            go-build-${{ runner.os }}-${{ runner.arch }}-go1.27.4-
       - uses: actions/setup-node@v7
         with:
           node-version: '24'
           cache: npm
           cache-dependency-path: app/frontend/package-lock.json
-      - uses: arduino/setup-task@v3
+      - name: Cache Wails v3 CLI
+        id: cache-wails3
+        uses: actions/cache@v6
         with:
-          version: 3.x
-          repo-token: ${{ secrets.GITHUB_TOKEN }}
+          path: ~/go/bin/wails3
+          key: wails3-v3.1.0-${{ runner.os }}-${{ runner.arch }}-go1.27.4
       - name: Install Wails v3 CLI
         env:
           CGO_ENABLED: '0'
         run: |
           set -euo pipefail
-          go install github.com/wailsapp/wails/v3/cmd/wails3@v3.1.0
-          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+          gopath_bin="$(go env GOPATH)/bin"
+          if [ "${{ steps.cache-wails3.outputs.cache-hit }}" != "true" ] || [ ! -x "${gopath_bin}/wails3" ]; then
+            go install github.com/wailsapp/wails/v3/cmd/wails3@v3.1.0
+          fi
+          echo "${gopath_bin}" >> "$GITHUB_PATH"
       - name: Build frontend assets for Go embed
         working-directory: app/frontend
         run: npm ci && npm run build
@@ -210,14 +268,62 @@ jobs:
       - name: Run race detector on concurrent services, WAL core, and live PostgreSQL RBAC/RLS
         working-directory: app
         run: go test -race . ./internal/cloudsync/... ./internal/lifecycle/... ./internal/sqlutil/... ./internal/vprocore/... ./internal/diagnostics/...
-      - name: Run Go backend functional suite including 4-layer DAG
+      - name: Run Go backend functional suite (excluding race-tested, web, rsidecar, and sharded integration)
         working-directory: app
         env:
           TMPDIR: /dev/shm
         run: |
           set -euo pipefail
-          mapfile -t pkgs < <(go list ./... | grep -v '/internal/rsidecar$')
+          mapfile -t pkgs < <(
+            go list ./... | grep -Ev '^github\.com/boostao/vpro/app$|/internal/(cloudsync|lifecycle|sqlutil|vprocore|diagnostics|rsidecar|integration)(/|$)|/cmd/vpro-(web|snapshot)(/|$)'
+          )
           go test -skip 'Scale|Perf|71k' -timeout 20m "${pkgs[@]}"
+      - name: Run internal/integration suite (4-layer DAG & functional contracts) across 4 parallel shards
+        working-directory: app
+        env:
+          TMPDIR: /dev/shm
+        run: |
+          set -euo pipefail
+          shard_root="$(mktemp -d /dev/shm/vpro-int-shards.XXXXXX)"
+          trap 'rm -rf "${shard_root}"' EXIT
+          go test -c -o "${shard_root}/integration.test" ./internal/integration
+
+          # Total, pairwise-disjoint partition of all ^Test* names; PG16/CloudSync/BECMaster tests run solely in shard 1.
+          patterns=(
+            '^Test([^P-T]|$)'
+            '^Test([PQR]|S([^Ia-z]|$))'
+            '^TestSI'
+            '^Test(T|S[a-z])'
+          )
+
+          pids=()
+          for idx in "${!patterns[@]}"; do
+            shard_num=$((idx + 1))
+            mkdir -p "${shard_root}/tmp-${shard_num}"
+            (
+              cd internal/integration
+              TMPDIR="${shard_root}/tmp-${shard_num}" \
+                "${shard_root}/integration.test" \
+                -test.run="${patterns[$idx]}" \
+                -test.skip='Scale|Perf|71k' \
+                -test.timeout=15m
+            ) >"${shard_root}/shard-${shard_num}.log" 2>&1 &
+            pids+=($!)
+          done
+
+          status=0
+          for idx in "${!pids[@]}"; do
+            shard_num=$((idx + 1))
+            rc=0
+            wait "${pids[$idx]}" || rc=$?
+            echo "::group::internal/integration shard ${shard_num} (${patterns[$idx]}) exit=${rc}"
+            cat "${shard_root}/shard-${shard_num}.log"
+            echo "::endgroup::"
+            if [ "${rc}" -ne 0 ]; then
+              status=1
+            fi
+          done
+          exit "${status}"
       - name: Run 71.5k & 1M scale benchmarks sequentially without cross-package CPU contention
         working-directory: app
         env:
@@ -234,13 +340,20 @@ jobs:
             ./internal/validation
       - name: Verify native Linux desktop binary build
         working-directory: app
-        run: task linux:build
+        run: |
+          set -euo pipefail
+          mkdir -p bin
+          go build -tags production -trimpath -buildvcs=false \
+            -ldflags="-w -s -X github.com/boostao/vpro/app/internal/lifecycle.appVersion=2.0.0 -X github.com/boostao/vpro/app/internal/lifecycle.gitCommit=${GITHUB_SHA}" \
+            -o bin/VPro .
+          test -x bin/VPro
 
   app-web:
     name: Web Read-Only Server & Snapshot CLI (Headless Go + Svelte)
     needs: changes
     if: needs.changes.outputs.web == 'true'
     runs-on: ubuntu-24.04
+    timeout-minutes: 20
     env:
       CGO_ENABLED: '1'
     steps:
@@ -254,6 +367,14 @@ jobs:
         with:
           go-version: '1.27.4'
           cache-dependency-path: app/go.sum
+      - name: Cache Go build cache (GOCACHE)
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/go-build
+          key: go-build-web-${{ runner.os }}-${{ runner.arch }}-go1.27.4-${{ hashFiles('app/go.sum') }}-${{ hashFiles('app/cmd/vpro-web/**', 'app/cmd/vpro-snapshot/**', 'app/internal/**/*.go') }}
+          restore-keys: |
+            go-build-web-${{ runner.os }}-${{ runner.arch }}-go1.27.4-${{ hashFiles('app/go.sum') }}-
+            go-build-web-${{ runner.os }}-${{ runner.arch }}-go1.27.4-
       - name: Install frontend dependencies
         working-directory: app/frontend
         run: npm ci
@@ -301,11 +422,12 @@ jobs:
     needs: changes
     if: needs.changes.outputs.r == 'true'
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-24.04]
-        r: ['release', '4.4']
+        r: ${{ fromJSON(github.event_name == 'pull_request' && '["release"]' || '["release", "4.4"]') }}
     services:
       postgres:
         image: postgres:16
@@ -336,13 +458,16 @@ jobs:
       VPRO_LIVE_PG_DESTRUCTIVE_DB: 'becmaster_ci_test'
     steps:
       - uses: actions/checkout@v7
+      - uses: ./.github/actions/fix-ubuntu-mirror
       - name: Bootstrap PostgreSQL roles for Wave 6 Cloud BECMaster tests
         env:
           PGPASSWORD: ci_pg_superuser_pw
         run: |
           set -euo pipefail
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends postgresql-client
+          if ! command -v psql >/dev/null 2>&1; then
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends postgresql-client
+          fi
           psql -h 127.0.0.1 -p 5432 -U postgres -d becmaster_ci_test -v ON_ERROR_STOP=1 <<'SQL'
           CREATE ROLE vpro_contrib LOGIN PASSWORD 'ci_contrib_pw_2026' NOSUPERUSER NOCREATEDB NOCREATEROLE;
           CREATE ROLE vpro_custodian LOGIN PASSWORD 'ci_custodian_pw_2026' NOSUPERUSER NOCREATEDB CREATEROLE;
@@ -439,6 +564,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.r == 'true'
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
@@ -458,7 +584,7 @@ jobs:
       - uses: r-lib/actions/setup-r-dependencies@v2
         with:
           working-directory: r
-          extra-packages: any::rcmdcheck, bcgov/climr, local::.
+          extra-packages: any::rcmdcheck, bcgov/climr
       - uses: r-lib/actions/check-r-package@v2
         with:
           working-directory: r
@@ -470,20 +596,25 @@ jobs:
     needs: changes
     if: needs.changes.outputs.rsidecar == 'true'
     runs-on: ubuntu-24.04
+    timeout-minutes: 20
     env:
       GITHUB_PAT: ${{ secrets.GITHUB_TOKEN }}
       CGO_ENABLED: '1'
     steps:
       - uses: actions/checkout@v7
-      - name: Install GTK4 and WebKitGTK 6.0 dev headers
-        run: |
-          set -euo pipefail
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends libgtk-4-dev libwebkitgtk-6.0-dev libx11-dev pkg-config build-essential
+      - uses: ./.github/actions/fix-ubuntu-mirror
       - uses: actions/setup-go@v7
         with:
           go-version: '1.27.4'
           cache-dependency-path: app/go.sum
+      - name: Cache Go build cache (GOCACHE)
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/go-build
+          key: go-build-rsidecar-${{ runner.os }}-${{ runner.arch }}-go1.27.4-${{ hashFiles('app/go.sum') }}-${{ hashFiles('app/internal/rsidecar/**', 'app/internal/vprocore/**', 'app/internal/sqlutil/**') }}
+          restore-keys: |
+            go-build-rsidecar-${{ runner.os }}-${{ runner.arch }}-go1.27.4-${{ hashFiles('app/go.sum') }}-
+            go-build-rsidecar-${{ runner.os }}-${{ runner.arch }}-go1.27.4-
       - uses: quarto-dev/quarto-actions/setup@v2
       - uses: r-lib/actions/setup-r@v2
         with:
@@ -492,27 +623,29 @@ jobs:
       - uses: r-lib/actions/setup-r-dependencies@v2
         with:
           working-directory: r
-          extra-packages: bcgov/climr, local::.
-      - name: Install local ./r companion package
-        run: R CMD INSTALL r
+          dependencies: '"hard"'
+          extra-packages: any::vegan, any::vegclust, any::cluster, any::knitr, any::rmarkdown, any::pkgload, local::.
       - name: Run Go rsidecar integration tests against installed vpro R SDK
         working-directory: app
-        run: go test -v ./internal/rsidecar/...
+        run: go test -tags vpro_headless -v ./internal/rsidecar/...
 
   website-dry-run:
     name: Unified Website Dry-Run (/ + /r/ + /blueprint/)
     needs: changes
     if: github.event_name == 'pull_request' && needs.changes.outputs.website == 'true'
     runs-on: ubuntu-24.04
+    timeout-minutes: 20
     env:
       GITHUB_PAT: ${{ secrets.GITHUB_TOKEN }}
     steps:
       - uses: actions/checkout@v7
-      - uses: astral-sh/setup-uv@v5
+      - uses: ./.github/actions/fix-ubuntu-mirror
+      - uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: false
       - uses: actions/setup-node@v7
         with:
           node-version: '24'
-      - uses: quarto-dev/quarto-actions/setup@v2
       - uses: r-lib/actions/setup-r@v2
         with:
           r-version: 'release'
@@ -520,7 +653,9 @@ jobs:
       - uses: r-lib/actions/setup-r-dependencies@v2
         with:
           working-directory: r
-          extra-packages: bcgov/climr, local::.
+          dependencies: '"hard"'
+          install-quarto: false
+          extra-packages: any::pkgdown, any::rmarkdown, any::knitr, any::ggplot2, any::vegan, any::cluster, any::vegclust, any::indicspecies, local::.
       - name: Build root portal, pkgdown /r/, and Blueprint /blueprint/ sites
         run: |
           set -euo pipefail
