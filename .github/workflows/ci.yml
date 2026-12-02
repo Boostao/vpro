@@ -56,7 +56,6 @@ jobs:
               - '.github/**'
             app_frontend:
               - 'app/frontend/**'
-              - 'app/wails.json'
               - 'docs-src/**'
               - '.github/workflows/ci.yml'
               - '.github/actions/**'
@@ -96,6 +95,8 @@ jobs:
               - 'app/internal/rsidecar/**'
               - 'app/internal/vprocore/**'
               - 'app/internal/sqlutil/**'
+              - 'app/internal/listcatalog/**'
+              - 'app/internal/references/**'
               - 'app/resources/**'
               - 'app/go.mod'
               - 'app/go.sum'
@@ -611,7 +612,7 @@ jobs:
         uses: actions/cache@v6
         with:
           path: ~/.cache/go-build
-          key: go-build-rsidecar-${{ runner.os }}-${{ runner.arch }}-go1.27.4-${{ hashFiles('app/go.sum') }}-${{ hashFiles('app/internal/rsidecar/**', 'app/internal/vprocore/**', 'app/internal/sqlutil/**') }}
+          key: go-build-rsidecar-${{ runner.os }}-${{ runner.arch }}-go1.27.4-${{ hashFiles('app/go.sum') }}-${{ hashFiles('app/internal/rsidecar/**', 'app/internal/vprocore/**', 'app/internal/sqlutil/**', 'app/internal/listcatalog/**', 'app/internal/references/**') }}
           restore-keys: |
             go-build-rsidecar-${{ runner.os }}-${{ runner.arch }}-go1.27.4-${{ hashFiles('app/go.sum') }}-
             go-build-rsidecar-${{ runner.os }}-${{ runner.arch }}-go1.27.4-
@@ -623,6 +624,7 @@ jobs:
       - uses: r-lib/actions/setup-r-dependencies@v2
         with:
           working-directory: r
+          cache-version: rsidecar-v2
           dependencies: '"hard"'
           extra-packages: any::vegan, any::vegclust, any::cluster, any::knitr, any::rmarkdown, any::pkgload, local::.
       - name: Run Go rsidecar integration tests against installed vpro R SDK
@@ -653,6 +655,7 @@ jobs:
       - uses: r-lib/actions/setup-r-dependencies@v2
         with:
           working-directory: r
+          cache-version: pkgdown-v2
           dependencies: '"hard"'
           install-quarto: false
           extra-packages: any::pkgdown, any::rmarkdown, any::knitr, any::ggplot2, any::vegan, any::cluster, any::vegclust, any::indicspecies, local::.

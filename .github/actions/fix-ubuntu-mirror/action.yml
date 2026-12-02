@@ -17,7 +17,7 @@ runs:
         if [ -f /etc/apt/sources.list ]; then
           sources+=(/etc/apt/sources.list)
         fi
-        for f in /etc/apt/sources.list.d/*.sources /etc/apt/sources.list.d/*.list; do
+        for f in /etc/apt/sources.list.d/*.sources /etc/apt/sources.list.d/*.list /etc/apt/mirrors/*; do
           if [ -f "$f" ]; then
             sources+=("$f")
           fi
@@ -34,4 +34,14 @@ runs:
 
         if [ "$rewritten" -eq 0 ]; then
           echo "Ubuntu APT sources already non-EC2 (no mirror rewrite needed)."
+          for f in /etc/apt/sources.list.d/*.sources; do
+            if [ -f "$f" ]; then
+              grep -EH '^[[:space:]]*(URIs:|https?://|mirror\+file:)' "$f" || true
+            fi
+          done
+          for f in /etc/apt/mirrors/*; do
+            if [ -f "$f" ]; then
+              grep -EH '^[[:space:]]*[^#[:space:]]' "$f" || true
+            fi
+          done
         fi
