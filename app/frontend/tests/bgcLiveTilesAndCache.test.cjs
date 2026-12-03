@@ -154,7 +154,60 @@ test('Track 4: Desktop and Web source selection routes live BC_BGC_v13_26 vector
   assert.equal(webLive.sources.bc_bgc_live.maxzoom, 17);
   assert.equal(webLive.layers.find((l) => l.id === 'bgc-zones-fill')['source-layer'], webFilter.WEB_LIVE_BGC_VECTOR_LAYER);
 
-  // 4. Web explicit PMTiles fallback when configured or when live tile fallback triggers
+  // 4. Desktop & Web still mount live BC_BGC_v13_26 source even when manifest marks local PMTiles available: false
+  const missingManifest = {
+    schemaVersion: 1,
+    archives: {
+      'bc-bgc-v13.pmtiles': {
+        name: 'bc-bgc-v13.pmtiles',
+        url: '/maps/bc-bgc-v13.pmtiles',
+        source: 'missing',
+        available: false,
+        fullResolution: false,
+        fallbackOverview: false,
+        minZoom: 0,
+        maxZoom: 0,
+        sizeBytes: 0,
+      },
+    },
+    ordered: [],
+  };
+  const desktopWithMissingManifest = wb.buildMapLibreGeospatialStyle(missingManifest, wb.INITIAL_LAYER_VISIBILITY);
+  assert.deepEqual(plain(desktopWithMissingManifest.sources.bc_bgc_live.tiles), [wb.DESKTOP_BGC_TILE_URL]);
+  const webWithMissingManifest = webFilter.buildWebExplorerMapStyle({
+    basemap: 'esri-hybrid',
+    showBgcOverlay: true,
+    manifest: missingManifest,
+  });
+  assert.deepEqual(plain(webWithMissingManifest.sources.bc_bgc_live.tiles), [webFilter.WEB_LIVE_BGC_TILE_URL]);
+
+  // 5. Web defaults to direct HTTPS tileserver even when manifest lists full-res PMTiles unless preferLocalPmtiles is set
+  const fullResManifest = {
+    schemaVersion: 1,
+    archives: {
+      'bc-bgc-v13.pmtiles': {
+        name: 'bc-bgc-v13.pmtiles',
+        url: '/pmtiles/bc-bgc-v13.pmtiles',
+        source: 'dataDir',
+        available: true,
+        fullResolution: true,
+        fallbackOverview: false,
+        minZoom: 3,
+        maxZoom: 10,
+        sizeBytes: 58000000,
+      },
+    },
+    ordered: [],
+  };
+  const webDefaultOverFullResManifest = webFilter.buildWebExplorerMapStyle({
+    basemap: 'esri-hybrid',
+    showBgcOverlay: true,
+    manifest: fullResManifest,
+  });
+  assert.deepEqual(plain(webDefaultOverFullResManifest.sources.bc_bgc_live.tiles), [webFilter.WEB_LIVE_BGC_TILE_URL]);
+  assert.equal(webDefaultOverFullResManifest.sources.bc_bgc_pmtiles, undefined);
+
+  // 6. Web explicit PMTiles fallback when configured or when live tile fallback triggers (respecting missing manifest)
   const webFallback = webFilter.buildWebExplorerMapStyle({
     basemap: 'offline-neutral',
     showBgcOverlay: true,
@@ -164,6 +217,15 @@ test('Track 4: Desktop and Web source selection routes live BC_BGC_v13_26 vector
   assert.equal(webFallback.sources.bc_bgc_live, undefined);
   assert.equal(webFallback.sources.bc_bgc_pmtiles.url, 'pmtiles:///pmtiles/bc-bgc-v13.pmtiles');
   assert.equal(webFallback.layers.find((l) => l.id === 'bgc-zones-fill')['source-layer'], 'bgc');
+
+  const webFallbackWithMissingManifest = webFilter.buildWebExplorerMapStyle({
+    basemap: 'offline-neutral',
+    showBgcOverlay: true,
+    manifest: missingManifest,
+    forceLiveBgcFallback: true,
+  });
+  assert.equal(webFallbackWithMissingManifest.sources.bc_bgc_live, undefined);
+  assert.equal(webFallbackWithMissingManifest.sources.bc_bgc_pmtiles, undefined);
 });
 
 test('Track 4: BGC feature inspectors read BGC, MAP_LABEL, and ZONE cleanly across Desktop and Web', () => {
@@ -348,7 +410,9 @@ test('Track 4: SpatialMapLayersSyncTab renders Live BGC v13 Map & Offline Cache 
       tileCacheOpGen: 0,
       localTileCacheStatus: null,
       bgcTileCachePort: fakePort,
-      createDefaultBGCTileCachePort: wb.createDefaultBGCTileCachePort,
+      SpatialService: {},
+      WailsCall: {},
+      createSpatialServiceBGCTileCachePort: wb.createSpatialServiceBGCTileCachePort,
       getViewportBounds: () => ({
         getWest: () => -123.6,
         getSouth: () => 48.35,
@@ -373,4 +437,30 @@ test('Track 4: SpatialMapLayersSyncTab renders Live BGC v13 Map & Offline Cache 
   await host.actions.clearCachedTiles();
   assert.equal(host.localTileCacheStatus.tileCount, 0);
   assert.match(host.tileCacheNote, /Cleared locally cached BGC map tiles/);
+
+  // 4. createSpatialServiceBGCTileCachePort prefers generated SpatialService bindings and falls back to Wails Call.ByName
+  const byNameCalls = [];
+  const boundCalls = [];
+  const boundPort = wb.createSpatialServiceBGCTileCachePort(
+    {
+      async GetBGCTileCacheStatus() {
+        boundCalls.push('GetBGCTileCacheStatus');
+        return sampleStatus;
+      },
+    },
+    {
+      async ByName(name, ...args) {
+        byNameCalls.push([name, ...args]);
+        return sampleStatus;
+      },
+    }
+  );
+  await boundPort.getStatus();
+  assert.deepEqual(boundCalls, ['GetBGCTileCacheStatus']);
+  assert.equal(byNameCalls.length, 0);
+
+  await boundPort.preCacheArea(-123.5, 48.4, -123.2, 48.6, 12);
+  assert.deepEqual(byNameCalls, [
+    ['github.com/boostao/vpro/app.SpatialService.PreCacheBGCArea', -123.5, 48.4, -123.2, 48.6, 12],
+  ]);
 });

@@ -61,8 +61,12 @@ const (
 	// BGCTileEmptyTTL controls how long cached empty (204/404) tiles are reused before re-checking.
 	BGCTileEmptyTTL = 7 * 24 * time.Hour
 
-	bgcTileCacheUserAgent    = "VPro/2.0 (BC Ministry of Forests BEC Tile Cache)"
-	bgcTileCacheMaxRedirects = 5
+	// BGCTileCacheMaxEntries caps total rows in bgc-v13-26-cache.sqlite before oldest high-zoom tiles are evicted.
+	BGCTileCacheMaxEntries = 25000
+
+	bgcTileCachePruneInterval = 64
+	bgcTileCacheUserAgent     = "VPro/2.0 (BC Ministry of Forests BEC Tile Cache)"
+	bgcTileCacheMaxRedirects  = 5
 )
 
 // BCProvincialBounds holds the verified geographic bounding box [minLon, minLat, maxLon, maxLat] for BC_BGC_v13_26.
@@ -119,11 +123,14 @@ type BGCTileCache struct {
 	upstreamURL string
 	httpClient  *http.Client
 	nowFn       func() time.Time
+	maxEntries  int
 
-	dbMu       sync.RWMutex
-	db         *sql.DB
-	closed     bool
-	generation atomic.Uint64
+	dbMu             sync.RWMutex
+	db               *sql.DB
+	closed           bool
+	generation       atomic.Uint64
+	maxCachedZoom    atomic.Int32 // -1 = unprobed, 0 = empty, 5..14 = highest non-empty cached zoom
+	writesSincePrune atomic.Int64
 
 	inflightMu sync.Mutex
 	inflight   map[bgcTileKey]*bgcInflightCall
@@ -211,8 +218,18 @@ func newBGCTileCacheHTTPClient() *http.Client {
 			if len(via) >= bgcTileCacheMaxRedirects {
 				return fmt.Errorf("BGC tile fetch exceeded maximum redirect limit (%d)", bgcTileCacheMaxRedirects)
 			}
-			if _, err := validateBGCTileHTTPURL(req.URL.String()); err != nil {
+			targetURL, err := validateBGCTileHTTPURL(req.URL.String())
+			if err != nil {
 				return fmt.Errorf("redirect blocked: %w", err)
+			}
+			if len(via) > 0 && via[0] != nil && via[0].URL != nil {
+				origin := via[0].URL
+				if strings.EqualFold(origin.Scheme, "https") && !strings.EqualFold(targetURL.Scheme, "https") {
+					return errors.New("redirect blocked: HTTPS downgrade is not permitted")
+				}
+				if !isLoopbackHost(origin.Hostname()) && isLoopbackHost(targetURL.Hostname()) {
+					return errors.New("redirect blocked: remote tile server may not redirect to loopback")
+				}
 			}
 			return nil
 		},
@@ -231,14 +248,17 @@ func NewBGCTileCache(dataDir, upstreamURL string) (*BGCTileCache, error) {
 	if trimmedDir != "" {
 		cachePath = filepath.Join(trimmedDir, "maps", BGCTileCacheFileName)
 	}
-	return &BGCTileCache{
+	c := &BGCTileCache{
 		dataDir:     trimmedDir,
 		cachePath:   cachePath,
 		upstreamURL: normalizedURL,
 		httpClient:  newBGCTileCacheHTTPClient(),
 		nowFn:       time.Now,
+		maxEntries:  BGCTileCacheMaxEntries,
 		inflight:    make(map[bgcTileKey]*bgcInflightCall),
-	}, nil
+	}
+	c.maxCachedZoom.Store(-1)
+	return c, nil
 }
 
 // CachePath returns the absolute path of the SQLite MBTiles cache file, or "" if dataDir was empty.
@@ -257,12 +277,50 @@ func (c *BGCTileCache) UpstreamURL() string {
 	return c.upstreamURL
 }
 
-// Generation returns a monotonically increasing counter bumped whenever Clear runs.
+// Generation returns a monotonically increasing counter bumped whenever Clear or eviction runs.
 func (c *BGCTileCache) Generation() uint64 {
 	if c == nil {
 		return 0
 	}
 	return c.generation.Load()
+}
+
+// MaxCachedZoom returns the highest zoom level containing at least one non-empty tile
+// in the local cache (0 when empty or unavailable), avoiding wasted high-zoom PIP probes.
+func (c *BGCTileCache) MaxCachedZoom() int {
+	if c == nil || c.cachePath == "" {
+		return 0
+	}
+	if v := c.maxCachedZoom.Load(); v >= 0 {
+		return int(v)
+	}
+	var maxZ int
+	err := c.withDB(false, func(db *sql.DB) error {
+		return db.QueryRow(`SELECT COALESCE(MAX(zoom_level), 0) FROM tiles WHERE is_empty = 0`).Scan(&maxZ)
+	})
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			c.maxCachedZoom.CompareAndSwap(-1, 0)
+		}
+		return 0
+	}
+	c.maxCachedZoom.CompareAndSwap(-1, int32(maxZ))
+	return int(c.maxCachedZoom.Load())
+}
+
+func (c *BGCTileCache) noteCachedNonEmptyZoom(z int) {
+	if c == nil || z <= 0 {
+		return
+	}
+	for {
+		cur := c.maxCachedZoom.Load()
+		if int(cur) >= z {
+			return
+		}
+		if c.maxCachedZoom.CompareAndSwap(cur, int32(z)) {
+			return
+		}
+	}
 }
 
 func (c *BGCTileCache) now() time.Time {
@@ -307,7 +365,9 @@ CREATE TABLE IF NOT EXISTS tiles (
 	is_empty INTEGER NOT NULL DEFAULT 0,
 	PRIMARY KEY (zoom_level, tile_column, tile_row)
 );
-CREATE INDEX IF NOT EXISTS idx_tiles_zoom_empty ON tiles (zoom_level, is_empty);
+DROP INDEX IF EXISTS idx_tiles_zoom_empty;
+CREATE INDEX IF NOT EXISTS idx_tiles_stats ON tiles (is_empty, zoom_level, cached_at);
+CREATE INDEX IF NOT EXISTS idx_tiles_evict ON tiles (cached_at, zoom_level);
 `
 	if _, err := db.Exec(ddl); err != nil {
 		return fmt.Errorf("initialize BGC tile cache schema: %w", err)
@@ -471,7 +531,43 @@ func (c *BGCTileCache) GetCachedTile(ctx context.Context, z, x, y int) (data []b
 	return cp, false, true, nil
 }
 
-func (c *BGCTileCache) storeTile(z, x, y int, data []byte, isEmpty bool) error {
+// hasCachedTile performs a metadata-only cache existence check (zero tile_data BLOB reads or copies).
+func (c *BGCTileCache) hasCachedTile(ctx context.Context, z, x, y int) (bool, error) {
+	if err := validateBGCTileCoords(z, x, y); err != nil {
+		return false, err
+	}
+	if ctx != nil {
+		if err := ctx.Err(); err != nil {
+			return false, err
+		}
+	}
+	tmsY := xyzToTMSY(z, y)
+	var cachedAt int64
+	var emptyFlag int
+	err := c.withDB(false, func(db *sql.DB) error {
+		qCtx := ctx
+		if qCtx == nil {
+			qCtx = context.Background()
+		}
+		return db.QueryRowContext(
+			qCtx,
+			`SELECT cached_at, is_empty FROM tiles WHERE zoom_level = ? AND tile_column = ? AND tile_row = ?`,
+			z, x, tmsY,
+		).Scan(&cachedAt, &emptyFlag)
+	})
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	if emptyFlag != 0 {
+		return cachedAt > 0 && c.now().Sub(time.Unix(cachedAt, 0)) < BGCTileEmptyTTL, nil
+	}
+	return true, nil
+}
+
+func (c *BGCTileCache) storeTile(startGen uint64, z, x, y int, data []byte, isEmpty bool) error {
 	tmsY := xyzToTMSY(z, y)
 	nowUnix := c.now().Unix()
 	emptyInt := 0
@@ -482,13 +578,81 @@ func (c *BGCTileCache) storeTile(z, x, y int, data []byte, isEmpty bool) error {
 	} else {
 		payload = data
 	}
-	return c.withDB(true, func(db *sql.DB) error {
-		_, err := db.Exec(
+	wrote := false
+	err := c.withDB(true, func(db *sql.DB) error {
+		// Re-check generation inside dbMu.RLock so Clear() (which bumps generation and holds dbMu.Lock)
+		// forms a strict linearizability barrier against stale in-flight fetches.
+		if c.generation.Load() != startGen {
+			return nil
+		}
+		if _, err := db.Exec(
 			`INSERT OR REPLACE INTO tiles(zoom_level, tile_column, tile_row, tile_data, cached_at, is_empty) VALUES(?, ?, ?, ?, ?, ?)`,
 			z, x, tmsY, payload, nowUnix, emptyInt,
-		)
-		return err
+		); err != nil {
+			return err
+		}
+		wrote = true
+		return nil
 	})
+	if err != nil || !wrote {
+		return err
+	}
+	if emptyInt == 0 {
+		c.noteCachedNonEmptyZoom(z)
+	}
+	if c.maxEntries > 0 && c.writesSincePrune.Add(1)%bgcTileCachePruneInterval == 0 {
+		c.pruneIfNeeded()
+	}
+	return nil
+}
+
+// pruneIfNeeded enforces a soft entry ceiling on bgc-v13-26-cache.sqlite by evicting the oldest
+// cached tiles down to 90% of maxEntries while preferring high-zoom (> z9) tiles so the BC Overview stays pinned.
+func (c *BGCTileCache) pruneIfNeeded() {
+	if c == nil || c.maxEntries <= 0 {
+		return
+	}
+	evicted := false
+	_ = c.withDB(false, func(db *sql.DB) error {
+		var total int
+		if err := db.QueryRow(`SELECT COUNT(*) FROM tiles`).Scan(&total); err != nil || total <= c.maxEntries {
+			return err
+		}
+		target := (c.maxEntries * 9) / 10
+		if target < 1 {
+			target = 1
+		}
+		excess := total - target
+		if excess <= 0 {
+			return nil
+		}
+		tx, err := db.Begin()
+		if err != nil {
+			return err
+		}
+		if _, err := tx.Exec(`
+			DELETE FROM tiles
+			WHERE rowid IN (
+				SELECT rowid FROM tiles
+				ORDER BY CASE WHEN zoom_level > ? THEN 0 ELSE 1 END ASC, cached_at ASC
+				LIMIT ?
+			)
+		`, BGCTilePreCacheOverviewMaxZoom, excess); err != nil {
+			_ = tx.Rollback()
+			return err
+		}
+		var newMaxZ int
+		_ = tx.QueryRow(`SELECT COALESCE(MAX(zoom_level), 0) FROM tiles WHERE is_empty = 0`).Scan(&newMaxZ)
+		if err := tx.Commit(); err != nil {
+			return err
+		}
+		c.maxCachedZoom.Store(int32(newMaxZ))
+		evicted = true
+		return nil
+	})
+	if evicted {
+		c.generation.Add(1)
+	}
 }
 
 func (c *BGCTileCache) fetchAndStoreTile(ctx context.Context, z, x, y int) ([]byte, bool, error) {
@@ -515,9 +679,7 @@ func (c *BGCTileCache) fetchAndStoreTile(ctx context.Context, z, x, y int) ([]by
 
 	if resp.StatusCode == http.StatusNoContent || resp.StatusCode == http.StatusNotFound {
 		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))
-		if c.generation.Load() == startGen {
-			_ = c.storeTile(z, x, y, nil, true)
-		}
+		_ = c.storeTile(startGen, z, x, y, nil, true)
 		return nil, true, nil
 	}
 	if resp.StatusCode != http.StatusOK {
@@ -538,18 +700,73 @@ func (c *BGCTileCache) fetchAndStoreTile(ctx context.Context, z, x, y int) ([]by
 		return nil, false, fmt.Errorf("BGC tile %d/%d/%d exceeded maximum allowed size (%d bytes)", z, x, y, BGCTileMaxBodyBytes)
 	}
 	if len(body) == 0 {
-		if c.generation.Load() == startGen {
-			_ = c.storeTile(z, x, y, nil, true)
-		}
+		_ = c.storeTile(startGen, z, x, y, nil, true)
 		return nil, true, nil
 	}
 
-	if c.generation.Load() == startGen {
-		if err := c.storeTile(z, x, y, body, false); err != nil {
-			return nil, false, fmt.Errorf("cache BGC tile %d/%d/%d: %w", z, x, y, err)
-		}
+	if err := c.storeTile(startGen, z, x, y, body, false); err != nil {
+		return nil, false, fmt.Errorf("cache BGC tile %d/%d/%d: %w", z, x, y, err)
 	}
 	return body, false, nil
+}
+
+func (c *BGCTileCache) fetchTileSingleflight(ctx context.Context, z, x, y int) ([]byte, bool, error) {
+	key := bgcTileKey{z: z, x: x, y: y}
+	c.inflightMu.Lock()
+	call, exists := c.inflight[key]
+	if exists {
+		call.waiters++
+		c.inflightMu.Unlock()
+	} else {
+		fetchCtx, cancelFetch := context.WithTimeout(context.Background(), BGCTileFetchTimeout)
+		call = &bgcInflightCall{
+			done:        make(chan struct{}),
+			waiters:     1,
+			cancelFetch: cancelFetch,
+		}
+		c.inflight[key] = call
+		c.inflightMu.Unlock()
+
+		go func() {
+			defer cancelFetch()
+			data, empty, err := c.fetchAndStoreTile(fetchCtx, z, x, y)
+			c.inflightMu.Lock()
+			call.data = data
+			call.empty = empty
+			call.err = err
+			if c.inflight[key] == call {
+				delete(c.inflight, key)
+			}
+			close(call.done)
+			c.inflightMu.Unlock()
+		}()
+	}
+
+	select {
+	case <-call.done:
+		if call.err != nil {
+			return nil, false, call.err
+		}
+		if call.empty || len(call.data) == 0 {
+			return nil, true, nil
+		}
+		cp := make([]byte, len(call.data))
+		copy(cp, call.data)
+		return cp, false, nil
+	case <-ctx.Done():
+		c.inflightMu.Lock()
+		call.waiters--
+		shouldCancel := call.waiters <= 0
+		cancelFn := call.cancelFetch
+		if shouldCancel && c.inflight[key] == call {
+			delete(c.inflight, key)
+		}
+		c.inflightMu.Unlock()
+		if shouldCancel && cancelFn != nil {
+			cancelFn()
+		}
+		return nil, false, ctx.Err()
+	}
 }
 
 // GetOrFetchTile returns the raw vector tile bytes (gzipped or uncompressed PBF) for (z, x, y).
@@ -576,58 +793,7 @@ func (c *BGCTileCache) GetOrFetchTile(ctx context.Context, z, x, y int) ([]byte,
 	if data, isEmpty, found, err := c.GetCachedTile(ctx, z, x, y); err == nil && found {
 		return data, isEmpty, nil
 	}
-
-	key := bgcTileKey{z: z, x: x, y: y}
-	c.inflightMu.Lock()
-	call, exists := c.inflight[key]
-	if exists {
-		call.waiters++
-		c.inflightMu.Unlock()
-	} else {
-		fetchCtx, cancelFetch := context.WithTimeout(context.Background(), BGCTileFetchTimeout)
-		call = &bgcInflightCall{
-			done:        make(chan struct{}),
-			waiters:     1,
-			cancelFetch: cancelFetch,
-		}
-		c.inflight[key] = call
-		c.inflightMu.Unlock()
-
-		go func() {
-			defer cancelFetch()
-			data, empty, err := c.fetchAndStoreTile(fetchCtx, z, x, y)
-			c.inflightMu.Lock()
-			call.data = data
-			call.empty = empty
-			call.err = err
-			delete(c.inflight, key)
-			close(call.done)
-			c.inflightMu.Unlock()
-		}()
-	}
-
-	select {
-	case <-call.done:
-		if call.err != nil {
-			return nil, false, call.err
-		}
-		if call.empty || len(call.data) == 0 {
-			return nil, true, nil
-		}
-		cp := make([]byte, len(call.data))
-		copy(cp, call.data)
-		return cp, false, nil
-	case <-ctx.Done():
-		c.inflightMu.Lock()
-		call.waiters--
-		shouldCancel := call.waiters <= 0
-		cancelFn := call.cancelFetch
-		c.inflightMu.Unlock()
-		if shouldCancel && cancelFn != nil {
-			cancelFn()
-		}
-		return nil, false, ctx.Err()
-	}
+	return c.fetchTileSingleflight(ctx, z, x, y)
 }
 
 func lonLatToTileXY(lon, lat float64, z int) (int, int) {
@@ -652,8 +818,24 @@ func lonLatToTileXY(lon, lat float64, z int) (int, int) {
 	return ix, iy
 }
 
-func enumerateTilesInBBox(bbox [4]float64, minZ, maxZ int) []bgcTileKey {
-	var coords []bgcTileKey
+func countTilesInBBox(bbox [4]float64, minZ, maxZ int) int64 {
+	var total int64
+	for z := minZ; z <= maxZ; z++ {
+		xMin, yMin := lonLatToTileXY(bbox[0], bbox[3], z)
+		xMax, yMax := lonLatToTileXY(bbox[2], bbox[1], z)
+		if xMin > xMax {
+			xMin, xMax = xMax, xMin
+		}
+		if yMin > yMax {
+			yMin, yMax = yMax, yMin
+		}
+		total += int64(xMax-xMin+1) * int64(yMax-yMin+1)
+	}
+	return total
+}
+
+func enumerateTilesInBBox(bbox [4]float64, minZ, maxZ int, capacity int) []bgcTileKey {
+	coords := make([]bgcTileKey, 0, capacity)
 	for z := minZ; z <= maxZ; z++ {
 		xMin, yMin := lonLatToTileXY(bbox[0], bbox[3], z)
 		xMax, yMax := lonLatToTileXY(bbox[2], bbox[1], z)
@@ -714,17 +896,19 @@ func (c *BGCTileCache) PreCacheBounds(ctx context.Context, bbox [4]float64, minZ
 		maxZ = BGCTileMaxZoom
 	}
 
-	tiles := enumerateTilesInBBox([4]float64{clipMinLon, clipMinLat, clipMaxLon, clipMaxLat}, minZ, maxZ)
-	if maxTiles > 0 && len(tiles) > maxTiles {
+	clippedBBox := [4]float64{clipMinLon, clipMinLat, clipMaxLon, clipMaxLat}
+	tileCount := countTilesInBBox(clippedBBox, minZ, maxZ)
+	if maxTiles > 0 && tileCount > int64(maxTiles) {
 		return BGCTileCacheOpResult{
-				TotalTiles: len(tiles),
+				TotalTiles: int(tileCount),
 				Status:     c.Status(),
 			}, fmt.Errorf(
 				"This map area covers %d tiles, which is above the %d-tile limit for one download. Zoom in closer to your fieldwork area and try again.",
-				len(tiles),
+				tileCount,
 				maxTiles,
 			)
 	}
+	tiles := enumerateTilesInBBox(clippedBBox, minZ, maxZ, int(tileCount))
 
 	// Ensure database is initialized once up front before workers fan out.
 	if err := c.withDB(true, func(_ *sql.DB) error { return nil }); err != nil {
@@ -755,11 +939,11 @@ func (c *BGCTileCache) PreCacheBounds(ctx context.Context, bbox [4]float64, minZ
 				if ctx.Err() != nil {
 					return
 				}
-				if _, _, found, err := c.GetCachedTile(ctx, tile.z, tile.x, tile.y); err == nil && found {
+				if found, err := c.hasCachedTile(ctx, tile.z, tile.x, tile.y); err == nil && found {
 					skippedCached.Add(1)
 					continue
 				}
-				data, isEmpty, err := c.GetOrFetchTile(ctx, tile.z, tile.x, tile.y)
+				data, isEmpty, err := c.fetchTileSingleflight(ctx, tile.z, tile.x, tile.y)
 				if err != nil {
 					if ctx.Err() != nil {
 						return
@@ -789,6 +973,8 @@ func (c *BGCTileCache) PreCacheBounds(ctx context.Context, bbox [4]float64, minZ
 	}
 	close(jobs)
 	wg.Wait()
+
+	c.pruneIfNeeded()
 
 	res := BGCTileCacheOpResult{
 		Downloaded:    int(downloaded.Load()),
@@ -900,6 +1086,8 @@ func (c *BGCTileCache) Status() BGCTileCacheStatus {
 }
 
 // Clear removes all cached BGC tiles and reclaims SQLite disk space.
+// Bumps generation and cancels in-flight fetches BEFORE deleting under exclusive dbMu
+// so no pre-Clear upstream response can repopulate the cleared database.
 func (c *BGCTileCache) Clear() (BGCTileCacheStatus, error) {
 	if c == nil {
 		return BGCTileCacheStatus{}, errors.New("BGC tile cache is unavailable")
@@ -907,29 +1095,76 @@ func (c *BGCTileCache) Clear() (BGCTileCacheStatus, error) {
 	if c.cachePath == "" {
 		return c.Status(), errors.New("BGC tile cache requires a non-empty dataDir")
 	}
-	err := c.withDB(false, func(db *sql.DB) error {
-		tx, err := db.Begin()
-		if err != nil {
-			return err
+
+	// 1. Fence all pre-Clear in-flight fetches BEFORE touching SQLite.
+	c.generation.Add(1)
+	c.inflightMu.Lock()
+	var cancels []context.CancelFunc
+	for key, call := range c.inflight {
+		if call.cancelFetch != nil {
+			cancels = append(cancels, call.cancelFetch)
 		}
-		if _, err := tx.Exec(`DELETE FROM tiles`); err != nil {
-			_ = tx.Rollback()
-			return err
+		delete(c.inflight, key)
+	}
+	c.inflightMu.Unlock()
+	for _, fn := range cancels {
+		fn()
+	}
+
+	// 2. Acquire exclusive dbMu so any storeTile already inside dbMu.RLock completes before DELETE.
+	c.dbMu.Lock()
+	if c.closed {
+		c.dbMu.Unlock()
+		return c.Status(), errors.New("BGC tile cache is closed")
+	}
+	if c.db == nil {
+		if _, statErr := os.Stat(c.cachePath); statErr != nil {
+			if os.IsNotExist(statErr) {
+				c.maxCachedZoom.Store(0)
+				c.writesSincePrune.Store(0)
+				c.dbMu.Unlock()
+				return c.Status(), nil
+			}
+			c.dbMu.Unlock()
+			return c.Status(), statErr
 		}
-		if _, err := tx.Exec(`INSERT OR REPLACE INTO metadata(name, value) VALUES('overview_cached', '0')`); err != nil {
-			_ = tx.Rollback()
-			return err
+		db, openErr := sqlutil.OpenWALCreateSQLite(c.cachePath)
+		if openErr != nil {
+			c.dbMu.Unlock()
+			return c.Status(), fmt.Errorf("open BGC tile cache for clear: %w", openErr)
 		}
-		if err := tx.Commit(); err != nil {
-			return err
+		if schemaErr := initBGCTileCacheSchema(db, c.upstreamURL); schemaErr != nil {
+			_ = db.Close()
+			c.dbMu.Unlock()
+			return c.Status(), schemaErr
 		}
-		_, _ = db.Exec(`PRAGMA wal_checkpoint(TRUNCATE)`)
-		_, _ = db.Exec(`VACUUM`)
-		return nil
-	})
-	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		c.db = db
+	}
+	db := c.db
+	tx, err := db.Begin()
+	if err != nil {
+		c.dbMu.Unlock()
 		return c.Status(), fmt.Errorf("clear BGC tile cache: %w", err)
 	}
-	c.generation.Add(1)
+	if _, err := tx.Exec(`DELETE FROM tiles`); err != nil {
+		_ = tx.Rollback()
+		c.dbMu.Unlock()
+		return c.Status(), fmt.Errorf("clear BGC tile cache: %w", err)
+	}
+	if _, err := tx.Exec(`INSERT OR REPLACE INTO metadata(name, value) VALUES('overview_cached', '0')`); err != nil {
+		_ = tx.Rollback()
+		c.dbMu.Unlock()
+		return c.Status(), fmt.Errorf("clear BGC tile cache: %w", err)
+	}
+	if err := tx.Commit(); err != nil {
+		c.dbMu.Unlock()
+		return c.Status(), fmt.Errorf("clear BGC tile cache: %w", err)
+	}
+	_, _ = db.Exec(`PRAGMA wal_checkpoint(TRUNCATE)`)
+	_, _ = db.Exec(`VACUUM`)
+	c.maxCachedZoom.Store(0)
+	c.writesSincePrune.Store(0)
+	c.dbMu.Unlock()
+
 	return c.Status(), nil
 }

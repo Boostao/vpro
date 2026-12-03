@@ -1,12 +1,17 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import type { BGCMapSyncResult, BGCMapSyncStatus } from '../../bindings/github.com/boostao/vpro/app';
+  import { Call as WailsCall } from '@wailsio/runtime';
+  import {
+    SpatialService,
+    type BGCMapSyncResult,
+    type BGCMapSyncStatus,
+  } from '../../bindings/github.com/boostao/vpro/app';
   import { IS_WEB_READONLY } from '../web/runtimeMode';
   import {
     BC_FOREST_REGIONS,
     DEFAULT_MAP_BASEMAP,
     MAP_BASEMAP_OPTIONS,
-    createDefaultBGCTileCachePort,
+    createSpatialServiceBGCTileCachePort,
     describeBGCMapSource,
     formatMapByteSize,
     formatSyncTimestamp,
@@ -92,7 +97,13 @@
   const tileCacheBusy = $derived(tileCacheBusyAction !== '');
 
   function getTileCachePort(): BGCTileCachePort {
-    return bgcTileCachePort ?? createDefaultBGCTileCachePort();
+    return (
+      bgcTileCachePort ??
+      createSpatialServiceBGCTileCachePort(
+        SpatialService as unknown as Record<string, unknown>,
+        WailsCall
+      )
+    );
   }
 
   function formatTileCacheError(cause: unknown): string {

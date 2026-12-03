@@ -569,3 +569,205 @@ func TestOfflinePIPUsesCachedBGCTileCacheHighestZoomFirst(t *testing.T) {
 	}
 	_ = sql.ErrNoRows // keep sql import used if needed
 }
+
+func TestBGCTileCacheClearGenerationFencingAndSingleflightCancel(t *testing.T) {
+	t.Setenv(BGCTileServerURLEnvVar, "")
+	dataDir := t.TempDir()
+	tileBytes := makeSyntheticBGCLiveTile(t, "CWHvm1", true)
+
+	// Part A: In-flight fetch started before Clear() must NEVER repopulate tiles after Clear().
+	inFlightStarted := make(chan struct{})
+	releaseInFlight := make(chan struct{})
+	var reqNum atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		n := reqNum.Add(1)
+		if r.URL.Path == "/tiles/5/4/10.pbf" && n == 1 {
+			close(inFlightStarted)
+			<-releaseInFlight
+			w.Header().Set("Content-Encoding", "gzip")
+			_, _ = w.Write(tileBytes)
+			return
+		}
+		if r.URL.Path == "/tiles/5/4/11.pbf" && n == 2 {
+			// Slow first attempt whose caller cancels
+			select {
+			case <-r.Context().Done():
+				return
+			case <-time.After(2 * time.Second):
+			}
+			_, _ = w.Write(tileBytes)
+			return
+		}
+		w.Header().Set("Content-Encoding", "gzip")
+		_, _ = w.Write(tileBytes)
+	}))
+	defer srv.Close()
+
+	cache, err := NewBGCTileCache(dataDir, srv.URL+"/tiles/{z}/{x}/{y}.pbf")
+	if err != nil {
+		t.Fatalf("NewBGCTileCache: %v", err)
+	}
+	defer cache.Close()
+
+	// Seed an initial tile so DB exists before Clear()
+	if _, _, err := cache.GetOrFetchTile(context.Background(), 5, 5, 10); err != nil {
+		t.Fatalf("seed tile: %v", err)
+	}
+	reqNum.Store(0)
+
+	fetchDone := make(chan struct{})
+	go func() {
+		defer close(fetchDone)
+		_, _, _ = cache.GetOrFetchTile(context.Background(), 5, 4, 10)
+	}()
+
+	<-inFlightStarted
+	clearedStatus, err := cache.Clear()
+	if err != nil {
+		t.Fatalf("Clear: %v", err)
+	}
+	close(releaseInFlight)
+	<-fetchDone
+
+	if clearedStatus.TileCount != 0 || clearedStatus.EmptyTileCount != 0 {
+		t.Fatalf("expected 0 tiles right after Clear, got %+v", clearedStatus)
+	}
+	afterStatus := cache.Status()
+	if afterStatus.TileCount != 0 || afterStatus.EmptyTileCount != 0 || cache.MaxCachedZoom() != 0 {
+		t.Fatalf("in-flight fetch resurrected tiles after Clear: status=%+v maxZ=%d", afterStatus, cache.MaxCachedZoom())
+	}
+
+	// Part B: Cancelling the last waiter removes the singleflight entry so a fresh caller immediately succeeds.
+	reqNum.Store(1) // next request becomes n=2 (slow)
+	cancelCtx, cancel := context.WithTimeout(context.Background(), 40*time.Millisecond)
+	defer cancel()
+	if _, _, err := cache.GetOrFetchTile(cancelCtx, 5, 4, 11); !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("expected DeadlineExceeded on cancelled caller, got %v", err)
+	}
+
+	// Immediate follow-up caller must NOT join the cancelled call; it starts n=3 and succeeds.
+	freshData, empty, err := cache.GetOrFetchTile(context.Background(), 5, 4, 11)
+	if err != nil || empty || !bytes.Equal(freshData, tileBytes) {
+		t.Fatalf("follow-up fetch after cancellation failed: len=%d empty=%v err=%v", len(freshData), empty, err)
+	}
+}
+
+func TestBGCTileCacheStatusCoveringIndexAndLRUEviction(t *testing.T) {
+	t.Setenv(BGCTileServerURLEnvVar, "")
+	dataDir := t.TempDir()
+	tileBytes := makeSyntheticBGCLiveTile(t, "SBSmk1", true)
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Encoding", "gzip")
+		_, _ = w.Write(tileBytes)
+	}))
+	defer srv.Close()
+
+	cache, err := NewBGCTileCache(dataDir, srv.URL+"/tiles/{z}/{x}/{y}.pbf")
+	if err != nil {
+		t.Fatalf("NewBGCTileCache: %v", err)
+	}
+	defer cache.Close()
+
+	curTime := time.Date(2026, 7, 1, 0, 0, 0, 0, time.UTC)
+	cache.nowFn = func() time.Time { return curTime }
+	cache.maxEntries = 10
+
+	ctx := context.Background()
+	// Seed 4 BC Overview tiles (z=5..z=6) first (oldest timestamps)
+	overviewCoords := [][3]int{{5, 4, 10}, {5, 4, 11}, {6, 8, 20}, {6, 9, 20}}
+	for _, c := range overviewCoords {
+		curTime = curTime.Add(time.Minute)
+		if _, _, err := cache.GetOrFetchTile(ctx, c[0], c[1], c[2]); err != nil {
+			t.Fatalf("seed overview %v: %v", c, err)
+		}
+	}
+
+	// Verify EXPLAIN QUERY PLAN for Status() uses covering index idx_tiles_stats (zero BLOB table scan).
+	db, err := sqlutil.OpenQueryOnlySQLite(cache.CachePath())
+	if err != nil {
+		t.Fatalf("open query-only sqlite: %v", err)
+	}
+	rows, err := db.Query(`
+		EXPLAIN QUERY PLAN
+		SELECT
+			COALESCE(SUM(CASE WHEN is_empty = 0 THEN 1 ELSE 0 END), 0),
+			COALESCE(SUM(CASE WHEN is_empty != 0 THEN 1 ELSE 0 END), 0),
+			COALESCE(MIN(CASE WHEN is_empty = 0 THEN zoom_level END), 0),
+			COALESCE(MAX(CASE WHEN is_empty = 0 THEN zoom_level END), 0),
+			COALESCE(MAX(cached_at), 0)
+		FROM tiles
+	`)
+	if err != nil {
+		_ = db.Close()
+		t.Fatalf("EXPLAIN QUERY PLAN: %v", err)
+	}
+	var planLines []string
+	for rows.Next() {
+		var id, parent, notused int
+		var detail string
+		if sErr := rows.Scan(&id, &parent, &notused, &detail); sErr == nil {
+			planLines = append(planLines, detail)
+		}
+	}
+	_ = rows.Close()
+	_ = db.Close()
+	joinedPlan := strings.Join(planLines, " | ")
+	if !strings.Contains(joinedPlan, "COVERING INDEX idx_tiles_stats") {
+		t.Fatalf("Status() query did not use COVERING INDEX idx_tiles_stats; plan=%q", joinedPlan)
+	}
+
+	// Seed 10 high-zoom (z=12) tiles around Prince George to exceed maxEntries=10
+	tx12, ty12 := lonLatToTileXY(-122.75, 53.92, 12)
+	for i := 0; i < 10; i++ {
+		curTime = curTime.Add(time.Minute)
+		if _, _, err := cache.GetOrFetchTile(ctx, 12, tx12+i, ty12); err != nil {
+			t.Fatalf("seed z12 #%d: %v", i, err)
+		}
+	}
+	cache.pruneIfNeeded()
+
+	st := cache.Status()
+	if st.TileCount > cache.maxEntries {
+		t.Fatalf("expected LRU pruning to enforce TileCount <= %d, got %d", cache.maxEntries, st.TileCount)
+	}
+	// All 4 BC Overview tiles (zoom <= 9) must remain pinned even though they had the oldest timestamps!
+	for _, c := range overviewCoords {
+		found, err := cache.hasCachedTile(ctx, c[0], c[1], c[2])
+		if err != nil || !found {
+			t.Fatalf("BC overview tile %v was unexpectedly evicted (found=%v err=%v)", c, found, err)
+		}
+	}
+	if cache.MaxCachedZoom() != 12 {
+		t.Fatalf("expected MaxCachedZoom=12 after partial high-zoom eviction, got %d", cache.MaxCachedZoom())
+	}
+}
+
+func TestBGCTileCacheRedirectSecurity(t *testing.T) {
+	client := newBGCTileCacheHTTPClient()
+	originHTTPS, _ := http.NewRequest(http.MethodGet, "https://tileserver.thebeczone.ca/data/BC_BGC_v13_26/5/4/10.pbf", nil)
+
+	// 1. Block HTTPS -> HTTP downgrade
+	httpDowngrade, _ := http.NewRequest(http.MethodGet, "http://tileserver.thebeczone.ca/data/BC_BGC_v13_26/5/4/10.pbf", nil)
+	if err := client.CheckRedirect(httpDowngrade, []*http.Request{originHTTPS}); err == nil {
+		t.Fatal("expected HTTPS->HTTP redirect downgrade to be blocked")
+	}
+
+	// 2. Block remote HTTPS -> loopback HTTP SSRF
+	ssrfLoopbackHTTP, _ := http.NewRequest(http.MethodGet, "http://127.0.0.1:8080/internal", nil)
+	if err := client.CheckRedirect(ssrfLoopbackHTTP, []*http.Request{originHTTPS}); err == nil {
+		t.Fatal("expected remote HTTPS -> loopback HTTP redirect to be blocked")
+	}
+
+	// 3. Block remote HTTPS -> loopback HTTPS SSRF
+	ssrfLoopbackHTTPS, _ := http.NewRequest(http.MethodGet, "https://localhost:8443/internal", nil)
+	if err := client.CheckRedirect(ssrfLoopbackHTTPS, []*http.Request{originHTTPS}); err == nil {
+		t.Fatal("expected remote HTTPS -> loopback HTTPS redirect to be blocked")
+	}
+
+	// 4. Allow remote HTTPS -> remote HTTPS redirect
+	validHTTPS, _ := http.NewRequest(http.MethodGet, "https://cdn.thebeczone.ca/data/BC_BGC_v13_26/5/4/10.pbf", nil)
+	if err := client.CheckRedirect(validHTTPS, []*http.Request{originHTTPS}); err != nil {
+		t.Fatalf("expected remote HTTPS->HTTPS redirect to be allowed, got %v", err)
+	}
+}

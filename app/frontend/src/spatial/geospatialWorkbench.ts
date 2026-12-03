@@ -704,59 +704,30 @@ export function extractBGCFeatureInfo(
   };
 }
 
-async function invokeSpatialRPC<T>(methodName: string, ...args: unknown[]): Promise<T> {
-  const hostSvc = (
-    globalThis as {
-      __vproSpatialService?: Record<string, (...params: unknown[]) => Promise<T>>;
-    }
-  ).__vproSpatialService;
-  if (typeof hostSvc?.[methodName] === 'function') {
-    return await hostSvc[methodName](...args);
-  }
-  if (typeof fetch !== 'function' || typeof window === 'undefined' || !window.location?.origin) {
-    throw new Error(`Offline BGC tile cache action ${methodName} is unavailable in this environment.`);
-  }
-  const callId =
-    typeof globalThis.crypto?.randomUUID === 'function'
-      ? globalThis.crypto.randomUUID()
-      : `${Date.now().toString(16)}-${Math.random().toString(16).slice(2)}`;
-  const resp = await fetch(`${window.location.origin}/wails/runtime`, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'x-wails-client-id': callId,
-    },
-    body: JSON.stringify({
-      object: 0,
-      method: 0,
-      args: {
-        'call-id': callId,
-        methodName: `github.com/boostao/vpro/app.SpatialService.${methodName}`,
-        args,
-      },
-    }),
-  });
-  const ct = resp.headers.get('Content-Type') ?? '';
-  if (!resp.ok) {
-    if (ct.includes('application/json')) {
-      const errJson = (await resp.json()) as { message?: string };
-      throw new Error(errJson?.message || `Offline BGC tile cache request failed (HTTP ${resp.status}).`);
-    }
-    throw new Error((await resp.text()) || `Offline BGC tile cache request failed (HTTP ${resp.status}).`);
-  }
-  if (ct.includes('application/json')) {
-    return (await resp.json()) as T;
-  }
-  return (await resp.text()) as unknown as T;
+export interface WailsCallLike {
+  ByName?: (methodName: string, ...args: unknown[]) => Promise<unknown>;
 }
 
-export function createDefaultBGCTileCachePort(): BGCTileCachePort {
+export function createSpatialServiceBGCTileCachePort(
+  spatialService?: Record<string, unknown> | null,
+  wailsCall?: WailsCallLike | null
+): BGCTileCachePort {
+  const invoke = async <T>(methodName: string, ...args: unknown[]): Promise<T> => {
+    const bound = spatialService?.[methodName];
+    if (typeof bound === 'function') {
+      return (await (bound as (...params: unknown[]) => Promise<T>)(...args)) as T;
+    }
+    if (typeof wailsCall?.ByName === 'function') {
+      return (await wailsCall.ByName(`github.com/boostao/vpro/app.SpatialService.${methodName}`, ...args)) as T;
+    }
+    throw new Error(`Offline BGC tile cache action ${methodName} is unavailable in this environment.`);
+  };
   return {
-    getStatus: () => invokeSpatialRPC<BGCTileCacheStatus>('GetBGCTileCacheStatus'),
-    preCacheOverview: () => invokeSpatialRPC<BGCTileCacheOpResult>('PreCacheBGCOverview'),
+    getStatus: () => invoke<BGCTileCacheStatus>('GetBGCTileCacheStatus'),
+    preCacheOverview: () => invoke<BGCTileCacheOpResult>('PreCacheBGCOverview'),
     preCacheArea: (minLon, minLat, maxLon, maxLat, maxZoom) =>
-      invokeSpatialRPC<BGCTileCacheOpResult>('PreCacheBGCArea', minLon, minLat, maxLon, maxLat, maxZoom),
-    clearCache: () => invokeSpatialRPC<BGCTileCacheStatus>('ClearBGCTileCache'),
+      invoke<BGCTileCacheOpResult>('PreCacheBGCArea', minLon, minLat, maxLon, maxLat, maxZoom),
+    clearCache: () => invoke<BGCTileCacheStatus>('ClearBGCTileCache'),
   };
 }
 
@@ -1012,9 +983,8 @@ export function buildMapLibreGeospatialStyle(
   const hasFullResBgcPMTiles = Boolean(bgcArchive?.available && bgcArchive?.fullResolution);
   const usePmtilesBgc =
     !options?.forceGraticuleFallback &&
-    (hasFullResBgcPMTiles || (isWeb && options?.preferLocalPmtiles === true));
-  const useLiveBgc =
-    !options?.forceGraticuleFallback && !usePmtilesBgc && bgcArchive?.available !== false;
+    (isWeb ? options?.preferLocalPmtiles === true && bgcArchive?.available !== false : hasFullResBgcPMTiles);
+  const useLiveBgc = !options?.forceGraticuleFallback && !usePmtilesBgc;
   const bgcAvailable = usePmtilesBgc || useLiveBgc;
   const adminAvailable = !options?.forceGraticuleFallback && adminArchive?.available !== false;
   const bgcMaxZoom = bgcArchive?.maxZoom && bgcArchive.maxZoom > 0 ? bgcArchive.maxZoom : 6;

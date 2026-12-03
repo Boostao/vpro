@@ -724,7 +724,16 @@ func queryBGCTileCacheAtLatLon(
 	decodedCache *bgcDecodedTileCache,
 ) (map[string]any, int, bool, error) {
 	var diskDB *sql.DB
-	if cache == nil {
+	topZ := BGCTileMaxZoom
+	if cache != nil {
+		maxCached := cache.MaxCachedZoom()
+		if maxCached < BGCTileMinZoom {
+			return nil, 0, false, nil
+		}
+		if maxCached < topZ {
+			topZ = maxCached
+		}
+	} else {
 		trimmed := strings.TrimSpace(cachePath)
 		if trimmed == "" {
 			return nil, 0, false, nil
@@ -738,10 +747,17 @@ func queryBGCTileCacheAtLatLon(
 		}
 		diskDB = opened
 		defer diskDB.Close()
+		var diskMaxZ int
+		if qErr := diskDB.QueryRow(`SELECT COALESCE(MAX(zoom_level), 0) FROM tiles WHERE is_empty = 0`).Scan(&diskMaxZ); qErr != nil || diskMaxZ < BGCTileMinZoom {
+			return nil, 0, false, nil
+		}
+		if diskMaxZ < topZ {
+			topZ = diskMaxZ
+		}
 	}
 
 	gen := cache.Generation()
-	for z := BGCTileMaxZoom; z >= BGCTileMinZoom; z-- {
+	for z := topZ; z >= BGCTileMinZoom; z-- {
 		tx, ty, _, _ := LatLonToWebMercatorTile(lat, lon, z, 4096)
 		key := bgcTileKey{z: z, x: int(tx), y: int(ty)}
 

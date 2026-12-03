@@ -1017,12 +1017,11 @@ export function buildWebExplorerMapStyle(opts: {
 }): StyleSpecification {
   const baseOpt = getWebMapBasemap(opts.basemap);
   const bgcArchive = opts.manifest?.archives?.['bc-bgc-v13.pmtiles'];
-  const hasFullResManifestPmtiles = Boolean(bgcArchive?.available && bgcArchive?.fullResolution);
   const usePmtiles =
     !opts.forceNoPmtiles &&
-    (opts.preferLocalPmtiles === true || opts.forceLiveBgcFallback === true || hasFullResManifestPmtiles);
-  const useLiveBgc =
-    !usePmtiles && !opts.forceLiveBgcFallback && bgcArchive?.available !== false;
+    (opts.preferLocalPmtiles === true ||
+      (opts.forceLiveBgcFallback === true && bgcArchive?.available !== false));
+  const useLiveBgc = !usePmtiles && !opts.forceLiveBgcFallback;
   const bgcAvailable = usePmtiles || useLiveBgc;
   const bgcMaxZoom = bgcArchive?.maxZoom && bgcArchive.maxZoom > 0 ? bgcArchive.maxZoom : 8;
   const bgcOpacity = Math.max(0, Math.min(1, opts.bgcOpacity ?? 0.38));
