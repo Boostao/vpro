@@ -188,9 +188,11 @@ test('webMeta exposes externalLinks, licenceName, licenceUrl, citation, and rAva
   assert.match(defaults.licenceUrl, /open-government-licence-bc/);
   assert.match(defaults.citation, /BECMaster/);
   assert.equal(defaults.rAvailable, true);
+  assert.equal(defaults.authEnabled, false);
 
   const custom = webMetaMod.normalizeWebMeta({
     rAvailable: false,
+    authEnabled: true,
     external_links: [
       { label: 'BC Data Catalogue', url: 'https://catalogue.data.gov.bc.ca/', description: 'Open data' },
       { label: 'Unsafe', url: 'javascript:alert(1)' },
@@ -200,6 +202,7 @@ test('webMeta exposes externalLinks, licenceName, licenceUrl, citation, and rAva
     citation: 'Ministry of Forests BECMaster 2026.',
   });
   assert.equal(custom.rAvailable, false);
+  assert.equal(custom.authEnabled, true);
   assert.equal(custom.externalLinks.length, 1);
   assert.equal(custom.externalLinks[0].label, 'BC Data Catalogue');
   assert.equal(custom.licenceName, 'Custom Licence');
@@ -542,10 +545,13 @@ test('all Track 2E Svelte components compile cleanly with zero warnings and rend
   assert.match(dlHtml, /BECMaster Biogeoclimatic Ecosystem Classification Plot Database/);
 
   // 3. WebBECMasterExplorer renders topbar, tabs, external BEC links, and lazy-loads secondary views
+  const webAuthMod = runTsModule('web/webAuthClient.ts', {}, { __VPRO_WEB_READONLY__: true });
   const Explorer = loadServerComponent('web/WebBECMasterExplorer.svelte', {
     '../../bindings/github.com/boostao/vpro/app': { ContextService: {}, SpatialService: {} },
+    '../shared/ModalDialogTrap.svelte': () => '',
     '../shared/readRequests': { formatError: (e) => String(e) },
     '../shared/state': stateMod,
+    './webAuthClient': webAuthMod,
     './WebDownloadCard.svelte': DownloadCard,
     './WebFilterSidebar.svelte': FilterSidebar,
     './WebMapCanvas.svelte': () => '',
@@ -563,6 +569,39 @@ test('all Track 2E Svelte components compile cleanly with zero warnings and rend
   assert.match(explorerHtml, /https:\/\/www\.for\.gov\.bc\.ca\/hre\/becweb\//);
   assert.match(explorerHtml, /byBEC/);
   assert.match(explorerHtml, /https:\/\/thebeczone\.ca\/shiny\/bybecmap\//);
+  assert.doesNotMatch(explorerHtml, /data-web-auth-controls/);
+
+  // When authEnabled is true, renders Sign In button when signed out and Custodian Users & Roles drawer when signed in
+  const authEnabledMeta = webMetaMod.normalizeWebMeta({ snapshotId: 'snap-1', authEnabled: true });
+  const signedOutAuthHtml = render(Explorer, {
+    props: { initialMeta: authEnabledMeta },
+  }).body;
+  assert.match(signedOutAuthHtml, /data-web-auth-controls/);
+  assert.match(signedOutAuthHtml, /data-web-auth-button/);
+  assert.match(signedOutAuthHtml, /Sign In/);
+  assert.doesNotMatch(signedOutAuthHtml, /data-web-users-drawer-trigger/);
+
+  const custodianAuthHtml = render(Explorer, {
+    props: {
+      initialMeta: authEnabledMeta,
+      initialAuthSession: {
+        signedIn: true,
+        userId: 'u-will',
+        displayName: 'Will MacKenzie',
+        email: 'will@gov.bc.ca',
+        role: 'custodian',
+        canManageUsers: true,
+        canEditBecMaster: true,
+        canEditWorkingProjects: true,
+      },
+      initialUsersDrawerOpen: true,
+    },
+  }).body;
+  assert.match(custodianAuthHtml, /Will MacKenzie/);
+  assert.match(custodianAuthHtml, /Direct Edit &amp; Admin/);
+  assert.match(custodianAuthHtml, /data-web-users-drawer-trigger/);
+  assert.match(custodianAuthHtml, /data-web-users-drawer/);
+  assert.match(custodianAuthHtml, /Users &amp; Roles/);
 
   // Verify lazy dynamic imports in WebBECMasterExplorer and zero Audit/edit tabs in WebPlotCardDrawer
   const explorerSrc = readSrc('web/WebBECMasterExplorer.svelte');
@@ -606,6 +645,7 @@ test('main.ts isolates WebBECMasterExplorer behind IS_WEB_READONLY dynamic impor
   for (const rel of [
     'main.ts',
     'web/webMeta.ts',
+    'web/webAuthClient.ts',
     'web/webBECMasterFilter.ts',
     'web/WebFilterSidebar.svelte',
     'web/WebMapCanvas.svelte',

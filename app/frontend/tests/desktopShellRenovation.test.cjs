@@ -301,15 +301,17 @@ test('Work Space sidebar renders identical Project/SU/Hierarchy dropdown boxes w
   assert.equal(exportRes.destinationPath, '/exports/Sample_VPro64.db');
 });
 
-test('AuthSignInModal renders locked/signed-in states, BC Gov OIDC sign-in, gated Dev Evaluation sign-in, and dispatches vpro:auth-changed', async () => {
+test('AuthSignInModal renders VPro account tabs, role labels, strictly gated Dev Evaluation sign-in, and dispatches vpro:auth-changed', async () => {
   const modalSrc = readFileSync(srcPath('shell/AuthSignInModal.svelte'), 'utf8');
   assert.deepEqual(compile(modalSrc, { filename: 'AuthSignInModal.svelte', generate: 'client' }).warnings, []);
   assert.doesNotMatch(modalSrc, /[\u{1F300}-\u{1FAFF}]/u, 'must contain zero emojis');
   assert.doesNotMatch(modalSrc, /emerald-/, 'must use semantic BC Gov vpro-* tokens');
   assert.match(modalSrc, /Data locked — Sign in to edit/);
-  assert.match(modalSrc, /Sign in with BC Gov ID \(IDIR \/ BCeID\)/);
+  assert.match(modalSrc, /Create Account/);
+  assert.match(modalSrc, /Reset Password/);
   assert.match(modalSrc, /Dev Evaluation Sign-In/);
   assert.match(modalSrc, /vpro:auth-changed/);
+  assert.doesNotMatch(modalSrc, /BC Gov ID \(IDIR \/ BCeID\)/, 'must not use BC Gov IDIR/BCeID as primary copy');
 
   // SSR smoke test of AuthSignInModal
   const Modal = serverComponent(modalSrc, 'AuthSignInModal.svelte', {
@@ -328,10 +330,12 @@ test('AuthSignInModal renders locked/signed-in states, BC Gov OIDC sign-in, gate
   }).body;
   assert.match(html, /data-auth-signin-modal/);
   assert.match(html, /Sign In &amp; Access/);
-  assert.match(html, /data-auth-oidc-signin/);
+  assert.match(html, /data-auth-tab="signin"/);
+  assert.match(html, /data-auth-tab="register"/);
+  assert.match(html, /data-auth-tab="reset"/);
   assert.match(html, /Data locked — Sign in to edit/);
 
-  // Exercise OIDC Sign-In, Dev Evaluation Sign-In, and Sign-Out actions + vpro:auth-changed dispatch
+  // Exercise Password Sign-In, Register, Reset, Dev Evaluation Sign-In, and Sign-Out + vpro:auth-changed dispatch
   const eventsDispatched = [];
   const activityCalls = [];
   const statusUpdates = [];
@@ -348,53 +352,70 @@ test('AuthSignInModal renders locked/signed-in states, BC Gov OIDC sign-in, gate
   const signedInSession = {
     signedIn: true,
     machineId: 'm-1',
-    userId: 'dev-ecologist',
+    userId: 'user-1',
     displayName: 'Jane Botanist',
-    email: '',
+    email: 'jane@example.ca',
     role: 'contributor',
     rawRoles: ['contributor'],
-    identityProvider: 'dev',
-    issuer: '',
+    identityProvider: 'vpro_account',
+    issuer: 'vpro-auth',
     signedInAt: '2026-11-26T12:00:00Z',
     verifiedAt: '2026-11-26T12:00:00Z',
     tokenExpiresAt: '',
     offlineMode: false,
     oidcConfigured: false,
+    accountAuthConfigured: true,
     devFallbackAvailable: true,
-    isDevEvaluation: true,
+    isDevEvaluation: false,
     canEditWorkingProjects: true,
+    canPushToStaging: true,
     canEditBecMaster: false,
+    canManageUsers: false,
   };
   const unlockedLock = {
     locked: false,
     reason: '',
     signedIn: true,
-    userId: 'dev-ecologist',
+    userId: 'user-1',
     displayName: 'Jane Botanist',
     role: 'contributor',
-    identityProvider: 'dev',
+    identityProvider: 'vpro_account',
     canEditCurrentProject: true,
     isBecMasterProject: false,
     oidcConfigured: false,
     devFallbackAvailable: true,
   };
-  const signedOutSession = { ...signedInSession, signedIn: false, userId: '', displayName: '', role: '' };
+  const signedOutSession = { ...signedInSession, signedIn: false, userId: '', displayName: '', email: '', role: '' };
   const lockedLock = { ...unlockedLock, locked: true, signedIn: false, reason: 'Sign in required' };
 
   const port = {
     GetAuthSession: async () => signedOutSession,
     GetEditLockStatus: async () => (ctx.session?.signedIn ? unlockedLock : lockedLock),
-    BeginOIDCSignIn: async (hint) => ({
-      authUrl: '',
-      completed: true,
-      browserOpened: true,
-      session: { ...signedInSession, identityProvider: hint || 'idir', isDevEvaluation: false },
+    SignInWithPassword: async (email) => ({
+      ...signedInSession,
+      email,
+    }),
+    RegisterAccount: async (email, displayName) => ({
+      ...signedInSession,
+      email,
+      displayName,
+      role: 'viewer',
+      canPushToStaging: false,
+    }),
+    RequestPasswordReset: async () => ({
+      ok: true,
+      message: 'If an account exists for that email, a reset code has been sent.',
+    }),
+    ConfirmPasswordReset: async (email) => ({
+      ...signedInSession,
+      email,
     }),
     CompleteDevEvaluationSignIn: async (uid, name, role) => ({
       ...signedInSession,
       userId: uid,
       displayName: name,
       role,
+      isDevEvaluation: true,
     }),
     SignOut: async () => signedOutSession,
     RecordAppActivity: async (kind, ds, count) => {
@@ -405,11 +426,20 @@ test('AuthSignInModal renders locked/signed-in states, BC Gov OIDC sign-in, gate
 
   const ctx = componentFunctions(
     'AuthSignInModal.svelte',
-    ['dispatchAuthChanged', 'formatRoleLabel', 'handleOIDCSignIn', 'handleDevSignIn', 'handleSignOut'],
+    [
+      'dispatchAuthChanged',
+      'formatRoleLabel',
+      'clearSensitiveFields',
+      'refreshLockAndNotify',
+      'handlePasswordSignIn',
+      'handleDevSignIn',
+      'handleSignOut',
+    ],
     {
       window: fakeWindow,
       CustomEvent: FakeCustomEvent,
       port,
+      mode: 'desktop',
       contextId: 'ctx-1',
       activeProject: 'Sample',
       plotCount: 15,
@@ -419,24 +449,38 @@ test('AuthSignInModal renders locked/signed-in states, BC Gov OIDC sign-in, gate
       error: '',
       notice: '',
       pendingAuthUrl: '',
-      providerHint: 'idir',
+      signedInTab: 'account',
+      signedOutTab: 'signin',
+      resetStep: 'request',
+      signInEmail: 'jane@example.ca',
+      signInPassword: 'CorrectHorseBattery2026',
+      registerPassword: '',
+      registerConfirmPassword: '',
+      resetCode: '',
+      resetNewPassword: '',
+      resetConfirmPassword: '',
       devDisplayName: 'Jane Botanist',
-      devRole: 'regional_ecologist',
+      devRole: 'contributor',
       onstatuschange: (payload) => statusUpdates.push(payload),
       notifications: { success() {}, info() {} },
     }
   );
 
-  // 1. OIDC sign-in unlocks and dispatches vpro:auth-changed
-  await ctx.actions.handleOIDCSignIn();
+  // 1. Password sign-in unlocks, clears password, and dispatches vpro:auth-changed
+  await ctx.actions.handlePasswordSignIn({ preventDefault() {} });
   assert.equal(ctx.session.signedIn, true);
   assert.equal(ctx.lockStatus.locked, false);
+  assert.equal(ctx.signInPassword, '');
   assert.deepEqual(eventsDispatched, ['vpro:auth-changed']);
   assert.deepEqual(activityCalls, [['signin', 'Sample', 15]]);
+  assert.equal(ctx.actions.formatRoleLabel('viewer'), 'Read-only');
+  assert.equal(ctx.actions.formatRoleLabel('contributor'), 'Staging (3-way merge)');
+  assert.equal(ctx.actions.formatRoleLabel('custodian'), 'Direct Edit & Admin');
+  assert.equal(ctx.actions.formatRoleLabel('regional_ecologist'), 'Regional Ecologist');
 
   // 2. Dev evaluation sign-in sets selected role and dispatches vpro:auth-changed
   await ctx.actions.handleDevSignIn({ preventDefault() {} });
-  assert.equal(ctx.session.role, 'regional_ecologist');
+  assert.equal(ctx.session.role, 'contributor');
   assert.equal(ctx.session.displayName, 'Jane Botanist');
   assert.equal(eventsDispatched.length, 2);
 

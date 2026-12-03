@@ -1,12 +1,16 @@
 <script lang="ts">
-  import { onDestroy, onMount } from 'svelte';
+  import { onDestroy, onMount, untrack } from 'svelte';
   import {
     BarChart3,
     ExternalLink,
     FileSpreadsheet,
     FileText,
+    LogIn,
     Map as MapIcon,
     Table2,
+    UserCircle,
+    Users,
+    X,
   } from '@lucide/svelte';
   import {
     ContextService,
@@ -15,8 +19,11 @@
     type ProjectState,
   } from '../../bindings/github.com/boostao/vpro/app';
   import type { ContextSelection } from '../../bindings/github.com/boostao/vpro/app/internal/vprocore/models';
+  import ModalDialogTrap from '../shared/ModalDialogTrap.svelte';
   import { formatError } from '../shared/readRequests';
   import { projectState, webMeta } from '../shared/state';
+  import type { AuthSessionSummary } from '../shell/AuthSignInModal.svelte';
+  import { getDefaultWebAuthClient, type WebAuthClient } from './webAuthClient';
   import WebDownloadCard from './WebDownloadCard.svelte';
   import WebFilterSidebar from './WebFilterSidebar.svelte';
   import WebMapCanvas from './WebMapCanvas.svelte';
@@ -36,30 +43,57 @@
     type BECMasterMapPoint,
     type WebExplorerTabId,
   } from './webBECMasterFilter';
-  import {
-    DEFAULT_EXTERNAL_LINKS,
-    loadWebMeta,
-    resolveWebPMTilesBaseUrl,
-    type WebMetaResponse,
-  } from './webMeta';
+  import { DEFAULT_EXTERNAL_LINKS, loadWebMeta, resolveWebPMTilesBaseUrl, type WebMetaResponse } from './webMeta';
 
   type ReportSubTab =
-    | 'summary-veg'
-    | 'long-veg'
-    | 'lifeform-summary'
-    | 'summary-env'
-    | 'long-env'
-    | 'subzone-matrix'
-    | 'quarto-unit';
+    'summary-veg' | 'long-veg' | 'lifeform-summary' | 'summary-env' | 'long-env' | 'subzone-matrix' | 'quarto-unit';
   type AnalysisSubTab = 'synthesis' | 'r-analytics';
+
+  let {
+    initialMeta = null,
+    initialAuthSession = null,
+    initialUsersDrawerOpen = false,
+    authClient: injectedAuthClient,
+  }: {
+    initialMeta?: WebMetaResponse | null;
+    initialAuthSession?: AuthSessionSummary | null;
+    initialUsersDrawerOpen?: boolean;
+    authClient?: WebAuthClient;
+  } = $props();
 
   let activeTab = $state<WebExplorerTabId>('map');
   let reportTab = $state<ReportSubTab>('summary-veg');
   let analysisTab = $state<AnalysisSubTab>('synthesis');
 
   let ctxState = $state<ProjectState | null>(null);
-  let meta = $state<WebMetaResponse | null>(null);
+  let meta = $state<WebMetaResponse | null>(untrack(() => initialMeta));
   let manifest = $state<PMTilesManifest | null>(null);
+
+  let authSession = $state<AuthSessionSummary | null>(untrack(() => initialAuthSession));
+  let authModalOpen = $state(false);
+  let usersDrawerOpen = $state(untrack(() => initialUsersDrawerOpen));
+
+  const resolvedAuthClient = $derived(injectedAuthClient ?? getDefaultWebAuthClient());
+  const authEnabled = $derived(Boolean(meta?.authEnabled));
+  const isAuthSignedIn = $derived(Boolean(authSession?.signedIn));
+  const isAuthCustodian = $derived(
+    isAuthSignedIn &&
+      Boolean(authSession?.canManageUsers || (authSession?.role || '').trim().toLowerCase() === 'custodian')
+  );
+  const authDisplayName = $derived((authSession?.displayName || authSession?.email || 'Account').trim());
+  const authRoleShortLabel = $derived.by(() => {
+    switch ((authSession?.role || '').trim().toLowerCase()) {
+      case 'custodian':
+        return 'Direct Edit & Admin';
+      case 'contributor':
+        return 'Staging';
+      case 'regional_ecologist':
+        return 'Regional Ecologist';
+      case 'viewer':
+      default:
+        return 'Read-only';
+    }
+  });
 
   let filterOptions = $state<BECMasterFilterOptions | null>(null);
   let filter = $state<BECMasterFilterState>(createEmptyBECMasterFilterState());
@@ -84,6 +118,21 @@
   let initDone = false;
   let loadSeq = 0;
   let filterAbort: AbortController | null = null;
+  let stopAuthListener: (() => void) | null = null;
+
+  async function refreshWebAuthSession(seq = loadSeq) {
+    if (!meta?.authEnabled) return;
+    try {
+      const next = await resolvedAuthClient.GetAuthSession();
+      if (seq !== loadSeq) return;
+      authSession = next;
+      if (!next?.signedIn || (!next.canManageUsers && (next.role || '').toLowerCase() !== 'custodian')) {
+        usersDrawerOpen = false;
+      }
+    } catch {
+      // Keep current cached summary if session refresh fails transiently.
+    }
+  }
 
   const noopBusy = (_busy: boolean) => {};
 
@@ -100,9 +149,7 @@
       meta?.datasets[0] ??
       null
   );
-  const snapshotTotalPlots = $derived(
-    totalPlots || activeMetaDataset?.plotCount || meta?.totalPlotCount || 0
-  );
+  const snapshotTotalPlots = $derived(totalPlots || activeMetaDataset?.plotCount || meta?.totalPlotCount || 0);
   const redacted = $derived(Boolean(meta?.redacted));
   const redactionNotice = $derived(
     meta?.redactionNotice ||
@@ -139,11 +186,7 @@
     syncUrlNow();
   });
 
-  async function loadDatasetFilterData(
-    ctxId: string,
-    initialFilter: BECMasterFilterState,
-    seq: number
-  ) {
+  async function loadDatasetFilterData(ctxId: string, initialFilter: BECMasterFilterState, seq: number) {
     filterAbort?.abort();
     const controller = new AbortController();
     filterAbort = controller;
@@ -206,7 +249,7 @@
       const res = await filterBECMasterPlots(ctxId, req, { signal: controller.signal });
       if (controller.signal.aborted) return;
       totalPlots = res.totalPlots ?? totalPlots;
-      matchedCount = res.matchedCount ?? (res.plotNumbers?.length ?? 0);
+      matchedCount = res.matchedCount ?? res.plotNumbers?.length ?? 0;
       matchedPlotNumbers = res.plotNumbers ?? [];
       matchedPoints = res.points ?? [];
       appliedFilter = snapshotFilter;
@@ -252,9 +295,7 @@
   async function switchContextSelection(partial: { project?: string; su?: string; hierarchy?: string }) {
     if (!ctxState?.contextId || switchingContext) return;
     const targetProjectName = partial.project ?? ctxState.activeProject;
-    const projEntry = availableProjects.find(
-      (p) => p.name === targetProjectName || p.file === targetProjectName
-    );
+    const projEntry = availableProjects.find((p) => p.name === targetProjectName || p.file === targetProjectName);
     const targetSUName = partial.su ?? ctxState.activeSU ?? 'None';
     const suEntry = availableSUs.find((s) => s.name === targetSUName);
     const targetHierName = partial.hierarchy ?? ctxState.activeHierarchy ?? 'None';
@@ -305,8 +346,7 @@
       bootstrapping = true;
       pageError = '';
       try {
-        const urlState =
-          typeof window !== 'undefined' ? parseExplorerUrlState(window.location.search) : {};
+        const urlState = typeof window !== 'undefined' ? parseExplorerUrlState(window.location.search) : {};
         if (urlState.tab) activeTab = urlState.tab;
         if (urlState.filter) {
           filter = { ...createEmptyBECMasterFilterState(), ...urlState.filter };
@@ -321,12 +361,18 @@
         meta = loadedMeta;
         if (loadedMeta) webMeta.set(loadedMeta);
 
+        if (loadedMeta?.authEnabled) {
+          const cached = resolvedAuthClient.getCachedSession();
+          if (cached) authSession = cached;
+          void refreshWebAuthSession(seq);
+        }
+
         let activeState = initialState;
         const wantsSwitch = Boolean(
           initialState?.contextId &&
-            ((urlState.dataset && urlState.dataset !== initialState.activeProject) ||
-              (urlState.su && urlState.su !== initialState.activeSU) ||
-              (urlState.hierarchy && urlState.hierarchy !== initialState.activeHierarchy))
+          ((urlState.dataset && urlState.dataset !== initialState.activeProject) ||
+            (urlState.su && urlState.su !== initialState.activeSU) ||
+            (urlState.hierarchy && urlState.hierarchy !== initialState.activeHierarchy))
         );
 
         if (wantsSwitch && initialState?.contextId) {
@@ -373,11 +419,22 @@
         }
       }
     })();
+    if (typeof window !== 'undefined') {
+      const handleAuthChanged = () => {
+        void refreshWebAuthSession(loadSeq);
+      };
+      window.addEventListener('vpro:auth-changed', handleAuthChanged);
+      stopAuthListener = () => {
+        window.removeEventListener('vpro:auth-changed', handleAuthChanged);
+      };
+    }
   });
 
   onDestroy(() => {
     loadSeq++;
     filterAbort?.abort();
+    stopAuthListener?.();
+    stopAuthListener = null;
   });
 </script>
 
@@ -415,15 +472,21 @@
           <h1 class="web-brand-title">VPro — BECMaster Explorer</h1>
           <div class="web-provenance-row">
             <span class="web-provenance-chip tabular-nums" data-web-snapshot-badge>
-              {snapshotId}{#if snapshotDate} · {snapshotDate}{/if}{#if snapshotTotalPlots > 0} · {snapshotTotalPlots.toLocaleString()} plots{/if}
+              {snapshotId}{#if snapshotDate}
+                · {snapshotDate}{/if}{#if snapshotTotalPlots > 0}
+                · {snapshotTotalPlots.toLocaleString()} plots{/if}
             </span>
             {#if redacted}
-              <span
-                class="web-redaction-pill"
-                title={redactionNotice}
-                data-web-redaction-badge
-              >
-                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+              <span class="web-redaction-pill" title={redactionNotice} data-web-redaction-badge>
+                <svg
+                  width="12"
+                  height="12"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2.2"
+                  aria-hidden="true"
+                >
                   <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
                   <line x1="12" y1="8" x2="12" y2="12" />
                   <line x1="12" y1="16" x2="12.01" y2="16" />
@@ -483,24 +546,65 @@
         </button>
       </nav>
 
-      <!-- External BEC Links -->
-      {#if externalLinks.length > 0}
-        <nav class="web-ext-links" aria-label="External BEC resources" data-web-external-links>
-          {#each externalLinks as link (link.url)}
-            <a
-              href={link.url}
-              target="_blank"
-              rel="noopener noreferrer"
-              class="web-ext-link"
-              title={link.description || link.label}
-              data-web-external-link={link.label}
+      <!-- External BEC Links & Account Controls -->
+      <div class="web-topbar-right">
+        {#if externalLinks.length > 0}
+          <nav class="web-ext-links" aria-label="External BEC resources" data-web-external-links>
+            {#each externalLinks as link (link.url)}
+              <a
+                href={link.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                class="web-ext-link"
+                title={link.description || link.label}
+                data-web-external-link={link.label}
+              >
+                <span>{link.label}</span>
+                <ExternalLink size={11} aria-hidden="true" />
+              </a>
+            {/each}
+          </nav>
+        {/if}
+
+        {#if authEnabled}
+          <div class="web-auth-controls" data-web-auth-controls>
+            {#if isAuthCustodian}
+              <button
+                type="button"
+                class="web-users-btn"
+                class:active={usersDrawerOpen}
+                aria-expanded={usersDrawerOpen}
+                data-web-users-drawer-trigger
+                onclick={() => {
+                  usersDrawerOpen = !usersDrawerOpen;
+                }}
+              >
+                <Users size={13} aria-hidden="true" />
+                <span>Users &amp; Roles</span>
+              </button>
+            {/if}
+
+            <button
+              type="button"
+              class="web-auth-btn"
+              class:signed-in={isAuthSignedIn}
+              data-web-auth-button
+              onclick={() => {
+                authModalOpen = true;
+              }}
             >
-              <span>{link.label}</span>
-              <ExternalLink size={11} aria-hidden="true" />
-            </a>
-          {/each}
-        </nav>
-      {/if}
+              {#if isAuthSignedIn}
+                <UserCircle size={14} aria-hidden="true" />
+                <span class="web-auth-name">{authDisplayName}</span>
+                <span class="web-auth-role-pill" data-web-auth-role-pill>{authRoleShortLabel}</span>
+              {:else}
+                <LogIn size={13} aria-hidden="true" />
+                <span>Sign In</span>
+              {/if}
+            </button>
+          </div>
+        {/if}
+      </div>
     </div>
 
     <!-- Optional Compact Dataset / SU / Hierarchy Context Selector -->
@@ -630,15 +734,7 @@
     {:else if activeTab === 'reports'}
       <div class="web-deferred-pane" data-web-reports-view>
         <div class="web-subtab-bar" role="tablist" aria-label="Read-only BEC reports">
-          {#each [
-            { id: 'summary-veg', label: 'Summary Vegetation' },
-            { id: 'long-veg', label: 'Long Vegetation' },
-            { id: 'lifeform-summary', label: 'Lifeform & Species Attributes' },
-            { id: 'summary-env', label: 'Site Unit Summary (Env)' },
-            { id: 'long-env', label: 'Long Environment' },
-            { id: 'subzone-matrix', label: 'Subzone Matrix' },
-            { id: 'quarto-unit', label: 'Quarto Unit Report' },
-          ] as sub (sub.id)}
+          {#each [{ id: 'summary-veg', label: 'Summary Vegetation' }, { id: 'long-veg', label: 'Long Vegetation' }, { id: 'lifeform-summary', label: 'Lifeform & Species Attributes' }, { id: 'summary-env', label: 'Site Unit Summary (Env)' }, { id: 'long-env', label: 'Long Environment' }, { id: 'subzone-matrix', label: 'Subzone Matrix' }, { id: 'quarto-unit', label: 'Quarto Unit Report' }] as sub (sub.id)}
             <button
               type="button"
               role="tab"
@@ -764,7 +860,8 @@
               {:else if reportTab === 'quarto-unit'}
                 {#if !rAvailable}
                   <p role="status" class="web-deferred-status">
-                    Quarto Unit Reports are currently unavailable on this server because the R analytical environment is not active.
+                    Quarto Unit Reports are currently unavailable on this server because the R analytical environment is
+                    not active.
                   </p>
                 {:else}
                   {#await import('../rsidecar/RSidecarWorkbench.svelte')}
@@ -870,6 +967,74 @@
       activePlotNumber = null;
     }}
   />
+
+  {#if authEnabled && authModalOpen}
+    {#await import('../shell/AuthSignInModal.svelte') then { default: AuthSignInModal }}
+      <AuthSignInModal
+        open={authModalOpen}
+        mode="web"
+        port={resolvedAuthClient}
+        initialSession={authSession}
+        onstatuschange={({ session: nextSession }) => {
+          authSession = nextSession;
+          if (
+            !nextSession?.signedIn ||
+            (!nextSession.canManageUsers && (nextSession.role || '').trim().toLowerCase() !== 'custodian')
+          ) {
+            usersDrawerOpen = false;
+          }
+        }}
+        onclose={() => {
+          authModalOpen = false;
+        }}
+      />
+    {/await}
+  {/if}
+
+  {#if authEnabled && isAuthCustodian && usersDrawerOpen}
+    <div class="web-users-drawer-backdrop" data-web-users-drawer>
+      <div role="dialog" aria-modal="true" aria-labelledby="web-users-drawer-title" class="web-users-drawer-panel">
+        <ModalDialogTrap
+          onEscape={() => {
+            usersDrawerOpen = false;
+          }}
+          initialFocusSelector="[data-web-users-drawer-close]"
+        />
+        <header class="web-users-drawer-head">
+          <div class="web-users-drawer-heading">
+            <div class="web-users-drawer-eyebrow">BECMaster Administration</div>
+            <h2 id="web-users-drawer-title" class="web-users-drawer-title">Users &amp; Roles</h2>
+          </div>
+          <button
+            type="button"
+            class="web-users-drawer-close"
+            aria-label="Close Users & Roles drawer"
+            data-web-users-drawer-close
+            onclick={() => {
+              usersDrawerOpen = false;
+            }}
+          >
+            <X size={16} aria-hidden="true" />
+          </button>
+        </header>
+        <div class="web-users-drawer-body">
+          {#await import('../admin/AuthUsersAdminPanel.svelte')}
+            <p role="status" class="web-deferred-status">Loading user directory...</p>
+          {:then { default: AuthUsersAdminPanel }}
+            <AuthUsersAdminPanel
+              port={resolvedAuthClient}
+              currentUserId={authSession?.userId ?? ''}
+              currentUserEmail={authSession?.email ?? ''}
+            />
+          {:catch loadError}
+            <p role="alert" class="web-deferred-error">
+              Users &amp; Roles could not load: {formatError(loadError)}
+            </p>
+          {/await}
+        </div>
+      </div>
+    </div>
+  {/if}
 </div>
 
 <style>
@@ -979,11 +1144,166 @@
     font-weight: 700;
   }
 
+  .web-topbar-right {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+  }
+
   .web-ext-links {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     gap: 6px;
+  }
+
+  .web-auth-controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .web-users-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 5px 10px;
+    border-radius: 4px;
+    border: 1px solid var(--vpro-gold, #fcba19);
+    background: rgba(252, 186, 25, 0.16);
+    color: #ffffff;
+    font-size: 12px;
+    font-weight: 700;
+    cursor: pointer;
+  }
+
+  .web-users-btn:hover,
+  .web-users-btn.active {
+    background: var(--vpro-gold, #fcba19);
+    color: #002244;
+  }
+
+  .web-auth-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 10px;
+    border-radius: 4px;
+    border: 1px solid rgba(255, 255, 255, 0.45);
+    background: rgba(255, 255, 255, 0.12);
+    color: #ffffff;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  .web-auth-btn:hover {
+    background: rgba(255, 255, 255, 0.22);
+  }
+
+  .web-auth-btn.signed-in {
+    background: #ffffff;
+    border-color: #ffffff;
+    color: var(--vpro-navy, #003366);
+  }
+
+  .web-auth-btn.signed-in:hover {
+    background: #f2f4f6;
+  }
+
+  .web-auth-name {
+    max-width: 140px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .web-auth-role-pill {
+    padding: 1px 6px;
+    border-radius: 3px;
+    background: var(--vpro-navy, #003366);
+    color: #ffffff;
+    font-size: 10px;
+    font-weight: 700;
+  }
+
+  .web-users-drawer-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 110;
+    background: rgba(0, 34, 68, 0.5);
+    display: flex;
+    justify-content: flex-end;
+  }
+
+  .web-users-drawer-panel {
+    width: min(720px, 100vw);
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    background: #ffffff;
+    color: var(--vpro-ink, #313132);
+    border-left: 1px solid var(--vpro-border, #d1d5db);
+    box-shadow: -8px 0 28px rgba(0, 34, 68, 0.24);
+  }
+
+  .web-users-drawer-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 12px 16px;
+    background: var(--vpro-navy, #003366);
+    border-bottom: 3px solid var(--vpro-gold, #fcba19);
+    color: #ffffff;
+    flex-shrink: 0;
+  }
+
+  .web-users-drawer-heading {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  .web-users-drawer-eyebrow {
+    font-size: 10.5px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--vpro-gold, #fcba19);
+  }
+
+  .web-users-drawer-title {
+    margin: 0;
+    font-size: 16px;
+    font-weight: 700;
+    color: #ffffff;
+  }
+
+  .web-users-drawer-close {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 30px;
+    height: 30px;
+    border-radius: 4px;
+    border: 1px solid rgba(255, 255, 255, 0.3);
+    background: rgba(255, 255, 255, 0.1);
+    color: #ffffff;
+    cursor: pointer;
+  }
+
+  .web-users-drawer-close:hover {
+    background: rgba(255, 255, 255, 0.2);
+  }
+
+  .web-users-drawer-body {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 16px;
   }
 
   .web-ext-link {

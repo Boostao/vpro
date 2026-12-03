@@ -1,4 +1,9 @@
 <script lang="ts">
+  import { onMount, untrack } from 'svelte';
+  import { KeyRound, Users } from '@lucide/svelte';
+  import { ContextService } from '../../bindings/github.com/boostao/vpro/app';
+  import type { AuthSessionSummary } from '../shell/AuthSignInModal.svelte';
+  import AuthUsersAdminPanel, { type AuthUsersAdminPort } from './AuthUsersAdminPanel.svelte';
   import type {
     CloudConfigStatus,
     CloudConnectionReport,
@@ -22,6 +27,9 @@
     overridePassword: string;
     overrideAdminUser: string;
     overrideAdminPassword: string;
+    authSession?: AuthSessionSummary | null;
+    authAdminPort?: AuthUsersAdminPort;
+    initialUsersPanelOpen?: boolean;
     onSwitchRoleAndConnect: () => void;
     onSyncProvincialStandards: () => void;
     onApplySessionConfig: (clearOverrides: boolean) => void;
@@ -43,10 +51,62 @@
     overridePassword = $bindable(),
     overrideAdminUser = $bindable(),
     overrideAdminPassword = $bindable(),
+    authSession = undefined,
+    authAdminPort = undefined,
+    initialUsersPanelOpen = false,
     onSwitchRoleAndConnect,
     onSyncProvincialStandards,
     onApplySessionConfig,
   }: Props = $props();
+
+  let loadedAuthSession = $state<AuthSessionSummary | null>(null);
+  let usersPanelOpen = $state(untrack(() => initialUsersPanelOpen));
+
+  const effectiveAuthSession = $derived<AuthSessionSummary | null>(
+    authSession !== undefined ? authSession : loadedAuthSession
+  );
+
+  const isVproCustodian = $derived(
+    Boolean(
+      effectiveAuthSession?.signedIn &&
+      (effectiveAuthSession.canManageUsers || (effectiveAuthSession.role || '').trim().toLowerCase() === 'custodian')
+    )
+  );
+
+  const showUsersAndRolesControl = $derived(isVproCustodian || activeRoleMode === 'custodian');
+
+  async function refreshVproAuthSession() {
+    if (authSession !== undefined) return;
+    try {
+      const fn = (ContextService as unknown as { GetAuthSession?: () => Promise<AuthSessionSummary> })?.GetAuthSession;
+      if (typeof fn !== 'function') return;
+      const next = await fn();
+      loadedAuthSession = next ?? null;
+    } catch {
+      // Non-fatal: cloud sync remains usable even if VPro account session check fails.
+    }
+  }
+
+  function openVproSignIn() {
+    if (typeof window !== 'undefined' && typeof CustomEvent !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('vpro:open-signin'));
+    }
+  }
+
+  onMount(() => {
+    void refreshVproAuthSession();
+    const handleAuthChanged = () => {
+      void refreshVproAuthSession();
+    };
+    if (typeof window !== 'undefined') {
+      window.addEventListener('vpro:auth-changed', handleAuthChanged);
+    }
+    return () => {
+      if (typeof window !== 'undefined') {
+        window.removeEventListener('vpro:auth-changed', handleAuthChanged);
+      }
+    };
+  });
 </script>
 
 <section
@@ -105,6 +165,22 @@
           <option value="contributor">Role: Contributor</option>
           <option value="custodian">Role: Custodian Admin</option>
         </select>
+        {#if showUsersAndRolesControl}
+          <button
+            type="button"
+            data-cloud-users-toggle
+            aria-expanded={usersPanelOpen}
+            class="inline-flex items-center gap-1.5 rounded border px-3 py-1.5 text-xs font-semibold {usersPanelOpen
+              ? 'border-vpro-gold bg-white text-vpro-navy'
+              : 'border-vpro-gold/70 bg-vpro-navy-dark text-white hover:bg-vpro-ink'}"
+            onclick={() => {
+              usersPanelOpen = !usersPanelOpen;
+            }}
+          >
+            <Users size={13} aria-hidden="true" />
+            <span>Users &amp; Roles</span>
+          </button>
+        {/if}
         <button
           type="button"
           disabled={busy || operationHeld}
@@ -170,6 +246,55 @@
     </div>
   </div>
 
+  {#if showUsersAndRolesControl && usersPanelOpen}
+    <div class="border-b border-vpro-border bg-white p-4" data-cloud-users-admin-panel>
+      <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h3 class="m-0 text-sm font-semibold text-vpro-navy">VPro Users &amp; Roles</h3>
+          <p class="m-0 text-[11px] text-vpro-ink-secondary">
+            Assign Read-only, Staging (3-way merge), or Direct Edit &amp; Admin access across desktop and web accounts.
+          </p>
+        </div>
+        <button
+          type="button"
+          class="rounded border border-vpro-border bg-white px-2.5 py-1 text-xs font-semibold text-vpro-ink hover:bg-vpro-surface-subtle"
+          onclick={() => {
+            usersPanelOpen = false;
+          }}
+        >
+          Hide Panel
+        </button>
+      </div>
+
+      {#if isVproCustodian}
+        <AuthUsersAdminPanel
+          port={authAdminPort}
+          currentUserId={effectiveAuthSession?.userId ?? ''}
+          currentUserEmail={effectiveAuthSession?.email ?? ''}
+        />
+      {:else}
+        <div
+          class="flex flex-wrap items-center justify-between gap-3 rounded border border-vpro-gold bg-vpro-warning-bg p-3 text-xs"
+          data-cloud-users-signin-prompt
+        >
+          <p class="m-0 text-vpro-ink">
+            Sign in with a VPro account that has <strong class="text-vpro-navy">Direct Edit &amp; Admin</strong> access to
+            view and update user roles.
+          </p>
+          <button
+            type="button"
+            data-cloud-open-signin
+            class="inline-flex items-center gap-1.5 rounded bg-vpro-navy px-3 py-1.5 text-xs font-semibold text-white hover:bg-vpro-navy-dark"
+            onclick={openVproSignIn}
+          >
+            <KeyRound size={13} aria-hidden="true" />
+            <span>Sign In to VPro Account</span>
+          </button>
+        </div>
+      {/if}
+    </div>
+  {/if}
+
   <!-- Collapsible Session Credential Override Panel -->
   <details class="px-4 py-2.5 text-xs" data-session-override-panel>
     <summary class="cursor-pointer font-semibold text-vpro-navy select-none">
@@ -182,9 +307,9 @@
       </p>
       <div class="grid grid-cols-1 gap-3 sm:grid-cols-4">
         <div class="space-y-1">
-          <label class="block text-xs font-semibold text-vpro-ink-secondary" for="cloud-override-host"
-            >Server Host</label
-          >
+          <label class="block text-xs font-semibold text-vpro-ink-secondary" for="cloud-override-host">
+            Server Host
+          </label>
           <input
             id="cloud-override-host"
             type="text"
@@ -239,9 +364,9 @@
 
       <div class="grid grid-cols-1 gap-3 sm:grid-cols-4">
         <div class="space-y-1">
-          <label class="block text-xs font-semibold text-vpro-ink-secondary" for="cloud-override-user"
-            >Contributor User</label
-          >
+          <label class="block text-xs font-semibold text-vpro-ink-secondary" for="cloud-override-user">
+            Contributor User
+          </label>
           <input
             id="cloud-override-user"
             type="text"
@@ -252,9 +377,9 @@
           />
         </div>
         <div class="space-y-1">
-          <label class="block text-xs font-semibold text-vpro-ink-secondary" for="cloud-override-password"
-            >Contributor Password</label
-          >
+          <label class="block text-xs font-semibold text-vpro-ink-secondary" for="cloud-override-password">
+            Contributor Password
+          </label>
           <input
             id="cloud-override-password"
             type="password"
@@ -265,9 +390,9 @@
           />
         </div>
         <div class="space-y-1">
-          <label class="block text-xs font-semibold text-vpro-ink-secondary" for="cloud-override-admin-user"
-            >Custodian Admin User</label
-          >
+          <label class="block text-xs font-semibold text-vpro-ink-secondary" for="cloud-override-admin-user">
+            Custodian Admin User
+          </label>
           <input
             id="cloud-override-admin-user"
             type="text"
@@ -278,9 +403,9 @@
           />
         </div>
         <div class="space-y-1">
-          <label class="block text-xs font-semibold text-vpro-ink-secondary" for="cloud-override-admin-password"
-            >Custodian Admin Password</label
-          >
+          <label class="block text-xs font-semibold text-vpro-ink-secondary" for="cloud-override-admin-password">
+            Custodian Admin Password
+          </label>
           <input
             id="cloud-override-admin-password"
             type="password"

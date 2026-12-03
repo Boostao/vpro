@@ -1,0 +1,760 @@
+const assert = require('node:assert/strict');
+const { readFileSync } = require('node:fs');
+const { test } = require('node:test');
+const { compile } = require('svelte/compiler');
+const { render } = require('svelte/server');
+const { componentFunctions, loadTypeScript, serverComponent, srcPath } = require('./svelteTestHelpers.cjs');
+
+const iconsProxy = new Proxy(
+  {},
+  {
+    get(_target, prop) {
+      if (prop === '__esModule') return true;
+      return () => '';
+    },
+  }
+);
+
+function makeMemoryStorage() {
+  const store = new Map();
+  return {
+    getItem(key) {
+      return store.has(key) ? store.get(key) : null;
+    },
+    setItem(key, value) {
+      store.set(key, String(value));
+    },
+    removeItem(key) {
+      store.delete(key);
+    },
+    _dump() {
+      return Object.fromEntries(store.entries());
+    },
+  };
+}
+
+function jsonResponse(status, body) {
+  return {
+    ok: status >= 200 && status < 300,
+    status,
+    statusText: status === 200 ? 'OK' : status === 201 ? 'Created' : 'Error',
+    text: async () => JSON.stringify(body),
+  };
+}
+
+test('Track 3 auth components compile with zero warnings, zero emojis, semantic BC Gov tokens, and CBC plain copy', () => {
+  const emojiRe = /\p{Extended_Pictographic}/u;
+  const legacyGreenRe = /\b(?:bg|text|border|ring|outline)-(?:emerald|teal|green)-\d{2,3}\b/i;
+
+  for (const rel of [
+    'shell/AuthSignInModal.svelte',
+    'admin/AuthUsersAdminPanel.svelte',
+    'admin/CloudSyncAuthPanel.svelte',
+    'web/WebBECMasterExplorer.svelte',
+  ]) {
+    const src = readFileSync(srcPath(rel), 'utf8');
+    assert.equal(emojiRe.test(src), false, `${rel} must contain zero emojis`);
+    assert.equal(legacyGreenRe.test(src), false, `${rel} must not use legacy green/emerald/teal classes`);
+    assert.deepEqual(compile(src, { filename: srcPath(rel), generate: 'client' }).warnings, [], `${rel} client warnings`);
+    assert.deepEqual(compile(src, { filename: srcPath(rel), generate: 'server' }).warnings, [], `${rel} server warnings`);
+  }
+
+  const modalSrc = readFileSync(srcPath('shell/AuthSignInModal.svelte'), 'utf8');
+  const adminSrc = readFileSync(srcPath('admin/AuthUsersAdminPanel.svelte'), 'utf8');
+  const webAuthSrc = readFileSync(srcPath('web/webAuthClient.ts'), 'utf8');
+
+  assert.equal(emojiRe.test(webAuthSrc), false, 'webAuthClient.ts must contain zero emojis');
+  assert.doesNotMatch(modalSrc, /BC Gov ID \(IDIR \/ BCeID\)|OIDC Sign-In/i, 'must not expose OIDC or IDIR/BCeID as primary copy');
+  assert.match(adminSrc, /Read-only/);
+  assert.match(adminSrc, /Staging \(3-way merge\)/);
+  assert.match(adminSrc, /Direct Edit &amp; Admin|Direct Edit & Admin/);
+  assert.match(adminSrc, /Regional Ecologist/);
+});
+
+test('AuthSignInModal SSR covers signed-out tabs, signed-in profile cards, Custodian Users & Roles tab, and strict Dev Evaluation gating', () => {
+  const modalSrc = readFileSync(srcPath('shell/AuthSignInModal.svelte'), 'utf8');
+  const Modal = serverComponent(modalSrc, 'shell/AuthSignInModal.svelte', {
+    '@lucide/svelte': iconsProxy,
+    '../../bindings/github.com/boostao/vpro/app': { ContextService: {} },
+    '../shared/ModalDialogTrap.svelte': { default: () => '' },
+  });
+
+  // 1. Signed-out Register tab explains default Read-only BECMaster access
+  const registerHtml = render(Modal, {
+    props: {
+      open: true,
+      initialTab: 'register',
+      onclose: () => {},
+    },
+  }).body;
+  assert.match(registerHtml, /data-auth-register-form/);
+  assert.match(registerHtml, /New accounts start as/);
+  assert.match(registerHtml, /Read-only/);
+  assert.doesNotMatch(registerHtml, /data-auth-dev-section/);
+
+  // 2. Signed-out Reset Password tab starts on step 1
+  const resetHtml = render(Modal, {
+    props: {
+      open: true,
+      initialTab: 'reset',
+      onclose: () => {},
+    },
+  }).body;
+  assert.match(resetHtml, /data-auth-reset-request-form/);
+  assert.match(resetHtml, /Send Reset Code/);
+
+  // 3. Dev Evaluation sign-in hidden whenever accountAuthConfigured OR oidcConfigured is true
+  const baseSession = {
+    signedIn: false,
+    machineId: 'm-1',
+    userId: '',
+    displayName: '',
+    email: '',
+    role: '',
+    rawRoles: null,
+    identityProvider: '',
+    issuer: '',
+    signedInAt: '',
+    verifiedAt: '',
+    tokenExpiresAt: '',
+    offlineMode: false,
+    oidcConfigured: false,
+    accountAuthConfigured: true,
+    devFallbackAvailable: true,
+    isDevEvaluation: false,
+    canEditWorkingProjects: false,
+    canEditBecMaster: false,
+    canPushToStaging: false,
+    canManageUsers: false,
+  };
+
+  const hiddenWhenAccountConfigured = render(Modal, {
+    props: { open: true, initialSession: baseSession, onclose: () => {} },
+  }).body;
+  assert.doesNotMatch(hiddenWhenAccountConfigured, /data-auth-dev-section/);
+
+  const hiddenWhenOidcConfigured = render(Modal, {
+    props: {
+      open: true,
+      initialSession: { ...baseSession, accountAuthConfigured: false, oidcConfigured: true },
+      onclose: () => {},
+    },
+  }).body;
+  assert.doesNotMatch(hiddenWhenOidcConfigured, /data-auth-dev-section/);
+  assert.match(hiddenWhenOidcConfigured, /data-auth-org-section/);
+
+  const shownWhenOnlyDevFallback = render(Modal, {
+    props: {
+      open: true,
+      initialSession: { ...baseSession, accountAuthConfigured: false, oidcConfigured: false, devFallbackAvailable: true },
+      onclose: () => {},
+    },
+  }).body;
+  assert.match(shownWhenOnlyDevFallback, /data-auth-dev-section/);
+
+  // 4. Signed-in Viewer shows profile card, Offline indicator, Read-only badge, and NO Users & Roles tab
+  const viewerHtml = render(Modal, {
+    props: {
+      open: true,
+      initialSession: {
+        ...baseSession,
+        signedIn: true,
+        userId: 'u-viewer',
+        displayName: 'Alex Field',
+        email: 'alex@example.ca',
+        role: 'viewer',
+        offlineMode: true,
+        canEditWorkingProjects: true,
+      },
+      onclose: () => {},
+    },
+  }).body;
+  assert.match(viewerHtml, /Alex Field/);
+  assert.match(viewerHtml, /alex@example\.ca/);
+  assert.match(viewerHtml, /Read-only/);
+  assert.match(viewerHtml, /Offline \(cached\)/);
+  assert.match(viewerHtml, /Editable on this computer/);
+  assert.doesNotMatch(viewerHtml, /data-auth-signedin-tab="users"/);
+
+  // 5. Signed-in Custodian sees Users & Roles tab and embeds AuthUsersAdminPanel when selected
+  const custodianUsersHtml = render(Modal, {
+    props: {
+      open: true,
+      initialTab: 'users',
+      initialSession: {
+        ...baseSession,
+        signedIn: true,
+        userId: 'u-will',
+        displayName: 'Will MacKenzie',
+        email: 'will@gov.bc.ca',
+        role: 'custodian',
+        canEditWorkingProjects: true,
+        canPushToStaging: true,
+        canEditBecMaster: true,
+        canManageUsers: true,
+      },
+      onclose: () => {},
+    },
+  }).body;
+  assert.match(custodianUsersHtml, /data-auth-signedin-tab="account"/);
+  assert.match(custodianUsersHtml, /data-auth-signedin-tab="users"/);
+  assert.match(custodianUsersHtml, /data-auth-users-admin-panel/);
+});
+
+test('AuthSignInModal validates password length, confirmation match, 2-step reset flow, and clears secrets', async () => {
+  const calls = [];
+  const events = [];
+  const fakeWindow = { dispatchEvent: (ev) => events.push(ev.type) };
+  class FakeCustomEvent {
+    constructor(type) {
+      this.type = type;
+    }
+  }
+  const signedInSession = {
+    signedIn: true,
+    machineId: 'm-1',
+    userId: 'u-new',
+    displayName: 'Kiri Daust',
+    email: 'kiri@example.ca',
+    role: 'viewer',
+    rawRoles: ['viewer'],
+    identityProvider: 'vpro_account',
+    issuer: 'vpro-auth',
+    signedInAt: '2026-12-03T12:00:00Z',
+    verifiedAt: '2026-12-03T12:00:00Z',
+    tokenExpiresAt: '2026-12-04T12:00:00Z',
+    offlineMode: false,
+    oidcConfigured: false,
+    accountAuthConfigured: true,
+    devFallbackAvailable: false,
+    isDevEvaluation: false,
+    canEditWorkingProjects: true,
+    canPushToStaging: false,
+    canEditBecMaster: false,
+    canManageUsers: false,
+  };
+
+  const port = {
+    GetAuthSession: async () => signedInSession,
+    GetEditLockStatus: async () => ({ locked: false, signedIn: true }),
+    RegisterAccount: async (email, displayName, password) => {
+      calls.push(['register', email, displayName, password.length]);
+      return { ...signedInSession, email, displayName };
+    },
+    RequestPasswordReset: async (email) => {
+      calls.push(['forgot', email]);
+      return { ok: true, message: 'If an account exists for that email, a reset code has been sent.' };
+    },
+    ConfirmPasswordReset: async (email, code, newPassword) => {
+      calls.push(['reset', email, code, newPassword.length]);
+      return { ...signedInSession, email };
+    },
+    SignInWithPassword: async () => signedInSession,
+    SignOut: async () => ({ ...signedInSession, signedIn: false }),
+    RecordAppActivity: async () => ({ eventId: '1', eventKind: 'signin', queued: false, pendingCount: 0, recordedAt: '' }),
+  };
+
+  const ctx = componentFunctions(
+    'AuthSignInModal.svelte',
+    [
+      'dispatchAuthChanged',
+      'formatRoleLabel',
+      'clearSensitiveFields',
+      'refreshLockAndNotify',
+      'handleRegisterAccount',
+      'handleRequestPasswordReset',
+      'handleConfirmPasswordReset',
+    ],
+    {
+      window: fakeWindow,
+      CustomEvent: FakeCustomEvent,
+      MIN_PASSWORD_LENGTH: 10,
+      port,
+      mode: 'desktop',
+      contextId: 'ctx-1',
+      activeProject: 'Sample',
+      plotCount: 4,
+      session: null,
+      lockStatus: null,
+      working: false,
+      error: '',
+      notice: '',
+      signedInTab: 'account',
+      signedOutTab: 'register',
+      resetStep: 'request',
+      signInEmail: '',
+      signInPassword: '',
+      registerName: 'Kiri Daust',
+      registerEmail: 'kiri@example.ca',
+      registerPassword: 'short',
+      registerConfirmPassword: 'short',
+      resetEmail: 'kiri@example.ca',
+      resetCode: 'abcd2345',
+      resetNewPassword: 'NewStrongPassword2026',
+      resetConfirmPassword: 'NewStrongPassword2026',
+      onstatuschange: () => {},
+      notifications: { success() {}, info() {} },
+    }
+  );
+
+  // Rejects < 10 char password before calling port
+  await ctx.actions.handleRegisterAccount({ preventDefault() {} });
+  assert.match(ctx.error, /at least 10 characters/);
+  assert.equal(calls.length, 0);
+
+  // Rejects mismatched confirm password
+  ctx.registerPassword = 'LongEnoughPassword1';
+  ctx.registerConfirmPassword = 'DifferentPassword2';
+  await ctx.actions.handleRegisterAccount({ preventDefault() {} });
+  assert.match(ctx.error, /do not match/);
+  assert.equal(calls.length, 0);
+
+  // Valid registration succeeds and wipes password state
+  ctx.registerConfirmPassword = 'LongEnoughPassword1';
+  await ctx.actions.handleRegisterAccount({ preventDefault() {} });
+  assert.deepEqual(calls[0], ['register', 'kiri@example.ca', 'Kiri Daust', 19]);
+  assert.equal(ctx.registerPassword, '');
+  assert.equal(ctx.registerConfirmPassword, '');
+  assert.equal(events.length, 1);
+
+  // Step 1 reset request advances resetStep to confirm
+  await ctx.actions.handleRequestPasswordReset({ preventDefault() {} });
+  assert.equal(ctx.resetStep, 'confirm');
+  assert.deepEqual(calls[1], ['forgot', 'kiri@example.ca']);
+
+  // Step 2 confirm rejects short code
+  ctx.resetCode = 'ABC';
+  await ctx.actions.handleConfirmPasswordReset({ preventDefault() {} });
+  assert.match(ctx.error, /8-character reset code/);
+
+  // Step 2 confirm normalizes uppercase code, signs straight in, and clears secrets
+  ctx.resetCode = ' abcd2345 ';
+  ctx.resetNewPassword = 'NewStrongPassword2026';
+  ctx.resetConfirmPassword = 'NewStrongPassword2026';
+  await ctx.actions.handleConfirmPasswordReset({ preventDefault() {} });
+  assert.deepEqual(calls[2], ['reset', 'kiri@example.ca', 'ABCD2345', 21]);
+  assert.equal(ctx.resetCode, '');
+  assert.equal(ctx.resetNewPassword, '');
+  assert.equal(ctx.resetConfirmPassword, '');
+  assert.equal(ctx.resetStep, 'request');
+  assert.equal(events.length, 2);
+});
+
+test('AuthUsersAdminPanel renders role counts, accessible table, self-account guard, and role/status mutations', async () => {
+  const adminSrc = readFileSync(srcPath('admin/AuthUsersAdminPanel.svelte'), 'utf8');
+  const Panel = serverComponent(adminSrc, 'admin/AuthUsersAdminPanel.svelte', {
+    '@lucide/svelte': iconsProxy,
+    '../../bindings/github.com/boostao/vpro/app': { ContextService: {} },
+  });
+
+  const sampleUsers = [
+    {
+      id: 'u-will',
+      email: 'will@gov.bc.ca',
+      displayName: 'Will MacKenzie',
+      role: 'custodian',
+      disabled: false,
+      emailVerified: true,
+      createdAt: '2026-01-10T08:00:00Z',
+      lastLoginAt: '2026-12-03T16:30:00Z',
+    },
+    {
+      id: 'u-kiri',
+      email: 'kiri@example.ca',
+      displayName: 'Kiri Daust',
+      role: 'contributor',
+      disabled: false,
+      emailVerified: true,
+      createdAt: '2026-02-01T08:00:00Z',
+      lastLoginAt: '2026-12-02T11:15:00Z',
+    },
+    {
+      id: 'u-field',
+      email: 'field@example.ca',
+      displayName: 'Field Crew',
+      role: 'viewer',
+      disabled: true,
+      emailVerified: false,
+      createdAt: '2026-03-01T08:00:00Z',
+      lastLoginAt: '',
+    },
+    {
+      id: 'u-legacy',
+      email: 'legacy@gov.bc.ca',
+      displayName: 'Legacy Regional',
+      role: 'regional_ecologist',
+      disabled: false,
+      emailVerified: true,
+      createdAt: '2026-03-05T08:00:00Z',
+      lastLoginAt: '2026-11-20T09:00:00Z',
+    },
+  ];
+
+  const html = render(Panel, {
+    props: {
+      autoLoad: false,
+      initialUsers: sampleUsers,
+      currentUserId: 'u-will',
+      currentUserEmail: 'will@gov.bc.ca',
+    },
+  }).body;
+
+  // Summary counts: Total 4, Read-only 1, Staging 2 (contributor + legacy regional_ecologist), Direct Edit 1
+  assert.match(html, /data-auth-count-total[^>]*>\s*4\s*</);
+  assert.match(html, /data-auth-count-readonly[^>]*>\s*1\s*</);
+  assert.match(html, /data-auth-count-staging[^>]*>\s*2\s*</);
+  assert.match(html, /data-auth-count-custodian[^>]*>\s*1\s*</);
+
+  // Table accessibility + self-account guard + role labels
+  assert.match(html, /aria-label="VPro user accounts and roles"/);
+  assert.match(html, /data-auth-current-account/);
+  assert.match(html, /Current account/);
+  assert.match(html, /Read-only/);
+  assert.match(html, /Staging \(3-way merge\)/);
+  assert.match(html, /Direct Edit &amp; Admin/);
+  assert.match(html, /Regional Ecologist/);
+  assert.match(html, /Never/);
+
+  // Will's own row select and status toggle must be disabled
+  const willRowMatch = html.match(/data-auth-user-row="u-will"[\s\S]*?<\/tr>/);
+  assert.ok(willRowMatch, 'expected Will row in rendered table');
+  assert.match(willRowMatch[0], /data-auth-user-role-select="u-will"[^>]*disabled/);
+  assert.match(willRowMatch[0], /data-auth-user-status-toggle="u-will"[^>]*disabled/);
+
+  // Exercise client actions: role update, revert on error, self-guard block, and status toggle
+  const roleUpdates = [];
+  const statusUpdates = [];
+  const port = {
+    ListAuthUsers: async (q) => sampleUsers.filter((u) => !q || u.email.includes(q)),
+    UpdateAuthUserRole: async (uid, role) => {
+      roleUpdates.push([uid, role]);
+      if (role === 'fail_me') throw new Error('Cannot demote last custodian');
+      const existing = sampleUsers.find((u) => u.id === uid);
+      return { ...existing, role };
+    },
+    SetAuthUserDisabled: async (uid, disabled) => {
+      statusUpdates.push([uid, disabled]);
+      const existing = sampleUsers.find((u) => u.id === uid);
+      return { ...existing, disabled };
+    },
+  };
+
+  const ctx = componentFunctions(
+    'AuthUsersAdminPanel.svelte',
+    [
+      'normalizeRole',
+      'formatRoleLabel',
+      'isCurrentAccount',
+      'isRowSaving',
+      'setRowSaving',
+      'loadUsers',
+      'handleRoleChange',
+      'handleToggleDisabled',
+    ],
+    {
+      port,
+      currentUserId: 'u-will',
+      currentUserEmail: 'will@gov.bc.ca',
+      users: structuredClone(sampleUsers),
+      loadedOnce: true,
+      searchQuery: '',
+      loading: false,
+      error: '',
+      notice: '',
+      savingRows: {},
+      loadGen: 0,
+      onUsersChanged: () => {},
+      notifications: { success() {}, error() {} },
+    }
+  );
+
+  // Self-account guards refuse programmatic changes without calling port
+  const fakeSelfSelect = { value: 'viewer' };
+  await ctx.actions.handleRoleChange(sampleUsers[0], 'viewer', fakeSelfSelect);
+  assert.equal(fakeSelfSelect.value, 'custodian');
+  assert.match(ctx.error, /cannot change the role on your own current account/i);
+  assert.equal(roleUpdates.length, 0);
+
+  await ctx.actions.handleToggleDisabled(sampleUsers[0]);
+  assert.match(ctx.error, /cannot disable your own current account/i);
+  assert.equal(statusUpdates.length, 0);
+
+  // Updating another user's role succeeds
+  await ctx.actions.handleRoleChange(sampleUsers[1], 'custodian');
+  assert.deepEqual(roleUpdates, [['u-kiri', 'custodian']]);
+  assert.equal(ctx.users.find((u) => u.id === 'u-kiri').role, 'custodian');
+  assert.match(ctx.notice, /Updated Kiri Daust to Direct Edit & Admin/);
+
+  // Failed role update reverts select element value
+  const fakeKiriSelect = { value: 'fail_me' };
+  await ctx.actions.handleRoleChange(ctx.users[1], 'fail_me', fakeKiriSelect);
+  assert.equal(fakeKiriSelect.value, 'custodian');
+  assert.match(ctx.error, /Cannot demote last custodian/);
+
+  // Toggling disabled state succeeds
+  await ctx.actions.handleToggleDisabled(ctx.users[2]);
+  assert.deepEqual(statusUpdates, [['u-field', false]]);
+  assert.equal(ctx.users.find((u) => u.id === 'u-field').disabled, false);
+  assert.match(ctx.notice, /Re-enabled Field Crew/);
+});
+
+test('CloudSyncAuthPanel surfaces Users & Roles for Custodians while keeping Contributor SSR clean', () => {
+  const authPanelSrc = readFileSync(srcPath('admin/CloudSyncAuthPanel.svelte'), 'utf8');
+  const AuthPanel = serverComponent(authPanelSrc, 'admin/CloudSyncAuthPanel.svelte', {
+    '@lucide/svelte': iconsProxy,
+    '../../bindings/github.com/boostao/vpro/app': { ContextService: {} },
+  });
+
+  const baseProps = {
+    busy: false,
+    operationHeld: false,
+    activeRoleMode: 'contributor',
+    configStatus: null,
+    connectionReport: null,
+    pullStandardsResult: null,
+    selectedRoleMode: 'contributor',
+    overrideHost: '',
+    overridePort: '5432',
+    overrideDatabase: '',
+    overrideSslMode: 'require',
+    overrideUser: '',
+    overridePassword: '',
+    overrideAdminUser: '',
+    overrideAdminPassword: '',
+    onSwitchRoleAndConnect: () => {},
+    onSyncProvincialStandards: () => {},
+    onApplySessionConfig: () => {},
+  };
+
+  // Contributor without custodian session sees no Users & Roles control
+  const contribHtml = render(AuthPanel, { props: baseProps }).body;
+  assert.doesNotMatch(contribHtml, /data-cloud-users-toggle/);
+  assert.doesNotMatch(contribHtml, /data-cloud-users-admin-panel/);
+
+  // VPro Custodian sees Users & Roles toggle and embedded AuthUsersAdminPanel when opened
+  const custodianHtml = render(AuthPanel, {
+    props: {
+      ...baseProps,
+      authSession: {
+        signedIn: true,
+        userId: 'u-will',
+        email: 'will@gov.bc.ca',
+        displayName: 'Will MacKenzie',
+        role: 'custodian',
+        canManageUsers: true,
+      },
+      initialUsersPanelOpen: true,
+    },
+  }).body;
+  assert.match(custodianHtml, /data-cloud-users-toggle/);
+  assert.match(custodianHtml, /data-cloud-users-admin-panel/);
+  assert.match(custodianHtml, /data-auth-users-admin-panel/);
+
+  // Postgres custodian role without VPro custodian sign-in shows sign-in prompt
+  const promptHtml = render(AuthPanel, {
+    props: {
+      ...baseProps,
+      activeRoleMode: 'custodian',
+      authSession: { signedIn: false },
+      initialUsersPanelOpen: true,
+    },
+  }).body;
+  assert.match(promptHtml, /data-cloud-users-toggle/);
+  assert.match(promptHtml, /data-cloud-users-signin-prompt/);
+  assert.match(promptHtml, /data-cloud-open-signin/);
+});
+
+test('webAuthClient implements full /api/auth/* contract, localStorage persistence, single-flight 401 refresh, and SignOut cleanup', async () => {
+  const webAuthMod = loadTypeScript('web/webAuthClient.ts', {}, { crypto: globalThis.crypto });
+  const storage = makeMemoryStorage();
+  const requests = [];
+
+  let refreshCount = 0;
+  let adminUsersCalls = 0;
+  let nowMs = Date.parse('2026-12-03T12:00:00Z');
+
+  const willUser = {
+    id: 'u-will',
+    email: 'will@gov.bc.ca',
+    displayName: 'Will MacKenzie',
+    role: 'custodian',
+    disabled: false,
+    emailVerified: true,
+    createdAt: '2026-01-01T00:00:00Z',
+    lastLoginAt: '2026-12-03T12:00:00Z',
+  };
+  const kiriUser = {
+    id: 'u-kiri',
+    email: 'kiri@example.ca',
+    displayName: 'Kiri Daust',
+    role: 'viewer',
+    disabled: false,
+    emailVerified: true,
+    createdAt: '2026-02-01T00:00:00Z',
+    lastLoginAt: '2026-12-03T11:00:00Z',
+  };
+
+  const mockFetch = async (url, init) => {
+    const parsedBody = init?.body ? JSON.parse(init.body) : undefined;
+    requests.push({ url, method: init.method, headers: init.headers, body: parsedBody });
+
+    if (url === '/api/auth/register') {
+      return jsonResponse(201, {
+        accessToken: 'jwt-register-1',
+        refreshToken: 'rt-1',
+        expiresAt: '2026-12-04T12:00:00Z',
+        user: { ...kiriUser, email: parsedBody.email, displayName: parsedBody.displayName },
+      });
+    }
+    if (url === '/api/auth/login') {
+      return jsonResponse(200, {
+        accessToken: 'jwt-will-1',
+        refreshToken: 'rt-will-1',
+        expiresAt: '2026-12-04T12:00:00Z',
+        user: willUser,
+      });
+    }
+    if (url === '/api/auth/refresh') {
+      refreshCount += 1;
+      assert.equal(parsedBody.refreshToken, 'rt-will-1');
+      return jsonResponse(200, {
+        accessToken: 'jwt-will-2',
+        refreshToken: 'rt-will-2',
+        expiresAt: '2026-12-05T12:00:00Z',
+        user: willUser,
+      });
+    }
+    if (url === '/api/auth/me') {
+      return jsonResponse(200, { user: willUser });
+    }
+    if (url === '/api/auth/forgot-password') {
+      return jsonResponse(200, {
+        ok: true,
+        message: 'If an account exists for that email, a reset code has been sent.',
+      });
+    }
+    if (url === '/api/auth/reset-password') {
+      return jsonResponse(200, {
+        accessToken: 'jwt-reset-1',
+        refreshToken: 'rt-reset-1',
+        expiresAt: '2026-12-04T12:00:00Z',
+        user: willUser,
+      });
+    }
+    if (url.startsWith('/api/auth/admin/users') && init.method === 'GET') {
+      adminUsersCalls += 1;
+      // Force transparent 401 refresh on initial access token
+      if (init.headers.Authorization === 'Bearer jwt-will-1') {
+        return jsonResponse(401, { error: 'token expired', code: 'unauthorized' });
+      }
+      assert.equal(init.headers.Authorization, 'Bearer jwt-will-2');
+      return jsonResponse(200, { users: [willUser, kiriUser] });
+    }
+    if (url === '/api/auth/admin/users/u-kiri/role' && init.method === 'PATCH') {
+      assert.equal(init.headers.Authorization, 'Bearer jwt-will-2');
+      return jsonResponse(200, { user: { ...kiriUser, role: parsedBody.role } });
+    }
+    if (url === '/api/auth/admin/users/u-kiri/status' && init.method === 'PATCH') {
+      assert.equal(init.headers.Authorization, 'Bearer jwt-will-2');
+      return jsonResponse(200, { user: { ...kiriUser, disabled: parsedBody.disabled } });
+    }
+    if (url === '/api/auth/logout') {
+      return jsonResponse(200, { ok: true });
+    }
+    throw new Error(`Unexpected auth request ${init.method} ${url}`);
+  };
+
+  const client = webAuthMod.createWebAuthClient({
+    fetchImpl: mockFetch,
+    storage,
+    deviceLabel: 'Test Browser',
+    now: () => nowMs,
+  });
+
+  // 1. Register stores refresh token + non-sensitive profile in localStorage under vpro.web.auth.v1 (never accessToken)
+  const regSession = await client.RegisterAccount('kiri@example.ca', 'Kiri Daust', 'VerySecurePass2026');
+  assert.equal(regSession.signedIn, true);
+  assert.equal(regSession.role, 'viewer');
+  assert.equal(regSession.canEditWorkingProjects, true);
+  assert.equal(regSession.canPushToStaging, false);
+  assert.equal(regSession.canManageUsers, false);
+  const rawSaved = JSON.parse(storage.getItem(webAuthMod.WEB_AUTH_STORAGE_KEY));
+  assert.equal(rawSaved.refreshToken, 'rt-1');
+  assert.equal(rawSaved.user.email, 'kiri@example.ca');
+  assert.equal('accessToken' in rawSaved, false, 'accessToken must not be persisted in localStorage');
+
+  // 2. Login as Custodian
+  const loginSession = await client.SignInWithPassword('will@gov.bc.ca', 'CustodianPass2026');
+  assert.equal(loginSession.signedIn, true);
+  assert.equal(loginSession.role, 'custodian');
+  assert.equal(loginSession.canManageUsers, true);
+  assert.equal(loginSession.canEditBecMaster, true);
+  assert.equal(loginSession.canPushToStaging, true);
+
+  // 3. Parallel calls hitting 401 coalesce onto ONE /api/auth/refresh rotation and succeed transparently
+  const [listA, listB] = await Promise.all([client.ListAuthUsers('kiri'), client.ListAuthUsers('will')]);
+  assert.equal(refreshCount, 1, 'concurrent 401 refreshes must coalesce into a single rotation');
+  assert.equal(listA.length, 2);
+  assert.equal(listB.length, 2);
+  assert.ok(adminUsersCalls >= 3);
+  assert.equal(JSON.parse(storage.getItem(webAuthMod.WEB_AUTH_STORAGE_KEY)).refreshToken, 'rt-will-2');
+
+  // 4. Role & Status PATCH endpoints
+  const promoted = await client.UpdateAuthUserRole('u-kiri', 'contributor');
+  assert.equal(promoted.role, 'contributor');
+  const disabled = await client.SetAuthUserDisabled('u-kiri', true);
+  assert.equal(disabled.disabled, true);
+
+  // 5. GET /api/auth/me via GetAuthSession
+  const live = await client.GetAuthSession();
+  assert.equal(live.signedIn, true);
+  assert.equal(live.displayName, 'Will MacKenzie');
+
+  // 6. Forgot & Reset Password
+  const forgot = await client.RequestPasswordReset('will@gov.bc.ca');
+  assert.equal(forgot.ok, true);
+  const resetSession = await client.ConfirmPasswordReset('will@gov.bc.ca', 'abcd2345', 'UpdatedPassword2026');
+  assert.equal(resetSession.signedIn, true);
+  const resetReq = requests.find((r) => r.url === '/api/auth/reset-password');
+  assert.equal(resetReq.body.code, 'ABCD2345');
+
+  // 7. SignOut revokes server-side and clears localStorage
+  const signedOut = await client.SignOut();
+  assert.equal(signedOut.signedIn, false);
+  assert.equal(storage.getItem(webAuthMod.WEB_AUTH_STORAGE_KEY), null);
+  const logoutReq = requests.find((r) => r.url === '/api/auth/logout');
+  assert.equal(logoutReq.body.refreshToken, 'rt-reset-1');
+
+  // 8. Revoked refresh token clears localStorage cleanly and returns signed-out session
+  const revokedStorage = makeMemoryStorage();
+  revokedStorage.setItem(
+    webAuthMod.WEB_AUTH_STORAGE_KEY,
+    JSON.stringify({
+      machineId: 'web-test',
+      refreshToken: 'rt-revoked',
+      expiresAt: '2020-01-01T00:00:00Z',
+      user: willUser,
+    })
+  );
+  const revokedClient = webAuthMod.createWebAuthClient({
+    storage: revokedStorage,
+    fetchImpl: async () => jsonResponse(401, { error: 'session revoked', code: 'unauthorized' }),
+  });
+  const afterRevoke = await revokedClient.GetAuthSession();
+  assert.equal(afterRevoke.signedIn, false);
+  assert.equal(revokedStorage.getItem(webAuthMod.WEB_AUTH_STORAGE_KEY), null);
+
+  // 9. WebAuthHttpError exposes HTTP status, error code, and plain-language fallback
+  const errClient = webAuthMod.createWebAuthClient({
+    storage: makeMemoryStorage(),
+    fetchImpl: async () => jsonResponse(429, { code: 'rate_limited' }),
+  });
+  await assert.rejects(
+    errClient.SignInWithPassword('will@gov.bc.ca', 'WrongPassword123'),
+    (err) =>
+      err instanceof webAuthMod.WebAuthHttpError &&
+      err.status === 429 &&
+      err.code === 'rate_limited' &&
+      /Too many attempts/i.test(err.message)
+  );
+});

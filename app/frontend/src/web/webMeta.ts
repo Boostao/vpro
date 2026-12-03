@@ -49,6 +49,7 @@ export interface WebMetaResponse {
   redactionNotice: string;
   picturesAvailable: boolean;
   rAvailable: boolean;
+  authEnabled: boolean;
   pmtilesBaseUrl: string;
   standards: WebMetaStandards;
   datasets: WebMetaDataset[];
@@ -180,10 +181,10 @@ export function normalizeWebMeta(raw: unknown): WebMetaResponse {
   const picturesAvailable = picturesAvailableRaw === false ? false : true;
   const rAvailableRaw = obj.rAvailable ?? obj.r_available;
   const rAvailable = rAvailableRaw === false ? false : true;
+  const authEnabled = Boolean(obj.authEnabled ?? obj.auth_enabled);
   const rawBaseUrl = asString(obj.pmtilesBaseUrl ?? obj.pmtiles_base_url, '/pmtiles');
   const pmtilesBaseUrl = rawBaseUrl ? rawBaseUrl.replace(/\/+$/, '') : '/pmtiles';
-  const stdRaw =
-    obj.standards && typeof obj.standards === 'object' ? (obj.standards as Record<string, unknown>) : {};
+  const stdRaw = obj.standards && typeof obj.standards === 'object' ? (obj.standards as Record<string, unknown>) : {};
   const externalLinks = normalizeExternalLinks(obj.externalLinks ?? obj.external_links);
   const licenceName = asString(obj.licenceName ?? obj.licence_name, DEFAULT_LICENCE_NAME) || DEFAULT_LICENCE_NAME;
   const rawLicenceUrl = asString(obj.licenceUrl ?? obj.licence_url);
@@ -200,6 +201,7 @@ export function normalizeWebMeta(raw: unknown): WebMetaResponse {
     redactionNotice,
     picturesAvailable,
     rAvailable,
+    authEnabled,
     pmtilesBaseUrl,
     standards: {
       becVersion: asString(stdRaw.becVersion ?? stdRaw.bec_version, 'BECdb v13'),
@@ -246,7 +248,8 @@ export async function loadWebMeta(options?: {
   if (!options?.force && inflightLoad) {
     return inflightLoad;
   }
-  const fetchFn = options?.fetchImpl ?? (typeof globalThis.fetch === 'function' ? globalThis.fetch.bind(globalThis) : null);
+  const fetchFn =
+    options?.fetchImpl ?? (typeof globalThis.fetch === 'function' ? globalThis.fetch.bind(globalThis) : null);
   if (!fetchFn) {
     return null;
   }
@@ -477,9 +480,9 @@ export function planInitialWebUrlNavigation(
   const parsed = parseWebUrlState(search);
   const wantsSwitch = Boolean(
     state.contextId &&
-      ((parsed.dataset && parsed.dataset !== state.activeProject) ||
-        (parsed.su && parsed.su !== state.activeSU) ||
-        (parsed.hierarchy && parsed.hierarchy !== state.activeHierarchy))
+    ((parsed.dataset && parsed.dataset !== state.activeProject) ||
+      (parsed.su && parsed.su !== state.activeSU) ||
+      (parsed.hierarchy && parsed.hierarchy !== state.activeHierarchy))
   );
   let switchSelection: WebUrlResolutionPlan['switchSelection'] = null;
   if (wantsSwitch) {
