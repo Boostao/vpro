@@ -83,19 +83,21 @@ type SignInResult struct {
 	Session       SessionSummary `json:"session"`
 }
 
-// Manager coordinates OIDC sign-in, offline-capable session caching, silent refresh, and activity telemetry.
+// Manager coordinates VPro Account & OIDC sign-in, offline-capable session caching, silent refresh, and activity telemetry.
 type Manager struct {
-	mu              sync.Mutex
-	configDir       string
-	envLookup       EnvLookup
-	httpClient      *http.Client
-	openBrowser     BrowserOpener
-	nowFunc         func() time.Time
-	appVersion      string
-	devModeOverride *bool
+	mu                    sync.Mutex
+	configDir             string
+	envLookup             EnvLookup
+	httpClient            *http.Client
+	openBrowser           BrowserOpener
+	nowFunc               func() time.Time
+	appVersion            string
+	devModeOverride       *bool
+	authServerURLOverride *string
 
 	loaded      bool
 	offlineMode bool
+	sessionGen  uint64
 	session     StoredSession
 
 	discoveryCache map[string]oidcDiscoveryDoc
@@ -147,6 +149,14 @@ func WithDevMode(enabled bool) Option {
 func WithPGActivitySink(sink PGActivitySink) Option {
 	return func(m *Manager) {
 		m.pgSink = sink
+	}
+}
+
+// WithAuthServerURL overrides the VPro account authentication server base URL for this Manager.
+func WithAuthServerURL(baseURL string) Option {
+	return func(m *Manager) {
+		v := strings.TrimRight(strings.TrimSpace(baseURL), "/")
+		m.authServerURLOverride = &v
 	}
 }
 
@@ -305,13 +315,24 @@ func RoleRank(role string) int {
 }
 
 // RoleCanEditWorkingProject reports whether role can edit local/working projects.
+// All signed-in VPro roles (including viewer/Read-only) can edit local working projects.
 func RoleCanEditWorkingProject(role string) bool {
-	return RoleRank(role) >= RoleRank(RoleContributor)
+	return RoleRank(NormalizeRole(role)) >= RoleRank(RoleViewer)
+}
+
+// RoleCanPushToStaging reports whether role can submit local projects to BECMaster staging.
+func RoleCanPushToStaging(role string) bool {
+	return RoleRank(NormalizeRole(role)) >= RoleRank(RoleContributor)
 }
 
 // RoleCanEditBECMaster reports whether role can directly edit BECMaster or protected master fields.
 func RoleCanEditBECMaster(role string) bool {
-	return role == RoleCustodian
+	return NormalizeRole(role) == RoleCustodian
+}
+
+// RoleCanManageUsers reports whether role can view and administer VPro user accounts and roles.
+func RoleCanManageUsers(role string) bool {
+	return NormalizeRole(role) == RoleCustodian
 }
 
 // MapBCGovRoles maps raw BC Gov CSS / Keycloak role strings to the highest matching VPro role.
@@ -330,7 +351,8 @@ func MapBCGovRoles(rawRoles []string) string {
 }
 
 // CachedSessionSummary returns the current cached session without performing any network calls.
-// Safe for synchronous edit-lock checks.
+// Safe for synchronous edit-lock checks. For VPro account sessions, verifies the locally cached
+// Ed25519 JWT signature, offline expiry, and MachineID match before trusting cached claims.
 func (m *Manager) CachedSessionSummary() SessionSummary {
 	if m == nil {
 		return SessionSummary{RawRoles: []string{}}
@@ -340,16 +362,29 @@ func (m *Manager) CachedSessionSummary() SessionSummary {
 	sess, err := m.loadStoredSessionLocked()
 	if err != nil {
 		return SessionSummary{
-			RawRoles:             []string{},
-			OIDCConfigured:       m.oidcConfiguredLocked(),
-			DevFallbackAvailable: m.devFallbackAvailableLocked(),
+			RawRoles:              []string{},
+			AuthServerURL:         m.ResolveAuthServerURL(),
+			OIDCConfigured:        m.oidcConfiguredLocked(),
+			AccountAuthConfigured: m.accountAuthConfiguredLocked(),
+			DevFallbackAvailable:  m.devFallbackAvailableLocked(),
 		}
+	}
+	if sess.SignedIn && sess.IdentityProvider == IdentityProviderVProAccount {
+		verified, ok := m.verifyCachedVProSessionLocked(sess)
+		if !ok {
+			return m.buildSummaryLocked(StoredSession{
+				Version:   authSessionVersion,
+				MachineID: sess.MachineID,
+			}, false)
+		}
+		return m.buildSummaryLocked(verified, m.offlineMode)
 	}
 	return m.buildSummaryLocked(sess, m.offlineMode)
 }
 
 // GetSession returns the current session, restoring persisted machine identity from disk
-// and attempting a non-fatal silent token refresh if online and near/past token expiry.
+// and attempting a non-fatal silent token refresh when online (always for VPro accounts so
+// role updates and account disablement propagate immediately; near/past expiry for OIDC).
 func (m *Manager) GetSession(ctx context.Context) (SessionSummary, error) {
 	if m == nil {
 		return SessionSummary{RawRoles: []string{}}, errors.New("auth manager is unavailable")
@@ -367,6 +402,11 @@ func (m *Manager) GetSession(ctx context.Context) (SessionSummary, error) {
 		m.mu.Unlock()
 		return SessionSummary{}, err
 	}
+	startGen := m.sessionGen
+	if sess.SignedIn && !sess.IsDevEvaluation && sess.IdentityProvider == IdentityProviderVProAccount {
+		m.mu.Unlock()
+		return m.getVProAccountSession(ctx, sess, startGen)
+	}
 	needsRefresh := m.shouldSilentRefreshLocked(sess)
 	cfg := m.ResolveOIDCConfig()
 	m.mu.Unlock()
@@ -378,11 +418,17 @@ func (m *Manager) GetSession(ctx context.Context) (SessionSummary, error) {
 			if errors.Is(refErr, ErrTokenRevoked) {
 				// Explicit revocation by the IdP clears cached credentials immediately.
 				m.mu.Lock()
+				if m.sessionGen != startGen {
+					summary := m.buildSummaryLocked(m.session, m.offlineMode)
+					m.mu.Unlock()
+					return summary, nil
+				}
 				cleared := StoredSession{
 					Version:   authSessionVersion,
 					MachineID: sess.MachineID,
 				}
 				_ = m.persistStoredSessionLocked(cleared)
+				m.sessionGen++
 				m.offlineMode = false
 				summary := m.buildSummaryLocked(cleared, false)
 				m.mu.Unlock()
@@ -390,8 +436,10 @@ func (m *Manager) GetSession(ctx context.Context) (SessionSummary, error) {
 			}
 			// Network/offline error: keep cached verified identity and report offline mode.
 			m.mu.Lock()
-			m.offlineMode = true
-			summary := m.buildSummaryLocked(m.session, true)
+			if m.sessionGen == startGen {
+				m.offlineMode = true
+			}
+			summary := m.buildSummaryLocked(m.session, m.offlineMode)
 			m.mu.Unlock()
 			return summary, nil
 		}
@@ -483,11 +531,13 @@ func (m *Manager) CompleteDevEvaluationSignIn(ctx context.Context, userID, displ
 	if err := m.persistStoredSessionLocked(next); err != nil {
 		return SessionSummary{}, err
 	}
+	m.sessionGen++
 	m.offlineMode = false
 	return m.buildSummaryLocked(next, false), nil
 }
 
 // SignOut clears persisted tokens and signed-in identity while keeping the machine ID.
+// For VPro accounts, best-effort revokes the server refresh token without failing local sign-out if offline.
 func (m *Manager) SignOut(ctx context.Context) (SessionSummary, error) {
 	if m == nil {
 		return SessionSummary{}, errors.New("auth manager is unavailable")
@@ -500,21 +550,34 @@ func (m *Manager) SignOut(ctx context.Context) (SessionSummary, error) {
 	}
 
 	m.mu.Lock()
-	defer m.mu.Unlock()
-
 	existing, err := m.loadStoredSessionLocked()
 	if err != nil {
+		m.mu.Unlock()
 		return SessionSummary{}, err
+	}
+	idp := existing.IdentityProvider
+	refreshToken := strings.TrimSpace(existing.RefreshToken)
+	authServerURL := strings.TrimRight(strings.TrimSpace(existing.AuthServerURL), "/")
+	if authServerURL == "" {
+		authServerURL = m.ResolveAuthServerURL()
 	}
 	cleared := StoredSession{
 		Version:   authSessionVersion,
 		MachineID: existing.MachineID,
 	}
 	if err := m.persistStoredSessionLocked(cleared); err != nil {
+		m.mu.Unlock()
 		return SessionSummary{}, err
 	}
+	m.sessionGen++
 	m.offlineMode = false
-	return m.buildSummaryLocked(cleared, false), nil
+	summary := m.buildSummaryLocked(cleared, false)
+	m.mu.Unlock()
+
+	if idp == IdentityProviderVProAccount && refreshToken != "" && authServerURL != "" {
+		m.bestEffortLogoutVProAccount(ctx, authServerURL, refreshToken)
+	}
+	return summary, nil
 }
 
 // BeginOIDCSignIn executes an RFC 7636 Authorization Code + PKCE sign-in flow against
@@ -697,6 +760,7 @@ func (m *Manager) BeginOIDCSignIn(ctx context.Context, providerHint string) (Sig
 		m.mu.Unlock()
 		return result, err
 	}
+	m.sessionGen++
 	m.offlineMode = false
 	summary := m.buildSummaryLocked(verified, false)
 	m.mu.Unlock()

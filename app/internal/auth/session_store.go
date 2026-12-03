@@ -22,7 +22,7 @@ const (
 var (
 	bearerTokenPattern = regexp.MustCompile(`(?i)(bearer\s+)([^\s"',;]+)`)
 	jwtTokenPattern    = regexp.MustCompile(`\beyJ[A-Za-z0-9_-]{6,}\.[A-Za-z0-9_-]{6,}\.[A-Za-z0-9_-]{6,}\b`)
-	kvSecretPattern    = regexp.MustCompile(`(?i)((?:access_token|refresh_token|id_token|client_secret|password|authorization)\s*[:=]\s*)([^\s"',;&]+|"[^"]*"|'[^']*')`)
+	kvSecretPattern    = regexp.MustCompile(`(?i)("?(?:access_token|accessToken|refresh_token|refreshToken|id_token|idToken|client_secret|clientSecret|password|new_password|newPassword|reset_code|resetCode|authorization)"?\s*[:=]\s*)([^\s"',;&}]+|"[^"]*"|'[^']*')`)
 	pgDSNPattern       = regexp.MustCompile(`(?i)postgres(?:ql)?://[^\s"']+`)
 )
 
@@ -45,7 +45,10 @@ type StoredSession struct {
 	SignedInAt       string   `json:"signedInAt,omitempty"`
 	VerifiedAt       string   `json:"verifiedAt,omitempty"`
 	TokenExpiresAt   string   `json:"tokenExpiresAt,omitempty"`
+	OfflineExpiresAt string   `json:"offlineExpiresAt,omitempty"`
 	LastRefreshAt    string   `json:"lastRefreshAt,omitempty"`
+	AuthServerURL    string   `json:"authServerUrl,omitempty"`
+	AuthPublicKey    string   `json:"authPublicKey,omitempty"`
 	AccessToken      string   `json:"accessToken,omitempty"`
 	RefreshToken     string   `json:"refreshToken,omitempty"`
 	IDToken          string   `json:"idToken,omitempty"`
@@ -62,15 +65,19 @@ type SessionSummary struct {
 	RawRoles               []string `json:"rawRoles"`
 	IdentityProvider       string   `json:"identityProvider"`
 	Issuer                 string   `json:"issuer"`
+	AuthServerURL          string   `json:"authServerUrl"`
 	SignedInAt             string   `json:"signedInAt"`
 	VerifiedAt             string   `json:"verifiedAt"`
 	TokenExpiresAt         string   `json:"tokenExpiresAt"`
 	OfflineMode            bool     `json:"offlineMode"`
 	OIDCConfigured         bool     `json:"oidcConfigured"`
+	AccountAuthConfigured  bool     `json:"accountAuthConfigured"`
 	DevFallbackAvailable   bool     `json:"devFallbackAvailable"`
 	IsDevEvaluation        bool     `json:"isDevEvaluation"`
 	CanEditWorkingProjects bool     `json:"canEditWorkingProjects"`
+	CanPushToStaging       bool     `json:"canPushToStaging"`
 	CanEditBECMaster       bool     `json:"canEditBecMaster"`
+	CanManageUsers         bool     `json:"canManageUsers"`
 }
 
 // RedactAuthSecrets scrubs bearer tokens, JWTs, OAuth token key/values, PostgreSQL DSNs,
@@ -260,6 +267,10 @@ func (m *Manager) buildSummaryLocked(sess StoredSession, offlineMode bool) Sessi
 	if rawRoles == nil {
 		rawRoles = []string{}
 	}
+	authServerURL := strings.TrimRight(strings.TrimSpace(sess.AuthServerURL), "/")
+	if authServerURL == "" {
+		authServerURL = m.ResolveAuthServerURL()
+	}
 	return SessionSummary{
 		SignedIn:               sess.SignedIn,
 		MachineID:              sess.MachineID,
@@ -270,14 +281,18 @@ func (m *Manager) buildSummaryLocked(sess StoredSession, offlineMode bool) Sessi
 		RawRoles:               rawRoles,
 		IdentityProvider:       sess.IdentityProvider,
 		Issuer:                 sess.Issuer,
+		AuthServerURL:          authServerURL,
 		SignedInAt:             sess.SignedInAt,
 		VerifiedAt:             sess.VerifiedAt,
 		TokenExpiresAt:         sess.TokenExpiresAt,
 		OfflineMode:            offlineMode,
 		OIDCConfigured:         m.oidcConfiguredLocked(),
+		AccountAuthConfigured:  m.accountAuthConfiguredLocked(),
 		DevFallbackAvailable:   m.devFallbackAvailableLocked(),
 		IsDevEvaluation:        sess.IsDevEvaluation,
 		CanEditWorkingProjects: sess.SignedIn && RoleCanEditWorkingProject(role),
+		CanPushToStaging:       sess.SignedIn && RoleCanPushToStaging(role),
 		CanEditBECMaster:       sess.SignedIn && RoleCanEditBECMaster(role),
+		CanManageUsers:         sess.SignedIn && RoleCanManageUsers(role),
 	}
 }

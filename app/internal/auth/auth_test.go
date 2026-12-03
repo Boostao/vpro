@@ -658,11 +658,41 @@ func TestDevEvaluationFallbackGatingAndSignOut(t *testing.T) {
 }
 
 func TestSecretRedaction(t *testing.T) {
-	raw := "failed calling https://loginproxy.gov.bc.ca with Bearer super-secret-bearer and access_token=tok12345 refresh_token=ref98765 jwt eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiIxMjM0NTYifQ.sigvalue12345 and postgres://u:pw@host:5432/db"
+	raw := `failed calling https://loginproxy.gov.bc.ca with Bearer super-secret-bearer and access_token=tok12345 refresh_token=ref98765 "refreshToken":"camelRef777" "newPassword":"MyNewPass!2026" "resetCode":"ABCD2345" jwt eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiIxMjM0NTYifQ.sigvalue12345 and postgres://u:pw@host:5432/db`
 	redacted := RedactAuthSecrets(raw, "customSecretValue")
-	for _, leaked := range []string{"super-secret-bearer", "tok12345", "ref98765", "sigvalue12345", "u:pw@host"} {
+	for _, leaked := range []string{"super-secret-bearer", "tok12345", "ref98765", "camelRef777", "MyNewPass!2026", "ABCD2345", "sigvalue12345", "u:pw@host"} {
 		if strings.Contains(redacted, leaked) {
 			t.Fatalf("RedactAuthSecrets leaked %q in %q", leaked, redacted)
+		}
+	}
+}
+
+func TestRoleCapabilityHelpers(t *testing.T) {
+	for _, tc := range []struct {
+		role       string
+		working    bool
+		staging    bool
+		becMaster  bool
+		manageUser bool
+	}{
+		{role: "", working: false, staging: false, becMaster: false, manageUser: false},
+		{role: "unknown", working: false, staging: false, becMaster: false, manageUser: false},
+		{role: RoleViewer, working: true, staging: false, becMaster: false, manageUser: false},
+		{role: RoleContributor, working: true, staging: true, becMaster: false, manageUser: false},
+		{role: RoleRegionalEcologist, working: true, staging: true, becMaster: false, manageUser: false},
+		{role: RoleCustodian, working: true, staging: true, becMaster: true, manageUser: true},
+	} {
+		if got := RoleCanEditWorkingProject(tc.role); got != tc.working {
+			t.Errorf("RoleCanEditWorkingProject(%q) = %v, want %v", tc.role, got, tc.working)
+		}
+		if got := RoleCanPushToStaging(tc.role); got != tc.staging {
+			t.Errorf("RoleCanPushToStaging(%q) = %v, want %v", tc.role, got, tc.staging)
+		}
+		if got := RoleCanEditBECMaster(tc.role); got != tc.becMaster {
+			t.Errorf("RoleCanEditBECMaster(%q) = %v, want %v", tc.role, got, tc.becMaster)
+		}
+		if got := RoleCanManageUsers(tc.role); got != tc.manageUser {
+			t.Errorf("RoleCanManageUsers(%q) = %v, want %v", tc.role, got, tc.manageUser)
 		}
 	}
 }

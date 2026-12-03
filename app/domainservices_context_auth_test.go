@@ -2,12 +2,23 @@ package main
 
 import (
 	"context"
+	"crypto/ed25519"
+	"crypto/rand"
+	"encoding/base64"
+	"encoding/json"
 	"errors"
+	"net/http"
+	"net/http/httptest"
 	"path/filepath"
+	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	authpkg "github.com/boostao/vpro/app/internal/auth"
 	classificationpkg "github.com/boostao/vpro/app/internal/classification"
+	cloudsyncpkg "github.com/boostao/vpro/app/internal/cloudsync"
 	datasheetpkg "github.com/boostao/vpro/app/internal/datasheet"
 	diagnosticspkg "github.com/boostao/vpro/app/internal/diagnostics"
 	interchangepkg "github.com/boostao/vpro/app/internal/interchange"
@@ -356,12 +367,18 @@ func TestDesktopEditLockEnforcedAcrossAllMutatingServicesAndBECMaster(t *testing
 		probeAllMutatingServices(t, state.ContextID, vprocorepkg.ErrEditingLockedSignInRequired)
 	})
 
-	// 2. Viewer role: ALL 14 mutating RPCs fail closed with ErrBECMasterPermissionRequired.
+	// 2. Viewer (Read-only on BECMaster): UNLOCKED on local working project Sample.
 	if _, err := ctxSvc.CompleteDevEvaluationSignIn(ctx, "qa.viewer", "QA Viewer", authpkg.RoleViewer); err != nil {
 		t.Fatalf("sign in viewer: %v", err)
 	}
-	t.Run("viewer_locked", func(t *testing.T) {
-		probeAllMutatingServices(t, state.ContextID, vprocorepkg.ErrBECMasterPermissionRequired)
+	t.Run("viewer_unlocked_on_local_working_project", func(t *testing.T) {
+		lockStatus, err := ctxSvc.GetEditLockStatus(ctx, state.ContextID)
+		if err != nil || lockStatus.Locked || !lockStatus.CanEditCurrentProject {
+			t.Fatalf("expected viewer unlocked on local working project Sample, got %+v err=%v", lockStatus, err)
+		}
+		if err := ctxSvc.CreatePlot(ctx, state.ContextID, vprocorepkg.FS882Header{PlotNumber: "VW0001"}); err != nil {
+			t.Fatalf("viewer CreatePlot on local working project Sample failed: %v", err)
+		}
 	})
 
 	// 3. Export a real BECMaster.db (with Sample_SU and Sample_Hierarchy renamed/copied), attach & activate it,
@@ -442,7 +459,15 @@ func TestDesktopEditLockEnforcedAcrossAllMutatingServicesAndBECMaster(t *testing
 		}
 	}
 
-	// 4. Contributor on BECMaster: ALL 14 mutating RPCs fail closed with ErrBECMasterPermissionRequired!
+	// 4. Viewer (Read-only) on BECMaster: ALL 14 mutating RPCs fail closed with ErrBECMasterPermissionRequired!
+	if _, err := ctxSvc.CompleteDevEvaluationSignIn(ctx, "qa.viewer", "QA Viewer", authpkg.RoleViewer); err != nil {
+		t.Fatalf("sign in viewer: %v", err)
+	}
+	t.Run("viewer_blocked_on_becmaster", func(t *testing.T) {
+		probeAllMutatingServices(t, masterState.ContextID, vprocorepkg.ErrBECMasterPermissionRequired)
+	})
+
+	// 5. Contributor on BECMaster: ALL 14 mutating RPCs fail closed with ErrBECMasterPermissionRequired!
 	if _, err := ctxSvc.CompleteDevEvaluationSignIn(ctx, "qa.contrib", "QA Contributor", authpkg.RoleContributor); err != nil {
 		t.Fatalf("sign in contributor: %v", err)
 	}
@@ -450,7 +475,7 @@ func TestDesktopEditLockEnforcedAcrossAllMutatingServicesAndBECMaster(t *testing
 		probeAllMutatingServices(t, masterState.ContextID, vprocorepkg.ErrBECMasterPermissionRequired)
 	})
 
-	// 5. Regional Ecologist on BECMaster: ALL 14 mutating RPCs fail closed with ErrBECMasterPermissionRequired!
+	// 6. Regional Ecologist on BECMaster: ALL 14 mutating RPCs fail closed with ErrBECMasterPermissionRequired!
 	if _, err := ctxSvc.CompleteDevEvaluationSignIn(ctx, "qa.regional", "QA Regional", authpkg.RoleRegionalEcologist); err != nil {
 		t.Fatalf("sign in regional ecologist: %v", err)
 	}
@@ -458,7 +483,7 @@ func TestDesktopEditLockEnforcedAcrossAllMutatingServicesAndBECMaster(t *testing
 		probeAllMutatingServices(t, masterState.ContextID, vprocorepkg.ErrBECMasterPermissionRequired)
 	})
 
-	// 6. SignOut clears CurrentUser and re-locks immediately.
+	// 7. SignOut clears CurrentUser and re-locks immediately.
 	if _, err := ctxSvc.SignOut(ctx); err != nil {
 		t.Fatalf("SignOut: %v", err)
 	}
@@ -473,4 +498,392 @@ func TestDesktopEditLockEnforcedAcrossAllMutatingServicesAndBECMaster(t *testing
 	t.Run("post_signout_locked_on_becmaster", func(t *testing.T) {
 		probeAllMutatingServices(t, masterState.ContextID, vprocorepkg.ErrEditingLockedSignInRequired)
 	})
+}
+
+func TestContextServiceVProAccountRPCsAndCloudSyncRoleGuards(t *testing.T) {
+	t.Setenv("VPRO_OIDC_CLIENT_ID", "")
+	t.Setenv("VPRO_BUILD_MODE", "")
+	t.Setenv("VPRO_TELEMETRY_URL", "")
+	t.Setenv("VPRO_TELEMETRY_PG_URL", "")
+	t.Setenv("VPRO_PG_URL", "")
+
+	// Build a lightweight in-process mock VPro account server implementing /api/auth/*.
+	pubKey, privKey, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatalf("generate ed25519 key: %v", err)
+	}
+	pubStr := base64.StdEncoding.EncodeToString(pubKey)
+
+	type testUser struct {
+		rec  authpkg.AuthUserRecord
+		pass string
+	}
+	var mu sync.Mutex
+	users := map[string]*testUser{}
+	byEmail := map[string]string{}
+	resetCodes := map[string]string{}
+	var logoutCount atomic.Int32
+
+	signJWT := func(u authpkg.AuthUserRecord, mid string) (string, string, string) {
+		now := time.Now().UTC()
+		exp := now.Add(24 * time.Hour)
+		offExp := now.Add(365 * 24 * time.Hour)
+		hdr, _ := json.Marshal(map[string]any{"alg": "EdDSA", "typ": "JWT", "kid": "k1"})
+		pay, _ := json.Marshal(map[string]any{
+			"iss":         authpkg.VProAuthIssuer,
+			"sub":         u.ID,
+			"email":       u.Email,
+			"name":        u.DisplayName,
+			"role":        u.Role,
+			"mid":         mid,
+			"iat":         now.Unix(),
+			"exp":         exp.Unix(),
+			"offline_exp": offExp.Unix(),
+		})
+		in := base64.RawURLEncoding.EncodeToString(hdr) + "." + base64.RawURLEncoding.EncodeToString(pay)
+		sig := ed25519.Sign(privKey, []byte(in))
+		return in + "." + base64.RawURLEncoding.EncodeToString(sig), exp.Format(time.RFC3339), offExp.Format(time.RFC3339)
+	}
+
+	mux := http.NewServeMux()
+	mux.HandleFunc("/api/auth/register", func(w http.ResponseWriter, r *http.Request) {
+		var req struct {
+			Email       string `json:"email"`
+			DisplayName string `json:"displayName"`
+			Password    string `json:"password"`
+			MachineID   string `json:"machineId"`
+		}
+		_ = json.NewDecoder(r.Body).Decode(&req)
+		key := strings.ToLower(strings.TrimSpace(req.Email))
+		mu.Lock()
+		defer mu.Unlock()
+		role := authpkg.RoleViewer
+		if strings.HasPrefix(key, "will@") {
+			role = authpkg.RoleCustodian
+		}
+		id := "uid-" + key
+		nowStr := time.Now().UTC().Format(time.RFC3339)
+		u := &testUser{
+			rec: authpkg.AuthUserRecord{
+				ID:          id,
+				Email:       key,
+				DisplayName: req.DisplayName,
+				Role:        role,
+				CreatedAt:   nowStr,
+				LastLoginAt: nowStr,
+			},
+			pass: req.Password,
+		}
+		users[id] = u
+		byEmail[key] = id
+		tok, expStr, offStr := signJWT(u.rec, req.MachineID)
+		w.WriteHeader(http.StatusCreated)
+		_ = json.NewEncoder(w).Encode(authpkg.AuthResponse{
+			AccessToken:      tok,
+			RefreshToken:     "ref-" + id,
+			ExpiresAt:        expStr,
+			OfflineExpiresAt: offStr,
+			PublicKey:        pubStr,
+			Kid:              "k1",
+			User:             u.rec,
+		})
+	})
+	mux.HandleFunc("/api/auth/login", func(w http.ResponseWriter, r *http.Request) {
+		var req struct {
+			Email     string `json:"email"`
+			Password  string `json:"password"`
+			MachineID string `json:"machineId"`
+		}
+		_ = json.NewDecoder(r.Body).Decode(&req)
+		key := strings.ToLower(strings.TrimSpace(req.Email))
+		mu.Lock()
+		defer mu.Unlock()
+		id, ok := byEmail[key]
+		if !ok || users[id].pass != req.Password {
+			w.WriteHeader(http.StatusUnauthorized)
+			_ = json.NewEncoder(w).Encode(map[string]string{"error": "Invalid credentials", "code": "invalid_credentials"})
+			return
+		}
+		u := users[id]
+		tok, expStr, offStr := signJWT(u.rec, req.MachineID)
+		_ = json.NewEncoder(w).Encode(authpkg.AuthResponse{
+			AccessToken:      tok,
+			RefreshToken:     "ref-login-" + id,
+			ExpiresAt:        expStr,
+			OfflineExpiresAt: offStr,
+			PublicKey:        pubStr,
+			Kid:              "k1",
+			User:             u.rec,
+		})
+	})
+	mux.HandleFunc("/api/auth/refresh", func(w http.ResponseWriter, r *http.Request) {
+		var req struct {
+			RefreshToken string `json:"refreshToken"`
+			MachineID    string `json:"machineId"`
+		}
+		_ = json.NewDecoder(r.Body).Decode(&req)
+		mu.Lock()
+		defer mu.Unlock()
+		var target *testUser
+		for _, u := range users {
+			if strings.HasSuffix(req.RefreshToken, u.rec.ID) {
+				target = u
+				break
+			}
+		}
+		if target == nil || target.rec.Disabled {
+			w.WriteHeader(http.StatusUnauthorized)
+			_ = json.NewEncoder(w).Encode(map[string]string{"error": "revoked", "code": "unauthorized"})
+			return
+		}
+		tok, expStr, offStr := signJWT(target.rec, req.MachineID)
+		_ = json.NewEncoder(w).Encode(authpkg.AuthResponse{
+			AccessToken:      tok,
+			RefreshToken:     "ref-rot-" + target.rec.ID,
+			ExpiresAt:        expStr,
+			OfflineExpiresAt: offStr,
+			PublicKey:        pubStr,
+			Kid:              "k1",
+			User:             target.rec,
+		})
+	})
+	mux.HandleFunc("/api/auth/logout", func(w http.ResponseWriter, _ *http.Request) {
+		logoutCount.Add(1)
+		_ = json.NewEncoder(w).Encode(map[string]bool{"ok": true})
+	})
+	mux.HandleFunc("/api/auth/forgot-password", func(w http.ResponseWriter, r *http.Request) {
+		var req struct {
+			Email string `json:"email"`
+		}
+		_ = json.NewDecoder(r.Body).Decode(&req)
+		mu.Lock()
+		resetCodes[strings.ToLower(strings.TrimSpace(req.Email))] = "RESET789"
+		mu.Unlock()
+		_ = json.NewEncoder(w).Encode(authpkg.PasswordResetRequestResult{
+			OK:      true,
+			Message: "If an account exists for that email, a reset code has been sent.",
+		})
+	})
+	mux.HandleFunc("/api/auth/reset-password", func(w http.ResponseWriter, r *http.Request) {
+		var req struct {
+			Email       string `json:"email"`
+			Code        string `json:"code"`
+			NewPassword string `json:"newPassword"`
+			MachineID   string `json:"machineId"`
+		}
+		_ = json.NewDecoder(r.Body).Decode(&req)
+		key := strings.ToLower(strings.TrimSpace(req.Email))
+		mu.Lock()
+		defer mu.Unlock()
+		if resetCodes[key] != req.Code {
+			w.WriteHeader(http.StatusBadRequest)
+			_ = json.NewEncoder(w).Encode(map[string]string{"error": "Invalid code", "code": "invalid_code"})
+			return
+		}
+		u := users[byEmail[key]]
+		u.pass = req.NewPassword
+		tok, expStr, offStr := signJWT(u.rec, req.MachineID)
+		_ = json.NewEncoder(w).Encode(authpkg.AuthResponse{
+			AccessToken:      tok,
+			RefreshToken:     "ref-reset-" + u.rec.ID,
+			ExpiresAt:        expStr,
+			OfflineExpiresAt: offStr,
+			PublicKey:        pubStr,
+			Kid:              "k1",
+			User:             u.rec,
+		})
+	})
+	mux.HandleFunc("/api/auth/admin/users", func(w http.ResponseWriter, _ *http.Request) {
+		mu.Lock()
+		defer mu.Unlock()
+		list := make([]authpkg.AuthUserRecord, 0, len(users))
+		for _, u := range users {
+			list = append(list, u.rec)
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{"users": list})
+	})
+	mux.HandleFunc("/api/auth/admin/users/", func(w http.ResponseWriter, r *http.Request) {
+		rest := strings.TrimPrefix(r.URL.Path, "/api/auth/admin/users/")
+		parts := strings.Split(rest, "/")
+		mu.Lock()
+		defer mu.Unlock()
+		u := users[parts[0]]
+		if u == nil {
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		if parts[1] == "role" {
+			var req struct {
+				Role string `json:"role"`
+			}
+			_ = json.NewDecoder(r.Body).Decode(&req)
+			u.rec.Role = req.Role
+		} else if parts[1] == "status" {
+			var req struct {
+				Disabled bool `json:"disabled"`
+			}
+			_ = json.NewDecoder(r.Body).Decode(&req)
+			u.rec.Disabled = req.Disabled
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{"user": u.rec})
+	})
+	authSrv := httptest.NewServer(mux)
+	defer authSrv.Close()
+	t.Setenv("VPRO_AUTH_BASE_URL", authSrv.URL)
+
+	ctx := context.Background()
+
+	// Part A: When auth lock is NOT bound (default test graph), CloudSync RPCs bypass auth guard!
+	t.Run("unbound_cloudsync_preserves_unauthenticated_test_behavior", func(t *testing.T) {
+		services, _, _, _ := openTestDesktopServices(t)
+		ctxSvc := findRegisteredService[ContextService](t, services)
+		st, err := ctxSvc.GetState(ctx)
+		if err != nil {
+			t.Fatalf("GetState: %v", err)
+		}
+		if _, err := ctxSvc.SubmitProjectToStaging(ctx, st.ContextID, cloudsyncpkg.SubmitStagingRequest{}); errors.Is(err, vprocorepkg.ErrEditingLockedSignInRequired) || errors.Is(err, vprocorepkg.ErrBECMasterPermissionRequired) {
+			t.Fatalf("unbound SubmitProjectToStaging must not trigger auth lock, got %v", err)
+		}
+		if _, err := ctxSvc.BootstrapCloudSchemas(ctx); errors.Is(err, vprocorepkg.ErrEditingLockedSignInRequired) || errors.Is(err, vprocorepkg.ErrBECMasterPermissionRequired) {
+			t.Fatalf("unbound BootstrapCloudSchemas must not trigger auth lock, got %v", err)
+		}
+	})
+
+	// Part B: With auth lock enabled, exercise full VPro Account RPCs + CloudSync role guards!
+	dataDir := t.TempDir()
+	configDir := t.TempDir()
+	refs := openReferenceCatalogBundle(dataDir)
+	cloud := NewCloudSyncManager(configDir)
+	closeSvc, err := lifecyclepkg.NewCloseService(func(string) bool { return false }, func() {})
+	if err != nil {
+		refs.Close()
+		cloud.Close()
+		t.Fatalf("NewCloseService: %v", err)
+	}
+	emptyEnv := func(string) (string, bool) { return "", false }
+	services, graph := buildDesktopServicesWithAuthLock(dataDir, configDir, refs, cloud, closeSvc, emptyEnv, true)
+	t.Cleanup(func() {
+		graph.tracker.shutdown(refs, cloud)
+	})
+
+	ctxSvc := findRegisteredService[ContextService](t, services)
+	st, err := ctxSvc.GetState(ctx)
+	if err != nil {
+		t.Fatalf("GetState: %v", err)
+	}
+
+	custodianCloudProbes := func(t *testing.T, wantAuthErr error) {
+		t.Helper()
+		checks := []struct {
+			name string
+			run  func() error
+		}{
+			{"BootstrapCloudSchemas", func() error { _, e := ctxSvc.BootstrapCloudSchemas(ctx); return e }},
+			{"PublishStandardsToCloud", func() error {
+				_, e := ctxSvc.PublishStandardsToCloud(ctx, st.ContextID, cloudsyncpkg.PublishStandardsRequest{})
+				return e
+			}},
+			{"SeedBECMasterBaseline", func() error { _, e := ctxSvc.SeedBECMasterBaseline(ctx, cloudsyncpkg.SeedBaselineRequest{}); return e }},
+			{"PreviewStagingToMasterMerge", func() error {
+				_, e := ctxSvc.PreviewStagingToMasterMerge(ctx, cloudsyncpkg.StagingMergePreviewRequest{})
+				return e
+			}},
+			{"ExecuteStagingToMasterMerge", func() error {
+				_, e := ctxSvc.ExecuteStagingToMasterMerge(ctx, cloudsyncpkg.StagingMergeExecuteRequest{})
+				return e
+			}},
+			{"RejectStagingSubmission", func() error {
+				_, e := ctxSvc.RejectStagingSubmission(ctx, cloudsyncpkg.RejectSubmissionRequest{})
+				return e
+			}},
+			{"CreateBECMasterSnapshot", func() error {
+				_, e := ctxSvc.CreateBECMasterSnapshot(ctx, st.ContextID, cloudsyncpkg.CreateSnapshotRequest{})
+				return e
+			}},
+		}
+		for _, chk := range checks {
+			got := chk.run()
+			if wantAuthErr != nil {
+				if !errors.Is(got, wantAuthErr) {
+					t.Errorf("%s = %v, want %v", chk.name, got, wantAuthErr)
+				}
+			} else {
+				if errors.Is(got, vprocorepkg.ErrEditingLockedSignInRequired) || errors.Is(got, vprocorepkg.ErrBECMasterPermissionRequired) {
+					t.Errorf("%s unexpectedly failed auth guard: %v", chk.name, got)
+				}
+			}
+		}
+	}
+
+	// 1. Unsigned: Staging & Custodian CloudSync RPCs fail with ErrEditingLockedSignInRequired.
+	if _, err := ctxSvc.SubmitProjectToStaging(ctx, st.ContextID, cloudsyncpkg.SubmitStagingRequest{}); !errors.Is(err, vprocorepkg.ErrEditingLockedSignInRequired) {
+		t.Fatalf("unsigned SubmitProjectToStaging = %v, want ErrEditingLockedSignInRequired", err)
+	}
+	custodianCloudProbes(t, vprocorepkg.ErrEditingLockedSignInRequired)
+
+	// 2. Register regular user (Read-only viewer): local edits unlocked, Staging & Custodian CloudSync blocked!
+	regSess, err := ctxSvc.RegisterAccount(ctx, "field@bc.ca", "Field User", "FieldPass!2026")
+	if err != nil || !regSess.SignedIn || regSess.Role != authpkg.RoleViewer || !regSess.CanEditWorkingProjects || regSess.CanPushToStaging || regSess.CanManageUsers {
+		t.Fatalf("RegisterAccount unexpected: %+v err=%v", regSess, err)
+	}
+	if err := ctxSvc.CreatePlot(ctx, st.ContextID, vprocorepkg.FS882Header{PlotNumber: "VP0001"}); err != nil {
+		t.Fatalf("registered viewer CreatePlot on local Sample failed: %v", err)
+	}
+	if _, err := ctxSvc.SubmitProjectToStaging(ctx, st.ContextID, cloudsyncpkg.SubmitStagingRequest{}); !errors.Is(err, vprocorepkg.ErrBECMasterPermissionRequired) {
+		t.Fatalf("viewer SubmitProjectToStaging = %v, want ErrBECMasterPermissionRequired", err)
+	}
+	custodianCloudProbes(t, vprocorepkg.ErrBECMasterPermissionRequired)
+
+	// 3. Password reset flow via ContextService RPCs.
+	resetReq, err := ctxSvc.RequestPasswordReset(ctx, "field@bc.ca")
+	if err != nil || !resetReq.OK {
+		t.Fatalf("RequestPasswordReset failed: %+v err=%v", resetReq, err)
+	}
+	resetSess, err := ctxSvc.ConfirmPasswordReset(ctx, "field@bc.ca", "RESET789", "NewFieldPass!2026")
+	if err != nil || !resetSess.SignedIn || resetSess.Email != "field@bc.ca" {
+		t.Fatalf("ConfirmPasswordReset failed: %+v err=%v", resetSess, err)
+	}
+
+	// 4. Custodian signs up, lists users, promotes field@bc.ca to contributor, toggles status, and passes all CloudSync guards!
+	custSess, err := ctxSvc.RegisterAccount(ctx, "will@gov.bc.ca", "Will MacKenzie", "Custodian!2026")
+	if err != nil || !custSess.CanManageUsers || !custSess.CanEditBECMaster || !custSess.CanPushToStaging {
+		t.Fatalf("custodian RegisterAccount failed: %+v err=%v", custSess, err)
+	}
+	listed, err := ctxSvc.ListAuthUsers(ctx, "")
+	if err != nil || len(listed) != 2 {
+		t.Fatalf("ListAuthUsers failed: len=%d err=%v", len(listed), err)
+	}
+	promoted, err := ctxSvc.UpdateAuthUserRole(ctx, regSess.UserID, authpkg.RoleContributor)
+	if err != nil || promoted.Role != authpkg.RoleContributor {
+		t.Fatalf("UpdateAuthUserRole failed: %+v err=%v", promoted, err)
+	}
+	toggled, err := ctxSvc.SetAuthUserDisabled(ctx, regSess.UserID, true)
+	if err != nil || !toggled.Disabled {
+		t.Fatalf("SetAuthUserDisabled(true) failed: %+v err=%v", toggled, err)
+	}
+	toggled, err = ctxSvc.SetAuthUserDisabled(ctx, regSess.UserID, false)
+	if err != nil || toggled.Disabled {
+		t.Fatalf("SetAuthUserDisabled(false) failed: %+v err=%v", toggled, err)
+	}
+	// Custodian passes all CloudSync auth guards (errors only due to no PG configured, never auth errors).
+	if _, err := ctxSvc.SubmitProjectToStaging(ctx, st.ContextID, cloudsyncpkg.SubmitStagingRequest{}); errors.Is(err, vprocorepkg.ErrEditingLockedSignInRequired) || errors.Is(err, vprocorepkg.ErrBECMasterPermissionRequired) {
+		t.Fatalf("custodian SubmitProjectToStaging failed auth guard: %v", err)
+	}
+	custodianCloudProbes(t, nil)
+
+	// 5. Sign in as now-promoted Contributor: passes SubmitProjectToStaging auth guard, blocked on Custodian RPCs!
+	contribSess, err := ctxSvc.SignInWithPassword(ctx, "field@bc.ca", "NewFieldPass!2026")
+	if err != nil || contribSess.Role != authpkg.RoleContributor || !contribSess.CanPushToStaging || contribSess.CanEditBECMaster {
+		t.Fatalf("SignInWithPassword contributor failed: %+v err=%v", contribSess, err)
+	}
+	if _, err := ctxSvc.SubmitProjectToStaging(ctx, st.ContextID, cloudsyncpkg.SubmitStagingRequest{}); errors.Is(err, vprocorepkg.ErrEditingLockedSignInRequired) || errors.Is(err, vprocorepkg.ErrBECMasterPermissionRequired) {
+		t.Fatalf("contributor SubmitProjectToStaging failed auth guard: %v", err)
+	}
+	custodianCloudProbes(t, vprocorepkg.ErrBECMasterPermissionRequired)
+
+	// 6. SignOut revokes server refresh token and re-locks.
+	out, err := ctxSvc.SignOut(ctx)
+	if err != nil || out.SignedIn || logoutCount.Load() < 1 {
+		t.Fatalf("SignOut failed: out=%+v logoutCount=%d err=%v", out, logoutCount.Load(), err)
+	}
 }

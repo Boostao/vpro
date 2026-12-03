@@ -4,7 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 
+	authpkg "github.com/boostao/vpro/app/internal/auth"
 	cloudsyncpkg "github.com/boostao/vpro/app/internal/cloudsync"
 	interchangepkg "github.com/boostao/vpro/app/internal/interchange"
 	validationpkg "github.com/boostao/vpro/app/internal/validation"
@@ -12,6 +14,40 @@ import (
 )
 
 // Provincial Cloud BECMaster PostgreSQL Sync, Staging Queue, Standards Sync & Custodian 3-Way Merge RPCs
+
+func (s *ContextService) requireCloudStagingRole() error {
+	if s == nil {
+		return errors.New("project context is unavailable")
+	}
+	snap, enforced := vprocorepkg.ContextAuthLockSnapshot(s.core)
+	if !enforced {
+		return nil
+	}
+	if !snap.SignedIn {
+		return vprocorepkg.ErrEditingLockedSignInRequired
+	}
+	if !authpkg.RoleCanPushToStaging(snap.Role) {
+		return fmt.Errorf("%w: Staging access or higher is required to submit changes to staging", vprocorepkg.ErrBECMasterPermissionRequired)
+	}
+	return nil
+}
+
+func (s *ContextService) requireCloudCustodianRole() error {
+	if s == nil {
+		return errors.New("project context is unavailable")
+	}
+	snap, enforced := vprocorepkg.ContextAuthLockSnapshot(s.core)
+	if !enforced {
+		return nil
+	}
+	if !snap.SignedIn {
+		return vprocorepkg.ErrEditingLockedSignInRequired
+	}
+	if !authpkg.RoleCanEditBECMaster(snap.Role) {
+		return fmt.Errorf("%w: Direct Edit & Admin (Custodian) access is required for this BECMaster operation", vprocorepkg.ErrBECMasterPermissionRequired)
+	}
+	return nil
+}
 
 func buildCloudComplianceValidator() cloudsyncpkg.ComplianceValidatorFunc {
 	return func(ctx context.Context, core *vprocorepkg.ContextService, contextID string, useActiveSU bool) (cloudsyncpkg.ComplianceGateResult, error) {
@@ -146,6 +182,9 @@ func (s *ContextService) TestCloudConnection(ctx context.Context) (cloudsyncpkg.
 func (s *ContextService) BootstrapCloudSchemas(ctx context.Context) (cloudsyncpkg.SchemaBootstrapResult, error) {
 	s, release := s.acquire()
 	defer release()
+	if err := s.requireCloudCustodianRole(); err != nil {
+		return cloudsyncpkg.SchemaBootstrapResult{}, err
+	}
 	mgr, err := s.cloudManager()
 	if err != nil {
 		return cloudsyncpkg.SchemaBootstrapResult{}, err
@@ -156,6 +195,9 @@ func (s *ContextService) BootstrapCloudSchemas(ctx context.Context) (cloudsyncpk
 func (s *ContextService) PublishStandardsToCloud(ctx context.Context, contextID string, req cloudsyncpkg.PublishStandardsRequest) (cloudsyncpkg.PublishStandardsResult, error) {
 	s, release := s.acquire()
 	defer release()
+	if err := s.requireCloudCustodianRole(); err != nil {
+		return cloudsyncpkg.PublishStandardsResult{}, err
+	}
 	mgr, err := s.cloudManager()
 	if err != nil {
 		return cloudsyncpkg.PublishStandardsResult{}, err
@@ -166,6 +208,9 @@ func (s *ContextService) PublishStandardsToCloud(ctx context.Context, contextID 
 func (s *ContextService) SeedBECMasterBaseline(ctx context.Context, req cloudsyncpkg.SeedBaselineRequest) (cloudsyncpkg.SeedBaselineResult, error) {
 	s, release := s.acquire()
 	defer release()
+	if err := s.requireCloudCustodianRole(); err != nil {
+		return cloudsyncpkg.SeedBaselineResult{}, err
+	}
 	mgr, err := s.cloudManager()
 	if err != nil {
 		return cloudsyncpkg.SeedBaselineResult{}, err
@@ -216,6 +261,9 @@ func (s *ContextService) PreviewStagingSubmission(ctx context.Context, contextID
 func (s *ContextService) SubmitProjectToStaging(ctx context.Context, contextID string, req cloudsyncpkg.SubmitStagingRequest) (cloudsyncpkg.SubmitStagingResult, error) {
 	s, release := s.acquire()
 	defer release()
+	if err := s.requireCloudStagingRole(); err != nil {
+		return cloudsyncpkg.SubmitStagingResult{}, err
+	}
 	mgr, err := s.cloudManager()
 	if err != nil {
 		return cloudsyncpkg.SubmitStagingResult{}, err
@@ -246,6 +294,9 @@ func (s *ContextService) GetStagingSubmissionDetail(ctx context.Context, submiss
 func (s *ContextService) PreviewStagingToMasterMerge(ctx context.Context, req cloudsyncpkg.StagingMergePreviewRequest) (cloudsyncpkg.StagingMergePreview, error) {
 	s, release := s.acquire()
 	defer release()
+	if err := s.requireCloudCustodianRole(); err != nil {
+		return cloudsyncpkg.StagingMergePreview{}, err
+	}
 	mgr, err := s.cloudManager()
 	if err != nil {
 		return cloudsyncpkg.StagingMergePreview{}, err
@@ -256,6 +307,9 @@ func (s *ContextService) PreviewStagingToMasterMerge(ctx context.Context, req cl
 func (s *ContextService) ExecuteStagingToMasterMerge(ctx context.Context, req cloudsyncpkg.StagingMergeExecuteRequest) (cloudsyncpkg.StagingMergeResult, error) {
 	s, release := s.acquire()
 	defer release()
+	if err := s.requireCloudCustodianRole(); err != nil {
+		return cloudsyncpkg.StagingMergeResult{}, err
+	}
 	mgr, err := s.cloudManager()
 	if err != nil {
 		return cloudsyncpkg.StagingMergeResult{}, err
@@ -266,6 +320,9 @@ func (s *ContextService) ExecuteStagingToMasterMerge(ctx context.Context, req cl
 func (s *ContextService) RejectStagingSubmission(ctx context.Context, req cloudsyncpkg.RejectSubmissionRequest) (cloudsyncpkg.StagingSubmissionSummary, error) {
 	s, release := s.acquire()
 	defer release()
+	if err := s.requireCloudCustodianRole(); err != nil {
+		return cloudsyncpkg.StagingSubmissionSummary{}, err
+	}
 	mgr, err := s.cloudManager()
 	if err != nil {
 		return cloudsyncpkg.StagingSubmissionSummary{}, err
@@ -276,6 +333,9 @@ func (s *ContextService) RejectStagingSubmission(ctx context.Context, req clouds
 func (s *ContextService) CreateBECMasterSnapshot(ctx context.Context, contextID string, req cloudsyncpkg.CreateSnapshotRequest) (cloudsyncpkg.SnapshotRecord, error) {
 	s, release := s.acquire()
 	defer release()
+	if err := s.requireCloudCustodianRole(); err != nil {
+		return cloudsyncpkg.SnapshotRecord{}, err
+	}
 	mgr, err := s.cloudManager()
 	if err != nil {
 		return cloudsyncpkg.SnapshotRecord{}, err

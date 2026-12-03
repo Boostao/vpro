@@ -20,10 +20,10 @@ const (
 var (
 	// ErrEditingLockedSignInRequired is returned when a mutation is attempted while auth edit lock
 	// enforcement is active and no authenticated session is present.
-	ErrEditingLockedSignInRequired = errors.New("data editing is locked: sign in with your BC Government IDIR or BCeID account to unlock editing")
+	ErrEditingLockedSignInRequired = errors.New("data editing is locked: sign in or create a VPro account to unlock editing")
 
 	// ErrBECMasterPermissionRequired is returned when an authenticated user lacks sufficient role
-	// permissions to edit the active project (e.g., Viewer role or non-Custodian editing BECMaster).
+	// permissions to edit BECMaster or protected provincial data.
 	ErrBECMasterPermissionRequired = errors.New("permission required: your role cannot edit BECMaster or protected data")
 )
 
@@ -172,7 +172,7 @@ func EvaluateEditLock(projectName string, snap EditLockSnapshot) EditLockState {
 	if !snap.SignedIn {
 		state.Locked = true
 		state.CanEditCurrentProject = false
-		state.Reason = "Sign in with your BC Government IDIR or BCeID account to unlock data editing."
+		state.Reason = "Sign in or create a VPro account to unlock editing."
 		return state
 	}
 
@@ -185,16 +185,22 @@ func EvaluateEditLock(projectName string, snap EditLockSnapshot) EditLockState {
 		if isMaster {
 			state.Locked = true
 			state.CanEditCurrentProject = false
-			state.Reason = "BECMaster is read-only for your role. Edit a local working project and submit changes through staging, or sign in as a Custodian."
+			state.Reason = "BECMaster is read-only for your role. Edit a local working project and submit changes through staging."
 		} else {
 			state.Locked = false
 			state.CanEditCurrentProject = true
 			state.Reason = ""
 		}
 	default:
-		state.Locked = true
-		state.CanEditCurrentProject = false
-		state.Reason = "Your account has read-only Viewer access. Contributor or higher accreditation is required to edit data."
+		if isMaster {
+			state.Locked = true
+			state.CanEditCurrentProject = false
+			state.Reason = "Your account has Read-only access to BECMaster. You can edit local projects, or ask an administrator for Staging or Direct Edit access."
+		} else {
+			state.Locked = false
+			state.CanEditCurrentProject = true
+			state.Reason = ""
+		}
 	}
 
 	return state
@@ -377,6 +383,23 @@ func (s *PlotService) CheckEditLockForProject(targetProject string) error {
 // Direct PlotService unit tests with EnforceAuthLock=false remain unaffected.
 func (s *PlotService) CheckEditLock() error {
 	return s.CheckEditLockForProject("")
+}
+
+// ContextAuthLockSnapshot reports whether auth edit-lock enforcement is active on s
+// and returns the current cached EditLockSnapshot when enforcement is bound.
+func ContextAuthLockSnapshot(s *ContextService) (EditLockSnapshot, bool) {
+	if s == nil || s.Plots == nil {
+		return EditLockSnapshot{}, false
+	}
+	enforced, provider := s.Plots.resolveEditLockPolicy()
+	if !enforced {
+		return EditLockSnapshot{}, false
+	}
+	var snap EditLockSnapshot
+	if provider != nil {
+		snap = provider()
+	}
+	return snap, true
 }
 
 // GetContextEditLockStatus evaluates EditLockState for a ContextService, validating contextID when provided.

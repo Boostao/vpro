@@ -94,7 +94,7 @@ func syncAuthActorToPlots(core *vprocorepkg.ContextService, summary authpkg.Sess
 	core.Plots.Mu.Unlock()
 }
 
-// GetAuthSession returns the current cached/refreshed BC Gov OIDC (or dev evaluation) session summary.
+// GetAuthSession returns the current cached/refreshed VPro account, OIDC, or dev evaluation session summary.
 func (s *ContextService) GetAuthSession(ctx context.Context) (authpkg.SessionSummary, error) {
 	if err := requireContextArg(ctx); err != nil {
 		return authpkg.SessionSummary{}, err
@@ -113,6 +113,133 @@ func (s *ContextService) GetAuthSession(ctx context.Context) (authpkg.SessionSum
 	info := lifecyclepkg.CurrentBuildInfo()
 	_, _ = mgr.EnsureMachineEnrollment(ctx, info.AppVersion)
 	return summary, nil
+}
+
+// RegisterAccount creates a new VPro account on the central auth server, persists the verified
+// offline-capable Ed25519 session, and unlocks editing for local working projects.
+func (s *ContextService) RegisterAccount(ctx context.Context, email, displayName, password string) (authpkg.SessionSummary, error) {
+	if err := requireContextArg(ctx); err != nil {
+		return authpkg.SessionSummary{}, err
+	}
+	s, release := s.acquire()
+	defer release()
+	mgr, core, err := s.authManager()
+	if err != nil {
+		return authpkg.SessionSummary{}, err
+	}
+	summary, err := mgr.RegisterAccount(ctx, email, displayName, password)
+	if err != nil {
+		return authpkg.SessionSummary{}, err
+	}
+	if summary.SignedIn {
+		syncAuthActorToPlots(core, summary)
+		info := lifecyclepkg.CurrentBuildInfo()
+		_, _ = mgr.EnsureMachineEnrollment(ctx, info.AppVersion)
+	}
+	return summary, nil
+}
+
+// SignInWithPassword signs in to an existing VPro account on the central auth server and persists
+// the verified offline-capable Ed25519 session.
+func (s *ContextService) SignInWithPassword(ctx context.Context, email, password string) (authpkg.SessionSummary, error) {
+	if err := requireContextArg(ctx); err != nil {
+		return authpkg.SessionSummary{}, err
+	}
+	s, release := s.acquire()
+	defer release()
+	mgr, core, err := s.authManager()
+	if err != nil {
+		return authpkg.SessionSummary{}, err
+	}
+	summary, err := mgr.SignInWithPassword(ctx, email, password)
+	if err != nil {
+		return authpkg.SessionSummary{}, err
+	}
+	if summary.SignedIn {
+		syncAuthActorToPlots(core, summary)
+		info := lifecyclepkg.CurrentBuildInfo()
+		_, _ = mgr.EnsureMachineEnrollment(ctx, info.AppVersion)
+	}
+	return summary, nil
+}
+
+// RequestPasswordReset requests an 8-character password reset code for a VPro account email.
+func (s *ContextService) RequestPasswordReset(ctx context.Context, email string) (authpkg.PasswordResetRequestResult, error) {
+	if err := requireContextArg(ctx); err != nil {
+		return authpkg.PasswordResetRequestResult{}, err
+	}
+	s, release := s.acquire()
+	defer release()
+	mgr, _, err := s.authManager()
+	if err != nil {
+		return authpkg.PasswordResetRequestResult{}, err
+	}
+	return mgr.RequestPasswordReset(ctx, email)
+}
+
+// ConfirmPasswordReset completes a password reset using the emailed 8-character code and signs in.
+func (s *ContextService) ConfirmPasswordReset(ctx context.Context, email, code, newPassword string) (authpkg.SessionSummary, error) {
+	if err := requireContextArg(ctx); err != nil {
+		return authpkg.SessionSummary{}, err
+	}
+	s, release := s.acquire()
+	defer release()
+	mgr, core, err := s.authManager()
+	if err != nil {
+		return authpkg.SessionSummary{}, err
+	}
+	summary, err := mgr.ConfirmPasswordReset(ctx, email, code, newPassword)
+	if err != nil {
+		return authpkg.SessionSummary{}, err
+	}
+	if summary.SignedIn {
+		syncAuthActorToPlots(core, summary)
+		info := lifecyclepkg.CurrentBuildInfo()
+		_, _ = mgr.EnsureMachineEnrollment(ctx, info.AppVersion)
+	}
+	return summary, nil
+}
+
+// ListAuthUsers returns VPro user accounts matching query (Custodian / Direct Edit & Admin only).
+func (s *ContextService) ListAuthUsers(ctx context.Context, query string) ([]authpkg.AuthUserRecord, error) {
+	if err := requireContextArg(ctx); err != nil {
+		return nil, err
+	}
+	s, release := s.acquire()
+	defer release()
+	mgr, _, err := s.authManager()
+	if err != nil {
+		return nil, err
+	}
+	return mgr.ListAuthUsers(ctx, query)
+}
+
+// UpdateAuthUserRole changes a VPro account's role (Custodian / Direct Edit & Admin only).
+func (s *ContextService) UpdateAuthUserRole(ctx context.Context, userID, role string) (authpkg.AuthUserRecord, error) {
+	if err := requireContextArg(ctx); err != nil {
+		return authpkg.AuthUserRecord{}, err
+	}
+	s, release := s.acquire()
+	defer release()
+	mgr, _, err := s.authManager()
+	if err != nil {
+		return authpkg.AuthUserRecord{}, err
+	}
+	return mgr.UpdateAuthUserRole(ctx, userID, role)
+}
+
+// SetAuthUserDisabled enables or disables a VPro account (Custodian / Direct Edit & Admin only).
+func (s *ContextService) SetAuthUserDisabled(ctx context.Context, userID string, disabled bool) (authpkg.AuthUserRecord, error) {
+	if err := requireContextArg(ctx); err != nil {
+		return authpkg.AuthUserRecord{}, err
+	}
+	s, release := s.acquire()
+	defer release()
+	mgr, _, err := s.authManager()
+	if err != nil {
+		return authpkg.AuthUserRecord{}, err
+	}
+	return mgr.SetAuthUserDisabled(ctx, userID, disabled)
 }
 
 // GetEditLockStatus reports whether data editing is locked for the active project and why.
