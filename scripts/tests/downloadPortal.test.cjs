@@ -703,14 +703,20 @@ test('Dev Builds manifest validation refuses malformed entries and renders per-l
   assert.equal(/api\.github\.com/i.test(devHtml), false, 'Dev builds page must never call api.github.com');
 
   // Empty manifest renders friendly empty state and buildSite writes site/dist/dev/index.html + nav link on index.html
+  const { webExplorerURL } = await siteBuilder;
+  assert.equal(webExplorerURL, 'https://vpro.devl.boostao.ca');
   buildSite({ repoRoot });
   const distDir = path.join(repoRoot, 'site', 'dist');
   const indexHtml = readFileSync(path.join(distDir, 'index.html'), 'utf8');
   const builtDevHtml = readFileSync(path.join(distDir, 'dev', 'index.html'), 'utf8');
   assert.ok(indexHtml.includes('href="./dev/"'), 'Main portal nav must link to ./dev/');
+  assert.ok(indexHtml.includes('id="card-web-explorer"'), 'Main portal must include VPro Web Explorer (Preview) card');
+  assert.ok(indexHtml.includes(`id="web-explorer-link" class="web-explorer-btn" href="${webExplorerURL}"`), 'Main portal Web Explorer CTA must point to live preview URL');
   assert.ok(indexHtml.includes('id="card-vpro64-bridge"'), 'Main portal must include Legacy VPro64 Bridge card');
   assert.ok(indexHtml.includes('id="dl-vpro64-bridge"'), 'Main portal must include dl-vpro64-bridge download row');
   assert.ok(existsSync(path.join(distDir, 'dev-manifest.json')), 'Missing site/dist/dev-manifest.json');
+  assert.match(builtDevHtml, /id="card-web-explorer-dev"/);
+  assert.ok(builtDevHtml.includes(`id="dev-web-explorer-link" class="web-explorer-btn" href="${webExplorerURL}"`), 'Dev builds page Web Explorer CTA must point to live preview URL');
   assert.match(builtDevHtml, /id="dev-builds-empty"/);
   assert.match(builtDevHtml, /data-vpro-crest="topbar"/);
 });

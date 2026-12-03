@@ -8,6 +8,7 @@ import { assetLinks, releasesURL, repository, reviewDevManifest, reviewManifest 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const defaultRepoRoot = path.resolve(__dirname, '..');
 const repoURL = `https://github.com/${repository}`;
+export const webExplorerURL = 'https://vpro.devl.boostao.ca';
 
 const REQUIRED_FONTS = Object.freeze([
   'BCSans-Regular.woff2',
@@ -37,6 +38,7 @@ const ICONS = Object.freeze({
   linux: '<svg class="icon-lg" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false"><path fill-rule="evenodd" clip-rule="evenodd" d="M12 2.2C14.9 2.2 16 4.6 15.8 7.5C15.7 8.4 16.4 9.2 17.5 11.4C18.8 14 19.5 16.3 18.3 17.1C17.4 17.6 16.7 16.6 16.2 15.5C16.2 17.8 15 19.5 13.3 19.8L16.4 20.6C17 20.8 16.8 21.8 15.8 21.8L12.6 21.4L12 20.1L11.4 21.4L8.2 21.8C7.2 21.8 7 20.8 7.6 20.6L10.7 19.8C9 19.5 7.8 17.8 7.8 15.5C7.3 16.6 6.6 17.6 5.7 17.1C4.5 16.3 5.2 14 6.5 11.4C7.6 9.2 8.3 8.4 8.2 7.5C8 4.6 9.1 2.2 12 2.2ZM12 10.4C10 10.4 9 12.6 9 15.1C9 17.5 10.3 19.1 12 19.1C13.7 19.1 15 17.5 15 15.1C15 12.6 14 10.4 12 10.4ZM10.3 4.6A0.85 0.85 0 1 0 10.3 6.3A0.85 0.85 0 1 0 10.3 4.6ZM13.7 4.6A0.85 0.85 0 1 0 13.7 6.3A0.85 0.85 0 1 0 13.7 4.6ZM10.6 7L13.4 7L12 8.7Z"/></svg>',
   search: '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>',
   book: '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>',
+  globe: '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>',
   github: '<svg class="icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false"><path fill-rule="evenodd" clip-rule="evenodd" d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.53 1.032 1.53 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0 1 12 6.844c.85.004 1.705.115 2.504.337 1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.019 10.019 0 0 0 22 12.017C22 6.484 17.522 2 12 2z"/></svg>',
 });
 
@@ -342,6 +344,7 @@ export function renderPortalHtml({
       <nav class="bcgov-nav" aria-label="Primary navigation">
         <a href="#downloads">Downloads</a>
         <a href="./dev/">Dev Builds</a>
+        <a href="${escapeHtml(webExplorerURL)}" target="_blank" rel="noopener noreferrer">Web Explorer</a>
         <a href="./r/">R Companion Package</a>
         <a href="#migration">Migrating from VPro 64</a>
         <a href="#installation">Checksum &amp; Setup</a>
@@ -540,6 +543,26 @@ export function renderPortalHtml({
                 ${renderAssetRow('dl-linux-arm64-rpm', 'Fedora / RHEL / openSUSE (.rpm)')}
                 ${renderAssetRow('dl-linux-arm64-tar', 'Portable Archive (.tar.gz)')}
               </div>
+            </div>
+          </div>
+        </div>
+
+        <div id="card-web-explorer" class="card web-explorer-card">
+          <div class="web-explorer-body">
+            <div>
+              <h3>
+                ${ICONS.globe}
+                <span>VPro Web Explorer (Preview)</span>
+                <span class="os-tag">Browser · No Install Needed</span>
+              </h3>
+              <p>Browse published <code>BECMaster</code> plots, interactive BGC maps, vegetation summaries, and site unit tables directly in your browser without installing software. Sign in with your VPro account to check your access level or manage team roles (custodians); use VPro Desktop to edit local project files offline.</p>
+            </div>
+            <div class="web-explorer-actions">
+              <a id="web-explorer-link" class="web-explorer-btn" href="${escapeHtml(webExplorerURL)}" target="_blank" rel="noopener noreferrer">
+                ${ICONS.globe}
+                <span>Open VPro Web Explorer</span>
+              </a>
+              <span class="web-explorer-host mono">vpro.devl.boostao.ca</span>
             </div>
           </div>
         </div>
@@ -794,6 +817,7 @@ sudo dnf install ./vpro-linux-amd64.rpm</pre>
       <div class="footer-links">
         <a href="https://www.for.gov.bc.ca/hre/becweb/" target="_blank" rel="noopener noreferrer">BECWeb Home</a>
         <a href="./dev/">Dev Builds</a>
+        <a href="${escapeHtml(webExplorerURL)}" target="_blank" rel="noopener noreferrer">Web Explorer (Preview)</a>
         <a href="./r/">R Companion Package</a>
         <a href="#data-use-agreement">Data Use Agreement</a>
         <a href="#documentation">LMH25 (2023) Reference</a>
@@ -921,6 +945,7 @@ export function renderDevPortalHtml({
       <nav class="bcgov-nav" aria-label="Primary navigation">
         <a href="../#downloads">Downloads</a>
         <a href="./" class="is-current" aria-current="page">Dev Builds</a>
+        <a href="${escapeHtml(webExplorerURL)}" target="_blank" rel="noopener noreferrer">Web Explorer</a>
         <a href="../r/">R Companion Package</a>
         <a href="../#migration">Migrating from VPro 64</a>
         <a href="../#installation">Checksum &amp; Setup</a>
@@ -956,6 +981,26 @@ export function renderDevPortalHtml({
         <div class="advisory-box">
           <span class="alert-note">Development Build Notice:</span>
           These installers are unsigned pre-release builds meant for test-driving upcoming features. Always test on a copy of your project file—use an <a href="../#downloads">official stable release</a> for production <code>BECMaster</code> work.
+        </div>
+
+        <div id="card-web-explorer-dev" class="card web-explorer-card web-explorer-card-dev">
+          <div class="web-explorer-body">
+            <div>
+              <h3>
+                ${ICONS.globe}
+                <span>VPro Web Explorer (Preview)</span>
+                <span class="os-tag">Browser · No Install Needed</span>
+              </h3>
+              <p>Try the live browser version of VPro alongside these desktop development builds. Explore published <code>BECMaster</code> plots and BGC maps right in your browser, or sign in with your VPro account—the desktop development installers below connect to this same preview account server.</p>
+            </div>
+            <div class="web-explorer-actions">
+              <a id="dev-web-explorer-link" class="web-explorer-btn" href="${escapeHtml(webExplorerURL)}" target="_blank" rel="noopener noreferrer">
+                ${ICONS.globe}
+                <span>Open VPro Web Explorer</span>
+              </a>
+              <span class="web-explorer-host mono">vpro.devl.boostao.ca</span>
+            </div>
+          </div>
         </div>
 
         ${buildsContentHtml}
@@ -1009,6 +1054,7 @@ sudo dnf install ./vpro-linux-amd64.rpm</pre>
       <div class="footer-links">
         <a href="../#downloads">Official Downloads</a>
         <a href="./">Dev Builds</a>
+        <a href="${escapeHtml(webExplorerURL)}" target="_blank" rel="noopener noreferrer">Web Explorer (Preview)</a>
         <a href="../r/">R Companion Package</a>
         <a href="../#documentation">LMH25 (2023) Reference</a>
         <a href="${escapeHtml(repoURL)}" target="_blank" rel="noopener noreferrer">Source Repository</a>
@@ -1056,6 +1102,9 @@ export function validateBuiltAssets({ html, devHtml = '', css, downloadsJs, port
     if (!devHtml.includes('data-vpro-crest="topbar"')) {
       throw new Error('Compiled dev/index.html is missing canonical Shield + Conifer Tree VPro crest SVG.');
     }
+    if (!devHtml.includes('id="card-web-explorer-dev"') || !devHtml.includes(webExplorerURL)) {
+      throw new Error('Compiled dev/index.html is missing VPro Web Explorer (Preview) link.');
+    }
     const devTableCount = (devHtml.match(/<table class="bcgov-table"/g) || []).length;
     const devWrapCount = (devHtml.match(/<div class="table-scroll(?:\s+[^"]*)?">\s*<table class="bcgov-table"/g) || []).length;
     if (devTableCount !== devWrapCount) {
@@ -1079,6 +1128,8 @@ export function validateBuiltAssets({ html, devHtml = '', css, downloadsJs, port
     'card-windows',
     'card-macos',
     'card-linux',
+    'card-web-explorer',
+    'web-explorer-link',
     'channel-btn-stable',
     'channel-btn-preview',
   ];

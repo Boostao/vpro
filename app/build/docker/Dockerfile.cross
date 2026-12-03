@@ -221,6 +221,9 @@ fi
 if [ -n "$GITHUB_SHA" ]; then
     VER_LDFLAGS="${VER_LDFLAGS} -X github.com/boostao/vpro/app/internal/lifecycle.gitCommit=${GITHUB_SHA}"
 fi
+if [ -n "$RELEASE_AUTH_SERVER_URL" ]; then
+    VER_LDFLAGS="${VER_LDFLAGS} -X github.com/boostao/vpro/app/internal/auth.DefaultAuthServerURL=${RELEASE_AUTH_SERVER_URL}"
+fi
 LDFLAGS="-s -w ${VER_LDFLAGS}"
 if [ "$GOOS" = "windows" ]; then
     EXT=".exe"

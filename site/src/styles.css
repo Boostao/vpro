@@ -1291,6 +1291,70 @@ kbd {
   color: var(--vpro-navy);
 }
 
+/* VPro Web Explorer (Preview) Callout Card */
+.web-explorer-card {
+  margin-top: 1.25rem;
+  border-left: 4px solid var(--vpro-forest);
+  background: linear-gradient(90deg, var(--vpro-forest-surface) 0%, var(--vpro-surface) 38%);
+}
+
+.web-explorer-card-dev {
+  margin-top: 0;
+  margin-bottom: 1.5rem;
+}
+
+.web-explorer-body {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem 1.5rem;
+}
+
+.web-explorer-body > div:first-child {
+  flex: 1 1 320px;
+  min-width: 0;
+}
+
+.web-explorer-body p {
+  margin-bottom: 0;
+}
+
+.web-explorer-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.35rem;
+  flex: 0 0 auto;
+}
+
+.web-explorer-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  padding: 0.65rem 1.05rem;
+  border-radius: var(--vpro-radius-sm);
+  background: var(--vpro-navy);
+  color: var(--vpro-surface);
+  font-size: 0.9rem;
+  font-weight: 700;
+  text-decoration: none;
+  border: 1px solid var(--vpro-navy);
+  white-space: nowrap;
+}
+
+.web-explorer-btn:hover {
+  background: var(--vpro-navy-hover);
+  border-color: var(--vpro-navy-hover);
+  color: var(--vpro-surface);
+}
+
+.web-explorer-host {
+  font-size: 0.78rem;
+  color: var(--vpro-ink-secondary);
+}
+
 .two-col-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1380,6 +1444,7 @@ kbd {
   .copy-btn,
   .filter-pill,
   .dev-dl-pill,
+  .web-explorer-btn,
   .bcgov-nav a,
   .download-link {
     min-height: 44px;

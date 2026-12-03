@@ -82,6 +82,7 @@ jobs:
     env:
       RELEASE_VERSION: ${{ needs.plan.outputs.version }}
       RELEASE_BUILD_MODE: ${{ needs.plan.outputs.build_mode }}
+      RELEASE_AUTH_SERVER_URL: https://vpro.devl.boostao.ca
       RELEASE_ARCH: amd64
       GOARCH: amd64
       CGO_ENABLED: '1'
@@ -139,7 +140,7 @@ jobs:
         shell: pwsh
         run: |
           Push-Location app
-          task windows:create:nsis:installer "ARCH=$env:RELEASE_ARCH" CGO_ENABLED=1 INSTALL_SCOPE=user "VERSION=$env:RELEASE_VERSION" "BUILD_MODE=$env:RELEASE_BUILD_MODE"
+          task windows:create:nsis:installer "ARCH=$env:RELEASE_ARCH" CGO_ENABLED=1 INSTALL_SCOPE=user "VERSION=$env:RELEASE_VERSION" "BUILD_MODE=$env:RELEASE_BUILD_MODE" "AUTH_SERVER_URL=$env:RELEASE_AUTH_SERVER_URL"
           $taskExit = $LASTEXITCODE
           Pop-Location
           if ($taskExit -ne 0) { throw "Windows dev build/NSIS packaging failed" }
@@ -161,6 +162,7 @@ jobs:
     env:
       RELEASE_VERSION: ${{ needs.plan.outputs.version }}
       RELEASE_BUILD_MODE: ${{ needs.plan.outputs.build_mode }}
+      RELEASE_AUTH_SERVER_URL: https://vpro.devl.boostao.ca
       RELEASE_ARCH: amd64
       GOARCH: amd64
       CGO_ENABLED: '1'
@@ -218,7 +220,7 @@ jobs:
       - name: Build native x64 deb and rpm
         run: |
           set -euo pipefail
-          (cd app && task linux:create:deb linux:create:rpm "ARCH=$RELEASE_ARCH" "VERSION=$RELEASE_VERSION" "BUILD_MODE=$RELEASE_BUILD_MODE")
+          (cd app && task linux:create:deb linux:create:rpm "ARCH=$RELEASE_ARCH" "VERSION=$RELEASE_VERSION" "BUILD_MODE=$RELEASE_BUILD_MODE" "AUTH_SERVER_URL=$RELEASE_AUTH_SERVER_URL")
           python scripts/release.py dev-package linux
       - uses: actions/upload-artifact@v7
         with:
@@ -298,7 +300,7 @@ jobs:
     needs: [plan, publish-dev]
     if: ${{ !failure() && !cancelled() && needs.plan.outputs.should_build == 'true' && needs.publish-dev.result == 'success' }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 35
     concurrency:
       group: 'pages'
       cancel-in-progress: false
