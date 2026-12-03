@@ -16,14 +16,16 @@ import (
 
 const (
 	authSessionFileName = "auth_session.json"
+	machineIDFileName   = "machine_id"
 	authSessionVersion  = 1
 )
 
 var (
-	bearerTokenPattern = regexp.MustCompile(`(?i)(bearer\s+)([^\s"',;]+)`)
-	jwtTokenPattern    = regexp.MustCompile(`\beyJ[A-Za-z0-9_-]{6,}\.[A-Za-z0-9_-]{6,}\.[A-Za-z0-9_-]{6,}\b`)
-	kvSecretPattern    = regexp.MustCompile(`(?i)("?(?:access_token|accessToken|refresh_token|refreshToken|id_token|idToken|client_secret|clientSecret|password|new_password|newPassword|reset_code|resetCode|authorization)"?\s*[:=]\s*)([^\s"',;&}]+|"[^"]*"|'[^']*')`)
-	pgDSNPattern       = regexp.MustCompile(`(?i)postgres(?:ql)?://[^\s"']+`)
+	vproMachineIDNamespace = uuid.MustParse("8d5c9a40-4e3f-4c92-9b1a-7e30f5a0b2c1")
+	bearerTokenPattern     = regexp.MustCompile(`(?i)(bearer\s+)([^\s"',;]+)`)
+	jwtTokenPattern        = regexp.MustCompile(`\beyJ[A-Za-z0-9_-]{6,}\.[A-Za-z0-9_-]{6,}\.[A-Za-z0-9_-]{6,}\b`)
+	kvSecretPattern        = regexp.MustCompile(`(?i)("?(?:access_token|accessToken|refresh_token|refreshToken|id_token|idToken|client_secret|clientSecret|password|new_password|newPassword|reset_code|resetCode|authorization)"?\s*[:=]\s*)([^\s"',;&}]+|"[^"]*"|'[^']*')`)
+	pgDSNPattern           = regexp.MustCompile(`(?i)postgres(?:ql)?://[^\s"']+`)
 )
 
 // StoredSession represents the persisted one-time machine identity and cached verified
@@ -138,6 +140,46 @@ func (m *Manager) sessionFilePath() (string, error) {
 	return filepath.Join(dir, authSessionFileName), nil
 }
 
+func (m *Manager) machineIDFilePath() (string, error) {
+	dir, err := resolveConfigDir(m.configDir)
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(dir, machineIDFileName), nil
+}
+
+func (m *Manager) getOSMachineID() string {
+	if m != nil && m.osMachineIDFunc != nil {
+		return strings.TrimSpace(m.osMachineIDFunc())
+	}
+	return readOSMachineID()
+}
+
+// loadOrCreateLocalMachineIDLocked derives a stable local machine identity bound to BOTH a
+// per-configDir 0600 seed file outside auth_session.json and the OS machine ID (when available).
+// Copying auth_session.json verbatim to another configDir or machine yields a different ID.
+func (m *Manager) loadOrCreateLocalMachineIDLocked() (string, error) {
+	if strings.TrimSpace(m.localMachineID) != "" {
+		return m.localMachineID, nil
+	}
+	path, err := m.machineIDFilePath()
+	if err != nil {
+		return "", err
+	}
+	var seed string
+	if raw, rErr := os.ReadFile(path); rErr == nil {
+		seed = strings.TrimSpace(string(raw))
+	}
+	if seed == "" {
+		seed = uuid.NewString()
+		_ = writeFileAtomic0600(path, []byte(seed+"\n"))
+	}
+	osID := m.getOSMachineID()
+	derived := uuid.NewSHA1(vproMachineIDNamespace, []byte("vpro-machine-v1\x00"+osID+"\x00"+seed)).String()
+	m.localMachineID = derived
+	return derived, nil
+}
+
 func writeFileAtomic0600(path string, data []byte) error {
 	dir := filepath.Dir(path)
 	if err := os.MkdirAll(dir, 0o700); err != nil {
@@ -177,10 +219,15 @@ func writeFileAtomic0600(path string, data []byte) error {
 	return nil
 }
 
-// loadStoredSessionLocked reads <configDir>/auth_session.json if present and ensures a stable MachineID.
+// loadStoredSessionLocked reads <configDir>/auth_session.json if present and binds it to the
+// local machine identity stored outside auth_session.json.
 func (m *Manager) loadStoredSessionLocked() (StoredSession, error) {
 	if m.loaded {
 		return m.session, nil
+	}
+	localMachineID, err := m.loadOrCreateLocalMachineIDLocked()
+	if err != nil {
+		return StoredSession{}, err
 	}
 	path, err := m.sessionFilePath()
 	if err != nil {
@@ -191,7 +238,7 @@ func (m *Manager) loadStoredSessionLocked() (StoredSession, error) {
 		if errors.Is(err, os.ErrNotExist) {
 			sess := StoredSession{
 				Version:   authSessionVersion,
-				MachineID: uuid.NewString(),
+				MachineID: localMachineID,
 			}
 			m.session = sess
 			m.loaded = true
@@ -201,18 +248,17 @@ func (m *Manager) loadStoredSessionLocked() (StoredSession, error) {
 	}
 	var sess StoredSession
 	if err := json.Unmarshal(raw, &sess); err != nil {
-		// Corrupted session file fails closed (unsigned) while preserving a fresh MachineID.
+		// Corrupted session file fails closed (unsigned) while preserving local MachineID.
 		sess = StoredSession{
 			Version:   authSessionVersion,
-			MachineID: uuid.NewString(),
+			MachineID: localMachineID,
 		}
 		m.session = sess
 		m.loaded = true
 		return sess, nil
 	}
-	if strings.TrimSpace(sess.MachineID) == "" {
-		sess.MachineID = uuid.NewString()
-	}
+	// Never trust machineId from auth_session.json; always bind to the local machine identity.
+	sess.MachineID = localMachineID
 	if sess.Version == 0 {
 		sess.Version = authSessionVersion
 	}
@@ -221,11 +267,22 @@ func (m *Manager) loadStoredSessionLocked() (StoredSession, error) {
 		if sess.Role == "" {
 			sess.Role = RoleViewer
 		}
-		// Never trust a persisted dev-evaluation session in production builds or when OIDC is configured.
-		if sess.IsDevEvaluation && !m.devFallbackAvailableLocked() {
-			sess = StoredSession{
-				Version:   authSessionVersion,
-				MachineID: sess.MachineID,
+		if sess.IsDevEvaluation {
+			// Never trust a persisted dev-evaluation session in production builds or when OIDC is configured.
+			if !m.devFallbackAvailableLocked() {
+				sess = StoredSession{
+					Version:   authSessionVersion,
+					MachineID: localMachineID,
+				}
+			}
+		} else if sess.IdentityProvider != IdentityProviderVProAccount {
+			// Legacy OIDC sessions require configured OIDC and a persisted ID token;
+			// otherwise fail closed so tampering identityProvider cannot bypass Ed25519 verification.
+			if !m.oidcConfiguredLocked() || strings.TrimSpace(sess.IDToken) == "" {
+				sess = StoredSession{
+					Version:   authSessionVersion,
+					MachineID: localMachineID,
+				}
 			}
 		}
 	}
@@ -235,9 +292,11 @@ func (m *Manager) loadStoredSessionLocked() (StoredSession, error) {
 }
 
 func (m *Manager) persistStoredSessionLocked(sess StoredSession) error {
-	if strings.TrimSpace(sess.MachineID) == "" {
-		sess.MachineID = uuid.NewString()
+	localMachineID, err := m.loadOrCreateLocalMachineIDLocked()
+	if err != nil {
+		return err
 	}
+	sess.MachineID = localMachineID
 	sess.Version = authSessionVersion
 	path, err := m.sessionFilePath()
 	if err != nil {
@@ -253,6 +312,7 @@ func (m *Manager) persistStoredSessionLocked(sess StoredSession) error {
 	}
 	m.session = sess
 	m.loaded = true
+	m.verifiedCache = vproVerifiedCache{}
 	return nil
 }
 
@@ -267,10 +327,6 @@ func (m *Manager) buildSummaryLocked(sess StoredSession, offlineMode bool) Sessi
 	if rawRoles == nil {
 		rawRoles = []string{}
 	}
-	authServerURL := strings.TrimRight(strings.TrimSpace(sess.AuthServerURL), "/")
-	if authServerURL == "" {
-		authServerURL = m.ResolveAuthServerURL()
-	}
 	return SessionSummary{
 		SignedIn:               sess.SignedIn,
 		MachineID:              sess.MachineID,
@@ -281,7 +337,7 @@ func (m *Manager) buildSummaryLocked(sess StoredSession, offlineMode bool) Sessi
 		RawRoles:               rawRoles,
 		IdentityProvider:       sess.IdentityProvider,
 		Issuer:                 sess.Issuer,
-		AuthServerURL:          authServerURL,
+		AuthServerURL:          m.ResolveAuthServerURL(),
 		SignedInAt:             sess.SignedInAt,
 		VerifiedAt:             sess.VerifiedAt,
 		TokenExpiresAt:         sess.TokenExpiresAt,

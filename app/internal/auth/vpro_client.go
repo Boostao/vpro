@@ -28,12 +28,31 @@ const (
 	minAccountPasswordLen    = 10
 	maxVProAuthResponseBytes = 1 << 20 // 1 MiB
 	bestEffortLogoutTimeout  = 3 * time.Second
+	offlineRefreshBackoff    = 20 * time.Second
 )
 
 // DefaultAuthServerURL is the default central VPro account server base URL.
 // Override at build time via -ldflags "-X github.com/boostao/vpro/app/internal/auth.DefaultAuthServerURL=https://vpro.devl.boostao.ca"
 // or at runtime via the VPRO_AUTH_BASE_URL environment variable.
 var DefaultAuthServerURL = "https://vpro.boostao.ca"
+
+// DefaultAuthPublicKey optionally pins the central VPro auth server's base64 Ed25519 public key
+// at build time (overridable via VPRO_AUTH_PUBLIC_KEY). When non-empty, local JWT verification
+// rejects any token signed by a different key even if auth_session.json is modified on disk.
+var DefaultAuthPublicKey = ""
+
+type vproVerifiedCache struct {
+	valid             bool
+	accessToken       string
+	storedPubKey      string
+	pinnedPubKey      string
+	machineID         string
+	sessAuthServerURL string
+	configuredURL     string
+	issuedAt          time.Time
+	offlineExp        time.Time
+	session           StoredSession
+}
 
 var (
 	// ErrAccountAuthNotConfigured is returned when VPro account auth is explicitly disabled/unconfigured.
@@ -150,6 +169,35 @@ func (m *Manager) AccountAuthConfigured() bool {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	return m.accountAuthConfiguredLocked()
+}
+
+// ResolveAuthPublicKey returns the optionally pinned Ed25519 public key from VPRO_AUTH_PUBLIC_KEY
+// or the build-time DefaultAuthPublicKey variable. Empty means accept the configured server's key.
+func (m *Manager) ResolveAuthPublicKey() string {
+	if m != nil {
+		if raw := m.env("VPRO_AUTH_PUBLIC_KEY"); raw != "" {
+			return raw
+		}
+	}
+	return strings.TrimSpace(DefaultAuthPublicKey)
+}
+
+func normalizeAuthServerURL(raw string) (string, bool) {
+	trimmed := strings.TrimRight(strings.TrimSpace(raw), "/")
+	if trimmed == "" {
+		return "", false
+	}
+	u, err := url.Parse(trimmed)
+	if err != nil || u.Scheme == "" || u.Host == "" {
+		return "", false
+	}
+	return strings.ToLower(u.Scheme) + "://" + strings.ToLower(u.Host) + strings.TrimRight(u.Path, "/"), true
+}
+
+func authServerURLMatches(sessURL, configuredURL string) bool {
+	a, okA := normalizeAuthServerURL(sessURL)
+	b, okB := normalizeAuthServerURL(configuredURL)
+	return okA && okB && a == b
 }
 
 // DecodeEd25519PublicKey decodes a base64-encoded 32-byte Ed25519 public key.
@@ -368,6 +416,10 @@ func (m *Manager) doVProAuthJSON(
 	}
 
 	endpoint := strings.TrimRight(baseURL, "/") + path
+	baseParsed, err := url.Parse(strings.TrimRight(baseURL, "/"))
+	if err != nil || baseParsed.Scheme == "" || baseParsed.Host == "" {
+		return errors.New("invalid VPro account server URL")
+	}
 	req, err := http.NewRequestWithContext(ctx, method, endpoint, bodyReader)
 	if err != nil {
 		return wrapRedactedAuthError("build VPro account request", err, secrets...)
@@ -380,7 +432,28 @@ func (m *Manager) doVProAuthJSON(
 		req.Header.Set("Authorization", "Bearer "+bearerToken)
 	}
 
-	resp, err := m.httpClient.Do(req)
+	// Shallow copy m.httpClient to enforce same-origin redirect rejection so a 307/308
+	// can never forward passwords, reset codes, refresh tokens, or bearer JWTs off-origin.
+	var client http.Client
+	if m.httpClient != nil {
+		client = *m.httpClient
+	} else {
+		client = http.Client{Timeout: defaultHTTPTimeout}
+	}
+	client.CheckRedirect = func(nextReq *http.Request, via []*http.Request) error {
+		if len(via) >= 5 {
+			return errors.New("too many redirects")
+		}
+		if err := requireHTTPSOrLoopback(nextReq.URL.String()); err != nil {
+			return err
+		}
+		if !strings.EqualFold(nextReq.URL.Scheme, baseParsed.Scheme) || !strings.EqualFold(nextReq.URL.Host, baseParsed.Host) {
+			return errors.New("refusing cross-origin redirect from VPro account server")
+		}
+		return nil
+	}
+
+	resp, err := client.Do(req)
 	if err != nil {
 		return wrapRedactedAuthError("contact VPro account server", err, secrets...)
 	}
@@ -463,6 +536,17 @@ func (m *Manager) buildVerifiedVProSession(
 		return StoredSession{}, wrapRedactedAuthError("invalid VPro account signing key", err, secrets...)
 	}
 	canonicalPubKey := base64.StdEncoding.EncodeToString(pubKey)
+	if pinnedRaw := m.ResolveAuthPublicKey(); pinnedRaw != "" {
+		pinnedKey, pErr := DecodeEd25519PublicKey(pinnedRaw)
+		if pErr != nil {
+			return StoredSession{}, errors.New("configured VPRO_AUTH_PUBLIC_KEY is invalid")
+		}
+		canonicalPinned := base64.StdEncoding.EncodeToString(pinnedKey)
+		if subtle.ConstantTimeCompare([]byte(canonicalPubKey), []byte(canonicalPinned)) != 1 {
+			return StoredSession{}, errors.New("VPro account server signing key does not match pinned public key")
+		}
+		canonicalPubKey = canonicalPinned
+	}
 
 	nowTime := m.now()
 	claims, err := VerifyVProEd25519JWT(authResp.AccessToken, canonicalPubKey, machineID, nowTime, false)
@@ -514,20 +598,74 @@ func (m *Manager) buildVerifiedVProSession(
 }
 
 // verifyCachedVProSessionLocked validates a locally persisted VPro account session offline
-// using its Ed25519 signature, MachineID binding, and offline_exp claim, returning a session
-// populated from the cryptographically verified JWT claims.
+// using its Ed25519 signature, authoritative configured AuthServerURL, local MachineID binding,
+// optional pinned public key, and offline_exp claim, returning a session populated from the
+// cryptographically verified JWT claims.
 func (m *Manager) verifyCachedVProSessionLocked(sess StoredSession) (StoredSession, bool) {
 	if !sess.SignedIn || sess.IdentityProvider != IdentityProviderVProAccount {
 		return StoredSession{}, false
 	}
-	if strings.TrimSpace(sess.AccessToken) == "" || strings.TrimSpace(sess.AuthPublicKey) == "" || strings.TrimSpace(sess.MachineID) == "" {
+	configuredURL := m.ResolveAuthServerURL()
+	if configuredURL == "" {
 		return StoredSession{}, false
 	}
-	claims, err := VerifyVProEd25519JWT(sess.AccessToken, sess.AuthPublicKey, sess.MachineID, m.now(), true)
+	localMID := strings.TrimSpace(m.localMachineID)
+	if localMID == "" {
+		localMID = strings.TrimSpace(sess.MachineID)
+	}
+	if strings.TrimSpace(sess.AccessToken) == "" || localMID == "" {
+		return StoredSession{}, false
+	}
+	pinnedRaw := m.ResolveAuthPublicKey()
+	now := m.now()
+
+	// Fast memoized hit (~100 ns, 0 allocs): all security invariants (Ed25519 signature,
+	// authoritative AuthServerURL match, pinned public key, and local MachineID) were verified
+	// for these exact inputs; re-check only live clock bounds.
+	if m.verifiedCache.valid &&
+		m.verifiedCache.accessToken == sess.AccessToken &&
+		m.verifiedCache.storedPubKey == sess.AuthPublicKey &&
+		m.verifiedCache.pinnedPubKey == pinnedRaw &&
+		m.verifiedCache.machineID == localMID &&
+		m.verifiedCache.sessAuthServerURL == sess.AuthServerURL &&
+		m.verifiedCache.configuredURL == configuredURL {
+		if !m.verifiedCache.issuedAt.IsZero() && m.verifiedCache.issuedAt.After(now.Add(5*time.Minute)) {
+			return StoredSession{}, false
+		}
+		if !now.Before(m.verifiedCache.offlineExp.Add(jwtClockSkew)) {
+			return StoredSession{}, false
+		}
+		return m.verifiedCache.session, true
+	}
+
+	if strings.TrimSpace(sess.AuthServerURL) != "" && !authServerURLMatches(sess.AuthServerURL, configuredURL) {
+		return StoredSession{}, false
+	}
+	pubKeyToUse := strings.TrimSpace(sess.AuthPublicKey)
+	if pinnedRaw != "" {
+		pinnedKey, err := DecodeEd25519PublicKey(pinnedRaw)
+		if err != nil {
+			return StoredSession{}, false
+		}
+		canonicalPinned := base64.StdEncoding.EncodeToString(pinnedKey)
+		if pubKeyToUse != "" {
+			if storedKey, sErr := DecodeEd25519PublicKey(pubKeyToUse); sErr != nil ||
+				subtle.ConstantTimeCompare([]byte(base64.StdEncoding.EncodeToString(storedKey)), []byte(canonicalPinned)) != 1 {
+				return StoredSession{}, false
+			}
+		}
+		pubKeyToUse = canonicalPinned
+	}
+	if pubKeyToUse == "" {
+		return StoredSession{}, false
+	}
+
+	claims, err := VerifyVProEd25519JWT(sess.AccessToken, pubKeyToUse, localMID, now, true)
 	if err != nil {
 		return StoredSession{}, false
 	}
 	verified := sess
+	verified.MachineID = localMID
 	verified.Issuer = claims.Issuer
 	verified.Subject = claims.Subject
 	verified.UserID = claims.Subject
@@ -543,6 +681,18 @@ func (m *Manager) verifyCachedVProSessionLocked(sess StoredSession) (StoredSessi
 	}
 	verified.TokenExpiresAt = claims.ExpiresAt.Format(time.RFC3339)
 	verified.OfflineExpiresAt = claims.OfflineExpiresAt.Format(time.RFC3339)
+	m.verifiedCache = vproVerifiedCache{
+		valid:             true,
+		accessToken:       sess.AccessToken,
+		storedPubKey:      sess.AuthPublicKey,
+		pinnedPubKey:      pinnedRaw,
+		machineID:         localMID,
+		sessAuthServerURL: sess.AuthServerURL,
+		configuredURL:     configuredURL,
+		issuedAt:          claims.IssuedAt,
+		offlineExp:        claims.OfflineExpiresAt,
+		session:           verified,
+	}
 	return verified, true
 }
 
@@ -554,16 +704,64 @@ func (m *Manager) clearSessionLocked(machineID string) SessionSummary {
 	_ = m.persistStoredSessionLocked(cleared)
 	m.sessionGen++
 	m.offlineMode = false
+	m.lastOfflineErrAt = time.Time{}
 	return m.buildSummaryLocked(cleared, false)
 }
 
-func (m *Manager) getVProAccountSession(ctx context.Context, sess StoredSession, startGen uint64) (SessionSummary, error) {
-	baseURL := strings.TrimRight(strings.TrimSpace(sess.AuthServerURL), "/")
-	if baseURL == "" {
-		baseURL = m.ResolveAuthServerURL()
-	}
+func (m *Manager) getVProAccountSession(ctx context.Context, startGen uint64) (SessionSummary, error) {
+	// Serialize concurrent VPro refresh calls so single-use rotated refresh tokens are never replayed.
+	// m.mu is NEVER held across network I/O or while waiting on m.refreshMu.
+	m.refreshMu.Lock()
+	defer m.refreshMu.Unlock()
 
-	if strings.TrimSpace(sess.RefreshToken) != "" && baseURL != "" {
+	m.mu.Lock()
+	sess, err := m.loadStoredSessionLocked()
+	if err != nil {
+		m.mu.Unlock()
+		return SessionSummary{}, err
+	}
+	if m.sessionGen != startGen || !sess.SignedIn || sess.IsDevEvaluation || sess.IdentityProvider != IdentityProviderVProAccount {
+		summary := m.verifiedSummaryLocked(sess, m.offlineMode)
+		m.mu.Unlock()
+		return summary, nil
+	}
+	localMID := sess.MachineID
+	configuredURL := m.ResolveAuthServerURL()
+	if configuredURL == "" || (strings.TrimSpace(sess.AuthServerURL) != "" && !authServerURLMatches(sess.AuthServerURL, configuredURL)) {
+		// Authoritative server URL is disabled or does not match the persisted session's origin:
+		// fail closed without sending tokens to any server.
+		m.offlineMode = false
+		summary := m.buildSummaryLocked(StoredSession{
+			Version:   authSessionVersion,
+			MachineID: localMID,
+		}, false)
+		m.mu.Unlock()
+		return summary, nil
+	}
+	// Short-circuit repeated offline/captive-portal 5s hangs right after a transport/timeout failure.
+	// Only active after a network error (cleared on online success), so online role/status updates stay immediate.
+	if !m.lastOfflineErrAt.IsZero() {
+		elapsed := m.now().Sub(m.lastOfflineErrAt)
+		if elapsed >= 0 && elapsed < offlineRefreshBackoff {
+			verified, ok := m.verifyCachedVProSessionLocked(sess)
+			if !ok {
+				summary := m.clearSessionLocked(localMID)
+				m.mu.Unlock()
+				return summary, nil
+			}
+			m.session = verified
+			m.offlineMode = true
+			summary := m.buildSummaryLocked(verified, true)
+			m.mu.Unlock()
+			return summary, nil
+		}
+	}
+	refreshToken := strings.TrimSpace(sess.RefreshToken)
+	accessToken := sess.AccessToken
+	signedInAt := sess.SignedInAt
+	m.mu.Unlock()
+
+	if refreshToken != "" {
 		refCtx, cancel := context.WithTimeout(ctx, silentRefreshTimeout)
 		defer cancel()
 
@@ -571,33 +769,32 @@ func (m *Manager) getVProAccountSession(ctx context.Context, sess StoredSession,
 		refErr := m.doVProAuthJSON(
 			refCtx,
 			http.MethodPost,
-			baseURL,
+			configuredURL,
 			"/api/auth/refresh",
 			"",
 			map[string]string{
-				"refreshToken": sess.RefreshToken,
-				"machineId":    sess.MachineID,
+				"refreshToken": refreshToken,
+				"machineId":    localMID,
 			},
 			&authResp,
-			sess.RefreshToken,
-			sess.AccessToken,
+			refreshToken,
+			accessToken,
 		)
 		if refErr == nil {
-			prevSignedIn := sess.SignedInAt
 			verified, buildErr := m.buildVerifiedVProSession(
 				refCtx,
-				baseURL,
-				sess.MachineID,
-				prevSignedIn,
-				sess.RefreshToken,
+				configuredURL,
+				localMID,
+				signedInAt,
+				refreshToken,
 				authResp,
-				sess.RefreshToken,
-				sess.AccessToken,
+				refreshToken,
+				accessToken,
 			)
 			if buildErr == nil {
 				m.mu.Lock()
 				if m.sessionGen != startGen {
-					summary := m.buildSummaryLocked(m.session, m.offlineMode)
+					summary := m.verifiedSummaryLocked(m.session, m.offlineMode)
 					m.mu.Unlock()
 					return summary, nil
 				}
@@ -605,7 +802,9 @@ func (m *Manager) getVProAccountSession(ctx context.Context, sess StoredSession,
 					m.mu.Unlock()
 					return SessionSummary{}, pErr
 				}
+				m.sessionGen++
 				m.offlineMode = false
+				m.lastOfflineErrAt = time.Time{}
 				summary := m.buildSummaryLocked(verified, false)
 				m.mu.Unlock()
 				return summary, nil
@@ -617,25 +816,26 @@ func (m *Manager) getVProAccountSession(ctx context.Context, sess StoredSession,
 		if errors.Is(refErr, ErrTokenRevoked) || (errors.As(refErr, &apiErr) && apiErr.isRevokedOrUnauthorized()) {
 			m.mu.Lock()
 			if m.sessionGen != startGen {
-				summary := m.buildSummaryLocked(m.session, m.offlineMode)
+				summary := m.verifiedSummaryLocked(m.session, m.offlineMode)
 				m.mu.Unlock()
 				return summary, nil
 			}
-			summary := m.clearSessionLocked(sess.MachineID)
+			summary := m.clearSessionLocked(localMID)
 			m.mu.Unlock()
 			return summary, nil
 		}
 	}
 
-	// Offline / network-unreachable fallback: verify local Ed25519 JWT signature + offline_exp + MachineID.
+	// Offline / network-unreachable fallback: verify local Ed25519 JWT signature + offline_exp + local MachineID.
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if m.sessionGen != startGen {
-		return m.buildSummaryLocked(m.session, m.offlineMode), nil
+		return m.verifiedSummaryLocked(m.session, m.offlineMode), nil
 	}
+	m.lastOfflineErrAt = m.now()
 	verified, ok := m.verifyCachedVProSessionLocked(m.session)
 	if !ok {
-		return m.clearSessionLocked(sess.MachineID), nil
+		return m.clearSessionLocked(localMID), nil
 	}
 	m.session = verified
 	m.offlineMode = true
@@ -737,6 +937,7 @@ func (m *Manager) RegisterAccount(ctx context.Context, email, displayName, passw
 	}
 	m.sessionGen++
 	m.offlineMode = false
+	m.lastOfflineErrAt = time.Time{}
 	return m.buildSummaryLocked(verified, false), nil
 }
 
@@ -803,6 +1004,7 @@ func (m *Manager) SignInWithPassword(ctx context.Context, email, password string
 	}
 	m.sessionGen++
 	m.offlineMode = false
+	m.lastOfflineErrAt = time.Time{}
 	return m.buildSummaryLocked(verified, false), nil
 }
 
@@ -915,6 +1117,7 @@ func (m *Manager) ConfirmPasswordReset(ctx context.Context, email, code, newPass
 	}
 	m.sessionGen++
 	m.offlineMode = false
+	m.lastOfflineErrAt = time.Time{}
 	return m.buildSummaryLocked(verified, false), nil
 }
 
@@ -929,76 +1132,120 @@ func (m *Manager) vproAccessTokenNeedsRefresh(sess StoredSession) bool {
 	return !m.now().Add(refreshSkewWindow).Before(exp)
 }
 
-func (m *Manager) refreshVProTokenForAdmin(ctx context.Context, baseURL string, sess StoredSession, startGen uint64) (string, error) {
-	if strings.TrimSpace(sess.RefreshToken) == "" {
-		return "", errors.New("your sign-in session has expired; please sign in again")
+func (m *Manager) refreshVProTokenForAdmin(ctx context.Context, baseURL string, startGen uint64) (string, uint64, error) {
+	m.refreshMu.Lock()
+	defer m.refreshMu.Unlock()
+
+	m.mu.Lock()
+	sess, err := m.loadStoredSessionLocked()
+	if err != nil {
+		m.mu.Unlock()
+		return "", 0, err
+	}
+	if m.sessionGen != startGen {
+		// Another goroutine already refreshed (or signed out) while we waited on refreshMu.
+		gen := m.sessionGen
+		if !sess.SignedIn || sess.IdentityProvider != IdentityProviderVProAccount || strings.TrimSpace(sess.AccessToken) == "" {
+			m.mu.Unlock()
+			return "", gen, errors.New("your sign-in session expired or was revoked; please sign in again")
+		}
+		verified, ok := m.verifyCachedVProSessionLocked(sess)
+		m.mu.Unlock()
+		if !ok {
+			return "", gen, errors.New("your sign-in session could not be verified; please sign in again")
+		}
+		if !RoleCanManageUsers(verified.Role) {
+			return "", gen, errors.New("direct edit and administrator access is required to manage users")
+		}
+		return verified.AccessToken, gen, nil
+	}
+	localMID := sess.MachineID
+	refreshToken := strings.TrimSpace(sess.RefreshToken)
+	accessToken := sess.AccessToken
+	signedInAt := sess.SignedInAt
+	m.mu.Unlock()
+
+	if refreshToken == "" {
+		return "", startGen, errors.New("your sign-in session has expired; please sign in again")
 	}
 	var authResp AuthResponse
-	err := m.doVProAuthJSON(
+	err = m.doVProAuthJSON(
 		ctx,
 		http.MethodPost,
 		baseURL,
 		"/api/auth/refresh",
 		"",
 		map[string]string{
-			"refreshToken": sess.RefreshToken,
-			"machineId":    sess.MachineID,
+			"refreshToken": refreshToken,
+			"machineId":    localMID,
 		},
 		&authResp,
-		sess.RefreshToken,
-		sess.AccessToken,
+		refreshToken,
+		accessToken,
 	)
 	if err != nil {
 		var apiErr *vproAPIError
 		if errors.As(err, &apiErr) && apiErr.isRevokedOrUnauthorized() {
 			m.mu.Lock()
 			if m.sessionGen == startGen {
-				m.clearSessionLocked(sess.MachineID)
+				m.clearSessionLocked(localMID)
 			}
+			gen := m.sessionGen
 			m.mu.Unlock()
-			return "", errors.New("your sign-in session expired or was revoked; please sign in again")
+			return "", gen, errors.New("your sign-in session expired or was revoked; please sign in again")
 		}
-		return "", err
+		return "", startGen, err
 	}
-	verified, err := m.buildVerifiedVProSession(ctx, baseURL, sess.MachineID, sess.SignedInAt, sess.RefreshToken, authResp, sess.RefreshToken, sess.AccessToken)
+	verified, err := m.buildVerifiedVProSession(ctx, baseURL, localMID, signedInAt, refreshToken, authResp, refreshToken, accessToken)
 	if err != nil {
 		if errors.Is(err, ErrTokenRevoked) {
 			m.mu.Lock()
 			if m.sessionGen == startGen {
-				m.clearSessionLocked(sess.MachineID)
+				m.clearSessionLocked(localMID)
 			}
+			gen := m.sessionGen
 			m.mu.Unlock()
-			return "", errors.New("your account has been disabled; please contact an administrator")
+			return "", gen, errors.New("your account has been disabled; please contact an administrator")
 		}
-		return "", err
+		return "", startGen, err
 	}
 	if !RoleCanManageUsers(verified.Role) {
 		m.mu.Lock()
 		if m.sessionGen == startGen {
 			_ = m.persistStoredSessionLocked(verified)
+			m.sessionGen++
 			m.offlineMode = false
 		}
+		gen := m.sessionGen
 		m.mu.Unlock()
-		return "", errors.New("direct edit and administrator access is required to manage users")
+		return "", gen, errors.New("direct edit and administrator access is required to manage users")
 	}
 	m.mu.Lock()
 	if m.sessionGen == startGen {
 		_ = m.persistStoredSessionLocked(verified)
+		m.sessionGen++
 		m.offlineMode = false
+		m.lastOfflineErrAt = time.Time{}
 	}
+	gen := m.sessionGen
 	m.mu.Unlock()
-	return verified.AccessToken, nil
+	return verified.AccessToken, gen, nil
 }
 
 func (m *Manager) doVProAdminJSON(ctx context.Context, method, path string, reqBody, respOut any) error {
+	baseURL, err := m.resolveRequiredAuthServerURL("")
+	if err != nil {
+		return err
+	}
+
 	m.mu.Lock()
 	sess, err := m.loadStoredSessionLocked()
 	startGen := m.sessionGen
-	var verifiedVerified bool
+	var verifiedCached bool
 	if err == nil && sess.SignedIn && sess.IdentityProvider == IdentityProviderVProAccount {
 		if verified, ok := m.verifyCachedVProSessionLocked(sess); ok {
 			sess = verified
-			verifiedVerified = true
+			verifiedCached = true
 		}
 	}
 	m.mu.Unlock()
@@ -1011,23 +1258,23 @@ func (m *Manager) doVProAdminJSON(ctx context.Context, method, path string, reqB
 	if sess.IdentityProvider != IdentityProviderVProAccount || strings.TrimSpace(sess.AccessToken) == "" {
 		return errors.New("user management requires signing in with a VPro account")
 	}
-	if !verifiedVerified && strings.TrimSpace(sess.RefreshToken) == "" {
+	if strings.TrimSpace(sess.AuthServerURL) != "" && !authServerURLMatches(sess.AuthServerURL, baseURL) {
+		return errors.New("your saved sign-in session belongs to a different VPro server; please sign in again")
+	}
+	if !verifiedCached && strings.TrimSpace(sess.RefreshToken) == "" {
 		return errors.New("your sign-in session could not be verified; please sign in again")
 	}
-	if verifiedVerified && !RoleCanManageUsers(sess.Role) {
+	if verifiedCached && !RoleCanManageUsers(sess.Role) {
 		return errors.New("direct edit and administrator access is required to manage users")
-	}
-
-	baseURL, err := m.resolveRequiredAuthServerURL(sess.AuthServerURL)
-	if err != nil {
-		return err
 	}
 
 	accessToken := sess.AccessToken
 	refreshed := false
+	currentGen := startGen
 	if m.vproAccessTokenNeedsRefresh(sess) && strings.TrimSpace(sess.RefreshToken) != "" {
-		if freshToken, rErr := m.refreshVProTokenForAdmin(ctx, baseURL, sess, startGen); rErr == nil {
+		if freshToken, nextGen, rErr := m.refreshVProTokenForAdmin(ctx, baseURL, currentGen); rErr == nil {
 			accessToken = freshToken
+			currentGen = nextGen
 			refreshed = true
 		} else {
 			return rErr
@@ -1043,14 +1290,14 @@ func (m *Manager) doVProAdminJSON(ctx context.Context, method, path string, reqB
 	if errors.As(err, &apiErr) {
 		if strings.EqualFold(apiErr.Code, "account_disabled") {
 			m.mu.Lock()
-			if m.sessionGen == startGen {
+			if m.sessionGen == currentGen {
 				m.clearSessionLocked(sess.MachineID)
 			}
 			m.mu.Unlock()
 			return err
 		}
 		if apiErr.StatusCode == http.StatusUnauthorized && !refreshed && strings.TrimSpace(sess.RefreshToken) != "" {
-			freshToken, rErr := m.refreshVProTokenForAdmin(ctx, baseURL, sess, startGen)
+			freshToken, _, rErr := m.refreshVProTokenForAdmin(ctx, baseURL, currentGen)
 			if rErr != nil {
 				return rErr
 			}

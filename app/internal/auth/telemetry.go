@@ -155,12 +155,27 @@ func (m *Manager) EnsureMachineEnrollment(ctx context.Context, appVersion string
 	}
 
 	m.telemetryMu.Lock()
+	if m.enrolledVersion == ver && m.pendingKnown {
+		res := ActivityRecordResult{
+			EventKind:    EventKindMachineEnrollment,
+			Queued:       false,
+			PendingCount: m.cachedPendingCount,
+			RecordedAt:   m.enrolledAt,
+			Deduplicated: true,
+		}
+		m.telemetryMu.Unlock()
+		return res, nil
+	}
 	store, err := m.loadActivityQueueLocked()
 	if err != nil {
 		m.telemetryMu.Unlock()
 		return ActivityRecordResult{}, err
 	}
 	if store.LastEnrolledVersion == ver {
+		m.enrolledVersion = ver
+		m.enrolledAt = store.LastEnrolledAt
+		m.cachedPendingCount = len(store.Events)
+		m.pendingKnown = true
 		res := ActivityRecordResult{
 			EventKind:    EventKindMachineEnrollment,
 			Queued:       false,
@@ -181,6 +196,10 @@ func (m *Manager) EnsureMachineEnrollment(ctx context.Context, appVersion string
 		return ActivityRecordResult{}, err
 	}
 	pending := len(store.Events)
+	m.enrolledVersion = ver
+	m.enrolledAt = evt.OccurredAt
+	m.cachedPendingCount = pending
+	m.pendingKnown = true
 	m.telemetryMu.Unlock()
 
 	m.triggerAsyncFlush()
@@ -230,6 +249,8 @@ func (m *Manager) RecordActivity(ctx context.Context, eventKind, datasetName str
 		return ActivityRecordResult{}, err
 	}
 	pending := len(store.Events)
+	m.cachedPendingCount = pending
+	m.pendingKnown = true
 	m.telemetryMu.Unlock()
 
 	m.triggerAsyncFlush()
@@ -376,6 +397,10 @@ func (m *Manager) FlushTelemetry(ctx context.Context) (int, error) {
 	}
 	latest.Events = kept
 	saveErr := m.saveActivityQueueLocked(latest)
+	if saveErr == nil {
+		m.cachedPendingCount = len(latest.Events)
+		m.pendingKnown = true
+	}
 	m.telemetryMu.Unlock()
 	if saveErr != nil {
 		return len(deliveredIDs), saveErr

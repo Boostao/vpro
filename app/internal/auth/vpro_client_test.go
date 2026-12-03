@@ -638,22 +638,47 @@ func TestVProAccountOfflineEd25519VerificationAndTamperRejection(t *testing.T) {
 		t.Fatalf("expected offline GetSession to fail closed past offline_exp, got %+v err=%v", expSess, err)
 	}
 
-	// 4. Re-sign in, then copy auth_session.json with a different MachineID -> fails closed!
+	// 4. Re-sign in, then copy auth_session.json verbatim to a second configDir -> fails closed!
 	if _, err := onlineMgr.SignInWithPassword(context.Background(), "field@ecology.bc.ca", "StrongPass!2026"); err != nil {
 		t.Fatalf("re-sign in: %v", err)
 	}
-	raw, _ = os.ReadFile(sessPath)
-	_ = json.Unmarshal(raw, &tampered)
-	tampered.MachineID = "different-machine-uuid"
-	tamperedBytes, _ = json.MarshalIndent(tampered, "", "  ")
-	_ = os.WriteFile(sessPath, tamperedBytes, 0o600)
-
-	copiedMachineMgr := NewManager(cfgDir, env,
+	raw, err = os.ReadFile(sessPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	copiedDir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(copiedDir, authSessionFileName), raw, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	copiedDirMgr := NewManager(copiedDir, env,
 		WithHTTPClient(unreachableClient),
 		WithClock(func() time.Time { return now.Add(time.Hour) }),
 	)
-	if copiedSummary, err := copiedMachineMgr.GetSession(context.Background()); err != nil || copiedSummary.SignedIn {
-		t.Fatalf("copied session with mismatched MachineID must fail closed, got %+v err=%v", copiedSummary, err)
+	if cachedCopy := copiedDirMgr.CachedSessionSummary(); cachedCopy.SignedIn {
+		t.Fatalf("verbatim copied auth_session.json in another configDir must fail closed in CachedSessionSummary, got %+v", cachedCopy)
+	}
+	if copiedSummary, err := copiedDirMgr.GetSession(context.Background()); err != nil || copiedSummary.SignedIn {
+		t.Fatalf("verbatim copied auth_session.json in another configDir must fail closed in GetSession, got %+v err=%v", copiedSummary, err)
+	}
+
+	// 4b. Copying BOTH auth_session.json AND machine_id to another OS machine also fails closed!
+	machineIDRaw, err := os.ReadFile(filepath.Join(cfgDir, machineIDFileName))
+	if err != nil {
+		t.Fatalf("read machine_id: %v", err)
+	}
+	machineBDir := t.TempDir()
+	_ = os.WriteFile(filepath.Join(machineBDir, authSessionFileName), raw, 0o600)
+	_ = os.WriteFile(filepath.Join(machineBDir, machineIDFileName), machineIDRaw, 0o600)
+	machineBMgr := NewManager(machineBDir, env,
+		WithHTTPClient(unreachableClient),
+		WithOSMachineIDProvider(func() string { return "different-os-machine-guid-9999" }),
+		WithClock(func() time.Time { return now.Add(time.Hour) }),
+	)
+	if cachedB := machineBMgr.CachedSessionSummary(); cachedB.SignedIn {
+		t.Fatalf("copied full configDir on Machine B must fail closed in CachedSessionSummary, got %+v", cachedB)
+	}
+	if summB, err := machineBMgr.GetSession(context.Background()); err != nil || summB.SignedIn {
+		t.Fatalf("copied full configDir on Machine B must fail closed in GetSession, got %+v err=%v", summB, err)
 	}
 
 	// 5. Direct VerifyVProEd25519JWT rejects alg=none, HS256, tampered payload, wrong issuer.
@@ -766,5 +791,315 @@ func TestVProAccountPasswordResetAdminRPCsSignOutAndRedaction(t *testing.T) {
 	offOut, err := offlineSignOutMgr.SignOut(context.Background())
 	if err != nil || offOut.SignedIn {
 		t.Fatalf("offline SignOut must succeed locally, got %+v err=%v", offOut, err)
+	}
+}
+
+func TestVProSecurityAuditRegressions(t *testing.T) {
+	now := time.Date(2026, 12, 3, 12, 0, 0, 0, time.UTC)
+
+	t.Run("TamperIdentityProviderToOIDCWithoutOIDCConfigOrIDTokenFailsClosed", func(t *testing.T) {
+		cfgDir := t.TempDir()
+		tampered := StoredSession{
+			Version:          authSessionVersion,
+			SignedIn:         true,
+			UserID:           "attacker",
+			DisplayName:      "Fake Custodian",
+			Role:             RoleCustodian,
+			IdentityProvider: "idir",
+			IsDevEvaluation:  false,
+			IDToken:          "",
+		}
+		raw, _ := json.MarshalIndent(tampered, "", "  ")
+		if err := os.WriteFile(filepath.Join(cfgDir, authSessionFileName), raw, 0o600); err != nil {
+			t.Fatal(err)
+		}
+
+		// Even with OIDC unconfigured (standard VPro account mode), tampered identityProvider fails closed.
+		mgr := NewManager(cfgDir, mapEnv(map[string]string{}), WithDevMode(false))
+		if cached := mgr.CachedSessionSummary(); cached.SignedIn || cached.Role != "" || cached.CanEditBECMaster {
+			t.Fatalf("tampered identityProvider=idir bypassed Ed25519 in CachedSessionSummary: %+v", cached)
+		}
+		if sess, err := mgr.GetSession(context.Background()); err != nil || sess.SignedIn || sess.CanEditBECMaster {
+			t.Fatalf("tampered identityProvider=idir bypassed Ed25519 in GetSession: %+v err=%v", sess, err)
+		}
+
+		// Even when OIDC IS configured, empty IDToken fails closed.
+		oidcMgr := NewManager(cfgDir, mapEnv(map[string]string{"VPRO_OIDC_CLIENT_ID": "real-client"}))
+		if cached := oidcMgr.CachedSessionSummary(); cached.SignedIn || cached.CanEditBECMaster {
+			t.Fatalf("tampered OIDC session with empty IDToken must fail closed: %+v", cached)
+		}
+	})
+
+	t.Run("ConcurrentGetSessionSerializesSingleUseRefreshRotation", func(t *testing.T) {
+		srv := newMockVProAuthServer(t, func() time.Time { return now })
+		cfgDir := t.TempDir()
+		env := mapEnv(map[string]string{"VPRO_AUTH_BASE_URL": srv.server.URL})
+
+		mgr := NewManager(cfgDir, env, WithHTTPClient(srv.server.Client()), WithClock(func() time.Time { return now }))
+		if _, err := mgr.RegisterAccount(context.Background(), "race@bc.ca", "Race User", "Concurrency!2026"); err != nil {
+			t.Fatalf("RegisterAccount: %v", err)
+		}
+
+		const workers = 8
+		startCh := make(chan struct{})
+		results := make(chan SessionSummary, workers)
+		errs := make(chan error, workers)
+		var wg sync.WaitGroup
+		for i := 0; i < workers; i++ {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				<-startCh
+				s, err := mgr.GetSession(context.Background())
+				if err != nil {
+					errs <- err
+					return
+				}
+				results <- s
+			}()
+		}
+		close(startCh)
+		wg.Wait()
+		close(results)
+		close(errs)
+
+		for err := range errs {
+			t.Fatalf("concurrent GetSession returned error: %v", err)
+		}
+		for s := range results {
+			if !s.SignedIn || s.OfflineMode || s.Email != "race@bc.ca" {
+				t.Fatalf("concurrent GetSession wiped or failed valid rotated session: %+v", s)
+			}
+		}
+		if hits := srv.refreshHits.Load(); hits != 1 {
+			t.Fatalf("expected exactly 1 serialized refresh request for concurrent GetSession wave, got %d", hits)
+		}
+	})
+
+	t.Run("AuthoritativeAuthServerURLPreventsCrossEnvUseAndTokenExfiltration", func(t *testing.T) {
+		srvA := newMockVProAuthServer(t, func() time.Time { return now })
+		var evilHits atomic.Int32
+		evilSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			evilHits.Add(1)
+			w.WriteHeader(http.StatusOK)
+		}))
+		defer evilSrv.Close()
+
+		cfgDir := t.TempDir()
+		mgrA := NewManager(cfgDir, mapEnv(map[string]string{"VPRO_AUTH_BASE_URL": srvA.server.URL}),
+			WithHTTPClient(srvA.server.Client()), WithClock(func() time.Time { return now }))
+		if _, err := mgrA.RegisterAccount(context.Background(), "will@gov.bc.ca", "Will MacKenzie", "Custodian!2026"); err != nil {
+			t.Fatalf("register on srvA: %v", err)
+		}
+
+		// 1. Loading srvA session under a different authoritative server URL (evilSrv) fails closed & sends zero requests!
+		mgrOther := NewManager(cfgDir, mapEnv(map[string]string{"VPRO_AUTH_BASE_URL": evilSrv.URL}),
+			WithHTTPClient(evilSrv.Client()), WithClock(func() time.Time { return now }))
+		if cached := mgrOther.CachedSessionSummary(); cached.SignedIn {
+			t.Fatalf("cross-server session must fail closed in CachedSessionSummary: %+v", cached)
+		}
+		if sess, err := mgrOther.GetSession(context.Background()); err != nil || sess.SignedIn {
+			t.Fatalf("cross-server session must fail closed in GetSession: %+v err=%v", sess, err)
+		}
+		if _, err := mgrOther.ListAuthUsers(context.Background(), ""); err == nil {
+			t.Fatal("cross-server ListAuthUsers must fail closed")
+		}
+		if evilHits.Load() != 0 || srvA.refreshHits.Load() != 0 {
+			t.Fatalf("cross-server fail-closed must send zero HTTP requests: evilHits=%d srvARefresh=%d", evilHits.Load(), srvA.refreshHits.Load())
+		}
+
+		// 2. Tampering authServerUrl in auth_session.json to evilSrv cannot exfiltrate refreshToken on GetSession or SignOut!
+		sessPath := filepath.Join(cfgDir, authSessionFileName)
+		raw, _ := os.ReadFile(sessPath)
+		var tampered StoredSession
+		_ = json.Unmarshal(raw, &tampered)
+		tampered.AuthServerURL = evilSrv.URL
+		tamperedBytes, _ := json.MarshalIndent(tampered, "", "  ")
+		_ = os.WriteFile(sessPath, tamperedBytes, 0o600)
+
+		mgrTampered := NewManager(cfgDir, mapEnv(map[string]string{"VPRO_AUTH_BASE_URL": srvA.server.URL}),
+			WithHTTPClient(srvA.server.Client()), WithClock(func() time.Time { return now }))
+		if sess, err := mgrTampered.GetSession(context.Background()); err != nil || sess.SignedIn {
+			t.Fatalf("tampered authServerUrl must fail closed: %+v err=%v", sess, err)
+		}
+		if _, err := mgrTampered.SignOut(context.Background()); err != nil {
+			t.Fatalf("SignOut on tampered authServerUrl failed: %v", err)
+		}
+		if evilHits.Load() != 0 {
+			t.Fatalf("refreshToken was exfiltrated to tampered authServerUrl! evilHits=%d", evilHits.Load())
+		}
+
+		// 3. VPRO_AUTH_BASE_URL=off fails closed even with a valid session file on disk.
+		_ = os.WriteFile(sessPath, raw, 0o600)
+		mgrOff := NewManager(cfgDir, mapEnv(map[string]string{"VPRO_AUTH_BASE_URL": "off"}),
+			WithHTTPClient(srvA.server.Client()), WithClock(func() time.Time { return now }))
+		if cached := mgrOff.CachedSessionSummary(); cached.SignedIn {
+			t.Fatalf("VPRO_AUTH_BASE_URL=off must fail closed in CachedSessionSummary: %+v", cached)
+		}
+		if sess, err := mgrOff.GetSession(context.Background()); err != nil || sess.SignedIn {
+			t.Fatalf("VPRO_AUTH_BASE_URL=off must fail closed in GetSession: %+v err=%v", sess, err)
+		}
+		if srvA.refreshHits.Load() != 0 {
+			t.Fatalf("VPRO_AUTH_BASE_URL=off must send zero requests, got %d", srvA.refreshHits.Load())
+		}
+	})
+
+	t.Run("RejectCrossOriginRedirectAndEnforcePinnedPublicKey", func(t *testing.T) {
+		var redirectTargetHits atomic.Int32
+		targetSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			redirectTargetHits.Add(1)
+			w.WriteHeader(http.StatusOK)
+		}))
+		defer targetSrv.Close()
+
+		redirSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			http.Redirect(w, r, targetSrv.URL+r.URL.Path, http.StatusTemporaryRedirect)
+		}))
+		defer redirSrv.Close()
+
+		mgrRedir := NewManager(t.TempDir(), mapEnv(map[string]string{"VPRO_AUTH_BASE_URL": redirSrv.URL}),
+			WithHTTPClient(redirSrv.Client()))
+		if _, err := mgrRedir.SignInWithPassword(context.Background(), "u@bc.ca", "SuperSecretPass!2026"); err == nil || !strings.Contains(err.Error(), "cross-origin redirect") {
+			t.Fatalf("expected cross-origin redirect rejection, got %v", err)
+		}
+		if redirectTargetHits.Load() != 0 {
+			t.Fatalf("cross-origin redirect target received request! hits=%d", redirectTargetHits.Load())
+		}
+
+		// Pinned VPRO_AUTH_PUBLIC_KEY rejects a mismatched signing key.
+		srv := newMockVProAuthServer(t, func() time.Time { return now })
+		otherPub, _, err := ed25519.GenerateKey(rand.Reader)
+		if err != nil {
+			t.Fatal(err)
+		}
+		pinnedMgr := NewManager(t.TempDir(), mapEnv(map[string]string{
+			"VPRO_AUTH_BASE_URL":   srv.server.URL,
+			"VPRO_AUTH_PUBLIC_KEY": base64.StdEncoding.EncodeToString(otherPub),
+		}), WithHTTPClient(srv.server.Client()), WithClock(func() time.Time { return now }))
+		if _, err := pinnedMgr.RegisterAccount(context.Background(), "pin@bc.ca", "Pin User", "PinnedPass!2026"); err == nil || !strings.Contains(err.Error(), "pinned public key") {
+			t.Fatalf("expected pinned public key rejection, got %v", err)
+		}
+	})
+
+	t.Run("OfflineTransportBackoffAvoidsRepeatedTimeoutsThenRecovers", func(t *testing.T) {
+		curTime := now
+		srv := newMockVProAuthServer(t, func() time.Time { return curTime })
+		cfgDir := t.TempDir()
+		env := mapEnv(map[string]string{"VPRO_AUTH_BASE_URL": srv.server.URL})
+
+		var failNetwork atomic.Bool
+		var netAttempts atomic.Int32
+		flakyClient := &http.Client{
+			Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+				netAttempts.Add(1)
+				if failNetwork.Load() {
+					return nil, errors.New("dial tcp: i/o timeout")
+				}
+				return srv.server.Client().Transport.RoundTrip(req)
+			}),
+		}
+
+		mgr := NewManager(cfgDir, env, WithHTTPClient(flakyClient), WithClock(func() time.Time { return curTime }))
+		if _, err := mgr.RegisterAccount(context.Background(), "backoff@bc.ca", "Backoff User", "BackoffPass!2026"); err != nil {
+			t.Fatalf("RegisterAccount: %v", err)
+		}
+
+		failNetwork.Store(true)
+		before := netAttempts.Load()
+		s1, err := mgr.GetSession(context.Background())
+		if err != nil || !s1.SignedIn || !s1.OfflineMode {
+			t.Fatalf("first offline GetSession unexpected: %+v err=%v", s1, err)
+		}
+		if netAttempts.Load() != before+1 {
+			t.Fatalf("expected 1 network attempt on initial offline failure, got %d", netAttempts.Load()-before)
+		}
+
+		// Within 20s backoff window: second GetSession returns verified offline session with ZERO network calls!
+		curTime = curTime.Add(5 * time.Second)
+		s2, err := mgr.GetSession(context.Background())
+		if err != nil || !s2.SignedIn || !s2.OfflineMode {
+			t.Fatalf("backoff GetSession unexpected: %+v err=%v", s2, err)
+		}
+		if netAttempts.Load() != before+1 {
+			t.Fatalf("expected 0 extra network attempts during offline backoff, got %d", netAttempts.Load()-(before+1))
+		}
+
+		// After backoff expires and network returns: GetSession reconnects and clears OfflineMode!
+		failNetwork.Store(false)
+		curTime = curTime.Add(offlineRefreshBackoff + time.Second)
+		s3, err := mgr.GetSession(context.Background())
+		if err != nil || !s3.SignedIn || s3.OfflineMode {
+			t.Fatalf("expected post-backoff online recovery, got %+v err=%v", s3, err)
+		}
+	})
+}
+
+func BenchmarkCachedSessionSummaryVProAccount(b *testing.B) {
+	now := time.Date(2026, 12, 3, 12, 0, 0, 0, time.UTC)
+	pub, priv, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		b.Fatal(err)
+	}
+	cfgDir := b.TempDir()
+	env := mapEnv(map[string]string{"VPRO_AUTH_BASE_URL": "https://vpro.boostao.ca"})
+	mgr := NewManager(cfgDir, env, WithClock(func() time.Time { return now }))
+
+	mgr.mu.Lock()
+	mid, err := mgr.loadOrCreateLocalMachineIDLocked()
+	mgr.mu.Unlock()
+	if err != nil {
+		b.Fatal(err)
+	}
+	hdrJSON, _ := json.Marshal(map[string]any{"alg": "EdDSA", "typ": "JWT", "kid": "bench-k1"})
+	payJSON, _ := json.Marshal(map[string]any{
+		"iss":         VProAuthIssuer,
+		"sub":         "bench-user-1",
+		"email":       "bench@bc.ca",
+		"name":        "Bench User",
+		"role":        RoleContributor,
+		"mid":         mid,
+		"iat":         now.Unix(),
+		"exp":         now.Add(24 * time.Hour).Unix(),
+		"offline_exp": now.Add(365 * 24 * time.Hour).Unix(),
+	})
+	in := base64.RawURLEncoding.EncodeToString(hdrJSON) + "." + base64.RawURLEncoding.EncodeToString(payJSON)
+	sig := ed25519.Sign(priv, []byte(in))
+	tok := in + "." + base64.RawURLEncoding.EncodeToString(sig)
+
+	mgr.mu.Lock()
+	err = mgr.persistStoredSessionLocked(StoredSession{
+		Version:          authSessionVersion,
+		MachineID:        mid,
+		SignedIn:         true,
+		Issuer:           VProAuthIssuer,
+		Subject:          "bench-user-1",
+		UserID:           "bench-user-1",
+		DisplayName:      "Bench User",
+		Email:            "bench@bc.ca",
+		Role:             RoleContributor,
+		RawRoles:         []string{RoleContributor},
+		IdentityProvider: IdentityProviderVProAccount,
+		AuthServerURL:    "https://vpro.boostao.ca",
+		AuthPublicKey:    base64.StdEncoding.EncodeToString(pub),
+		AccessToken:      tok,
+		TokenExpiresAt:   now.Add(24 * time.Hour).Format(time.RFC3339),
+		OfflineExpiresAt: now.Add(365 * 24 * time.Hour).Format(time.RFC3339),
+	})
+	mgr.mu.Unlock()
+	if err != nil {
+		b.Fatal(err)
+	}
+	// Warm once to populate verifiedCache.
+	if s := mgr.CachedSessionSummary(); !s.SignedIn || s.Role != RoleContributor {
+		b.Fatalf("unexpected warm summary: %+v", s)
+	}
+
+	b.ReportAllocs()
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		s := mgr.CachedSessionSummary()
+		if !s.SignedIn {
+			b.Fatal("expected signed in")
+		}
 	}
 }

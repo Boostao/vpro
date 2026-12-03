@@ -58,6 +58,7 @@ var (
 	ErrTokenRevoked = errors.New("saved sign-in session was revoked by the identity provider")
 
 	idpHintPattern = regexp.MustCompile(`^[a-zA-Z0-9_-]{1,32}$`)
+	roleReplacer   = strings.NewReplacer("-", "_", " ", "_")
 )
 
 // EnvLookup resolves an environment variable.
@@ -86,6 +87,7 @@ type SignInResult struct {
 // Manager coordinates VPro Account & OIDC sign-in, offline-capable session caching, silent refresh, and activity telemetry.
 type Manager struct {
 	mu                    sync.Mutex
+	refreshMu             sync.Mutex // serializes VPro refresh calls; NEVER acquire m.mu -> m.refreshMu
 	configDir             string
 	envLookup             EnvLookup
 	httpClient            *http.Client
@@ -94,18 +96,26 @@ type Manager struct {
 	appVersion            string
 	devModeOverride       *bool
 	authServerURLOverride *string
+	osMachineIDFunc       func() string
 
-	loaded      bool
-	offlineMode bool
-	sessionGen  uint64
-	session     StoredSession
+	loaded           bool
+	offlineMode      bool
+	sessionGen       uint64
+	localMachineID   string
+	lastOfflineErrAt time.Time
+	session          StoredSession
+	verifiedCache    vproVerifiedCache
 
 	discoveryCache map[string]oidcDiscoveryDoc
 	jwksCache      map[string]jwkSet
 
-	telemetryMu sync.Mutex
-	flushMu     sync.Mutex
-	pgSink      PGActivitySink
+	telemetryMu        sync.Mutex
+	enrolledVersion    string
+	enrolledAt         string
+	cachedPendingCount int
+	pendingKnown       bool
+	flushMu            sync.Mutex
+	pgSink             PGActivitySink
 }
 
 // Option customizes a Manager instance (primarily for tests and desktop host wiring).
@@ -157,6 +167,13 @@ func WithAuthServerURL(baseURL string) Option {
 	return func(m *Manager) {
 		v := strings.TrimRight(strings.TrimSpace(baseURL), "/")
 		m.authServerURLOverride = &v
+	}
+}
+
+// WithOSMachineIDProvider overrides the OS machine ID lookup (primarily for cross-machine tests).
+func WithOSMachineIDProvider(fn func() string) Option {
+	return func(m *Manager) {
+		m.osMachineIDFunc = fn
 	}
 }
 
@@ -228,7 +245,7 @@ func (m *Manager) ResolveOIDCConfig() OIDCConfig {
 }
 
 func (m *Manager) oidcConfiguredLocked() bool {
-	return m.ResolveOIDCConfig().ClientID != ""
+	return m.env("VPRO_OIDC_CLIENT_ID") != ""
 }
 
 // OIDCConfigured reports whether an OIDC client ID has been configured.
@@ -272,8 +289,12 @@ func (m *Manager) DevFallbackAvailable() bool {
 
 // NormalizeRole canonicalizes a VPro role string or returns "" if unrecognized.
 func NormalizeRole(raw string) string {
+	switch raw {
+	case RoleViewer, RoleContributor, RoleRegionalEcologist, RoleCustodian:
+		return raw
+	}
 	s := strings.ToLower(strings.TrimSpace(raw))
-	s = strings.NewReplacer("-", "_", " ", "_").Replace(s)
+	s = roleReplacer.Replace(s)
 	switch s {
 	case "viewer", "vpro_viewer", "readonly", "read_only", "public":
 		return RoleViewer
@@ -352,7 +373,7 @@ func MapBCGovRoles(rawRoles []string) string {
 
 // CachedSessionSummary returns the current cached session without performing any network calls.
 // Safe for synchronous edit-lock checks. For VPro account sessions, verifies the locally cached
-// Ed25519 JWT signature, offline expiry, and MachineID match before trusting cached claims.
+// Ed25519 JWT signature, authoritative server URL, offline expiry, and local MachineID binding.
 func (m *Manager) CachedSessionSummary() SessionSummary {
 	if m == nil {
 		return SessionSummary{RawRoles: []string{}}
@@ -369,17 +390,37 @@ func (m *Manager) CachedSessionSummary() SessionSummary {
 			DevFallbackAvailable:  m.devFallbackAvailableLocked(),
 		}
 	}
-	if sess.SignedIn && sess.IdentityProvider == IdentityProviderVProAccount {
-		verified, ok := m.verifyCachedVProSessionLocked(sess)
-		if !ok {
-			return m.buildSummaryLocked(StoredSession{
-				Version:   authSessionVersion,
-				MachineID: sess.MachineID,
-			}, false)
+	return m.verifiedSummaryLocked(sess, m.offlineMode)
+}
+
+func (m *Manager) verifiedSummaryLocked(sess StoredSession, offlineMode bool) SessionSummary {
+	if sess.SignedIn {
+		if sess.IsDevEvaluation {
+			if !m.devFallbackAvailableLocked() {
+				return m.buildSummaryLocked(StoredSession{
+					Version:   authSessionVersion,
+					MachineID: sess.MachineID,
+				}, false)
+			}
+		} else if sess.IdentityProvider == IdentityProviderVProAccount {
+			verified, ok := m.verifyCachedVProSessionLocked(sess)
+			if !ok {
+				return m.buildSummaryLocked(StoredSession{
+					Version:   authSessionVersion,
+					MachineID: sess.MachineID,
+				}, false)
+			}
+			return m.buildSummaryLocked(verified, offlineMode)
+		} else {
+			if !m.oidcConfiguredLocked() || strings.TrimSpace(sess.IDToken) == "" {
+				return m.buildSummaryLocked(StoredSession{
+					Version:   authSessionVersion,
+					MachineID: sess.MachineID,
+				}, false)
+			}
 		}
-		return m.buildSummaryLocked(verified, m.offlineMode)
 	}
-	return m.buildSummaryLocked(sess, m.offlineMode)
+	return m.buildSummaryLocked(sess, offlineMode)
 }
 
 // GetSession returns the current session, restoring persisted machine identity from disk
@@ -405,7 +446,7 @@ func (m *Manager) GetSession(ctx context.Context) (SessionSummary, error) {
 	startGen := m.sessionGen
 	if sess.SignedIn && !sess.IsDevEvaluation && sess.IdentityProvider == IdentityProviderVProAccount {
 		m.mu.Unlock()
-		return m.getVProAccountSession(ctx, sess, startGen)
+		return m.getVProAccountSession(ctx, startGen)
 	}
 	needsRefresh := m.shouldSilentRefreshLocked(sess)
 	cfg := m.ResolveOIDCConfig()
@@ -419,7 +460,7 @@ func (m *Manager) GetSession(ctx context.Context) (SessionSummary, error) {
 				// Explicit revocation by the IdP clears cached credentials immediately.
 				m.mu.Lock()
 				if m.sessionGen != startGen {
-					summary := m.buildSummaryLocked(m.session, m.offlineMode)
+					summary := m.verifiedSummaryLocked(m.session, m.offlineMode)
 					m.mu.Unlock()
 					return summary, nil
 				}
@@ -439,14 +480,14 @@ func (m *Manager) GetSession(ctx context.Context) (SessionSummary, error) {
 			if m.sessionGen == startGen {
 				m.offlineMode = true
 			}
-			summary := m.buildSummaryLocked(m.session, m.offlineMode)
+			summary := m.verifiedSummaryLocked(m.session, m.offlineMode)
 			m.mu.Unlock()
 			return summary, nil
 		}
 	}
 
 	m.mu.Lock()
-	summary := m.buildSummaryLocked(m.session, m.offlineMode)
+	summary := m.verifiedSummaryLocked(m.session, m.offlineMode)
 	m.mu.Unlock()
 	return summary, nil
 }
@@ -557,10 +598,11 @@ func (m *Manager) SignOut(ctx context.Context) (SessionSummary, error) {
 	}
 	idp := existing.IdentityProvider
 	refreshToken := strings.TrimSpace(existing.RefreshToken)
-	authServerURL := strings.TrimRight(strings.TrimSpace(existing.AuthServerURL), "/")
-	if authServerURL == "" {
-		authServerURL = m.ResolveAuthServerURL()
-	}
+	configuredURL := m.ResolveAuthServerURL()
+	shouldServerLogout := idp == IdentityProviderVProAccount &&
+		refreshToken != "" &&
+		configuredURL != "" &&
+		(strings.TrimSpace(existing.AuthServerURL) == "" || authServerURLMatches(existing.AuthServerURL, configuredURL))
 	cleared := StoredSession{
 		Version:   authSessionVersion,
 		MachineID: existing.MachineID,
@@ -571,11 +613,12 @@ func (m *Manager) SignOut(ctx context.Context) (SessionSummary, error) {
 	}
 	m.sessionGen++
 	m.offlineMode = false
+	m.lastOfflineErrAt = time.Time{}
 	summary := m.buildSummaryLocked(cleared, false)
 	m.mu.Unlock()
 
-	if idp == IdentityProviderVProAccount && refreshToken != "" && authServerURL != "" {
-		m.bestEffortLogoutVProAccount(ctx, authServerURL, refreshToken)
+	if shouldServerLogout {
+		m.bestEffortLogoutVProAccount(ctx, configuredURL, refreshToken)
 	}
 	return summary, nil
 }
@@ -847,6 +890,7 @@ func (m *Manager) trySilentRefresh(ctx context.Context, cfg OIDCConfig) error {
 	if err := m.persistStoredSessionLocked(updated); err != nil {
 		return err
 	}
+	m.sessionGen++
 	m.offlineMode = false
 	return nil
 }
