@@ -119,12 +119,14 @@
   let loadSeq = 0;
   let filterAbort: AbortController | null = null;
   let stopAuthListener: (() => void) | null = null;
+  let authSeq = 0;
 
-  async function refreshWebAuthSession(seq = loadSeq) {
+  async function refreshWebAuthSession() {
     if (!meta?.authEnabled) return;
+    const seq = ++authSeq;
     try {
       const next = await resolvedAuthClient.GetAuthSession();
-      if (seq !== loadSeq) return;
+      if (seq !== authSeq) return;
       authSession = next;
       if (!next?.signedIn || (!next.canManageUsers && (next.role || '').toLowerCase() !== 'custodian')) {
         usersDrawerOpen = false;
@@ -364,7 +366,7 @@
         if (loadedMeta?.authEnabled) {
           const cached = resolvedAuthClient.getCachedSession();
           if (cached) authSession = cached;
-          void refreshWebAuthSession(seq);
+          void refreshWebAuthSession();
         }
 
         let activeState = initialState;
@@ -421,7 +423,7 @@
     })();
     if (typeof window !== 'undefined') {
       const handleAuthChanged = () => {
-        void refreshWebAuthSession(loadSeq);
+        void refreshWebAuthSession();
       };
       window.addEventListener('vpro:auth-changed', handleAuthChanged);
       stopAuthListener = () => {
@@ -432,6 +434,7 @@
 
   onDestroy(() => {
     loadSeq++;
+    authSeq++;
     filterAbort?.abort();
     stopAuthListener?.();
     stopAuthListener = null;
@@ -976,6 +979,7 @@
         port={resolvedAuthClient}
         initialSession={authSession}
         onstatuschange={({ session: nextSession }) => {
+          authSeq += 1;
           authSession = nextSession;
           if (
             !nextSession?.signedIn ||

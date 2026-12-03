@@ -276,7 +276,9 @@ test('AuthSignInModal validates password length, confirmation match, 2-step rese
       plotCount: 4,
       session: null,
       lockStatus: null,
+      loading: false,
       working: false,
+      loadGen: 0,
       error: '',
       notice: '',
       signedInTab: 'account',
@@ -757,4 +759,250 @@ test('webAuthClient implements full /api/auth/* contract, localStorage persisten
       err.code === 'rate_limited' &&
       /Too many attempts/i.test(err.message)
   );
+});
+
+test('webAuthClient sessionGen fencing prevents SignOut resurrection, late-401 login wipe, disabled persistence, and double-refresh loops', async () => {
+  const webAuthMod = loadTypeScript('web/webAuthClient.ts', {}, { crypto: globalThis.crypto });
+
+  const oldUser = {
+    id: 'u-old',
+    email: 'old@example.ca',
+    displayName: 'Old User',
+    role: 'viewer',
+    disabled: false,
+    emailVerified: true,
+    createdAt: '2026-01-01T00:00:00Z',
+    lastLoginAt: '2026-12-01T00:00:00Z',
+  };
+  const newUser = {
+    id: 'u-new',
+    email: 'new@gov.bc.ca',
+    displayName: 'New Custodian',
+    role: 'custodian',
+    disabled: false,
+    emailVerified: true,
+    createdAt: '2026-01-02T00:00:00Z',
+    lastLoginAt: '2026-12-03T12:00:00Z',
+  };
+
+  // 1. SignOut() racing an in-flight GetAuthSession() /api/auth/refresh must NOT resurrect the signed-out session
+  const storage1 = makeMemoryStorage();
+  storage1.setItem(
+    webAuthMod.WEB_AUTH_STORAGE_KEY,
+    JSON.stringify({
+      machineId: 'web-race-1',
+      refreshToken: 'rt-old-1',
+      expiresAt: '2020-01-01T00:00:00Z',
+      user: oldUser,
+    })
+  );
+  let resolveRefresh1;
+  const refresh1Pending = new Promise((resolve) => {
+    resolveRefresh1 = resolve;
+  });
+  const client1 = webAuthMod.createWebAuthClient({
+    storage: storage1,
+    fetchImpl: async (url) => {
+      if (url === '/api/auth/refresh') return refresh1Pending;
+      if (url === '/api/auth/logout') return jsonResponse(200, { ok: true });
+      throw new Error(`Unexpected ${url}`);
+    },
+  });
+
+  const inflightSessionPromise = client1.GetAuthSession();
+  const signOutRes = await client1.SignOut();
+  assert.equal(signOutRes.signedIn, false);
+  assert.equal(storage1.getItem(webAuthMod.WEB_AUTH_STORAGE_KEY), null);
+
+  // Late refresh response arrives after SignOut()
+  resolveRefresh1(
+    jsonResponse(200, {
+      accessToken: 'jwt-stale-resurrect',
+      refreshToken: 'rt-stale-resurrect',
+      expiresAt: '2026-12-05T00:00:00Z',
+      user: oldUser,
+    })
+  );
+  const lateSessionRes = await inflightSessionPromise;
+  assert.equal(lateSessionRes.signedIn, false);
+  assert.equal(storage1.getItem(webAuthMod.WEB_AUTH_STORAGE_KEY), null, 'late refresh must not write back to localStorage');
+  assert.equal(client1.getCachedSession(), null);
+
+  // 2. Late 401 on an old /api/auth/refresh must NOT wipe a newly signed-in account
+  const storage2 = makeMemoryStorage();
+  storage2.setItem(
+    webAuthMod.WEB_AUTH_STORAGE_KEY,
+    JSON.stringify({
+      machineId: 'web-race-2',
+      refreshToken: 'rt-old-2',
+      expiresAt: '2020-01-01T00:00:00Z',
+      user: oldUser,
+    })
+  );
+  let resolveRefresh2;
+  const refresh2Pending = new Promise((resolve) => {
+    resolveRefresh2 = resolve;
+  });
+  const client2 = webAuthMod.createWebAuthClient({
+    storage: storage2,
+    fetchImpl: async (url) => {
+      if (url === '/api/auth/refresh') return refresh2Pending;
+      if (url === '/api/auth/login') {
+        return jsonResponse(200, {
+          accessToken: 'jwt-new-2',
+          refreshToken: 'rt-new-2',
+          expiresAt: '2099-01-01T00:00:00Z',
+          user: newUser,
+        });
+      }
+      throw new Error(`Unexpected ${url}`);
+    },
+  });
+
+  const inflightRefresh2 = client2.GetAuthSession();
+  const loggedIn = await client2.SignInWithPassword('new@gov.bc.ca', 'CustodianPass2026');
+  assert.equal(loggedIn.signedIn, true);
+  assert.equal(loggedIn.email, 'new@gov.bc.ca');
+
+  // Old refresh fails with 401 after new login completed
+  resolveRefresh2(jsonResponse(401, { error: 'revoked', code: 'unauthorized' }));
+  const lateAfterLogin = await inflightRefresh2;
+  assert.equal(lateAfterLogin.signedIn, true);
+  assert.equal(lateAfterLogin.email, 'new@gov.bc.ca');
+  const persisted2 = JSON.parse(storage2.getItem(webAuthMod.WEB_AUTH_STORAGE_KEY));
+  assert.equal(persisted2.refreshToken, 'rt-new-2');
+  assert.equal(persisted2.user.email, 'new@gov.bc.ca');
+
+  // 3. Disabled user payload clears localStorage instead of persisting
+  const storage3 = makeMemoryStorage();
+  const client3 = webAuthMod.createWebAuthClient({
+    storage: storage3,
+    fetchImpl: async () =>
+      jsonResponse(200, {
+        accessToken: 'jwt-disabled',
+        refreshToken: 'rt-disabled',
+        expiresAt: '2099-01-01T00:00:00Z',
+        user: { ...oldUser, disabled: true },
+      }),
+  });
+  const disabledSummary = await client3.SignInWithPassword('old@example.ca', 'AnyPassword2026');
+  assert.equal(disabledSummary.signedIn, false);
+  assert.equal(storage3.getItem(webAuthMod.WEB_AUTH_STORAGE_KEY), null);
+
+  // 4. authorizedRequest does not double-refresh when proactive refresh already ran and endpoint still returns 401
+  const storage4 = makeMemoryStorage();
+  storage4.setItem(
+    webAuthMod.WEB_AUTH_STORAGE_KEY,
+    JSON.stringify({
+      machineId: 'web-race-4',
+      refreshToken: 'rt-proactive-1',
+      expiresAt: '2020-01-01T00:00:00Z',
+      user: newUser,
+    })
+  );
+  let proactiveRefreshCount = 0;
+  const client4 = webAuthMod.createWebAuthClient({
+    storage: storage4,
+    now: () => Date.parse('2026-12-03T12:00:00Z'),
+    fetchImpl: async (url) => {
+      if (url === '/api/auth/refresh') {
+        proactiveRefreshCount += 1;
+        return jsonResponse(200, {
+          accessToken: 'jwt-fresh-4',
+          refreshToken: 'rt-proactive-2',
+          expiresAt: '2026-12-04T12:00:00Z',
+          user: newUser,
+        });
+      }
+      if (url.startsWith('/api/auth/admin/users')) {
+        return jsonResponse(401, { error: 'still unauthorized', code: 'unauthorized' });
+      }
+      throw new Error(`Unexpected ${url}`);
+    },
+  });
+  await assert.rejects(
+    client4.ListAuthUsers(''),
+    (err) => err instanceof webAuthMod.WebAuthHttpError && err.status === 401
+  );
+  assert.equal(proactiveRefreshCount, 1, 'must not refresh twice after proactive refresh');
+});
+
+test('AuthSignInModal loadGen fencing prevents slow refreshStatus from overwriting newer sign-in or sign-out state', async () => {
+  let resolveSlowSession;
+  const slowSessionPromise = new Promise((resolve) => {
+    resolveSlowSession = resolve;
+  });
+
+  const signedOut = { signedIn: false, userId: '', displayName: '', email: '', role: '' };
+  const signedIn = {
+    signedIn: true,
+    userId: 'u-will',
+    displayName: 'Will MacKenzie',
+    email: 'will@gov.bc.ca',
+    role: 'custodian',
+    canManageUsers: true,
+  };
+
+  const port = {
+    GetAuthSession: () => slowSessionPromise,
+    GetEditLockStatus: async () => ({ locked: !ctx.session?.signedIn, signedIn: Boolean(ctx.session?.signedIn) }),
+    SignInWithPassword: async () => signedIn,
+    SignOut: async () => signedOut,
+  };
+
+  const ctx = componentFunctions(
+    'AuthSignInModal.svelte',
+    [
+      'dispatchAuthChanged',
+      'formatRoleLabel',
+      'clearSensitiveFields',
+      'refreshLockAndNotify',
+      'refreshStatus',
+      'handlePasswordSignIn',
+    ],
+    {
+      window: { dispatchEvent() {} },
+      CustomEvent: class {
+        constructor(type) {
+          this.type = type;
+        }
+      },
+      port,
+      mode: 'desktop',
+      contextId: 'ctx-1',
+      activeProject: 'Sample',
+      plotCount: 1,
+      session: signedOut,
+      lockStatus: { locked: true, signedIn: false },
+      loading: false,
+      working: false,
+      loadGen: 0,
+      error: '',
+      notice: '',
+      signedInTab: 'account',
+      signedOutTab: 'signin',
+      signInEmail: 'will@gov.bc.ca',
+      signInPassword: 'CustodianPass2026',
+      registerPassword: '',
+      registerConfirmPassword: '',
+      resetCode: '',
+      resetNewPassword: '',
+      resetConfirmPassword: '',
+      onstatuschange: () => {},
+      notifications: { success() {}, info() {} },
+    }
+  );
+
+  // Start slow refreshStatus (returns stale signed-out state later)
+  const slowRefresh = ctx.actions.refreshStatus();
+  // User signs in immediately before slow refresh resolves
+  await ctx.actions.handlePasswordSignIn({ preventDefault() {} });
+  assert.equal(ctx.session.signedIn, true);
+  assert.equal(ctx.session.userId, 'u-will');
+
+  // Now slow refresh resolves with stale signed-out session
+  resolveSlowSession(signedOut);
+  await slowRefresh;
+  assert.equal(ctx.session.signedIn, true, 'stale refreshStatus must not overwrite newer signed-in session');
+  assert.equal(ctx.session.userId, 'u-will');
 });

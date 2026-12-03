@@ -313,13 +313,15 @@
     }
   }
 
-  async function refreshLockAndNotify(nextSession: AuthSessionSummary) {
+  async function refreshLockAndNotify(nextSession: AuthSessionSummary, gen: number): Promise<boolean> {
+    if (gen !== loadGen) return false;
     session = nextSession;
     const nextLock =
       contextId && typeof port.GetEditLockStatus === 'function' ? await port.GetEditLockStatus(contextId) : null;
+    if (gen !== loadGen) return false;
     lockStatus = nextLock;
     onstatuschange?.({ session: nextSession, lockStatus: nextLock });
-    return nextLock;
+    return true;
   }
 
   async function refreshStatus() {
@@ -354,6 +356,9 @@
   $effect(() => {
     if (!open) {
       untrack(() => {
+        loadGen += 1;
+        loading = false;
+        working = false;
         clearSensitiveFields();
       });
       return;
@@ -386,22 +391,29 @@
       return;
     }
 
+    const gen = ++loadGen;
+    loading = false;
     working = true;
     error = '';
     notice = '';
     try {
       const nextSession = await port.SignInWithPassword(email, password);
+      if (gen !== loadGen) return;
       clearSensitiveFields();
-      await refreshLockAndNotify(nextSession);
+      if (!(await refreshLockAndNotify(nextSession, gen))) return;
       signedInTab = 'account';
       void port.RecordAppActivity?.('signin', activeProject, plotCount).catch(() => {});
       dispatchAuthChanged();
       notice = `Signed in as ${nextSession.displayName || nextSession.email} (${formatRoleLabel(nextSession.role)}).`;
       notifications?.success?.('Signed in to VPro', notice, { source: 'Access', toast: true });
     } catch (cause) {
-      error = `Could not sign in: ${formatError(cause)}`;
+      if (gen === loadGen) {
+        error = `Could not sign in: ${formatError(cause)}`;
+      }
     } finally {
-      working = false;
+      if (gen === loadGen) {
+        working = false;
+      }
     }
   }
 
@@ -430,22 +442,29 @@
       return;
     }
 
+    const gen = ++loadGen;
+    loading = false;
     working = true;
     error = '';
     notice = '';
     try {
       const nextSession = await port.RegisterAccount(email, displayName, password);
+      if (gen !== loadGen) return;
       clearSensitiveFields();
-      await refreshLockAndNotify(nextSession);
+      if (!(await refreshLockAndNotify(nextSession, gen))) return;
       signedInTab = 'account';
       void port.RecordAppActivity?.('signin', activeProject, plotCount).catch(() => {});
       dispatchAuthChanged();
       notice = `Account created and signed in as ${nextSession.displayName || nextSession.email} (${formatRoleLabel(nextSession.role)}).`;
       notifications?.success?.('VPro account created', notice, { source: 'Access', toast: true });
     } catch (cause) {
-      error = `Could not create account: ${formatError(cause)}`;
+      if (gen === loadGen) {
+        error = `Could not create account: ${formatError(cause)}`;
+      }
     } finally {
-      working = false;
+      if (gen === loadGen) {
+        working = false;
+      }
     }
   }
 
@@ -458,18 +477,25 @@
       return;
     }
 
+    const gen = ++loadGen;
+    loading = false;
     working = true;
     error = '';
     notice = '';
     try {
       const res = await port.RequestPasswordReset(email);
+      if (gen !== loadGen) return;
       resetStep = 'confirm';
       resetCode = '';
       notice = res?.message || 'If an account exists for that email, an 8-character reset code has been sent.';
     } catch (cause) {
-      error = `Could not send reset code: ${formatError(cause)}`;
+      if (gen === loadGen) {
+        error = `Could not send reset code: ${formatError(cause)}`;
+      }
     } finally {
-      working = false;
+      if (gen === loadGen) {
+        working = false;
+      }
     }
   }
 
@@ -500,34 +526,44 @@
       return;
     }
 
+    const gen = ++loadGen;
+    loading = false;
     working = true;
     error = '';
     notice = '';
     try {
       const nextSession = await port.ConfirmPasswordReset(email, code, newPassword);
+      if (gen !== loadGen) return;
       clearSensitiveFields();
       resetStep = 'request';
-      await refreshLockAndNotify(nextSession);
+      if (!(await refreshLockAndNotify(nextSession, gen))) return;
       signedInTab = 'account';
       void port.RecordAppActivity?.('signin', activeProject, plotCount).catch(() => {});
       dispatchAuthChanged();
       notice = `Password updated. Signed in as ${nextSession.displayName || nextSession.email} (${formatRoleLabel(nextSession.role)}).`;
       notifications?.success?.('Password updated', notice, { source: 'Access', toast: true });
     } catch (cause) {
-      error = `Could not reset password: ${formatError(cause)}`;
+      if (gen === loadGen) {
+        error = `Could not reset password: ${formatError(cause)}`;
+      }
     } finally {
-      working = false;
+      if (gen === loadGen) {
+        working = false;
+      }
     }
   }
 
   async function handleOrganizationSignIn() {
     if (working || typeof port.BeginOIDCSignIn !== 'function') return;
+    const gen = ++loadGen;
+    loading = false;
     working = true;
     error = '';
     notice = '';
     pendingAuthUrl = '';
     try {
       const result = await port.BeginOIDCSignIn(String($state.snapshot(providerHint) ?? ''));
+      if (gen !== loadGen) return;
       if (result.session) session = result.session as AuthSessionSummary;
       if (result.authUrl && !result.browserOpened) {
         pendingAuthUrl = result.authUrl;
@@ -536,7 +572,7 @@
         notice = result.warning;
       }
       if (result.completed && result.session?.signedIn) {
-        await refreshLockAndNotify(result.session as AuthSessionSummary);
+        if (!(await refreshLockAndNotify(result.session as AuthSessionSummary, gen))) return;
         signedInTab = 'account';
         void port.RecordAppActivity?.('signin', activeProject, plotCount).catch(() => {});
         dispatchAuthChanged();
@@ -544,9 +580,13 @@
         notifications?.success?.('Signed in to VPro', notice, { source: 'Access', toast: true });
       }
     } catch (cause) {
-      error = `Organization sign-in did not complete: ${formatError(cause)}`;
+      if (gen === loadGen) {
+        error = `Organization sign-in did not complete: ${formatError(cause)}`;
+      }
     } finally {
-      working = false;
+      if (gen === loadGen) {
+        working = false;
+      }
     }
   }
 
@@ -560,37 +600,47 @@
       .replace(/[^a-z0-9]+/g, '-')
       .replace(/^-+|-+$/g, '');
     const userId = `dev-${slug || 'ecologist'}`;
+    const gen = ++loadGen;
+    loading = false;
     working = true;
     error = '';
     notice = '';
     try {
       const nextSession = await port.CompleteDevEvaluationSignIn(userId, cleanName, selectedRole);
-      await refreshLockAndNotify(nextSession);
+      if (gen !== loadGen) return;
+      if (!(await refreshLockAndNotify(nextSession, gen))) return;
       signedInTab = 'account';
       void port.RecordAppActivity?.('signin', activeProject, plotCount).catch(() => {});
       dispatchAuthChanged();
       notice = `Signed in as ${nextSession.displayName || nextSession.userId} (${formatRoleLabel(nextSession.role)}).`;
       notifications?.success?.('Evaluation sign-in active', notice, { source: 'Access', toast: true });
     } catch (cause) {
-      error = `Could not complete evaluation sign-in: ${formatError(cause)}`;
+      if (gen === loadGen) {
+        error = `Could not complete evaluation sign-in: ${formatError(cause)}`;
+      }
     } finally {
-      working = false;
+      if (gen === loadGen) {
+        working = false;
+      }
     }
   }
 
   async function handleSignOut() {
     if (working) return;
+    const gen = ++loadGen;
+    loading = false;
     working = true;
     error = '';
     notice = '';
     pendingAuthUrl = '';
     try {
       const nextSession = await port.SignOut();
+      if (gen !== loadGen) return;
       clearSensitiveFields();
       signedInTab = 'account';
       signedOutTab = 'signin';
       resetStep = 'request';
-      await refreshLockAndNotify(nextSession);
+      if (!(await refreshLockAndNotify(nextSession, gen))) return;
       dispatchAuthChanged();
       notice =
         mode === 'web'
@@ -598,9 +648,13 @@
           : 'Signed out. Data editing is locked on this computer until you sign in again.';
       notifications?.info?.('Signed out of VPro', notice, { source: 'Access', toast: true });
     } catch (cause) {
-      error = `Could not sign out: ${formatError(cause)}`;
+      if (gen === loadGen) {
+        error = `Could not sign out: ${formatError(cause)}`;
+      }
     } finally {
-      working = false;
+      if (gen === loadGen) {
+        working = false;
+      }
     }
   }
 </script>

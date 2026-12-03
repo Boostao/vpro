@@ -61,6 +61,8 @@
 
   let loadedAuthSession = $state<AuthSessionSummary | null>(null);
   let usersPanelOpen = $state(untrack(() => initialUsersPanelOpen));
+  let authSeq = 0;
+  let destroyed = false;
 
   const effectiveAuthSession = $derived<AuthSessionSummary | null>(
     authSession !== undefined ? authSession : loadedAuthSession
@@ -76,11 +78,13 @@
   const showUsersAndRolesControl = $derived(isVproCustodian || activeRoleMode === 'custodian');
 
   async function refreshVproAuthSession() {
-    if (authSession !== undefined) return;
+    if (destroyed || authSession !== undefined) return;
+    const seq = ++authSeq;
     try {
       const fn = (ContextService as unknown as { GetAuthSession?: () => Promise<AuthSessionSummary> })?.GetAuthSession;
       if (typeof fn !== 'function') return;
       const next = await fn();
+      if (destroyed || seq !== authSeq || authSession !== undefined) return;
       loadedAuthSession = next ?? null;
     } catch {
       // Non-fatal: cloud sync remains usable even if VPro account session check fails.
@@ -102,6 +106,8 @@
       window.addEventListener('vpro:auth-changed', handleAuthChanged);
     }
     return () => {
+      destroyed = true;
+      authSeq += 1;
       if (typeof window !== 'undefined') {
         window.removeEventListener('vpro:auth-changed', handleAuthChanged);
       }

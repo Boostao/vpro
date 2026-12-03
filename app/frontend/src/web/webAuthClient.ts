@@ -212,7 +212,8 @@ export function createWebAuthClient(options: WebAuthClientOptions = {}): WebAuth
   let refreshToken = '';
   let cachedUser: AuthUserRecord | null = null;
   let machineId = '';
-  let inflightRefresh: Promise<AuthSessionSummary> | null = null;
+  let sessionGen = 0;
+  let inflightRefresh: { gen: number; promise: Promise<AuthSessionSummary> } | null = null;
 
   function resolveFetch(): typeof fetch {
     const fn = options.fetchImpl ?? (typeof globalThis.fetch === 'function' ? globalThis.fetch.bind(globalThis) : null);
@@ -280,7 +281,18 @@ export function createWebAuthClient(options: WebAuthClientOptions = {}): WebAuth
     cachedUser = saved.user;
   }
 
+  function currentSummary(offlineMode = false): AuthSessionSummary {
+    return buildWebSessionSummary(cachedUser, {
+      machineId: ensureMachineId(),
+      tokenExpiresAt: accessTokenExpiresAt,
+      offlineMode,
+      baseUrl,
+    });
+  }
+
   function clearLocalSession() {
+    sessionGen += 1;
+    inflightRefresh = null;
     accessToken = '';
     accessTokenExpiresAt = '';
     refreshToken = '';
@@ -294,10 +306,17 @@ export function createWebAuthClient(options: WebAuthClientOptions = {}): WebAuth
     }
   }
 
-  function applyAuthResponse(payload: WebAuthResponsePayload): AuthSessionSummary {
+  function applyAuthResponse(payload: WebAuthResponsePayload, expectedGen?: number): AuthSessionSummary {
+    if (expectedGen !== undefined && expectedGen !== sessionGen) {
+      return currentSummary(false);
+    }
     const user = normalizeUserRecord(payload.user);
     if (!user) {
       throw new WebAuthHttpError('Received an incomplete account response from the server.', 500, 'invalid_response');
+    }
+    if (user.disabled) {
+      clearLocalSession();
+      return buildWebSessionSummary(null, { machineId: ensureMachineId(), baseUrl });
     }
     accessToken = asString(payload.accessToken);
     refreshToken = asString(payload.refreshToken);
@@ -363,50 +382,76 @@ export function createWebAuthClient(options: WebAuthClientOptions = {}): WebAuth
 
   async function refreshSession(): Promise<AuthSessionSummary> {
     hydrateFromStorage();
+    const gen = sessionGen;
     if (!refreshToken) {
       clearLocalSession();
       return buildWebSessionSummary(null, { machineId: ensureMachineId(), baseUrl });
     }
-    if (inflightRefresh) {
-      return inflightRefresh;
+    if (inflightRefresh && inflightRefresh.gen === gen) {
+      return inflightRefresh.promise;
     }
 
     const tokenToUse = refreshToken;
     const mid = ensureMachineId();
+    const entry: { gen: number; promise: Promise<AuthSessionSummary> } = {
+      gen,
+      promise: Promise.resolve(buildWebSessionSummary(null, { machineId: mid, baseUrl })),
+    };
     const run = (async () => {
       try {
         const payload = await requestJson<WebAuthResponsePayload>('/api/auth/refresh', {
           method: 'POST',
           body: { refreshToken: tokenToUse, machineId: mid },
         });
-        return applyAuthResponse(payload);
+        if (gen !== sessionGen) {
+          return currentSummary(false);
+        }
+        return applyAuthResponse(payload, gen);
       } catch (cause) {
-        if (cause instanceof WebAuthHttpError && (cause.status === 401 || cause.status === 403)) {
+        if (gen === sessionGen && cause instanceof WebAuthHttpError && (cause.status === 401 || cause.status === 403)) {
           clearLocalSession();
         }
         throw cause;
       } finally {
-        inflightRefresh = null;
+        if (inflightRefresh === entry) {
+          inflightRefresh = null;
+        }
       }
     })();
 
-    inflightRefresh = run;
+    entry.promise = run;
+    inflightRefresh = entry;
     return run;
   }
 
   async function authorizedRequest<T>(path: string, init: { method: string; body?: unknown }): Promise<T> {
     hydrateFromStorage();
+    let refreshed = false;
     if (!isAccessTokenFresh()) {
       if (!refreshToken) {
         throw new WebAuthHttpError('Sign in to continue.', 401, 'unauthorized');
       }
       await refreshSession();
+      refreshed = true;
+      if (!accessToken) {
+        throw new WebAuthHttpError('Sign in to continue.', 401, 'unauthorized');
+      }
     }
+    const genBeforeRequest = sessionGen;
     try {
       return await requestJson<T>(path, { ...init, bearerToken: accessToken });
     } catch (cause) {
-      if (cause instanceof WebAuthHttpError && cause.status === 401 && refreshToken) {
+      if (
+        !refreshed &&
+        genBeforeRequest === sessionGen &&
+        cause instanceof WebAuthHttpError &&
+        cause.status === 401 &&
+        refreshToken
+      ) {
         await refreshSession();
+        if (!accessToken || genBeforeRequest !== sessionGen) {
+          throw new WebAuthHttpError('Your session has expired. Please sign in again.', 401, 'unauthorized');
+        }
         return requestJson<T>(path, { ...init, bearerToken: accessToken });
       }
       throw cause;
@@ -435,24 +480,24 @@ export function createWebAuthClient(options: WebAuthClientOptions = {}): WebAuth
 
     async GetAuthSession(): Promise<AuthSessionSummary> {
       hydrateFromStorage();
+      const gen = sessionGen;
       if (!refreshToken && !accessToken) {
         return buildWebSessionSummary(null, { machineId: ensureMachineId(), baseUrl });
       }
 
       if (!isAccessTokenFresh() && refreshToken) {
         try {
-          return await refreshSession();
+          const next = await refreshSession();
+          return gen === sessionGen ? next : currentSummary(false);
         } catch (cause) {
+          if (gen !== sessionGen) {
+            return currentSummary(false);
+          }
           if (cause instanceof WebAuthHttpError && (cause.status === 401 || cause.status === 403)) {
             return buildWebSessionSummary(null, { machineId: ensureMachineId(), baseUrl });
           }
           if (cachedUser) {
-            return buildWebSessionSummary(cachedUser, {
-              machineId: ensureMachineId(),
-              tokenExpiresAt: accessTokenExpiresAt,
-              offlineMode: true,
-              baseUrl,
-            });
+            return currentSummary(true);
           }
           return buildWebSessionSummary(null, { machineId: ensureMachineId(), baseUrl });
         }
@@ -460,6 +505,9 @@ export function createWebAuthClient(options: WebAuthClientOptions = {}): WebAuth
 
       try {
         const res = await authorizedRequest<{ user?: AuthUserRecord }>('/api/auth/me', { method: 'GET' });
+        if (gen !== sessionGen) {
+          return currentSummary(false);
+        }
         const liveUser = normalizeUserRecord(res.user);
         if (!liveUser || liveUser.disabled) {
           clearLocalSession();
@@ -467,30 +515,25 @@ export function createWebAuthClient(options: WebAuthClientOptions = {}): WebAuth
         }
         cachedUser = liveUser;
         persistState();
-        return buildWebSessionSummary(liveUser, {
-          machineId: ensureMachineId(),
-          tokenExpiresAt: accessTokenExpiresAt,
-          offlineMode: false,
-          baseUrl,
-        });
+        return currentSummary(false);
       } catch (cause) {
+        if (gen !== sessionGen) {
+          return currentSummary(false);
+        }
         if (cause instanceof WebAuthHttpError && (cause.status === 401 || cause.status === 403)) {
           clearLocalSession();
           return buildWebSessionSummary(null, { machineId: ensureMachineId(), baseUrl });
         }
         if (cachedUser) {
-          return buildWebSessionSummary(cachedUser, {
-            machineId: ensureMachineId(),
-            tokenExpiresAt: accessTokenExpiresAt,
-            offlineMode: true,
-            baseUrl,
-          });
+          return currentSummary(true);
         }
         return buildWebSessionSummary(null, { machineId: ensureMachineId(), baseUrl });
       }
     },
 
     async RegisterAccount(email: string, displayName: string, password: string): Promise<AuthSessionSummary> {
+      const gen = ++sessionGen;
+      inflightRefresh = null;
       const payload = await requestJson<WebAuthResponsePayload>('/api/auth/register', {
         method: 'POST',
         body: {
@@ -501,10 +544,12 @@ export function createWebAuthClient(options: WebAuthClientOptions = {}): WebAuth
           deviceLabel,
         },
       });
-      return applyAuthResponse(payload);
+      return applyAuthResponse(payload, gen);
     },
 
     async SignInWithPassword(email: string, password: string): Promise<AuthSessionSummary> {
+      const gen = ++sessionGen;
+      inflightRefresh = null;
       const payload = await requestJson<WebAuthResponsePayload>('/api/auth/login', {
         method: 'POST',
         body: {
@@ -514,7 +559,7 @@ export function createWebAuthClient(options: WebAuthClientOptions = {}): WebAuth
           deviceLabel,
         },
       });
-      return applyAuthResponse(payload);
+      return applyAuthResponse(payload, gen);
     },
 
     async RequestPasswordReset(email: string): Promise<PasswordResetRequestResult> {
@@ -529,6 +574,8 @@ export function createWebAuthClient(options: WebAuthClientOptions = {}): WebAuth
     },
 
     async ConfirmPasswordReset(email: string, code: string, newPassword: string): Promise<AuthSessionSummary> {
+      const gen = ++sessionGen;
+      inflightRefresh = null;
       const payload = await requestJson<WebAuthResponsePayload>('/api/auth/reset-password', {
         method: 'POST',
         body: {
@@ -539,7 +586,7 @@ export function createWebAuthClient(options: WebAuthClientOptions = {}): WebAuth
           deviceLabel,
         },
       });
-      return applyAuthResponse(payload);
+      return applyAuthResponse(payload, gen);
     },
 
     async SignOut(): Promise<AuthSessionSummary> {
