@@ -82,20 +82,21 @@ func parseExternalLinksJSON(raw string) ([]ExternalLink, error) {
 // AuthServerConfig captures optional VPRO_AUTH_* central account authentication settings.
 // When PGDSN is empty (and Store is nil), /api/auth/* endpoints are disabled and authEnabled=false.
 type AuthServerConfig struct {
-	PGDSN           string
-	SigningKey      string
-	SigningKeyFile  string
-	BootstrapAdmins string
-	MailerMode      string
-	AllowLogInProd  bool
-	FromEmail       string
-	ResendAPIKey    string
-	SMTPHost        string
-	SMTPPort        int
-	SMTPUser        string
-	SMTPPass        string
-	Store           authserver.Store  // Optional in-memory Store override for tests.
-	Mailer          authserver.Mailer // Optional Mailer override for tests.
+	PGDSN              string
+	AllowInsecurePGTLS bool
+	SigningKey         string
+	SigningKeyFile     string
+	BootstrapAdmins    string
+	MailerMode         string
+	AllowLogInProd     bool
+	FromEmail          string
+	ResendAPIKey       string
+	SMTPHost           string
+	SMTPPort           int
+	SMTPUser           string
+	SMTPPass           string
+	Store              authserver.Store  // Optional in-memory Store override for tests.
+	Mailer             authserver.Mailer // Optional Mailer override for tests.
 }
 
 // Enabled reports whether central account authentication is configured.
@@ -244,6 +245,18 @@ func LoadWebConfig(lookupEnv func(string) (string, bool), devSample bool) (WebCo
 		allowLogInProd = parsedBool
 	}
 
+	allowInsecurePGTLS := false
+	if rawAllowInsecurePG, ok := lookupEnv("VPRO_AUTH_ALLOW_INSECURE_PG_TLS"); ok && strings.TrimSpace(rawAllowInsecurePG) != "" {
+		parsedBool, err := strconv.ParseBool(strings.TrimSpace(rawAllowInsecurePG))
+		if err != nil {
+			return WebConfig{}, fmt.Errorf("VPRO_AUTH_ALLOW_INSECURE_PG_TLS must be a boolean (got %q)", rawAllowInsecurePG)
+		}
+		allowInsecurePGTLS = parsedBool
+	}
+	if allowInsecurePGTLS && env == "prod" {
+		return WebConfig{}, fmt.Errorf("VPRO_AUTH_ALLOW_INSECURE_PG_TLS cannot be enabled when VPRO_WEB_ENV=prod")
+	}
+
 	smtpPort, err := getInt("VPRO_AUTH_SMTP_PORT", authserver.DefaultSMTPPort, 1)
 	if err != nil {
 		return WebConfig{}, err
@@ -258,18 +271,19 @@ func LoadWebConfig(lookupEnv func(string) (string, bool), devSample bool) (WebCo
 	}
 
 	authCfg := AuthServerConfig{
-		PGDSN:           getStr("VPRO_AUTH_PG_DSN", ""),
-		SigningKey:      getStr("VPRO_AUTH_SIGNING_KEY", ""),
-		SigningKeyFile:  getStr("VPRO_AUTH_SIGNING_KEY_FILE", ""),
-		BootstrapAdmins: getStr("VPRO_AUTH_BOOTSTRAP_ADMINS", ""),
-		MailerMode:      authMailerMode,
-		AllowLogInProd:  allowLogInProd,
-		FromEmail:       getStr("VPRO_AUTH_FROM_EMAIL", authserver.DefaultFromEmail),
-		ResendAPIKey:    getStr("VPRO_AUTH_RESEND_API_KEY", ""),
-		SMTPHost:        getStr("VPRO_AUTH_SMTP_HOST", ""),
-		SMTPPort:        smtpPort,
-		SMTPUser:        getStr("VPRO_AUTH_SMTP_USER", ""),
-		SMTPPass:        smtpPass,
+		PGDSN:              getStr("VPRO_AUTH_PG_DSN", ""),
+		AllowInsecurePGTLS: allowInsecurePGTLS,
+		SigningKey:         getStr("VPRO_AUTH_SIGNING_KEY", ""),
+		SigningKeyFile:     getStr("VPRO_AUTH_SIGNING_KEY_FILE", ""),
+		BootstrapAdmins:    getStr("VPRO_AUTH_BOOTSTRAP_ADMINS", ""),
+		MailerMode:         authMailerMode,
+		AllowLogInProd:     allowLogInProd,
+		FromEmail:          getStr("VPRO_AUTH_FROM_EMAIL", authserver.DefaultFromEmail),
+		ResendAPIKey:       getStr("VPRO_AUTH_RESEND_API_KEY", ""),
+		SMTPHost:           getStr("VPRO_AUTH_SMTP_HOST", ""),
+		SMTPPort:           smtpPort,
+		SMTPUser:           getStr("VPRO_AUTH_SMTP_USER", ""),
+		SMTPPass:           smtpPass,
 	}
 
 	cfg := WebConfig{

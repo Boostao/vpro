@@ -25,6 +25,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 type captureMail struct {
@@ -170,6 +172,9 @@ func TestSchemaDDLContract(t *testing.T) {
 		"CREATE TABLE IF NOT EXISTS auth.refresh_tokens",
 		"CREATE TABLE IF NOT EXISTS auth.password_resets",
 		"CREATE TABLE IF NOT EXISTS auth.audit_log",
+		"idx_auth_refresh_tokens_user_active",
+		"WHERE revoked_at IS NULL",
+		"idx_auth_password_resets_expires_at",
 		"CHECK (role IN ('viewer', 'contributor', 'regional_ecologist', 'custodian'))",
 		"REFERENCES auth.users(id) ON DELETE CASCADE",
 		"BIGSERIAL PRIMARY KEY",
@@ -1063,5 +1068,343 @@ func TestRefreshToken180DayExpiryAndLastCustodianGuard(t *testing.T) {
 	})
 	if ref2Rec.Code != http.StatusUnauthorized {
 		t.Fatalf("expected 401 after 181 days without refresh, got %d", ref2Rec.Code)
+	}
+}
+
+type countingResetStore struct {
+	*MemoryStore
+	claimed atomic.Int32
+}
+
+func (c *countingResetStore) ClaimPasswordResetAttempt(ctx context.Context, userID string, now time.Time) (PasswordReset, error) {
+	r, err := c.MemoryStore.ClaimPasswordResetAttempt(ctx, userID, now)
+	if err == nil {
+		c.claimed.Add(1)
+	}
+	return r, err
+}
+
+func TestConcurrentPasswordResetMaxAttemptsRace(t *testing.T) {
+	baseStore := NewMemoryStore()
+	cStore := &countingResetStore{MemoryStore: baseStore}
+	mailer := &mockMailer{}
+	clock := newFakeClock(time.Date(2026, 12, 3, 12, 0, 0, 0, time.UTC))
+
+	srv, err := NewServer(Config{
+		Env:             "dev",
+		Store:           cStore,
+		Mailer:          mailer,
+		Hasher:          newFastTestHasher(),
+		Now:             clock.Now,
+		CleanupInterval: -1,
+		RateLimit: RateLimitConfig{
+			RegisterIP:          RateLimitRule{MaxRequests: 100, Window: time.Minute},
+			RegisterEmail:       RateLimitRule{MaxRequests: 100, Window: time.Minute},
+			ForgotPasswordIP:    RateLimitRule{MaxRequests: 100, Window: time.Minute},
+			ForgotPasswordEmail: RateLimitRule{MaxRequests: 100, Window: time.Minute},
+			ResetPasswordIP:     RateLimitRule{MaxRequests: 100, Window: time.Minute},
+			ResetPasswordEmail:  RateLimitRule{MaxRequests: 100, Window: time.Minute},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer srv.Close()
+
+	regRec := doJSONReq(t, srv, http.MethodPost, "/api/auth/register", "", map[string]any{
+		"email": "race.reset@example.com", "displayName": "Race Reset", "password": "InitialPassword123!",
+	})
+	if regRec.Code != http.StatusCreated {
+		t.Fatalf("register failed: %d", regRec.Code)
+	}
+
+	// 1. Fire 12 concurrent WRONG reset guesses: strictly at most MaxResetAttempts (5) may claim a slot.
+	_ = doJSONReq(t, srv, http.MethodPost, "/api/auth/forgot-password", "", map[string]any{"email": "race.reset@example.com"})
+	sent1, ok := mailer.Last()
+	if !ok {
+		t.Fatal("expected reset email")
+	}
+
+	var wg sync.WaitGroup
+	for i := 0; i < 12; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			rec := doJSONReq(t, srv, http.MethodPost, "/api/auth/reset-password", "", map[string]any{
+				"email":       "race.reset@example.com",
+				"code":        "22222222",
+				"newPassword": "UpdatedPassword123!",
+			})
+			if rec.Code != http.StatusBadRequest {
+				t.Errorf("expected 400 invalid_code, got %d", rec.Code)
+			}
+		}()
+	}
+	wg.Wait()
+	if got := cStore.claimed.Load(); got != MaxResetAttempts {
+		t.Fatalf("expected strictly %d claimed reset attempts under 12 concurrent guesses, got %d", MaxResetAttempts, got)
+	}
+	// Real code MUST now fail because all 5 attempts were consumed.
+	afterRec := doJSONReq(t, srv, http.MethodPost, "/api/auth/reset-password", "", map[string]any{
+		"email":       "race.reset@example.com",
+		"code":        sent1.Code,
+		"newPassword": "UpdatedPassword123!",
+	})
+	if afterRec.Code != http.StatusBadRequest || decodeJSON[ErrorResponse](t, afterRec).Code != ErrCodeInvalidCode {
+		t.Fatalf("expected 400 invalid_code after 5 concurrent failed attempts, got %d %s", afterRec.Code, afterRec.Body.String())
+	}
+
+	// 2. Fresh reset code: 8 concurrent requests all submitting the VALID code -> strictly ONE succeeds!
+	_ = doJSONReq(t, srv, http.MethodPost, "/api/auth/forgot-password", "", map[string]any{"email": "race.reset@example.com"})
+	sent2, _ := mailer.Last()
+	var okCount atomic.Int32
+	for i := 0; i < 8; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			rec := doJSONReq(t, srv, http.MethodPost, "/api/auth/reset-password", "", map[string]any{
+				"email":       "race.reset@example.com",
+				"code":        sent2.Code,
+				"newPassword": "ConcurrentWinner123!",
+			})
+			if rec.Code == http.StatusOK {
+				okCount.Add(1)
+			} else if rec.Code != http.StatusBadRequest {
+				t.Errorf("unexpected status %d: %s", rec.Code, rec.Body.String())
+			}
+		}()
+	}
+	wg.Wait()
+	if okCount.Load() != 1 {
+		t.Fatalf("expected strictly 1 success on 8 concurrent valid reset requests, got %d", okCount.Load())
+	}
+}
+
+func TestAdminSelfGuardsRejectNonCanonicalUUIDsAndNoDisabledEnumeration(t *testing.T) {
+	srv, _, _, _ := newTestAuthServer(t, nil)
+
+	adminAuth := decodeJSON[AuthResponse](t, doJSONReq(t, srv, http.MethodPost, "/api/auth/register", "", map[string]any{
+		"email": "will.admin@gov.bc.ca", "displayName": "Will", "password": "AdminPassword1234!",
+	}))
+	userAuth := decodeJSON[AuthResponse](t, doJSONReq(t, srv, http.MethodPost, "/api/auth/register", "", map[string]any{
+		"email": "disabled.user@example.com", "displayName": "Disabled User", "password": "UserPassword1234!",
+	}))
+
+	// Uppercase & hyphenless UUID variants must still trigger self-demotion and self-disable guards.
+	variants := []string{
+		strings.ToUpper(adminAuth.User.ID),
+		strings.ReplaceAll(adminAuth.User.ID, "-", ""),
+		strings.ToUpper(strings.ReplaceAll(adminAuth.User.ID, "-", "")),
+	}
+	for _, variant := range variants {
+		roleRec := doJSONReq(t, srv, http.MethodPatch, "/api/auth/admin/users/"+variant+"/role", adminAuth.AccessToken, map[string]any{"role": "viewer"})
+		if roleRec.Code != http.StatusBadRequest {
+			t.Fatalf("self-demotion with UUID variant %q expected 400, got %d: %s", variant, roleRec.Code, roleRec.Body.String())
+		}
+		statusRec := doJSONReq(t, srv, http.MethodPatch, "/api/auth/admin/users/"+variant+"/status", adminAuth.AccessToken, map[string]any{"disabled": true})
+		if statusRec.Code != http.StatusBadRequest {
+			t.Fatalf("self-disable with UUID variant %q expected 400, got %d: %s", variant, statusRec.Code, statusRec.Body.String())
+		}
+	}
+
+	// Disable user and verify /api/auth/reset-password does NOT leak account_disabled prior to code verification.
+	disRec := doJSONReq(t, srv, http.MethodPatch, "/api/auth/admin/users/"+userAuth.User.ID+"/status", adminAuth.AccessToken, map[string]any{"disabled": true})
+	if disRec.Code != http.StatusOK {
+		t.Fatalf("disable user failed: %d", disRec.Code)
+	}
+	resetRec := doJSONReq(t, srv, http.MethodPost, "/api/auth/reset-password", "", map[string]any{
+		"email":       "disabled.user@example.com",
+		"code":        "23456789",
+		"newPassword": "ValidNewPassword123!",
+	})
+	if resetRec.Code != http.StatusBadRequest || decodeJSON[ErrorResponse](t, resetRec).Code != ErrCodeInvalidCode {
+		t.Fatalf("expected 400 invalid_code (no disabled enumeration) on reset-password, got %d %s", resetRec.Code, resetRec.Body.String())
+	}
+
+	// Oversized password (>1024 bytes) gives accurate max-length message rather than "< 10 chars".
+	hugePwRec := doJSONReq(t, srv, http.MethodPost, "/api/auth/register", "", map[string]any{
+		"email":       "hugepw@example.com",
+		"displayName": "Huge PW",
+		"password":    strings.Repeat("a", MaxPasswordBytes+1),
+	})
+	if hugePwRec.Code != http.StatusBadRequest || !strings.Contains(hugePwRec.Body.String(), "maximum 1024 bytes") {
+		t.Fatalf("expected distinct max-password-length error, got %d %s", hugePwRec.Code, hugePwRec.Body.String())
+	}
+}
+
+func TestXForwardedForSpoofingLRUAndOversizedLoginEmailGuard(t *testing.T) {
+	// 1. Rightmost non-private X-Forwarded-For prevents leftmost IP spoofing.
+	cases := []struct {
+		xff  string
+		want string
+	}{
+		{"198.51.100.1, 203.0.113.9", "203.0.113.9"},
+		{"198.51.100.1, 203.0.113.9, 10.0.0.5", "203.0.113.9"},
+		{"10.0.0.1, 10.0.0.2", "10.0.0.2"},
+		{"garbage, 203.0.113.42", "203.0.113.42"},
+	}
+	for _, tc := range cases {
+		req := httptest.NewRequest(http.MethodPost, "/api/auth/login", nil)
+		req.RemoteAddr = "172.18.0.2:44321"
+		req.Header.Set("X-Forwarded-For", tc.xff)
+		if got := ExtractClientIP(req); got != tc.want {
+			t.Errorf("X-Forwarded-For %q: got %q, want %q", tc.xff, got, tc.want)
+		}
+	}
+
+	// 2. O(1) LRU eviction evicts least-recently-used key when full, and oversized keys are bounded.
+	clock := newFakeClock(time.Date(2026, 12, 3, 12, 0, 0, 0, time.UTC))
+	rl := NewRateLimiter(3, time.Hour, clock.Now)
+	rule := RateLimitRule{MaxRequests: 1, Window: time.Minute}
+	_, _ = rl.Allow("k1", rule)
+	_, _ = rl.Allow("k2", rule)
+	_, _ = rl.Allow("k3", rule)
+	// Touch k1 so k2 becomes the LRU tail.
+	_, _ = rl.Allow("k1", rule)
+	// Adding k4 must evict k2 (not k1!).
+	_, _ = rl.Allow("k4", rule)
+	if rl.BucketCount() != 3 {
+		t.Fatalf("expected 3 buckets, got %d", rl.BucketCount())
+	}
+	if ok, _ := rl.Allow("k1", rule); ok {
+		t.Fatal("expected recently touched k1 to remain rate-limited")
+	}
+	if ok, _ := rl.Allow("k2", rule); !ok {
+		t.Fatal("expected LRU tail k2 to have been evicted")
+	}
+	longKey := "login:email:" + strings.Repeat("x", 50000)
+	if norm := normalizeRateLimitKey(longKey); len(norm) > maxRateLimitKeyBytes {
+		t.Fatalf("expected normalized key <= %d bytes, got %d", maxRateLimitKeyBytes, len(norm))
+	}
+
+	// 3. Oversized email in handleLogin is rejected 400 BEFORE touching RateLimiter.
+	srv, _, _, _ := newTestAuthServer(t, nil)
+	bigEmailRec := doJSONReq(t, srv, http.MethodPost, "/api/auth/login", "", map[string]any{
+		"email":    strings.Repeat("a", 10000) + "@example.com",
+		"password": "SomePassword123!",
+	})
+	if bigEmailRec.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 for >254-byte login email, got %d", bigEmailRec.Code)
+	}
+	if count := srv.limiter.BucketCount(); count != 0 {
+		t.Fatalf("expected oversized login email rejected before RateLimiter, got %d buckets", count)
+	}
+}
+
+func TestRemotePGTLSPolicyHasherOverload503AndPeriodicPrune(t *testing.T) {
+	// 1. Remote PostgreSQL TLS guard fails closed on sslmode=disable and redacts secrets.
+	_, err := NewPGStore(context.Background(), "postgres://auth_u:UltraSecretPG99@db.example.com:5432/vpro?sslmode=disable")
+	if err == nil || !strings.Contains(strings.ToLower(err.Error()), "tls") {
+		t.Fatalf("expected TLS rejection for remote sslmode=disable, got %v", err)
+	}
+	if strings.Contains(err.Error(), "UltraSecretPG99") {
+		t.Fatalf("secret leaked in PGStore TLS error: %v", err)
+	}
+	// Multi-host fallback with remote plaintext host also rejected.
+	_, err = NewPGStore(context.Background(), "postgres://auth_u:UltraSecretPG99@127.0.0.1:5432,db.example.com:5432/vpro?sslmode=disable")
+	if err == nil || !strings.Contains(strings.ToLower(err.Error()), "tls") {
+		t.Fatalf("expected TLS rejection for remote fallback host, got %v", err)
+	}
+	// AllowInsecureDevTLS is strictly ignored in prod (still rejects remote plaintext TLS).
+	_, err = NewPGStoreWithOptions(context.Background(), "postgres://auth_u:UltraSecretPG99@db.example.com:5432/vpro?sslmode=disable", PGStoreOptions{
+		Env:                 "prod",
+		AllowInsecureDevTLS: true,
+	})
+	if err == nil || !strings.Contains(strings.ToLower(err.Error()), "tls") {
+		t.Fatalf("expected prod to unconditionally enforce remote TLS even with AllowInsecureDevTLS=true, got %v", err)
+	}
+	// AllowInsecureDevTLS=true in dev bypasses TLS check (fails later on unreachable port instead of TLS error).
+	shortCtx, shortCancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
+	defer shortCancel()
+	_, err = NewPGStoreWithOptions(shortCtx, "postgres://auth_u:UltraSecretPG99@192.0.2.1:1/vpro?sslmode=disable", PGStoreOptions{
+		Env:                 "dev",
+		AllowInsecureDevTLS: true,
+	})
+	if err == nil || strings.Contains(strings.ToLower(err.Error()), "tls policy") {
+		t.Fatalf("expected dev AllowInsecureDevTLS=true to bypass TLS policy check, got %v", err)
+	}
+	if strings.Contains(err.Error(), "UltraSecretPG99") {
+		t.Fatalf("secret leaked in dev PG connect error: %v", err)
+	}
+	// Remote sslmode=require and loopback sslmode=disable pass TLS validation.
+	for _, dsn := range []string{
+		"postgres://auth_u:pass@db.example.com:5432/vpro?sslmode=require",
+		"postgres://auth_u:pass@127.0.0.1:5432/vpro?sslmode=disable",
+		"postgres://auth_u:pass@localhost:5432/vpro?sslmode=disable",
+	} {
+		cfg, parseErr := pgxpool.ParseConfig(dsn)
+		if parseErr != nil {
+			t.Fatalf("parse %s: %v", dsn, parseErr)
+		}
+		if tlsErr := requirePGTLSForRemoteHost(cfg.ConnConfig); tlsErr != nil {
+			t.Fatalf("expected TLS policy to allow %s, got %v", dsn, tlsErr)
+		}
+	}
+
+	// 2. Default Argon2 concurrency is 2, pre-cancelled ctx fails fast, and overload returns 503 + Retry-After.
+	if MaxArgon2Concurrent != 2 {
+		t.Fatalf("expected default MaxArgon2Concurrent == 2, got %d", MaxArgon2Concurrent)
+	}
+	overloadedHasher := newFastTestHasher().WithAcquireTimeout(20 * time.Millisecond)
+	cancelledCtx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, err := overloadedHasher.Hash(cancelledCtx, "already-cancelled"); !errors.Is(err, context.Canceled) {
+		t.Fatalf("expected immediate context.Canceled, got %v", err)
+	}
+
+	srv, store, _, clock := newTestAuthServer(t, func(cfg *Config) {
+		cfg.Hasher = overloadedHasher
+		cfg.CleanupInterval = 20 * time.Millisecond
+	})
+	// Saturate both semaphore slots.
+	for i := 0; i < cap(overloadedHasher.sem); i++ {
+		overloadedHasher.sem <- struct{}{}
+	}
+	busyRec := doJSONReq(t, srv, http.MethodPost, "/api/auth/register", "", map[string]any{
+		"email": "busy@example.com", "displayName": "Busy", "password": "ValidPassword123!",
+	})
+	for i := 0; i < cap(overloadedHasher.sem); i++ {
+		<-overloadedHasher.sem
+	}
+	if busyRec.Code != http.StatusServiceUnavailable || busyRec.Header().Get("Retry-After") == "" {
+		t.Fatalf("expected 503 with Retry-After when Argon2id semaphore saturated, got %d hdr=%q body=%s",
+			busyRec.Code, busyRec.Header().Get("Retry-After"), busyRec.Body.String())
+	}
+
+	// 3. Periodic cleanup prunes expired refresh tokens & password resets without touching active ones.
+	now := clock.Now()
+	oldRevoked := now.Add(-10 * 24 * time.Hour)
+	_ = store.CreateRefreshToken(context.Background(), RefreshToken{
+		TokenHash: "expired-tok", UserID: "u1", CreatedAt: now.Add(-200 * 24 * time.Hour), ExpiresAt: now.Add(-time.Hour),
+	})
+	_ = store.CreateRefreshToken(context.Background(), RefreshToken{
+		TokenHash: "old-revoked-tok", UserID: "u1", CreatedAt: now.Add(-12 * 24 * time.Hour), ExpiresAt: now.Add(100 * 24 * time.Hour), RevokedAt: &oldRevoked,
+	})
+	_ = store.CreateRefreshToken(context.Background(), RefreshToken{
+		TokenHash: "active-tok", UserID: "u1", CreatedAt: now, ExpiresAt: now.Add(100 * 24 * time.Hour),
+	})
+	_ = store.CreatePasswordReset(context.Background(), PasswordReset{
+		ID: "expired-reset", UserID: "u1", CodeHash: "h", CreatedAt: now.Add(-time.Hour), ExpiresAt: now.Add(-time.Minute),
+	})
+
+	// Wait briefly for the 20ms cleanup loop to prune stale rows.
+	deadline := time.Now().Add(time.Second)
+	for time.Now().Before(deadline) {
+		store.mu.Lock()
+		tokCount := len(store.tokens)
+		resetCount := len(store.resets)
+		store.mu.Unlock()
+		if tokCount == 1 && resetCount == 0 {
+			break
+		}
+		time.Sleep(15 * time.Millisecond)
+	}
+	store.mu.Lock()
+	defer store.mu.Unlock()
+	if len(store.tokens) != 1 || store.tokens["active-tok"].TokenHash != "active-tok" {
+		t.Fatalf("expected only active-tok retained after prune, got %+v", store.tokens)
+	}
+	if len(store.resets) != 0 {
+		t.Fatalf("expected expired password reset pruned, got %d", len(store.resets))
 	}
 }

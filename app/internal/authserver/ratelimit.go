@@ -1,6 +1,7 @@
 package authserver
 
 import (
+	"container/list"
 	"net"
 	"net/http"
 	"net/netip"
@@ -12,6 +13,7 @@ import (
 const (
 	defaultMaxRateLimitKeys = 10000
 	defaultPruneInterval    = 5 * time.Minute
+	maxRateLimitKeyBytes    = 300
 )
 
 // RateLimitRule defines a sliding-window limit (MaxRequests per Window).
@@ -51,15 +53,19 @@ func DefaultRateLimitConfig() RateLimitConfig {
 }
 
 type rateBucket struct {
+	key      string
 	hits     []time.Time
 	lastSeen time.Time
 	window   time.Duration
+	elem     *list.Element
 }
 
-// RateLimiter enforces bounded sliding-window rate limits with stale-key pruning.
+// RateLimiter enforces bounded sliding-window rate limits with O(1) LRU eviction
+// and periodic stale-key pruning.
 type RateLimiter struct {
 	mu            sync.Mutex
 	buckets       map[string]*rateBucket
+	lru           *list.List
 	maxKeys       int
 	pruneInterval time.Duration
 	lastPrune     time.Time
@@ -79,11 +85,19 @@ func NewRateLimiter(maxKeys int, pruneInterval time.Duration, nowFunc func() tim
 	}
 	return &RateLimiter{
 		buckets:       make(map[string]*rateBucket),
+		lru:           list.New(),
 		maxKeys:       maxKeys,
 		pruneInterval: pruneInterval,
 		lastPrune:     nowFunc().UTC(),
 		nowFunc:       nowFunc,
 	}
+}
+
+func normalizeRateLimitKey(raw string) string {
+	if len(raw) <= maxRateLimitKeyBytes {
+		return raw
+	}
+	return raw[:64] + ":sha256:" + HashToken(raw)
 }
 
 // Allow records an attempt for key under rule if within budget, or returns
@@ -93,6 +107,7 @@ func (l *RateLimiter) Allow(key string, rule RateLimitRule) (allowed bool, retry
 		return true, 0
 	}
 
+	key = normalizeRateLimitKey(key)
 	now := l.nowFunc().UTC()
 	cutoff := now.Add(-rule.Window)
 
@@ -105,18 +120,19 @@ func (l *RateLimiter) Allow(key string, rule RateLimitRule) (allowed bool, retry
 
 	b, ok := l.buckets[key]
 	if !ok {
-		if len(l.buckets) >= l.maxKeys {
-			l.pruneStaleLocked(now)
-		}
-		if len(l.buckets) >= l.maxKeys {
-			l.evictOldestLocked()
+		for len(l.buckets) >= l.maxKeys {
+			l.evictLRULocked()
 		}
 		b = &rateBucket{
+			key:      key,
 			hits:     make([]time.Time, 0, min(rule.MaxRequests, 32)),
 			lastSeen: now,
 			window:   rule.Window,
 		}
+		b.elem = l.lru.PushFront(b)
 		l.buckets[key] = b
+	} else {
+		l.lru.MoveToFront(b.elem)
 	}
 
 	// Trim timestamps older than the sliding window.
@@ -154,7 +170,9 @@ func (l *RateLimiter) BucketCount() int {
 }
 
 func (l *RateLimiter) pruneStaleLocked(now time.Time) {
-	for k, b := range l.buckets {
+	for e := l.lru.Back(); e != nil; {
+		prev := e.Prev()
+		b := e.Value.(*rateBucket)
 		cutoff := now.Add(-b.window)
 		keep := 0
 		for _, ts := range b.hits {
@@ -164,32 +182,30 @@ func (l *RateLimiter) pruneStaleLocked(now time.Time) {
 			}
 		}
 		if keep == 0 {
-			delete(l.buckets, k)
-			continue
+			delete(l.buckets, b.key)
+			l.lru.Remove(e)
+		} else {
+			b.hits = b.hits[:keep]
 		}
-		b.hits = b.hits[:keep]
+		e = prev
 	}
 	l.lastPrune = now
 }
 
-func (l *RateLimiter) evictOldestLocked() {
-	var oldestKey string
-	var oldestTime time.Time
-	first := true
-	for k, b := range l.buckets {
-		if first || b.lastSeen.Before(oldestTime) {
-			oldestKey = k
-			oldestTime = b.lastSeen
-			first = false
-		}
+func (l *RateLimiter) evictLRULocked() {
+	back := l.lru.Back()
+	if back == nil {
+		return
 	}
-	if !first {
-		delete(l.buckets, oldestKey)
-	}
+	b := back.Value.(*rateBucket)
+	delete(l.buckets, b.key)
+	l.lru.Remove(back)
 }
 
 // ExtractClientIP determines the client IP for rate limiting, trusting X-Real-IP
 // or X-Forwarded-For only when the immediate peer is loopback or private/Docker bridge.
+// When X-Forwarded-For is used, entries are walked right-to-left to select the rightmost
+// valid non-private/non-loopback IP so client-spoofed leftmost entries cannot bypass limits.
 func ExtractClientIP(r *http.Request) string {
 	remoteIP := parseRemoteIP(r.RemoteAddr)
 	if remoteIP.IsValid() && isTrustedProxyAddr(remoteIP) {
@@ -199,9 +215,24 @@ func ExtractClientIP(r *http.Request) string {
 			}
 		}
 		if xff := strings.TrimSpace(r.Header.Get("X-Forwarded-For")); xff != "" {
-			first := strings.TrimSpace(strings.Split(xff, ",")[0])
-			if addr, err := netip.ParseAddr(first); err == nil {
-				return addr.Unmap().String()
+			parts := strings.Split(xff, ",")
+			var fallback netip.Addr
+			for i := len(parts) - 1; i >= 0; i-- {
+				candidate := strings.TrimSpace(parts[i])
+				addr, err := netip.ParseAddr(candidate)
+				if err != nil {
+					continue
+				}
+				unmapped := addr.Unmap()
+				if !fallback.IsValid() {
+					fallback = unmapped
+				}
+				if !isTrustedProxyAddr(unmapped) {
+					return unmapped.String()
+				}
+			}
+			if fallback.IsValid() {
+				return fallback.String()
 			}
 		}
 	}

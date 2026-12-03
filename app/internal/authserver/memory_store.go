@@ -132,6 +132,9 @@ func (s *MemoryStore) ListUsers(_ context.Context, query string) ([]User, error)
 		}
 		return out[i].Email < out[j].Email
 	})
+	if len(out) > MaxListUsersLimit {
+		out = out[:MaxListUsersLimit]
+	}
 	return out, nil
 }
 
@@ -296,42 +299,31 @@ func (s *MemoryStore) CreatePasswordReset(_ context.Context, reset PasswordReset
 	return nil
 }
 
-func (s *MemoryStore) GetActivePasswordReset(_ context.Context, userID string, now time.Time) (PasswordReset, error) {
+func (s *MemoryStore) ClaimPasswordResetAttempt(_ context.Context, userID string, now time.Time) (PasswordReset, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
 	ts := now.UTC()
-	var latest *PasswordReset
-	for _, r := range s.resets {
+	var latestID string
+	var latestCreated time.Time
+	found := false
+	for id, r := range s.resets {
 		if r.UserID != userID || r.UsedAt != nil || !r.ExpiresAt.After(ts) || r.Attempts >= MaxResetAttempts {
 			continue
 		}
-		if latest == nil || r.CreatedAt.After(latest.CreatedAt) {
-			cp := clonePasswordReset(r)
-			latest = &cp
+		if !found || r.CreatedAt.After(latestCreated) {
+			latestID = id
+			latestCreated = r.CreatedAt
+			found = true
 		}
 	}
-	if latest == nil {
+	if !found {
 		return PasswordReset{}, ErrNotFound
 	}
-	return *latest, nil
-}
-
-func (s *MemoryStore) IncrementPasswordResetAttempt(_ context.Context, resetID string, now time.Time) (int, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-
-	r, ok := s.resets[resetID]
-	if !ok {
-		return 0, ErrNotFound
-	}
+	r := s.resets[latestID]
 	r.Attempts++
-	if r.Attempts >= MaxResetAttempts && r.UsedAt == nil {
-		used := now.UTC()
-		r.UsedAt = &used
-	}
-	s.resets[resetID] = r
-	return r.Attempts, nil
+	s.resets[latestID] = r
+	return clonePasswordReset(r), nil
 }
 
 func (s *MemoryStore) CompletePasswordReset(_ context.Context, resetID, userID, newPasswordHash string, newToken RefreshToken, now time.Time) (User, error) {
@@ -340,7 +332,7 @@ func (s *MemoryStore) CompletePasswordReset(_ context.Context, resetID, userID, 
 
 	ts := now.UTC()
 	r, ok := s.resets[resetID]
-	if !ok || r.UserID != userID || r.UsedAt != nil || !r.ExpiresAt.After(ts) || r.Attempts >= MaxResetAttempts {
+	if !ok || r.UserID != userID || r.UsedAt != nil || !r.ExpiresAt.After(ts) || r.Attempts > MaxResetAttempts {
 		return User{}, ErrResetCodeInvalid
 	}
 	u, ok := s.users[userID]
@@ -371,6 +363,30 @@ func (s *MemoryStore) CompletePasswordReset(_ context.Context, resetID, userID, 
 	}
 	s.tokens[newToken.TokenHash] = cloneRefreshToken(newToken)
 	return cloneUser(u), nil
+}
+
+func (s *MemoryStore) PruneExpired(_ context.Context, now time.Time) (int64, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	ts := now.UTC()
+	revokedCutoff := ts.Add(-RevokedTokenRetainAge)
+	usedResetCutoff := ts.Add(-UsedResetRetainAge)
+	var pruned int64
+
+	for h, tok := range s.tokens {
+		if !tok.ExpiresAt.After(ts) || (tok.RevokedAt != nil && tok.RevokedAt.Before(revokedCutoff)) {
+			delete(s.tokens, h)
+			pruned++
+		}
+	}
+	for id, r := range s.resets {
+		if !r.ExpiresAt.After(ts) || (r.UsedAt != nil && r.UsedAt.Before(usedResetCutoff)) {
+			delete(s.resets, id)
+			pruned++
+		}
+	}
+	return pruned, nil
 }
 
 func (s *MemoryStore) RecordAudit(_ context.Context, evt AuditEvent) error {

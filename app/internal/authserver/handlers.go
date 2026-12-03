@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/google/uuid"
@@ -46,6 +47,7 @@ type Config struct {
 	RateLimit          RateLimitConfig
 	Hasher             *PasswordHasher
 	Now                func() time.Time
+	CleanupInterval    time.Duration // 0 uses DefaultCleanupInterval; <0 disables periodic cleanup.
 	SecretsToRedact    []string
 }
 
@@ -78,6 +80,10 @@ type Server struct {
 	nowFunc         func() time.Time
 	dummyHash       string
 	secrets         []string
+
+	closeOnce     sync.Once
+	cleanupCancel context.CancelFunc
+	cleanupWG     sync.WaitGroup
 }
 
 // NewServer initializes the central auth server, signing key, mailer, rate limiter,
@@ -153,7 +159,7 @@ func NewServer(cfg Config) (*Server, error) {
 		secrets = append(secrets, cfg.MailerConfig.SMTPPass)
 	}
 
-	return &Server{
+	srv := &Server{
 		store:           cfg.Store,
 		signer:          signer,
 		mailer:          mailer,
@@ -164,15 +170,56 @@ func NewServer(cfg Config) (*Server, error) {
 		nowFunc:         nowFunc,
 		dummyHash:       dummyHash,
 		secrets:         secrets,
-	}, nil
+	}
+
+	cleanupInterval := cfg.CleanupInterval
+	if cleanupInterval == 0 {
+		cleanupInterval = DefaultCleanupInterval
+	}
+	if cleanupInterval > 0 {
+		cleanupCtx, cancel := context.WithCancel(context.Background())
+		srv.cleanupCancel = cancel
+		srv.cleanupWG.Add(1)
+		go srv.runCleanupLoop(cleanupCtx, cleanupInterval)
+	}
+
+	return srv, nil
 }
 
-// Close releases underlying store resources.
+func (s *Server) runCleanupLoop(ctx context.Context, interval time.Duration) {
+	defer s.cleanupWG.Done()
+	ticker := time.NewTicker(interval)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			pruneCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
+			if _, err := s.store.PruneExpired(pruneCtx, s.nowFunc().UTC()); err != nil && !errors.Is(err, context.Canceled) {
+				s.logRedacted("prune expired auth rows failed", err)
+			}
+			cancel()
+		}
+	}
+}
+
+// Close stops background cleanup and releases underlying store resources.
 func (s *Server) Close() error {
-	if s == nil || s.store == nil {
+	if s == nil {
 		return nil
 	}
-	return s.store.Close()
+	var closeErr error
+	s.closeOnce.Do(func() {
+		if s.cleanupCancel != nil {
+			s.cleanupCancel()
+			s.cleanupWG.Wait()
+		}
+		if s.store != nil {
+			closeErr = s.store.Close()
+		}
+	})
+	return closeErr
 }
 
 // Signer returns the active TokenSigner (useful for tests/verification).
@@ -267,7 +314,7 @@ func (s *Server) handleRegister(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := validatePasswordPolicy(req.Password); err != nil {
-		writeAuthError(w, http.StatusBadRequest, ErrCodeBadRequest, "Password must be at least 10 characters long.")
+		writeAuthError(w, http.StatusBadRequest, ErrCodeBadRequest, err.Error())
 		return
 	}
 
@@ -276,6 +323,10 @@ func (s *Server) handleRegister(w http.ResponseWriter, r *http.Request) {
 
 	passwordHash, err := s.hasher.Hash(r.Context(), req.Password)
 	if err != nil {
+		if errors.Is(err, ErrHasherOverloaded) {
+			writeOverloadedError(w)
+			return
+		}
 		s.logRedacted("register hash password failed", err)
 		writeAuthError(w, http.StatusInternalServerError, ErrCodeBadRequest, "Unable to create account right now.")
 		return
@@ -350,7 +401,11 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 	}
 
 	email := strings.ToLower(strings.TrimSpace(req.Email))
-	if email == "" || req.Password == "" || len(req.Password) > MaxPasswordBytes {
+	if email == "" || len(email) > 254 {
+		writeAuthError(w, http.StatusBadRequest, ErrCodeBadRequest, "Please enter a valid email address.")
+		return
+	}
+	if req.Password == "" || len(req.Password) > MaxPasswordBytes {
 		writeAuthError(w, http.StatusBadRequest, ErrCodeBadRequest, "Please enter your email address and password.")
 		return
 	}
@@ -362,7 +417,10 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		if errors.Is(err, ErrNotFound) {
 			// Equalize response timing against known accounts.
-			_, _ = s.hasher.Verify(r.Context(), req.Password, s.dummyHash)
+			if _, dummyErr := s.hasher.Verify(r.Context(), req.Password, s.dummyHash); errors.Is(dummyErr, ErrHasherOverloaded) {
+				writeOverloadedError(w)
+				return
+			}
 			writeAuthError(w, http.StatusUnauthorized, ErrCodeInvalidCredentials, "Invalid email address or password.")
 			return
 		}
@@ -372,6 +430,10 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 	}
 
 	ok, verifyErr := s.hasher.Verify(r.Context(), req.Password, user.PasswordHash)
+	if errors.Is(verifyErr, ErrHasherOverloaded) {
+		writeOverloadedError(w)
+		return
+	}
 	if verifyErr != nil || !ok {
 		writeAuthError(w, http.StatusUnauthorized, ErrCodeInvalidCredentials, "Invalid email address or password.")
 		return
@@ -617,7 +679,7 @@ func (s *Server) handleResetPassword(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := validatePasswordPolicy(req.NewPassword); err != nil {
-		writeAuthError(w, http.StatusBadRequest, ErrCodeBadRequest, "Password must be at least 10 characters long.")
+		writeAuthError(w, http.StatusBadRequest, ErrCodeBadRequest, err.Error())
 		return
 	}
 	if !s.checkRateLimit(w, r, "reset_password", email, s.rateLimitCfg.ResetPasswordIP, s.rateLimitCfg.ResetPasswordEmail) {
@@ -628,7 +690,10 @@ func (s *Server) handleResetPassword(w http.ResponseWriter, r *http.Request) {
 	user, err := s.store.GetUserByEmail(r.Context(), email)
 	if err != nil {
 		if errors.Is(err, ErrNotFound) {
-			_, _ = s.hasher.Verify(r.Context(), code, s.dummyHash)
+			if _, dummyErr := s.hasher.Verify(r.Context(), code, s.dummyHash); errors.Is(dummyErr, ErrHasherOverloaded) {
+				writeOverloadedError(w)
+				return
+			}
 			writeAuthError(w, http.StatusBadRequest, ErrCodeInvalidCode, "Invalid or expired reset code.")
 			return
 		}
@@ -636,32 +701,49 @@ func (s *Server) handleResetPassword(w http.ResponseWriter, r *http.Request) {
 		writeAuthError(w, http.StatusInternalServerError, ErrCodeBadRequest, "Unable to reset password right now.")
 		return
 	}
+	// Do not enumerate disabled accounts prior to reset-code verification.
 	if user.Disabled {
-		writeAuthError(w, http.StatusForbidden, ErrCodeAccountDisabled, "This account has been disabled. Contact an administrator for help.")
+		if _, dummyErr := s.hasher.Verify(r.Context(), code, s.dummyHash); errors.Is(dummyErr, ErrHasherOverloaded) {
+			writeOverloadedError(w)
+			return
+		}
+		writeAuthError(w, http.StatusBadRequest, ErrCodeInvalidCode, "Invalid or expired reset code.")
 		return
 	}
 
-	reset, err := s.store.GetActivePasswordReset(r.Context(), user.ID, now)
+	// Atomically claim and increment an attempt slot BEFORE running Argon2id Verify
+	// so concurrent guesses cannot race past MaxResetAttempts.
+	reset, err := s.store.ClaimPasswordResetAttempt(r.Context(), user.ID, now)
 	if err != nil {
 		if errors.Is(err, ErrNotFound) {
-			_, _ = s.hasher.Verify(r.Context(), code, s.dummyHash)
+			if _, dummyErr := s.hasher.Verify(r.Context(), code, s.dummyHash); errors.Is(dummyErr, ErrHasherOverloaded) {
+				writeOverloadedError(w)
+				return
+			}
 			writeAuthError(w, http.StatusBadRequest, ErrCodeInvalidCode, "Invalid or expired reset code.")
 			return
 		}
-		s.logRedacted("reset password lookup active reset failed", err)
+		s.logRedacted("reset password claim active reset failed", err)
 		writeAuthError(w, http.StatusInternalServerError, ErrCodeBadRequest, "Unable to reset password right now.")
 		return
 	}
 
 	match, verifyErr := s.hasher.Verify(r.Context(), code, reset.CodeHash)
+	if errors.Is(verifyErr, ErrHasherOverloaded) {
+		writeOverloadedError(w)
+		return
+	}
 	if verifyErr != nil || !match {
-		_, _ = s.store.IncrementPasswordResetAttempt(r.Context(), reset.ID, now)
 		writeAuthError(w, http.StatusBadRequest, ErrCodeInvalidCode, "Invalid or expired reset code.")
 		return
 	}
 
 	newPasswordHash, err := s.hasher.Hash(r.Context(), req.NewPassword)
 	if err != nil {
+		if errors.Is(err, ErrHasherOverloaded) {
+			writeOverloadedError(w)
+			return
+		}
 		s.logRedacted("reset password hash failed", err)
 		writeAuthError(w, http.StatusInternalServerError, ErrCodeBadRequest, "Unable to reset password right now.")
 		return
@@ -735,7 +817,7 @@ func (s *Server) handleAdminListUsers(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	q := strings.TrimSpace(r.URL.Query().Get("q"))
+	q := truncateRunes(strings.TrimSpace(r.URL.Query().Get("q")), MaxAdminSearchQueryRunes)
 	users, err := s.store.ListUsers(r.Context(), q)
 	if err != nil {
 		s.logRedacted("admin list users failed", err)
@@ -769,10 +851,12 @@ func (s *Server) handleAdminUserMutation(w http.ResponseWriter, r *http.Request,
 	if !ok {
 		return
 	}
-	if _, err := uuid.Parse(targetID); err != nil {
+	parsedID, err := uuid.Parse(targetID)
+	if err != nil {
 		writeAuthError(w, http.StatusBadRequest, ErrCodeBadRequest, "Invalid user ID.")
 		return
 	}
+	targetID = parsedID.String()
 
 	switch action {
 	case "role":
@@ -796,7 +880,7 @@ func (s *Server) handleAdminUpdateRole(w http.ResponseWriter, r *http.Request, a
 		writeAuthError(w, http.StatusBadRequest, ErrCodeBadRequest, "Role must be viewer, contributor, or custodian.")
 		return
 	}
-	if targetID == actor.ID && newRole != RoleCustodian {
+	if strings.EqualFold(targetID, actor.ID) && newRole != RoleCustodian {
 		writeAuthError(w, http.StatusBadRequest, ErrCodeBadRequest, "You cannot remove your own custodian role.")
 		return
 	}
@@ -843,7 +927,7 @@ func (s *Server) handleAdminUpdateStatus(w http.ResponseWriter, r *http.Request,
 		return
 	}
 	disabled := *req.Disabled
-	if targetID == actor.ID && disabled {
+	if strings.EqualFold(targetID, actor.ID) && disabled {
 		writeAuthError(w, http.StatusBadRequest, ErrCodeBadRequest, "You cannot disable your own account.")
 		return
 	}
@@ -1019,6 +1103,11 @@ func writeRateLimitError(w http.ResponseWriter, retryAfter time.Duration) {
 	}
 	w.Header().Set("Retry-After", strconv.Itoa(secs))
 	writeAuthError(w, http.StatusTooManyRequests, ErrCodeRateLimited, "Too many attempts. Please wait a few minutes and try again.")
+}
+
+func writeOverloadedError(w http.ResponseWriter) {
+	w.Header().Set("Retry-After", "5")
+	writeAuthError(w, http.StatusServiceUnavailable, ErrCodeRateLimited, "Authentication service is temporarily busy. Please try again in a few seconds.")
 }
 
 func writeAuthJSON(w http.ResponseWriter, status int, payload any) {

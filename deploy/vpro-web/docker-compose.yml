@@ -32,8 +32,11 @@ services:
       VPRO_WEB_EXPORT_CONCURRENCY: ${VPRO_WEB_EXPORT_CONCURRENCY:-3}
       VPRO_WEB_CACHE_MAX_MB: ${VPRO_WEB_CACHE_MAX_MB:-256}
       VPRO_WEB_PMTILES_CDN_BASE_URL: ${VPRO_WEB_PMTILES_CDN_BASE_URL:-}
+      # Soft Go memory limit leaving headroom for SQLite mmap, tmpfs exports, and R workers inside 2g container.
+      GOMEMLIMIT: ${VPRO_GOMEMLIMIT:-1400MiB}
       # Optional Central Account Auth Server (/api/auth/*) — leave VPRO_AUTH_PG_DSN empty to keep auth disabled.
       VPRO_AUTH_PG_DSN: ${VPRO_AUTH_PG_DSN:-}
+      VPRO_AUTH_ALLOW_INSECURE_PG_TLS: ${VPRO_AUTH_ALLOW_INSECURE_PG_TLS:-false}
       VPRO_AUTH_SIGNING_KEY: ${VPRO_AUTH_SIGNING_KEY:-}
       VPRO_AUTH_SIGNING_KEY_FILE: ${VPRO_AUTH_SIGNING_KEY_FILE:-}
       VPRO_AUTH_BOOTSTRAP_ADMINS: ${VPRO_AUTH_BOOTSTRAP_ADMINS:-}

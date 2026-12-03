@@ -15,6 +15,12 @@ const (
 	RoleContributor       = "contributor"
 	RoleRegionalEcologist = "regional_ecologist"
 	RoleCustodian         = "custodian"
+
+	MaxListUsersLimit        = 500
+	MaxAdminSearchQueryRunes = 200
+	RevokedTokenRetainAge    = 7 * 24 * time.Hour
+	UsedResetRetainAge       = 24 * time.Hour
+	DefaultCleanupInterval   = 1 * time.Hour
 )
 
 var (
@@ -180,9 +186,9 @@ type Store interface {
 	RevokeAllUserRefreshTokens(ctx context.Context, userID string, now time.Time) error
 
 	CreatePasswordReset(ctx context.Context, reset PasswordReset) error
-	GetActivePasswordReset(ctx context.Context, userID string, now time.Time) (PasswordReset, error)
-	IncrementPasswordResetAttempt(ctx context.Context, resetID string, now time.Time) (int, error)
+	ClaimPasswordResetAttempt(ctx context.Context, userID string, now time.Time) (PasswordReset, error)
 	CompletePasswordReset(ctx context.Context, resetID, userID, newPasswordHash string, newToken RefreshToken, now time.Time) (User, error)
+	PruneExpired(ctx context.Context, now time.Time) (int64, error)
 
 	RecordAudit(ctx context.Context, evt AuditEvent) error
 	Close() error
@@ -190,10 +196,10 @@ type Store interface {
 
 func validatePasswordPolicy(password string) error {
 	if len([]rune(password)) < MinPasswordRunes {
-		return fmt.Errorf("password must be at least %d characters long", MinPasswordRunes)
+		return fmt.Errorf("Password must be at least %d characters long.", MinPasswordRunes)
 	}
 	if len(password) > MaxPasswordBytes {
-		return fmt.Errorf("password must be at most %d bytes", MaxPasswordBytes)
+		return fmt.Errorf("Password is too long (maximum %d bytes).", MaxPasswordBytes)
 	}
 	return nil
 }

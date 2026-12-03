@@ -851,6 +851,22 @@ func TestAuthConfigEnvContractAndDSNRedaction(t *testing.T) {
 		t.Fatal("expected error for invalid VPRO_AUTH_MAILER")
 	}
 
+	// VPRO_AUTH_ALLOW_INSECURE_PG_TLS=true is unconditionally rejected in prod.
+	if _, err := LoadWebConfig(func(k string) (string, bool) {
+		switch k {
+		case "VPRO_WEB_ENV":
+			return "prod", true
+		case "VPRO_WEB_DATA_DIR":
+			return "/srv/vpro/data/current", true
+		case "VPRO_AUTH_ALLOW_INSECURE_PG_TLS":
+			return "true", true
+		default:
+			return "", false
+		}
+	}, false); err == nil {
+		t.Fatal("expected error when VPRO_AUTH_ALLOW_INSECURE_PG_TLS=true in prod")
+	}
+
 	// Invalid/unreachable VPRO_AUTH_PG_DSN must redact DSN and password from returned error.
 	badDSN := "postgres://vpro_auth:TopSecretPassword999@127.0.0.1:1/vpro?sslmode=disable"
 	_, err = NewWebServer(context.Background(), WebConfig{

@@ -24,12 +24,15 @@ import (
 
 const (
 	// Argon2id work parameters matching OWASP / VPro 2.0 security policy.
-	Argon2MemoryKiB     uint32 = 65536 // 64 MiB
-	Argon2Time          uint32 = 3
-	Argon2Threads       uint8  = 2
-	Argon2SaltLen              = 16
-	Argon2KeyLen        uint32 = 32
-	MaxArgon2Concurrent        = 4
+	// MaxArgon2Concurrent defaults to 2 to bound peak Go heap (~256 MiB) on the
+	// constrained 2g RAM / 1.5 vCPU vpro-web container without losing throughput.
+	Argon2MemoryKiB      uint32 = 65536 // 64 MiB
+	Argon2Time           uint32 = 3
+	Argon2Threads        uint8  = 2
+	Argon2SaltLen               = 16
+	Argon2KeyLen         uint32 = 32
+	MaxArgon2Concurrent         = 2
+	Argon2AcquireTimeout        = 8 * time.Second
 
 	// JWT & session lifetime constants.
 	JWTIssuer          = "vpro-auth"
@@ -106,11 +109,16 @@ func DefaultArgon2Params() Argon2Params {
 	}
 }
 
+// ErrHasherOverloaded is returned when the Argon2id concurrency semaphore cannot
+// be acquired within the bounded wait timeout.
+var ErrHasherOverloaded = errors.New("password hasher concurrency limit reached")
+
 // PasswordHasher performs Argon2id hashing and constant-time verification guarded
 // by a bounded concurrency semaphore so password hashing cannot OOM the container.
 type PasswordHasher struct {
-	params Argon2Params
-	sem    chan struct{}
+	params         Argon2Params
+	sem            chan struct{}
+	acquireTimeout time.Duration
 }
 
 // NewPasswordHasher creates a PasswordHasher with a bounded semaphore (default MaxArgon2Concurrent).
@@ -134,20 +142,48 @@ func NewPasswordHasher(params Argon2Params, maxConcurrent int) *PasswordHasher {
 		maxConcurrent = MaxArgon2Concurrent
 	}
 	return &PasswordHasher{
-		params: params,
-		sem:    make(chan struct{}, maxConcurrent),
+		params:         params,
+		sem:            make(chan struct{}, maxConcurrent),
+		acquireTimeout: Argon2AcquireTimeout,
 	}
+}
+
+// WithAcquireTimeout sets the maximum wait duration for a hashing slot before
+// failing fast with ErrHasherOverloaded.
+func (h *PasswordHasher) WithAcquireTimeout(d time.Duration) *PasswordHasher {
+	if h != nil && d > 0 {
+		h.acquireTimeout = d
+	}
+	return h
 }
 
 func (h *PasswordHasher) acquire(ctx context.Context) error {
 	if ctx == nil {
 		ctx = context.Background()
 	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	select {
+	case h.sem <- struct{}{}:
+		return nil
+	default:
+	}
+
+	timeout := h.acquireTimeout
+	if timeout <= 0 {
+		timeout = Argon2AcquireTimeout
+	}
+	timer := time.NewTimer(timeout)
+	defer timer.Stop()
+
 	select {
 	case h.sem <- struct{}{}:
 		return nil
 	case <-ctx.Done():
 		return ctx.Err()
+	case <-timer.C:
+		return ErrHasherOverloaded
 	}
 }
 

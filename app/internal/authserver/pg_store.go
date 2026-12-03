@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
+	"net/netip"
 	"strings"
 	"time"
 
@@ -13,6 +15,38 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
+func isLoopbackPGHost(host string) bool {
+	trimmed := strings.TrimSpace(host)
+	if strings.EqualFold(trimmed, "localhost") {
+		return true
+	}
+	if addr, err := netip.ParseAddr(trimmed); err == nil {
+		return addr.IsLoopback()
+	}
+	return false
+}
+
+func requirePGTLSForRemoteHost(cfg *pgx.ConnConfig) error {
+	if cfg == nil {
+		return nil
+	}
+	if !isLoopbackPGHost(cfg.Host) && !strings.HasPrefix(cfg.Host, "/") && cfg.TLSConfig == nil {
+		return errors.New("TLS is required for remote PostgreSQL auth hosts (configure sslmode=require)")
+	}
+	for _, fb := range cfg.Fallbacks {
+		if fb != nil && !isLoopbackPGHost(fb.Host) && !strings.HasPrefix(fb.Host, "/") && fb.TLSConfig == nil {
+			return errors.New("TLS is required for remote PostgreSQL auth hosts (configure sslmode=require)")
+		}
+	}
+	return nil
+}
+
+// PGStoreOptions configures optional PostgreSQL connection policy overrides.
+type PGStoreOptions struct {
+	Env                 string // "dev" | "prod"
+	AllowInsecureDevTLS bool   // dev-only opt-in (VPRO_AUTH_ALLOW_INSECURE_PG_TLS=true); ignored in prod
+}
+
 // PGStore persists auth users, refresh tokens, password resets, and audit logs
 // in PostgreSQL under the auth schema.
 type PGStore struct {
@@ -20,9 +54,16 @@ type PGStore struct {
 	secrets []string
 }
 
-// NewPGStore opens a bounded pgxpool against dsn, pings PostgreSQL, and applies
-// the idempotent auth schema DDL automatically.
+// NewPGStore opens a bounded pgxpool against dsn, unconditionally enforcing TLS
+// for remote hosts, pings PostgreSQL, and applies the idempotent auth schema DDL.
 func NewPGStore(ctx context.Context, dsn string) (*PGStore, error) {
+	return NewPGStoreWithOptions(ctx, dsn, PGStoreOptions{Env: "prod"})
+}
+
+// NewPGStoreWithOptions opens a bounded pgxpool against dsn, enforces TLS for
+// remote hosts (unconditionally in prod; opt-out only in dev via AllowInsecureDevTLS),
+// pings PostgreSQL, and applies the idempotent auth schema DDL automatically.
+func NewPGStoreWithOptions(ctx context.Context, dsn string, opts PGStoreOptions) (*PGStore, error) {
 	trimmedDSN := strings.TrimSpace(dsn)
 	if trimmedDSN == "" {
 		return nil, errors.New("VPRO_AUTH_PG_DSN is empty")
@@ -37,10 +78,26 @@ func NewPGStore(ctx context.Context, dsn string) (*PGStore, error) {
 		secrets = append(secrets, poolCfg.ConnConfig.Password)
 	}
 
+	allowInsecure := opts.AllowInsecureDevTLS && strings.EqualFold(strings.TrimSpace(opts.Env), "dev")
+	if err := requirePGTLSForRemoteHost(poolCfg.ConnConfig); err != nil {
+		if !allowInsecure {
+			return nil, RedactError("validate VPRO_AUTH_PG_DSN TLS policy", err, secrets...)
+		}
+		log.Printf("vpro-auth warning: VPRO_AUTH_ALLOW_INSECURE_PG_TLS=true enabled in dev; remote PostgreSQL TLS guard bypassed")
+	}
+
 	poolCfg.MaxConns = 8
 	poolCfg.MinConns = 0
 	poolCfg.MaxConnIdleTime = 2 * time.Minute
+	poolCfg.MaxConnLifetime = 30 * time.Minute
+	poolCfg.HealthCheckPeriod = 1 * time.Minute
 	poolCfg.ConnConfig.ConnectTimeout = 10 * time.Second
+	if poolCfg.ConnConfig.RuntimeParams == nil {
+		poolCfg.ConnConfig.RuntimeParams = make(map[string]string)
+	}
+	if _, exists := poolCfg.ConnConfig.RuntimeParams["statement_timeout"]; !exists {
+		poolCfg.ConnConfig.RuntimeParams["statement_timeout"] = "10000"
+	}
 
 	pool, err := pgxpool.NewWithConfig(ctx, poolCfg)
 	if err != nil {
@@ -177,15 +234,17 @@ func (s *PGStore) ListUsers(ctx context.Context, query string) ([]User, error) {
 	)
 	if q == "" {
 		rows, err = s.pool.Query(ctx,
-			`SELECT `+userSelectColumns+` FROM auth.users ORDER BY created_at ASC, email ASC`,
+			`SELECT `+userSelectColumns+` FROM auth.users ORDER BY created_at ASC, email ASC LIMIT $1`,
+			MaxListUsersLimit,
 		)
 	} else {
 		pattern := "%" + escapeILIKE(q) + "%"
 		rows, err = s.pool.Query(ctx,
 			`SELECT `+userSelectColumns+` FROM auth.users
 			 WHERE email ILIKE $1 ESCAPE '\' OR display_name ILIKE $1 ESCAPE '\'
-			 ORDER BY created_at ASC, email ASC`,
-			pattern,
+			 ORDER BY created_at ASC, email ASC
+			 LIMIT $2`,
+			pattern, MaxListUsersLimit,
 		)
 	}
 	if err != nil {
@@ -207,9 +266,14 @@ func (s *PGStore) ListUsers(ctx context.Context, query string) ([]User, error) {
 	return users, nil
 }
 
+func lockCustodianGuard(ctx context.Context, tx pgx.Tx) error {
+	_, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext('vpro_auth_custodian_guard'))`)
+	return err
+}
+
 func countLockedActiveCustodians(ctx context.Context, tx pgx.Tx) (int, error) {
 	rows, err := tx.Query(ctx,
-		`SELECT id FROM auth.users WHERE role = 'custodian' AND disabled = FALSE FOR UPDATE`,
+		`SELECT id FROM auth.users WHERE role = 'custodian' AND disabled = FALSE ORDER BY id FOR UPDATE`,
 	)
 	if err != nil {
 		return 0, err
@@ -229,6 +293,10 @@ func (s *PGStore) UpdateUserRole(ctx context.Context, targetID, newRole string, 
 		return User{}, s.wrapErr("begin update user role", err)
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
+
+	if err := lockCustodianGuard(ctx, tx); err != nil {
+		return User{}, s.wrapErr("acquire custodian guard lock", err)
+	}
 
 	current, err := scanUser(tx.QueryRow(ctx,
 		`SELECT `+userSelectColumns+` FROM auth.users WHERE id = $1::uuid FOR UPDATE`,
@@ -270,6 +338,10 @@ func (s *PGStore) UpdateUserStatus(ctx context.Context, targetID string, disable
 		return User{}, s.wrapErr("begin update user status", err)
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
+
+	if err := lockCustodianGuard(ctx, tx); err != nil {
+		return User{}, s.wrapErr("acquire custodian guard lock", err)
+	}
 
 	current, err := scanUser(tx.QueryRow(ctx,
 		`SELECT `+userSelectColumns+` FROM auth.users WHERE id = $1::uuid FOR UPDATE`,
@@ -459,42 +531,41 @@ func (s *PGStore) CreatePasswordReset(ctx context.Context, reset PasswordReset) 
 	return nil
 }
 
-func (s *PGStore) GetActivePasswordReset(ctx context.Context, userID string, now time.Time) (PasswordReset, error) {
+func (s *PGStore) ClaimPasswordResetAttempt(ctx context.Context, userID string, now time.Time) (PasswordReset, error) {
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return PasswordReset{}, s.wrapErr("begin claim password reset attempt", err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+
 	var r PasswordReset
-	err := s.pool.QueryRow(ctx,
+	err = tx.QueryRow(ctx,
 		`SELECT id::text, user_id::text, code_hash, attempts, created_at, expires_at, used_at
 		 FROM auth.password_resets
 		 WHERE user_id = $1::uuid AND used_at IS NULL AND expires_at > $2 AND attempts < $3
 		 ORDER BY created_at DESC
-		 LIMIT 1`,
+		 LIMIT 1
+		 FOR UPDATE`,
 		userID, now.UTC(), MaxResetAttempts,
 	).Scan(&r.ID, &r.UserID, &r.CodeHash, &r.Attempts, &r.CreatedAt, &r.ExpiresAt, &r.UsedAt)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return PasswordReset{}, ErrNotFound
 		}
-		return PasswordReset{}, s.wrapErr("get active password reset", err)
+		return PasswordReset{}, s.wrapErr("lock active password reset", err)
+	}
+
+	if err := tx.QueryRow(ctx,
+		`UPDATE auth.password_resets SET attempts = attempts + 1 WHERE id = $1::uuid RETURNING attempts`,
+		r.ID,
+	).Scan(&r.Attempts); err != nil {
+		return PasswordReset{}, s.wrapErr("claim password reset attempt", err)
+	}
+
+	if err := tx.Commit(ctx); err != nil {
+		return PasswordReset{}, s.wrapErr("commit password reset attempt claim", err)
 	}
 	return r, nil
-}
-
-func (s *PGStore) IncrementPasswordResetAttempt(ctx context.Context, resetID string, now time.Time) (int, error) {
-	var attempts int
-	err := s.pool.QueryRow(ctx,
-		`UPDATE auth.password_resets
-		 SET attempts = attempts + 1,
-		     used_at = CASE WHEN attempts + 1 >= $1 AND used_at IS NULL THEN $2 ELSE used_at END
-		 WHERE id = $3::uuid
-		 RETURNING attempts`,
-		MaxResetAttempts, now.UTC(), resetID,
-	).Scan(&attempts)
-	if err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			return 0, ErrNotFound
-		}
-		return 0, s.wrapErr("increment password reset attempt", err)
-	}
-	return attempts, nil
 }
 
 func (s *PGStore) CompletePasswordReset(ctx context.Context, resetID, userID, newPasswordHash string, newToken RefreshToken, now time.Time) (User, error) {
@@ -523,7 +594,7 @@ func (s *PGStore) CompletePasswordReset(ctx context.Context, resetID, userID, ne
 		return User{}, s.wrapErr("lock password reset row", err)
 	}
 	ts := now.UTC()
-	if usedAt != nil || !expiresAt.After(ts) || attempts >= MaxResetAttempts {
+	if usedAt != nil || !expiresAt.After(ts) || attempts > MaxResetAttempts {
 		return User{}, ErrResetCodeInvalid
 	}
 
@@ -579,6 +650,28 @@ func (s *PGStore) CompletePasswordReset(ctx context.Context, resetID, userID, ne
 		return User{}, s.wrapErr("commit password reset", err)
 	}
 	return updated, nil
+}
+
+func (s *PGStore) PruneExpired(ctx context.Context, now time.Time) (int64, error) {
+	ts := now.UTC()
+	revokedCutoff := ts.Add(-RevokedTokenRetainAge)
+	usedResetCutoff := ts.Add(-UsedResetRetainAge)
+
+	tag1, err := s.pool.Exec(ctx,
+		`DELETE FROM auth.refresh_tokens WHERE expires_at <= $1 OR (revoked_at IS NOT NULL AND revoked_at < $2)`,
+		ts, revokedCutoff,
+	)
+	if err != nil {
+		return 0, s.wrapErr("prune expired refresh tokens", err)
+	}
+	tag2, err := s.pool.Exec(ctx,
+		`DELETE FROM auth.password_resets WHERE expires_at <= $1 OR (used_at IS NOT NULL AND used_at < $2)`,
+		ts, usedResetCutoff,
+	)
+	if err != nil {
+		return tag1.RowsAffected(), s.wrapErr("prune expired password resets", err)
+	}
+	return tag1.RowsAffected() + tag2.RowsAffected(), nil
 }
 
 func (s *PGStore) RecordAudit(ctx context.Context, evt AuditEvent) error {

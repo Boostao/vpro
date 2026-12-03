@@ -282,7 +282,10 @@ func initWebAuthServer(ctx context.Context, cfg WebConfig) (*authserver.Server, 
 	store := cfg.Auth.Store
 	ownsStore := false
 	if store == nil {
-		pgStore, err := authserver.NewPGStore(ctx, cfg.Auth.PGDSN)
+		pgStore, err := authserver.NewPGStoreWithOptions(ctx, cfg.Auth.PGDSN, authserver.PGStoreOptions{
+			Env:                 cfg.Env,
+			AllowInsecureDevTLS: cfg.Auth.AllowInsecurePGTLS,
+		})
 		if err != nil {
 			return nil, authserver.RedactError("init auth PostgreSQL store", err, secrets...)
 		}

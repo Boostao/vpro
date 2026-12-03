@@ -4,9 +4,12 @@ import (
 	"context"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 )
+
+const applySchemaTimeout = 30 * time.Second
 
 // SchemaStatements returns the ordered, idempotent PostgreSQL DDL statements
 // that bootstrap the auth schema and its tables and indexes.
@@ -36,6 +39,7 @@ func SchemaStatements() []string {
 			revoked_at TIMESTAMPTZ
 		)`,
 		`CREATE INDEX IF NOT EXISTS idx_auth_refresh_tokens_user_id ON auth.refresh_tokens (user_id)`,
+		`CREATE INDEX IF NOT EXISTS idx_auth_refresh_tokens_user_active ON auth.refresh_tokens (user_id) WHERE revoked_at IS NULL`,
 		`CREATE INDEX IF NOT EXISTS idx_auth_refresh_tokens_expires_at ON auth.refresh_tokens (expires_at)`,
 		`CREATE TABLE IF NOT EXISTS auth.password_resets (
 			id UUID PRIMARY KEY,
@@ -47,6 +51,7 @@ func SchemaStatements() []string {
 			used_at TIMESTAMPTZ
 		)`,
 		`CREATE INDEX IF NOT EXISTS idx_auth_password_resets_user_created ON auth.password_resets (user_id, created_at DESC)`,
+		`CREATE INDEX IF NOT EXISTS idx_auth_password_resets_expires_at ON auth.password_resets (expires_at)`,
 		`CREATE TABLE IF NOT EXISTS auth.audit_log (
 			id BIGSERIAL PRIMARY KEY,
 			occurred_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
@@ -66,25 +71,32 @@ func SchemaDDL() string {
 	return strings.Join(stmts, ";\n") + ";\n"
 }
 
-// ApplySchema executes the idempotent auth schema DDL against pool inside a transaction.
+// ApplySchema executes the idempotent auth schema DDL against pool inside a transaction
+// bounded by applySchemaTimeout.
 func ApplySchema(ctx context.Context, pool *pgxpool.Pool) error {
 	if pool == nil {
 		return fmt.Errorf("apply auth schema: nil PostgreSQL pool")
 	}
-	tx, err := pool.Begin(ctx)
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	schemaCtx, cancel := context.WithTimeout(ctx, applySchemaTimeout)
+	defer cancel()
+
+	tx, err := pool.Begin(schemaCtx)
 	if err != nil {
 		return fmt.Errorf("begin auth schema transaction: %w", err)
 	}
 	defer func() {
-		_ = tx.Rollback(ctx)
+		_ = tx.Rollback(schemaCtx)
 	}()
 
 	for i, stmt := range SchemaStatements() {
-		if _, err := tx.Exec(ctx, stmt); err != nil {
+		if _, err := tx.Exec(schemaCtx, stmt); err != nil {
 			return fmt.Errorf("apply auth schema statement %d: %w", i+1, err)
 		}
 	}
-	if err := tx.Commit(ctx); err != nil {
+	if err := tx.Commit(schemaCtx); err != nil {
 		return fmt.Errorf("commit auth schema transaction: %w", err)
 	}
 	return nil
