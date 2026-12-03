@@ -9,6 +9,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/boostao/vpro/app/internal/authserver"
 )
 
 const (
@@ -77,7 +79,31 @@ func parseExternalLinksJSON(raw string) ([]ExternalLink, error) {
 	return links, nil
 }
 
-// WebConfig captures the complete VPRO_WEB_* environment and flag contract.
+// AuthServerConfig captures optional VPRO_AUTH_* central account authentication settings.
+// When PGDSN is empty (and Store is nil), /api/auth/* endpoints are disabled and authEnabled=false.
+type AuthServerConfig struct {
+	PGDSN           string
+	SigningKey      string
+	SigningKeyFile  string
+	BootstrapAdmins string
+	MailerMode      string
+	AllowLogInProd  bool
+	FromEmail       string
+	ResendAPIKey    string
+	SMTPHost        string
+	SMTPPort        int
+	SMTPUser        string
+	SMTPPass        string
+	Store           authserver.Store  // Optional in-memory Store override for tests.
+	Mailer          authserver.Mailer // Optional Mailer override for tests.
+}
+
+// Enabled reports whether central account authentication is configured.
+func (c AuthServerConfig) Enabled() bool {
+	return strings.TrimSpace(c.PGDSN) != "" || c.Store != nil
+}
+
+// WebConfig captures the complete VPRO_WEB_* and VPRO_AUTH_* environment and flag contract.
 type WebConfig struct {
 	Env               string
 	ListenAddr        string
@@ -98,6 +124,7 @@ type WebConfig struct {
 	CacheMaxMB        int
 	StaticDir         string
 	ExternalLinks     []ExternalLink
+	Auth              AuthServerConfig
 }
 
 // LoadWebConfig reads configuration from lookupEnv (defaulting to os.LookupEnv)
@@ -201,6 +228,50 @@ func LoadWebConfig(lookupEnv func(string) (string, bool), devSample bool) (WebCo
 		externalLinks = parsedLinks
 	}
 
+	authMailerMode := strings.ToLower(getStr("VPRO_AUTH_MAILER", "auto"))
+	switch authMailerMode {
+	case "auto", "resend", "smtp", "log":
+	default:
+		return WebConfig{}, fmt.Errorf("VPRO_AUTH_MAILER must be \"auto\", \"resend\", \"smtp\", or \"log\" (got %q)", authMailerMode)
+	}
+
+	allowLogInProd := false
+	if rawAllowLog, ok := lookupEnv("VPRO_AUTH_ALLOW_LOG_MAILER"); ok && strings.TrimSpace(rawAllowLog) != "" {
+		parsedBool, err := strconv.ParseBool(strings.TrimSpace(rawAllowLog))
+		if err != nil {
+			return WebConfig{}, fmt.Errorf("VPRO_AUTH_ALLOW_LOG_MAILER must be a boolean (got %q)", rawAllowLog)
+		}
+		allowLogInProd = parsedBool
+	}
+
+	smtpPort, err := getInt("VPRO_AUTH_SMTP_PORT", authserver.DefaultSMTPPort, 1)
+	if err != nil {
+		return WebConfig{}, err
+	}
+	if smtpPort > 65535 {
+		return WebConfig{}, fmt.Errorf("VPRO_AUTH_SMTP_PORT must be <= 65535 (got %d)", smtpPort)
+	}
+
+	smtpPass := ""
+	if rawPass, ok := lookupEnv("VPRO_AUTH_SMTP_PASS"); ok {
+		smtpPass = rawPass
+	}
+
+	authCfg := AuthServerConfig{
+		PGDSN:           getStr("VPRO_AUTH_PG_DSN", ""),
+		SigningKey:      getStr("VPRO_AUTH_SIGNING_KEY", ""),
+		SigningKeyFile:  getStr("VPRO_AUTH_SIGNING_KEY_FILE", ""),
+		BootstrapAdmins: getStr("VPRO_AUTH_BOOTSTRAP_ADMINS", ""),
+		MailerMode:      authMailerMode,
+		AllowLogInProd:  allowLogInProd,
+		FromEmail:       getStr("VPRO_AUTH_FROM_EMAIL", authserver.DefaultFromEmail),
+		ResendAPIKey:    getStr("VPRO_AUTH_RESEND_API_KEY", ""),
+		SMTPHost:        getStr("VPRO_AUTH_SMTP_HOST", ""),
+		SMTPPort:        smtpPort,
+		SMTPUser:        getStr("VPRO_AUTH_SMTP_USER", ""),
+		SMTPPass:        smtpPass,
+	}
+
 	cfg := WebConfig{
 		Env:               env,
 		ListenAddr:        getStr("VPRO_WEB_LISTEN_ADDR", defaultListenAddr),
@@ -221,6 +292,7 @@ func LoadWebConfig(lookupEnv func(string) (string, bool), devSample bool) (WebCo
 		CacheMaxMB:        cacheMaxMB,
 		StaticDir:         getStr("VPRO_WEB_STATIC_DIR", ""),
 		ExternalLinks:     externalLinks,
+		Auth:              authCfg,
 	}
 
 	if cfg.DataDir == "" && !cfg.DevSample {

@@ -14,6 +14,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/boostao/vpro/app/internal/authserver"
 	"github.com/boostao/vpro/app/internal/lifecycle"
 	"github.com/boostao/vpro/app/internal/pictures"
 	"github.com/boostao/vpro/app/internal/references"
@@ -150,6 +151,7 @@ type WebServer struct {
 	attributor *spatial.PMTilesAttributor
 	pmtilesHdl http.Handler
 	spaHdl     http.Handler
+	auth       *authserver.Server
 
 	exportSem       chan struct{}
 	rSem            chan struct{}
@@ -258,12 +260,74 @@ func NewWebServer(ctx context.Context, cfg WebConfig) (*WebServer, error) {
 	}
 	srv.router = router
 
+	if cfg.Auth.Enabled() {
+		authSrv, err := initWebAuthServer(ctx, cfg)
+		if err != nil {
+			srv.Close()
+			return nil, err
+		}
+		srv.auth = authSrv
+	}
+
 	return srv, nil
+}
+
+func initWebAuthServer(ctx context.Context, cfg WebConfig) (*authserver.Server, error) {
+	secrets := []string{
+		cfg.Auth.PGDSN,
+		cfg.Auth.SigningKey,
+		cfg.Auth.ResendAPIKey,
+		cfg.Auth.SMTPPass,
+	}
+	store := cfg.Auth.Store
+	ownsStore := false
+	if store == nil {
+		pgStore, err := authserver.NewPGStore(ctx, cfg.Auth.PGDSN)
+		if err != nil {
+			return nil, authserver.RedactError("init auth PostgreSQL store", err, secrets...)
+		}
+		store = pgStore
+		ownsStore = true
+	}
+
+	authSrv, err := authserver.NewServer(authserver.Config{
+		Env:   cfg.Env,
+		Store: store,
+		SignerConfig: authserver.SignerConfig{
+			Env:            cfg.Env,
+			SigningKeyB64:  cfg.Auth.SigningKey,
+			SigningKeyFile: cfg.Auth.SigningKeyFile,
+		},
+		Mailer: cfg.Auth.Mailer,
+		MailerConfig: authserver.MailerConfig{
+			Env:            cfg.Env,
+			Mode:           cfg.Auth.MailerMode,
+			AllowLogInProd: cfg.Auth.AllowLogInProd,
+			FromEmail:      cfg.Auth.FromEmail,
+			ResendAPIKey:   cfg.Auth.ResendAPIKey,
+			SMTPHost:       cfg.Auth.SMTPHost,
+			SMTPPort:       cfg.Auth.SMTPPort,
+			SMTPUser:       cfg.Auth.SMTPUser,
+			SMTPPass:       cfg.Auth.SMTPPass,
+		},
+		BootstrapAdminsCSV: cfg.Auth.BootstrapAdmins,
+		SecretsToRedact:    secrets,
+	})
+	if err != nil {
+		if ownsStore {
+			_ = store.Close()
+		}
+		return nil, authserver.RedactError("init auth server", err, secrets...)
+	}
+	return authSrv, nil
 }
 
 func (s *WebServer) Close() {
 	if s == nil {
 		return
+	}
+	if s.auth != nil {
+		_ = s.auth.Close()
 	}
 	if s.downloads != nil {
 		s.downloads.Close()
@@ -406,6 +470,9 @@ func (s *WebServer) PublicHandler() http.Handler {
 	mux.HandleFunc("/healthz", s.handleHealthz)
 	mux.HandleFunc("/readyz", s.handleReadyz)
 	mux.HandleFunc("/api/meta", s.handleMeta)
+	if s.auth != nil {
+		mux.Handle("/api/auth/", s.auth)
+	}
 	mux.HandleFunc("/api/becmaster/filter-options", s.handleBECMasterFilterOptions)
 	mux.HandleFunc("/api/becmaster/filter", s.handleBECMasterFilter)
 	mux.HandleFunc("/api/becmaster/download", s.handleBECMasterDownload)
@@ -480,6 +547,7 @@ type MetaResponse struct {
 	PicturesAvailable bool                   `json:"picturesAvailable"`
 	PMTilesBaseURL    string                 `json:"pmtilesBaseUrl"`
 	RAvailable        bool                   `json:"rAvailable"`
+	AuthEnabled       bool                   `json:"authEnabled"`
 	ExternalLinks     []ExternalLink         `json:"externalLinks"`
 	LicenceName       string                 `json:"licenceName"`
 	LicenceURL        string                 `json:"licenceUrl"`
@@ -558,6 +626,7 @@ func (s *WebServer) handleMeta(w http.ResponseWriter, r *http.Request) {
 		PicturesAvailable: picAvail,
 		PMTilesBaseURL:    s.pmtilesBaseURL(),
 		RAvailable:        s.isRAvailable(),
+		AuthEnabled:       s.auth != nil,
 		ExternalLinks:     externalLinks,
 		LicenceName:       defaultLicenceName,
 		LicenceURL:        defaultLicenceURL,
@@ -674,6 +743,7 @@ func (s *WebServer) handleInternalStats(w http.ResponseWriter, r *http.Request) 
 		"rConcurrency":      s.cfg.RConcurrency,
 		"rInFlight":         s.rInFlight.Load(),
 		"rAvailable":        s.isRAvailable(),
+		"authEnabled":       s.auth != nil,
 	})
 }
 

@@ -1,0 +1,1067 @@
+package authserver
+
+import (
+	"bufio"
+	"bytes"
+	"context"
+	"crypto/ecdsa"
+	"crypto/ed25519"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/tls"
+	"crypto/x509"
+	"crypto/x509/pkix"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"math/big"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"testing"
+	"time"
+)
+
+type captureMail struct {
+	To          string
+	DisplayName string
+	Code        string
+	ExpiresIn   time.Duration
+}
+
+type mockMailer struct {
+	mu   sync.Mutex
+	sent []captureMail
+	err  error
+}
+
+func (m *mockMailer) SendPasswordReset(_ context.Context, toEmail, displayName, code string, expiresIn time.Duration) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.err != nil {
+		return m.err
+	}
+	m.sent = append(m.sent, captureMail{
+		To:          toEmail,
+		DisplayName: displayName,
+		Code:        code,
+		ExpiresIn:   expiresIn,
+	})
+	return nil
+}
+
+func (m *mockMailer) Last() (captureMail, bool) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if len(m.sent) == 0 {
+		return captureMail{}, false
+	}
+	return m.sent[len(m.sent)-1], true
+}
+
+func (m *mockMailer) Count() int {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return len(m.sent)
+}
+
+type fakeClock struct {
+	mu  sync.Mutex
+	now time.Time
+}
+
+func newFakeClock(t time.Time) *fakeClock {
+	return &fakeClock{now: t.UTC()}
+}
+
+func (c *fakeClock) Now() time.Time {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.now
+}
+
+func (c *fakeClock) Advance(d time.Duration) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.now = c.now.Add(d)
+}
+
+func newFastTestHasher() *PasswordHasher {
+	// Lighter Argon2id memory/time cost in unit tests to keep -race suite fast while still exercising Argon2id PHC format.
+	return NewPasswordHasher(Argon2Params{
+		MemoryKiB: 4096,
+		Time:      1,
+		Threads:   1,
+		SaltLen:   Argon2SaltLen,
+		KeyLen:    Argon2KeyLen,
+	}, MaxArgon2Concurrent)
+}
+
+func newTestAuthServer(t *testing.T, mutate func(*Config)) (*Server, *MemoryStore, *mockMailer, *fakeClock) {
+	t.Helper()
+	store := NewMemoryStore()
+	mailer := &mockMailer{}
+	clock := newFakeClock(time.Date(2026, 12, 3, 12, 0, 0, 0, time.UTC))
+
+	cfg := Config{
+		Env:                "dev",
+		Store:              store,
+		Mailer:             mailer,
+		BootstrapAdminsCSV: "Will.Admin@gov.bc.ca, Kiri@Example.org",
+		Hasher:             newFastTestHasher(),
+		Now:                clock.Now,
+		RateLimit:          DefaultRateLimitConfig(),
+	}
+	if mutate != nil {
+		mutate(&cfg)
+	}
+	srv, err := NewServer(cfg)
+	if err != nil {
+		t.Fatalf("NewServer failed: %v", err)
+	}
+	t.Cleanup(func() { _ = srv.Close() })
+	return srv, store, mailer, clock
+}
+
+func doJSONReq(t *testing.T, h http.Handler, method, path, bearer string, body any) *httptest.ResponseRecorder {
+	t.Helper()
+	var rdr *bytes.Reader
+	if body != nil {
+		raw, err := json.Marshal(body)
+		if err != nil {
+			t.Fatalf("marshal body: %v", err)
+		}
+		rdr = bytes.NewReader(raw)
+	} else {
+		rdr = bytes.NewReader(nil)
+	}
+	req := httptest.NewRequest(method, path, rdr)
+	req.RemoteAddr = "198.51.100.10:54321"
+	if body != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	if bearer != "" {
+		req.Header.Set("Authorization", "Bearer "+bearer)
+	}
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	return rec
+}
+
+func decodeJSON[T any](t *testing.T, rec *httptest.ResponseRecorder) T {
+	t.Helper()
+	var out T
+	if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil {
+		t.Fatalf("unmarshal response (status=%d body=%s): %v", rec.Code, rec.Body.String(), err)
+	}
+	return out
+}
+
+func TestSchemaDDLContract(t *testing.T) {
+	ddl := SchemaDDL()
+	requiredSubstrings := []string{
+		"CREATE SCHEMA IF NOT EXISTS auth",
+		"CREATE TABLE IF NOT EXISTS auth.users",
+		"CREATE TABLE IF NOT EXISTS auth.refresh_tokens",
+		"CREATE TABLE IF NOT EXISTS auth.password_resets",
+		"CREATE TABLE IF NOT EXISTS auth.audit_log",
+		"CHECK (role IN ('viewer', 'contributor', 'regional_ecologist', 'custodian'))",
+		"REFERENCES auth.users(id) ON DELETE CASCADE",
+		"BIGSERIAL PRIMARY KEY",
+		"JSONB",
+	}
+	for _, want := range requiredSubstrings {
+		if !strings.Contains(ddl, want) {
+			t.Errorf("SchemaDDL missing expected clause %q", want)
+		}
+	}
+	if err := ApplySchema(context.Background(), nil); err == nil {
+		t.Fatal("expected ApplySchema(nil) to return error")
+	}
+}
+
+func TestArgon2idProductionParamsAndBoundedSemaphore(t *testing.T) {
+	hasher := NewPasswordHasher(DefaultArgon2Params(), MaxArgon2Concurrent)
+	ctx := context.Background()
+
+	encoded, err := hasher.Hash(ctx, "CorrectHorseBatteryStaple!")
+	if err != nil {
+		t.Fatalf("Hash failed: %v", err)
+	}
+	if !strings.HasPrefix(encoded, "$argon2id$v=19$m=65536,t=3,p=2$") {
+		t.Fatalf("unexpected PHC header: %q", encoded)
+	}
+
+	ok, err := hasher.Verify(ctx, "CorrectHorseBatteryStaple!", encoded)
+	if err != nil || !ok {
+		t.Fatalf("expected Verify to succeed, ok=%v err=%v", ok, err)
+	}
+	ok, err = hasher.Verify(ctx, "WrongPassword1234", encoded)
+	if err != nil || ok {
+		t.Fatalf("expected Verify to fail for wrong password, ok=%v err=%v", ok, err)
+	}
+	if _, err := hasher.Verify(ctx, "x", "$bcrypt$invalid"); err == nil {
+		t.Fatal("expected error for malformed argon2id hash")
+	}
+
+	// Verify bounded semaphore blocks when full and respects context cancellation.
+	semHasher := NewPasswordHasher(Argon2Params{MemoryKiB: 4096, Time: 1, Threads: 1, SaltLen: 16, KeyLen: 32}, 2)
+	semHasher.sem <- struct{}{}
+	semHasher.sem <- struct{}{}
+	cancelCtx, cancel := context.WithTimeout(context.Background(), 25*time.Millisecond)
+	defer cancel()
+	if _, err := semHasher.Hash(cancelCtx, "blocked-password"); !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("expected DeadlineExceeded when semaphore is full, got %v", err)
+	}
+	<-semHasher.sem
+	<-semHasher.sem
+
+	// Concurrent verification under semaphore cap.
+	var wg sync.WaitGroup
+	var active atomic.Int32
+	var maxActive atomic.Int32
+	for i := 0; i < 8; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			if err := semHasher.acquire(context.Background()); err != nil {
+				t.Errorf("acquire: %v", err)
+				return
+			}
+			cur := active.Add(1)
+			for {
+				prev := maxActive.Load()
+				if cur <= prev || maxActive.CompareAndSwap(prev, cur) {
+					break
+				}
+			}
+			time.Sleep(10 * time.Millisecond)
+			active.Add(-1)
+			semHasher.release()
+		}()
+	}
+	wg.Wait()
+	if maxActive.Load() > 2 {
+		t.Fatalf("semaphore concurrency exceeded cap 2: max=%d", maxActive.Load())
+	}
+}
+
+func TestTokenSignerKeyLoadingAndJWTVerification(t *testing.T) {
+	// 1. Env seed (32 bytes) & full privkey (64 bytes) produce identical kid & pubkey.
+	pub, priv, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sSeed, err := LoadOrCreateTokenSigner(SignerConfig{
+		Env:           "prod",
+		SigningKeyB64: base64.StdEncoding.EncodeToString(priv.Seed()),
+	})
+	if err != nil {
+		t.Fatalf("load from 32-byte seed: %v", err)
+	}
+	sFull, err := LoadOrCreateTokenSigner(SignerConfig{
+		Env:           "prod",
+		SigningKeyB64: base64.StdEncoding.EncodeToString(priv),
+	})
+	if err != nil {
+		t.Fatalf("load from 64-byte privkey: %v", err)
+	}
+	if sSeed.Kid() != sFull.Kid() || sSeed.PublicKeyBase64() != base64.StdEncoding.EncodeToString(pub) {
+		t.Fatalf("seed vs full key mismatch: seed=(%s,%s) full=(%s,%s)",
+			sSeed.Kid(), sSeed.PublicKeyBase64(), sFull.Kid(), sFull.PublicKeyBase64())
+	}
+
+	// 2. Corrupt 64-byte key rejected.
+	corrupt := append([]byte(nil), priv...)
+	corrupt[len(corrupt)-1] ^= 0xff
+	if _, err := LoadOrCreateTokenSigner(SignerConfig{
+		Env:           "prod",
+		SigningKeyB64: base64.StdEncoding.EncodeToString(corrupt),
+	}); err == nil {
+		t.Fatal("expected error for corrupt 64-byte Ed25519 key")
+	}
+
+	// 3. Key file auto-generation with 0600 permissions & persistence across reloads.
+	keyFile := filepath.Join(t.TempDir(), "nested", "signing.key")
+	sFile1, err := LoadOrCreateTokenSigner(SignerConfig{Env: "prod", SigningKeyFile: keyFile})
+	if err != nil {
+		t.Fatalf("auto-generate key file: %v", err)
+	}
+	info, err := os.Stat(keyFile)
+	if err != nil {
+		t.Fatalf("stat key file: %v", err)
+	}
+	if perm := info.Mode().Perm(); perm != 0o600 {
+		t.Fatalf("expected 0600 key file permissions, got %o", perm)
+	}
+	sFile2, err := LoadOrCreateTokenSigner(SignerConfig{Env: "prod", SigningKeyFile: keyFile})
+	if err != nil {
+		t.Fatalf("reload key file: %v", err)
+	}
+	if sFile1.Kid() != sFile2.Kid() || sFile1.PublicKeyBase64() != sFile2.PublicKeyBase64() {
+		t.Fatal("reloaded key file produced different key")
+	}
+
+	// 4. Prod rejects missing signing key; dev allows ephemeral.
+	if _, err := LoadOrCreateTokenSigner(SignerConfig{Env: "prod"}); err == nil {
+		t.Fatal("expected prod to refuse ephemeral signing key")
+	}
+	sDev, err := LoadOrCreateTokenSigner(SignerConfig{Env: "dev"})
+	if err != nil || !sDev.Ephemeral() {
+		t.Fatalf("expected dev ephemeral signer, err=%v", err)
+	}
+
+	// 5. JWT signing, claims, expiry, and tampering checks.
+	now := time.Date(2026, 12, 3, 12, 0, 0, 0, time.UTC)
+	u := User{
+		ID:          "11111111-1111-1111-1111-111111111111",
+		Email:       "ecologist@gov.bc.ca",
+		DisplayName: "Ecologist One",
+		Role:        RoleContributor,
+	}
+	tok, exp, offExp, err := sSeed.SignAccessToken(u, "machine-xyz", now)
+	if err != nil {
+		t.Fatalf("SignAccessToken: %v", err)
+	}
+	if exp.Sub(now) != AccessTokenTTL || offExp.Sub(now) != OfflineTokenTTL {
+		t.Fatalf("unexpected TTLs: exp=%v offExp=%v", exp.Sub(now), offExp.Sub(now))
+	}
+	claims, err := sSeed.VerifyAccessToken(tok, now.Add(time.Hour))
+	if err != nil {
+		t.Fatalf("VerifyAccessToken: %v", err)
+	}
+	if claims.Iss != JWTIssuer || claims.Sub != u.ID || claims.Email != u.Email ||
+		claims.Name != u.DisplayName || claims.Role != u.Role || claims.Mid != "machine-xyz" ||
+		claims.OfflineExp != offExp.Unix() {
+		t.Fatalf("unexpected JWT claims: %+v", claims)
+	}
+	if _, err := sSeed.VerifyAccessToken(tok, now.Add(AccessTokenTTL+time.Second)); err == nil {
+		t.Fatal("expected expired JWT to be rejected")
+	}
+	if _, err := sDev.VerifyAccessToken(tok, now); err == nil {
+		t.Fatal("expected JWT signed by different key to be rejected")
+	}
+	// Tamper payload segment.
+	parts := strings.Split(tok, ".")
+	tampered := parts[0] + "." + parts[1] + "A." + parts[2]
+	if _, err := sSeed.VerifyAccessToken(tampered, now); err == nil {
+		t.Fatal("expected tampered JWT to fail verification")
+	}
+}
+
+func TestResetCodeAlphabetAndSecretRedaction(t *testing.T) {
+	forbidden := "0O1I"
+	for i := 0; i < 500; i++ {
+		code, err := GenerateResetCode()
+		if err != nil {
+			t.Fatalf("GenerateResetCode: %v", err)
+		}
+		if len(code) != ResetCodeLength {
+			t.Fatalf("expected length %d, got %q", ResetCodeLength, code)
+		}
+		if strings.ContainsAny(code, forbidden) {
+			t.Fatalf("reset code %q contains ambiguous char from %q", code, forbidden)
+		}
+	}
+
+	raw := "failed connecting postgres://vpro_user:SuperSecret99@db.example.com:5432/vpro?sslmode=require password=AnotherSecret Bearer tok12345 eyJhbGciOiJFZERTQSJ9.eyJzdWIiOiIxMjM0NTYifQ.abcdef1234567890"
+	redacted := RedactSecrets(raw, "SuperSecret99", "AnotherSecret")
+	for _, leak := range []string{"SuperSecret99", "AnotherSecret", "tok12345", "eyJhbGciOiJFZERTQSJ9"} {
+		if strings.Contains(redacted, leak) {
+			t.Fatalf("secret %q leaked in redacted string: %q", leak, redacted)
+		}
+	}
+}
+
+func TestMailersResendSMTPAndLogPolicy(t *testing.T) {
+	// 1. LogMailer refused in prod unless explicitly enabled.
+	if _, err := NewMailerFromConfig(MailerConfig{Env: "prod", Mode: "log"}); err == nil {
+		t.Fatal("expected LogMailer in prod without AllowLogInProd to fail")
+	}
+	if _, err := NewMailerFromConfig(MailerConfig{Env: "prod", Mode: "auto"}); err == nil {
+		t.Fatal("expected auto->LogMailer in prod without Resend/SMTP to fail")
+	}
+	if _, err := NewMailerFromConfig(MailerConfig{Env: "prod", Mode: "log", AllowLogInProd: true}); err != nil {
+		t.Fatalf("expected explicit AllowLogInProd to succeed: %v", err)
+	}
+	if _, err := NewMailerFromConfig(MailerConfig{Env: "dev", Mode: "auto"}); err != nil {
+		t.Fatalf("expected dev auto LogMailer to succeed: %v", err)
+	}
+
+	// 2. ResendMailer success & redacted error.
+	var gotAuth string
+	var gotPayload map[string]any
+	resendStatus := http.StatusOK
+	resendSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotAuth = r.Header.Get("Authorization")
+		_ = json.NewDecoder(r.Body).Decode(&gotPayload)
+		w.WriteHeader(resendStatus)
+		if resendStatus >= 400 {
+			_, _ = w.Write([]byte(`{"message":"bad key re_secret_api_key_999"}`))
+		} else {
+			_, _ = w.Write([]byte(`{"id":"email_123"}`))
+		}
+	}))
+	defer resendSrv.Close()
+
+	rm := NewResendMailer("re_secret_api_key_999", "VPro <noreply@boostao.ca>", resendSrv.URL, resendSrv.Client())
+	if err := rm.SendPasswordReset(context.Background(), "user@example.com", "Ada", "ABCD2345", 30*time.Minute); err != nil {
+		t.Fatalf("ResendMailer send failed: %v", err)
+	}
+	if gotAuth != "Bearer re_secret_api_key_999" {
+		t.Fatalf("unexpected Authorization header: %q", gotAuth)
+	}
+	if !strings.Contains(gotPayload["text"].(string), "ABCD2345") {
+		t.Fatalf("expected reset code in email text body: %v", gotPayload["text"])
+	}
+
+	resendStatus = http.StatusUnauthorized
+	err := rm.SendPasswordReset(context.Background(), "user@example.com", "Ada", "ABCD2345", 30*time.Minute)
+	if err == nil {
+		t.Fatal("expected error on 401 from Resend")
+	}
+	if strings.Contains(err.Error(), "re_secret_api_key_999") || strings.Contains(err.Error(), "ABCD2345") {
+		t.Fatalf("ResendMailer leaked secret in error: %v", err)
+	}
+
+	// 3. SMTPMailer STARTTLS delivery test against in-process mock SMTP server.
+	cert := generateSelfSignedLoopbackCert(t)
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+
+	var receivedSMTPBody strings.Builder
+	var smtpDone sync.WaitGroup
+	smtpDone.Add(1)
+	go func() {
+		defer smtpDone.Done()
+		rawConn, acceptErr := ln.Accept()
+		if acceptErr != nil {
+			return
+		}
+		defer rawConn.Close()
+		serveMockSTARTTLSSMTP(rawConn, cert, &receivedSMTPBody)
+	}()
+
+	_, portStr, _ := net.SplitHostPort(ln.Addr().String())
+	var port int
+	for _, ch := range portStr {
+		port = port*10 + int(ch-'0')
+	}
+	sm := NewSMTPMailer("127.0.0.1", port, "smtpuser", "smtppass123", "VPro <noreply@boostao.ca>", true)
+	sm.tlsConfig = &tls.Config{InsecureSkipVerify: true, MinVersion: tls.VersionTLS12}
+	if err := sm.SendPasswordReset(context.Background(), "user@example.com", "Ada", "WXYZ6789", 30*time.Minute); err != nil {
+		t.Fatalf("SMTPMailer STARTTLS failed: %v", err)
+	}
+	smtpDone.Wait()
+	if !strings.Contains(receivedSMTPBody.String(), "WXYZ6789") {
+		t.Fatalf("expected reset code in SMTP message, got:\n%s", receivedSMTPBody.String())
+	}
+}
+
+func generateSelfSignedLoopbackCert(t *testing.T) tls.Certificate {
+	t.Helper()
+	priv, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tmpl := &x509.Certificate{
+		SerialNumber: big.NewInt(1),
+		Subject:      pkix.Name{CommonName: "127.0.0.1"},
+		NotBefore:    time.Now().Add(-time.Hour),
+		NotAfter:     time.Now().Add(time.Hour),
+		KeyUsage:     x509.KeyUsageDigitalSignature | x509.KeyUsageKeyEncipherment,
+		ExtKeyUsage:  []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
+		IPAddresses:  []net.IP{net.ParseIP("127.0.0.1")},
+	}
+	der, err := x509.CreateCertificate(rand.Reader, tmpl, tmpl, &priv.PublicKey, priv)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return tls.Certificate{
+		Certificate: [][]byte{der},
+		PrivateKey:  priv,
+	}
+}
+
+func serveMockSTARTTLSSMTP(conn net.Conn, cert tls.Certificate, bodyOut *strings.Builder) {
+	writeLine := func(c net.Conn, line string) {
+		_, _ = c.Write([]byte(line + "\r\n"))
+	}
+	writeLine(conn, "220 localhost ESMTP test")
+	rdr := bufio.NewReader(conn)
+	inData := false
+	for {
+		line, err := rdr.ReadString('\n')
+		if err != nil {
+			return
+		}
+		trimmed := strings.TrimRight(line, "\r\n")
+		if inData {
+			if trimmed == "." {
+				inData = false
+				writeLine(conn, "250 OK")
+				continue
+			}
+			bodyOut.WriteString(line)
+			continue
+		}
+		upper := strings.ToUpper(trimmed)
+		switch {
+		case strings.HasPrefix(upper, "EHLO"):
+			writeLine(conn, "250-localhost")
+			writeLine(conn, "250-STARTTLS")
+			writeLine(conn, "250 AUTH PLAIN")
+		case upper == "STARTTLS":
+			writeLine(conn, "220 Ready to start TLS")
+			tlsConn := tls.Server(conn, &tls.Config{Certificates: []tls.Certificate{cert}})
+			if err := tlsConn.Handshake(); err != nil {
+				return
+			}
+			conn = tlsConn
+			rdr = bufio.NewReader(conn)
+		case strings.HasPrefix(upper, "AUTH "):
+			writeLine(conn, "235 Authentication successful")
+		case strings.HasPrefix(upper, "MAIL FROM:"):
+			writeLine(conn, "250 OK")
+		case strings.HasPrefix(upper, "RCPT TO:"):
+			writeLine(conn, "250 OK")
+		case upper == "DATA":
+			writeLine(conn, "354 End data with <CR><LF>.<CR><LF>")
+			inData = true
+		case upper == "QUIT":
+			writeLine(conn, "221 Bye")
+			return
+		default:
+			writeLine(conn, "250 OK")
+		}
+	}
+}
+
+func TestRateLimiterSlidingWindowAndBoundedPruning(t *testing.T) {
+	clock := newFakeClock(time.Date(2026, 12, 3, 12, 0, 0, 0, time.UTC))
+	rl := NewRateLimiter(5, 10*time.Second, clock.Now)
+	rule := RateLimitRule{MaxRequests: 2, Window: time.Minute}
+
+	if ok, _ := rl.Allow("login:ip:1.2.3.4", rule); !ok {
+		t.Fatal("1st attempt should pass")
+	}
+	if ok, _ := rl.Allow("login:ip:1.2.3.4", rule); !ok {
+		t.Fatal("2nd attempt should pass")
+	}
+	if ok, wait := rl.Allow("login:ip:1.2.3.4", rule); ok || wait <= 0 {
+		t.Fatalf("3rd attempt should be rate-limited, ok=%v wait=%v", ok, wait)
+	}
+
+	// Advance past sliding window -> allowed again.
+	clock.Advance(61 * time.Second)
+	if ok, _ := rl.Allow("login:ip:1.2.3.4", rule); !ok {
+		t.Fatal("attempt after sliding window should pass")
+	}
+
+	// Bounded key eviction under IP flood.
+	for i := 0; i < 20; i++ {
+		_, _ = rl.Allow("flood:ip:"+string(rune('a'+i)), rule)
+	}
+	if count := rl.BucketCount(); count > 5 {
+		t.Fatalf("expected bucket count <= maxKeys(5), got %d", count)
+	}
+
+	// Stale pruning clears expired entries.
+	clock.Advance(2 * time.Minute)
+	_, _ = rl.Allow("fresh:ip:9.9.9.9", rule)
+	if count := rl.BucketCount(); count != 1 {
+		t.Fatalf("expected stale keys pruned leaving only 1 fresh key, got %d", count)
+	}
+
+	// ExtractClientIP trusts proxy headers only from loopback/private peer.
+	reqProxy := httptest.NewRequest(http.MethodPost, "/api/auth/login", nil)
+	reqProxy.RemoteAddr = "172.18.0.2:44321"
+	reqProxy.Header.Set("X-Real-IP", "203.0.113.55")
+	if got := ExtractClientIP(reqProxy); got != "203.0.113.55" {
+		t.Fatalf("expected trusted proxy X-Real-IP 203.0.113.55, got %q", got)
+	}
+
+	reqDirect := httptest.NewRequest(http.MethodPost, "/api/auth/login", nil)
+	reqDirect.RemoteAddr = "198.51.100.77:12345"
+	reqDirect.Header.Set("X-Real-IP", "203.0.113.99")
+	if got := ExtractClientIP(reqDirect); got != "198.51.100.77" {
+		t.Fatalf("expected spoofed X-Real-IP ignored for public peer, got %q", got)
+	}
+}
+
+func TestAuthLifecycleEndpointsAndLiveDBChecks(t *testing.T) {
+	srv, store, mailer, clock := newTestAuthServer(t, nil)
+
+	// 1. GET /api/auth/public-key
+	pkRec := doJSONReq(t, srv, http.MethodGet, "/api/auth/public-key", "", nil)
+	if pkRec.Code != http.StatusOK {
+		t.Fatalf("public-key expected 200, got %d: %s", pkRec.Code, pkRec.Body.String())
+	}
+	pkResp := decodeJSON[struct {
+		Kid       string `json:"kid"`
+		Alg       string `json:"alg"`
+		PublicKey string `json:"publicKey"`
+	}](t, pkRec)
+	if pkResp.Alg != "EdDSA" || pkResp.Kid == "" {
+		t.Fatalf("unexpected public-key payload: %+v", pkResp)
+	}
+	rawPub, err := base64.StdEncoding.DecodeString(pkResp.PublicKey)
+	if err != nil || len(rawPub) != ed25519.PublicKeySize {
+		t.Fatalf("expected 32-byte base64 publicKey, err=%v len=%d", err, len(rawPub))
+	}
+
+	// 2. Register short password -> 400 bad_request
+	badPwRec := doJSONReq(t, srv, http.MethodPost, "/api/auth/register", "", map[string]any{
+		"email":       "short@example.com",
+		"displayName": "Short Pw",
+		"password":    "short123",
+	})
+	if badPwRec.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 for short password, got %d", badPwRec.Code)
+	}
+	if errResp := decodeJSON[ErrorResponse](t, badPwRec); errResp.Code != ErrCodeBadRequest {
+		t.Fatalf("expected code bad_request, got %+v", errResp)
+	}
+
+	// 3. Register bootstrap admin (case-insensitive) -> 201 custodian
+	adminRec := doJSONReq(t, srv, http.MethodPost, "/api/auth/register", "", map[string]any{
+		"email":       "  WILL.ADMIN@GOV.BC.CA ",
+		"displayName": "Will MacKenzie",
+		"password":    "SuperSecurePassword123!",
+		"machineId":   "mac-will-01",
+		"deviceLabel": "Will Workstation",
+	})
+	if adminRec.Code != http.StatusCreated {
+		t.Fatalf("expected 201 for admin register, got %d: %s", adminRec.Code, adminRec.Body.String())
+	}
+	adminAuth := decodeJSON[AuthResponse](t, adminRec)
+	if adminAuth.User.Email != "will.admin@gov.bc.ca" || adminAuth.User.Role != RoleCustodian {
+		t.Fatalf("expected bootstrap admin custodian, got %+v", adminAuth.User)
+	}
+	if adminAuth.PublicKey != pkResp.PublicKey || adminAuth.Kid != pkResp.Kid {
+		t.Fatalf("AuthResponse key mismatch with /public-key")
+	}
+	// Independently verify JWT using raw public key from /api/auth/public-key.
+	claims, err := VerifyAccessTokenWithKey(adminAuth.AccessToken, ed25519.PublicKey(rawPub), pkResp.Kid, clock.Now())
+	if err != nil || claims.Role != RoleCustodian || claims.Mid != "mac-will-01" {
+		t.Fatalf("independent JWT verify failed: claims=%+v err=%v", claims, err)
+	}
+
+	// 4. Duplicate email -> 409 email_exists
+	dupRec := doJSONReq(t, srv, http.MethodPost, "/api/auth/register", "", map[string]any{
+		"email":       "will.admin@gov.bc.ca",
+		"displayName": "Dup",
+		"password":    "AnotherValidPass123!",
+	})
+	if dupRec.Code != http.StatusConflict || decodeJSON[ErrorResponse](t, dupRec).Code != ErrCodeEmailExists {
+		t.Fatalf("expected 409 email_exists, got %d %s", dupRec.Code, dupRec.Body.String())
+	}
+
+	// 5. Register normal ecologist -> 201 viewer
+	userRec := doJSONReq(t, srv, http.MethodPost, "/api/auth/register", "", map[string]any{
+		"email":       "field.ecologist@example.com",
+		"displayName": "Field Ecologist",
+		"password":    "FieldPassword1234!",
+		"machineId":   "laptop-field-7",
+		"deviceLabel": "Field Toughbook",
+	})
+	if userRec.Code != http.StatusCreated {
+		t.Fatalf("expected 201 for viewer register, got %d: %s", userRec.Code, userRec.Body.String())
+	}
+	userAuth := decodeJSON[AuthResponse](t, userRec)
+	if userAuth.User.Role != RoleViewer {
+		t.Fatalf("expected default role viewer, got %q", userAuth.User.Role)
+	}
+
+	// 6. GET /api/auth/me
+	meRec := doJSONReq(t, srv, http.MethodGet, "/api/auth/me", userAuth.AccessToken, nil)
+	if meRec.Code != http.StatusOK {
+		t.Fatalf("GET /me expected 200, got %d: %s", meRec.Code, meRec.Body.String())
+	}
+	meBody := decodeJSON[struct {
+		User AuthUser `json:"user"`
+	}](t, meRec)
+	if meBody.User.ID != userAuth.User.ID {
+		t.Fatalf("unexpected /me user: %+v", meBody.User)
+	}
+
+	// 7. Viewer cannot access admin endpoints -> 403 forbidden
+	forbRec := doJSONReq(t, srv, http.MethodGet, "/api/auth/admin/users", userAuth.AccessToken, nil)
+	if forbRec.Code != http.StatusForbidden || decodeJSON[ErrorResponse](t, forbRec).Code != ErrCodeForbidden {
+		t.Fatalf("expected 403 forbidden for viewer on /admin/users, got %d %s", forbRec.Code, forbRec.Body.String())
+	}
+
+	// 8. Admin lists users with query filter
+	listRec := doJSONReq(t, srv, http.MethodGet, "/api/auth/admin/users?q=Field", adminAuth.AccessToken, nil)
+	if listRec.Code != http.StatusOK {
+		t.Fatalf("admin list users failed: %d %s", listRec.Code, listRec.Body.String())
+	}
+	listResp := decodeJSON[struct {
+		Users []AuthUser `json:"users"`
+	}](t, listRec)
+	if len(listResp.Users) != 1 || listResp.Users[0].Email != "field.ecologist@example.com" {
+		t.Fatalf("unexpected filtered users: %+v", listResp.Users)
+	}
+
+	// 9. Admin cannot demote self or disable self
+	selfDemote := doJSONReq(t, srv, http.MethodPatch, "/api/auth/admin/users/"+adminAuth.User.ID+"/role", adminAuth.AccessToken, map[string]any{"role": "viewer"})
+	if selfDemote.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 on self-demotion, got %d %s", selfDemote.Code, selfDemote.Body.String())
+	}
+	selfDisable := doJSONReq(t, srv, http.MethodPatch, "/api/auth/admin/users/"+adminAuth.User.ID+"/status", adminAuth.AccessToken, map[string]any{"disabled": true})
+	if selfDisable.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 on self-disable, got %d %s", selfDisable.Code, selfDisable.Body.String())
+	}
+
+	// 10. Admin promotes viewer -> contributor; refresh picks up LIVE role & rotates token!
+	promRec := doJSONReq(t, srv, http.MethodPatch, "/api/auth/admin/users/"+userAuth.User.ID+"/role", adminAuth.AccessToken, map[string]any{"role": "contributor"})
+	if promRec.Code != http.StatusOK {
+		t.Fatalf("promote to contributor failed: %d %s", promRec.Code, promRec.Body.String())
+	}
+
+	// Machine ID mismatch on refresh rejected.
+	wrongMachRec := doJSONReq(t, srv, http.MethodPost, "/api/auth/refresh", "", map[string]any{
+		"refreshToken": userAuth.RefreshToken,
+		"machineId":    "wrong-machine",
+	})
+	if wrongMachRec.Code != http.StatusUnauthorized {
+		t.Fatalf("expected 401 on machineId mismatch, got %d", wrongMachRec.Code)
+	}
+
+	// Concurrent double-refresh race test: strictly ONE succeeds, ONE gets 401.
+	var refreshSuccess atomic.Int32
+	var refreshUnauth atomic.Int32
+	var refreshedResp AuthResponse
+	var respMu sync.Mutex
+	var wg sync.WaitGroup
+	for i := 0; i < 2; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			rec := doJSONReq(t, srv, http.MethodPost, "/api/auth/refresh", "", map[string]any{
+				"refreshToken": userAuth.RefreshToken,
+				"machineId":    "laptop-field-7",
+			})
+			switch rec.Code {
+			case http.StatusOK:
+				refreshSuccess.Add(1)
+				respMu.Lock()
+				refreshedResp = decodeJSON[AuthResponse](t, rec)
+				respMu.Unlock()
+			case http.StatusUnauthorized:
+				refreshUnauth.Add(1)
+			default:
+				t.Errorf("unexpected refresh status %d: %s", rec.Code, rec.Body.String())
+			}
+		}()
+	}
+	wg.Wait()
+	if refreshSuccess.Load() != 1 || refreshUnauth.Load() != 1 {
+		t.Fatalf("expected 1 success + 1 401 on concurrent refresh rotation, got ok=%d unauth=%d",
+			refreshSuccess.Load(), refreshUnauth.Load())
+	}
+	if refreshedResp.User.Role != RoleContributor || refreshedResp.RefreshToken == userAuth.RefreshToken {
+		t.Fatalf("expected rotated refresh token + live role contributor, got %+v", refreshedResp)
+	}
+	refClaims, err := srv.Signer().VerifyAccessToken(refreshedResp.AccessToken, clock.Now())
+	if err != nil || refClaims.Role != RoleContributor || refClaims.Mid != "laptop-field-7" {
+		t.Fatalf("refreshed JWT did not carry live contributor role: claims=%+v err=%v", refClaims, err)
+	}
+
+	// 11. Admin promotes user to second custodian, then demotes them back (testing live custodian check & last-custodian guard).
+	toCust := doJSONReq(t, srv, http.MethodPatch, "/api/auth/admin/users/"+userAuth.User.ID+"/role", adminAuth.AccessToken, map[string]any{"role": "custodian"})
+	if toCust.Code != http.StatusOK {
+		t.Fatalf("promote to custodian failed: %d", toCust.Code)
+	}
+	// Refresh so user gets a custodian JWT.
+	custRefRec := doJSONReq(t, srv, http.MethodPost, "/api/auth/refresh", "", map[string]any{
+		"refreshToken": refreshedResp.RefreshToken,
+		"machineId":    "laptop-field-7",
+	})
+	custAuth := decodeJSON[AuthResponse](t, custRefRec)
+	// First admin demotes second custodian back to viewer.
+	demoteRec := doJSONReq(t, srv, http.MethodPatch, "/api/auth/admin/users/"+userAuth.User.ID+"/role", adminAuth.AccessToken, map[string]any{"role": "viewer"})
+	if demoteRec.Code != http.StatusOK {
+		t.Fatalf("demote second custodian failed: %d %s", demoteRec.Code, demoteRec.Body.String())
+	}
+	// Second user's unexpired custodian JWT MUST STILL FAIL live DB custodian check!
+	staleAdminRec := doJSONReq(t, srv, http.MethodGet, "/api/auth/admin/users", custAuth.AccessToken, nil)
+	if staleAdminRec.Code != http.StatusForbidden {
+		t.Fatalf("expected live DB custodian check to reject demoted user with 403, got %d", staleAdminRec.Code)
+	}
+
+	// 12. Admin disables user -> revokes all active refresh tokens, blocks refresh, blocks /me, blocks login!
+	disableRec := doJSONReq(t, srv, http.MethodPatch, "/api/auth/admin/users/"+userAuth.User.ID+"/status", adminAuth.AccessToken, map[string]any{"disabled": true})
+	if disableRec.Code != http.StatusOK {
+		t.Fatalf("disable user failed: %d %s", disableRec.Code, disableRec.Body.String())
+	}
+	if active := store.ActiveRefreshTokenCount(userAuth.User.ID); active != 0 {
+		t.Fatalf("expected 0 active refresh tokens after disable, got %d", active)
+	}
+	disRefresh := doJSONReq(t, srv, http.MethodPost, "/api/auth/refresh", "", map[string]any{
+		"refreshToken": custAuth.RefreshToken,
+		"machineId":    "laptop-field-7",
+	})
+	if disRefresh.Code != http.StatusUnauthorized {
+		t.Fatalf("expected 401 for revoked token of disabled user, got %d", disRefresh.Code)
+	}
+	disMe := doJSONReq(t, srv, http.MethodGet, "/api/auth/me", custAuth.AccessToken, nil)
+	if disMe.Code != http.StatusForbidden || decodeJSON[ErrorResponse](t, disMe).Code != ErrCodeAccountDisabled {
+		t.Fatalf("expected 403 account_disabled on /me, got %d %s", disMe.Code, disMe.Body.String())
+	}
+	disLogin := doJSONReq(t, srv, http.MethodPost, "/api/auth/login", "", map[string]any{
+		"email":    "field.ecologist@example.com",
+		"password": "FieldPassword1234!",
+	})
+	if disLogin.Code != http.StatusForbidden || decodeJSON[ErrorResponse](t, disLogin).Code != ErrCodeAccountDisabled {
+		t.Fatalf("expected 403 account_disabled on /login, got %d %s", disLogin.Code, disLogin.Body.String())
+	}
+
+	// Re-enable user and test login + logout + forgot/reset password flow.
+	enableRec := doJSONReq(t, srv, http.MethodPatch, "/api/auth/admin/users/"+userAuth.User.ID+"/status", adminAuth.AccessToken, map[string]any{"disabled": false})
+	if enableRec.Code != http.StatusOK {
+		t.Fatalf("re-enable user failed: %d", enableRec.Code)
+	}
+	loginRec := doJSONReq(t, srv, http.MethodPost, "/api/auth/login", "", map[string]any{
+		"email":       "field.ecologist@example.com",
+		"password":    "FieldPassword1234!",
+		"machineId":   "laptop-field-7",
+		"deviceLabel": "Field Toughbook",
+	})
+	if loginRec.Code != http.StatusOK {
+		t.Fatalf("login after re-enable failed: %d %s", loginRec.Code, loginRec.Body.String())
+	}
+	sess1 := decodeJSON[AuthResponse](t, loginRec)
+
+	// Logout revokes token.
+	logoutRec := doJSONReq(t, srv, http.MethodPost, "/api/auth/logout", "", map[string]any{"refreshToken": sess1.RefreshToken})
+	if logoutRec.Code != http.StatusOK {
+		t.Fatalf("logout expected 200, got %d", logoutRec.Code)
+	}
+	postLogoutRef := doJSONReq(t, srv, http.MethodPost, "/api/auth/refresh", "", map[string]any{
+		"refreshToken": sess1.RefreshToken,
+		"machineId":    "laptop-field-7",
+	})
+	if postLogoutRef.Code != http.StatusUnauthorized {
+		t.Fatalf("expected 401 after logout, got %d", postLogoutRef.Code)
+	}
+
+	// Login again on two devices, then run forgot-password + reset-password.
+	devA := decodeJSON[AuthResponse](t, doJSONReq(t, srv, http.MethodPost, "/api/auth/login", "", map[string]any{
+		"email": "field.ecologist@example.com", "password": "FieldPassword1234!", "machineId": "dev-A",
+	}))
+	devB := decodeJSON[AuthResponse](t, doJSONReq(t, srv, http.MethodPost, "/api/auth/login", "", map[string]any{
+		"email": "field.ecologist@example.com", "password": "FieldPassword1234!", "machineId": "dev-B",
+	}))
+
+	// Non-existent email returns identical generic 200 with zero emails sent.
+	noEnumRec := doJSONReq(t, srv, http.MethodPost, "/api/auth/forgot-password", "", map[string]any{"email": "nobody@example.com"})
+	if noEnumRec.Code != http.StatusOK || !strings.Contains(noEnumRec.Body.String(), forgotPasswordGenericMessage) {
+		t.Fatalf("unexpected non-existent forgot-password response: %d %s", noEnumRec.Code, noEnumRec.Body.String())
+	}
+	if mailer.Count() != 0 {
+		t.Fatalf("expected 0 emails for non-existent user, got %d", mailer.Count())
+	}
+
+	// Real user forgot-password sends 8-char unambiguous code.
+	fpRec := doJSONReq(t, srv, http.MethodPost, "/api/auth/forgot-password", "", map[string]any{"email": "field.ecologist@example.com"})
+	if fpRec.Code != http.StatusOK || !strings.Contains(fpRec.Body.String(), forgotPasswordGenericMessage) {
+		t.Fatalf("unexpected forgot-password response: %d %s", fpRec.Code, fpRec.Body.String())
+	}
+	sent, ok := mailer.Last()
+	if !ok || len(sent.Code) != ResetCodeLength {
+		t.Fatalf("expected 8-char reset code email, got %+v", sent)
+	}
+
+	// Reset password with formatted code (lowercase + hyphen) succeeds, revokes devA & devB, issues fresh session.
+	hyphenCode := strings.ToLower(sent.Code[:4] + "-" + sent.Code[4:])
+	resetRec := doJSONReq(t, srv, http.MethodPost, "/api/auth/reset-password", "", map[string]any{
+		"email":       "field.ecologist@example.com",
+		"code":        hyphenCode,
+		"newPassword": "BrandNewPassword2026!",
+		"machineId":   "dev-C",
+		"deviceLabel": "New Laptop",
+	})
+	if resetRec.Code != http.StatusOK {
+		t.Fatalf("reset-password expected 200, got %d: %s", resetRec.Code, resetRec.Body.String())
+	}
+	resetAuth := decodeJSON[AuthResponse](t, resetRec)
+	if !resetAuth.User.EmailVerified {
+		t.Fatal("expected emailVerified=true after password reset")
+	}
+	// Prior tokens devA and devB MUST be revoked.
+	for _, oldTok := range []struct{ tok, mid string }{{devA.RefreshToken, "dev-A"}, {devB.RefreshToken, "dev-B"}} {
+		rRec := doJSONReq(t, srv, http.MethodPost, "/api/auth/refresh", "", map[string]any{
+			"refreshToken": oldTok.tok,
+			"machineId":    oldTok.mid,
+		})
+		if rRec.Code != http.StatusUnauthorized {
+			t.Fatalf("expected prior token %s revoked after reset, got %d", oldTok.mid, rRec.Code)
+		}
+	}
+	// Replaying the same reset code fails.
+	replayRec := doJSONReq(t, srv, http.MethodPost, "/api/auth/reset-password", "", map[string]any{
+		"email":       "field.ecologist@example.com",
+		"code":        sent.Code,
+		"newPassword": "YetAnotherPassword99!",
+	})
+	if replayRec.Code != http.StatusBadRequest || decodeJSON[ErrorResponse](t, replayRec).Code != ErrCodeInvalidCode {
+		t.Fatalf("expected 400 invalid_code on reset code replay, got %d %s", replayRec.Code, replayRec.Body.String())
+	}
+
+	// Old password fails; new password succeeds.
+	if rec := doJSONReq(t, srv, http.MethodPost, "/api/auth/login", "", map[string]any{
+		"email": "field.ecologist@example.com", "password": "FieldPassword1234!",
+	}); rec.Code != http.StatusUnauthorized {
+		t.Fatalf("expected old password rejected with 401, got %d", rec.Code)
+	}
+	if rec := doJSONReq(t, srv, http.MethodPost, "/api/auth/login", "", map[string]any{
+		"email": "field.ecologist@example.com", "password": "BrandNewPassword2026!",
+	}); rec.Code != http.StatusOK {
+		t.Fatalf("expected new password login 200, got %d: %s", rec.Code, rec.Body.String())
+	}
+
+	// Verify audit trail recorded key actions.
+	audits := store.AuditEvents()
+	seenActions := map[string]bool{}
+	for _, a := range audits {
+		seenActions[a.Action] = true
+	}
+	for _, want := range []string{
+		"user.register", "user.login", "user.logout",
+		"user.forgot_password", "user.reset_password",
+		"admin.update_role", "admin.update_status",
+	} {
+		if !seenActions[want] {
+			t.Errorf("expected audit action %q in %+v", want, seenActions)
+		}
+	}
+}
+
+func TestPasswordResetMaxAttemptsAndExpiryAndRateLimitHTTP(t *testing.T) {
+	srv, _, mailer, clock := newTestAuthServer(t, func(cfg *Config) {
+		cfg.RateLimit = RateLimitConfig{
+			RegisterIP:          RateLimitRule{MaxRequests: 20, Window: time.Minute},
+			RegisterEmail:       RateLimitRule{MaxRequests: 20, Window: time.Minute},
+			LoginIP:             RateLimitRule{MaxRequests: 2, Window: time.Minute},
+			LoginEmail:          RateLimitRule{MaxRequests: 2, Window: time.Minute},
+			ForgotPasswordIP:    RateLimitRule{MaxRequests: 20, Window: time.Minute},
+			ForgotPasswordEmail: RateLimitRule{MaxRequests: 20, Window: time.Minute},
+			ResetPasswordIP:     RateLimitRule{MaxRequests: 20, Window: time.Minute},
+			ResetPasswordEmail:  RateLimitRule{MaxRequests: 20, Window: time.Minute},
+		}
+	})
+
+	// Register test user.
+	regRec := doJSONReq(t, srv, http.MethodPost, "/api/auth/register", "", map[string]any{
+		"email":       "reset.tester@example.com",
+		"displayName": "Reset Tester",
+		"password":    "InitialPassword123!",
+	})
+	if regRec.Code != http.StatusCreated {
+		t.Fatalf("register failed: %d", regRec.Code)
+	}
+
+	// Request reset code, exhaust 5 wrong attempts, then verify real code is locked out.
+	_ = doJSONReq(t, srv, http.MethodPost, "/api/auth/forgot-password", "", map[string]any{"email": "reset.tester@example.com"})
+	sent1, ok := mailer.Last()
+	if !ok {
+		t.Fatal("expected reset email")
+	}
+	for attempt := 1; attempt <= MaxResetAttempts; attempt++ {
+		rec := doJSONReq(t, srv, http.MethodPost, "/api/auth/reset-password", "", map[string]any{
+			"email":       "reset.tester@example.com",
+			"code":        "22222222",
+			"newPassword": "UpdatedPassword123!",
+		})
+		if rec.Code != http.StatusBadRequest || decodeJSON[ErrorResponse](t, rec).Code != ErrCodeInvalidCode {
+			t.Fatalf("attempt %d: expected 400 invalid_code, got %d %s", attempt, rec.Code, rec.Body.String())
+		}
+	}
+	// 6th attempt with the real code must fail because max 5 attempts exhausted it!
+	exhaustedRec := doJSONReq(t, srv, http.MethodPost, "/api/auth/reset-password", "", map[string]any{
+		"email":       "reset.tester@example.com",
+		"code":        sent1.Code,
+		"newPassword": "UpdatedPassword123!",
+	})
+	if exhaustedRec.Code != http.StatusBadRequest || decodeJSON[ErrorResponse](t, exhaustedRec).Code != ErrCodeInvalidCode {
+		t.Fatalf("expected 400 invalid_code after 5 attempts, got %d %s", exhaustedRec.Code, exhaustedRec.Body.String())
+	}
+
+	// Request new reset code, advance 31m past 30m TTL -> must fail.
+	_ = doJSONReq(t, srv, http.MethodPost, "/api/auth/forgot-password", "", map[string]any{"email": "reset.tester@example.com"})
+	sent2, _ := mailer.Last()
+	clock.Advance(31 * time.Minute)
+	expiredRec := doJSONReq(t, srv, http.MethodPost, "/api/auth/reset-password", "", map[string]any{
+		"email":       "reset.tester@example.com",
+		"code":        sent2.Code,
+		"newPassword": "UpdatedPassword123!",
+	})
+	if expiredRec.Code != http.StatusBadRequest || decodeJSON[ErrorResponse](t, expiredRec).Code != ErrCodeInvalidCode {
+		t.Fatalf("expected 400 invalid_code after 30m TTL, got %d %s", expiredRec.Code, expiredRec.Body.String())
+	}
+
+	// Login rate limiting returns 429 rate_limited + Retry-After header.
+	for i := 0; i < 2; i++ {
+		_ = doJSONReq(t, srv, http.MethodPost, "/api/auth/login", "", map[string]any{
+			"email": "reset.tester@example.com", "password": "wrongpassword123",
+		})
+	}
+	rlRec := doJSONReq(t, srv, http.MethodPost, "/api/auth/login", "", map[string]any{
+		"email": "reset.tester@example.com", "password": "wrongpassword123",
+	})
+	if rlRec.Code != http.StatusTooManyRequests ||
+		decodeJSON[ErrorResponse](t, rlRec).Code != ErrCodeRateLimited ||
+		rlRec.Header().Get("Retry-After") == "" {
+		t.Fatalf("expected 429 rate_limited with Retry-After, got %d hdr=%q body=%s",
+			rlRec.Code, rlRec.Header().Get("Retry-After"), rlRec.Body.String())
+	}
+}
+
+func TestRefreshToken180DayExpiryAndLastCustodianGuard(t *testing.T) {
+	srv, store, _, clock := newTestAuthServer(t, nil)
+
+	// Register sole bootstrap custodian.
+	adminResp := decodeJSON[AuthResponse](t, doJSONReq(t, srv, http.MethodPost, "/api/auth/register", "", map[string]any{
+		"email":       "will.admin@gov.bc.ca",
+		"displayName": "Will",
+		"password":    "SoleCustodianPass123!",
+		"machineId":   "m1",
+	}))
+	// Store-level last-custodian guard prevents demoting/disabling the sole active custodian directly.
+	if _, err := store.UpdateUserRole(context.Background(), adminResp.User.ID, RoleViewer, clock.Now()); !errors.Is(err, ErrLastCustodian) {
+		t.Fatalf("expected ErrLastCustodian on role demotion, got %v", err)
+	}
+	if _, err := store.UpdateUserStatus(context.Background(), adminResp.User.ID, true, clock.Now()); !errors.Is(err, ErrLastCustodian) {
+		t.Fatalf("expected ErrLastCustodian on disabling sole custodian, got %v", err)
+	}
+
+	// Refresh at day 179 succeeds and slides window by another 180 days!
+	clock.Advance(179 * 24 * time.Hour)
+	ref1Rec := doJSONReq(t, srv, http.MethodPost, "/api/auth/refresh", "", map[string]any{
+		"refreshToken": adminResp.RefreshToken,
+		"machineId":    "m1",
+	})
+	if ref1Rec.Code != http.StatusOK {
+		t.Fatalf("expected refresh at day 179 to succeed, got %d: %s", ref1Rec.Code, ref1Rec.Body.String())
+	}
+	ref1 := decodeJSON[AuthResponse](t, ref1Rec)
+
+	// Advance 181 days with no refresh -> refresh token expired!
+	clock.Advance(181 * 24 * time.Hour)
+	ref2Rec := doJSONReq(t, srv, http.MethodPost, "/api/auth/refresh", "", map[string]any{
+		"refreshToken": ref1.RefreshToken,
+		"machineId":    "m1",
+	})
+	if ref2Rec.Code != http.StatusUnauthorized {
+		t.Fatalf("expected 401 after 181 days without refresh, got %d", ref2Rec.Code)
+	}
+}

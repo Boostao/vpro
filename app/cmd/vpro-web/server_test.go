@@ -13,6 +13,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/boostao/vpro/app/internal/authserver"
 )
 
 func newTestDevSampleServer(t *testing.T, mutateCfg func(*WebConfig)) *WebServer {
@@ -805,3 +807,191 @@ func TestQuickRunWorkbookDownloadEndpointsUnderActiveSUNone(t *testing.T) {
 
 // Unused import safeguard for io if needed in future subtests.
 var _ = io.Discard
+
+type testWebResetMailer struct {
+	lastCode string
+}
+
+func (m *testWebResetMailer) SendPasswordReset(_ context.Context, _, _, code string, _ time.Duration) error {
+	m.lastCode = code
+	return nil
+}
+
+func TestAuthConfigEnvContractAndDSNRedaction(t *testing.T) {
+	envMap := map[string]string{
+		"VPRO_WEB_ENV":               "prod",
+		"VPRO_WEB_DATA_DIR":          "/srv/vpro/data/current",
+		"VPRO_AUTH_PG_DSN":           "postgres://auth_user:SuperSecretPGPass@127.0.0.1:5432/vpro?sslmode=require",
+		"VPRO_AUTH_SIGNING_KEY_FILE": "/srv/vpro/auth/signing.key",
+		"VPRO_AUTH_BOOTSTRAP_ADMINS": "will@gov.bc.ca,kiri@gov.bc.ca",
+		"VPRO_AUTH_MAILER":           "resend",
+		"VPRO_AUTH_FROM_EMAIL":       "VPro <noreply@boostao.ca>",
+		"VPRO_AUTH_RESEND_API_KEY":   "re_test_placeholder_key",
+		"VPRO_AUTH_SMTP_HOST":        "smtp.example.com",
+		"VPRO_AUTH_SMTP_PORT":        "587",
+		"VPRO_AUTH_SMTP_USER":        "mailer",
+		"VPRO_AUTH_SMTP_PASS":        "smtp_placeholder",
+	}
+	cfg, err := LoadWebConfig(func(k string) (string, bool) { v, ok := envMap[k]; return v, ok }, false)
+	if err != nil {
+		t.Fatalf("LoadWebConfig with VPRO_AUTH_* failed: %v", err)
+	}
+	if !cfg.Auth.Enabled() || cfg.Auth.MailerMode != "resend" || cfg.Auth.SMTPPort != 587 ||
+		cfg.Auth.BootstrapAdmins != "will@gov.bc.ca,kiri@gov.bc.ca" {
+		t.Fatalf("unexpected Auth config: %+v", cfg.Auth)
+	}
+
+	// Invalid VPRO_AUTH_MAILER fails cleanly.
+	if _, err := LoadWebConfig(func(k string) (string, bool) {
+		if k == "VPRO_AUTH_MAILER" {
+			return "carrier_pigeon", true
+		}
+		return "", false
+	}, true); err == nil {
+		t.Fatal("expected error for invalid VPRO_AUTH_MAILER")
+	}
+
+	// Invalid/unreachable VPRO_AUTH_PG_DSN must redact DSN and password from returned error.
+	badDSN := "postgres://vpro_auth:TopSecretPassword999@127.0.0.1:1/vpro?sslmode=disable"
+	_, err = NewWebServer(context.Background(), WebConfig{
+		Env:               "dev",
+		ListenAddr:        ":0",
+		InternalAddr:      "127.0.0.1:0",
+		DevSample:         true,
+		PMTilesDir:        t.TempDir(),
+		ExportDir:         t.TempDir(),
+		ExportConcurrency: 1,
+		ExportTimeout:     30 * time.Second,
+		RConcurrency:      1,
+		RTimeout:          30 * time.Second,
+		PoolSlots:         2,
+		MaxPools:          4,
+		CacheMaxMB:        8,
+		Auth: AuthServerConfig{
+			PGDSN: badDSN,
+		},
+	})
+	if err == nil {
+		t.Fatal("expected NewWebServer to fail when VPRO_AUTH_PG_DSN cannot connect")
+	}
+	if strings.Contains(err.Error(), "TopSecretPassword999") || strings.Contains(err.Error(), "vpro_auth:") {
+		t.Fatalf("SECURITY FAILURE: VPRO_AUTH_PG_DSN secret leaked in error: %v", err)
+	}
+}
+
+func TestWebServerAuthDisabledByDefaultAndEnabledEndpoints(t *testing.T) {
+	// 1. Default server without VPRO_AUTH_PG_DSN: authEnabled=false, /api/auth/* -> 404.
+	disabledSrv := newTestDevSampleServer(t, nil)
+	disabledPub := disabledSrv.PublicHandler()
+
+	metaRec := httptest.NewRecorder()
+	disabledPub.ServeHTTP(metaRec, httptest.NewRequest(http.MethodGet, "/api/meta", nil))
+	if metaRec.Code != http.StatusOK {
+		t.Fatalf("GET /api/meta expected 200, got %d", metaRec.Code)
+	}
+	var disabledMeta MetaResponse
+	if err := json.Unmarshal(metaRec.Body.Bytes(), &disabledMeta); err != nil {
+		t.Fatalf("decode /api/meta: %v", err)
+	}
+	if disabledMeta.AuthEnabled {
+		t.Fatal("expected authEnabled=false when VPRO_AUTH_PG_DSN is empty")
+	}
+
+	pk404 := httptest.NewRecorder()
+	disabledPub.ServeHTTP(pk404, httptest.NewRequest(http.MethodGet, "/api/auth/public-key", nil))
+	if pk404.Code != http.StatusNotFound {
+		t.Fatalf("expected 404 on /api/auth/public-key when auth is disabled, got %d", pk404.Code)
+	}
+
+	// 2. Auth-enabled server mounts /api/auth/* and exposes authEnabled=true in /api/meta and /internal/stats.
+	mailer := &testWebResetMailer{}
+	keyFile := filepath.Join(t.TempDir(), "auth-signing.key")
+	enabledSrv := newTestDevSampleServer(t, func(c *WebConfig) {
+		c.Auth = AuthServerConfig{
+			Store:           authserver.NewMemoryStore(),
+			Mailer:          mailer,
+			SigningKeyFile:  keyFile,
+			BootstrapAdmins: "will@gov.bc.ca",
+		}
+	})
+	pub := enabledSrv.PublicHandler()
+	internal := enabledSrv.InternalHandler()
+
+	metaRec2 := httptest.NewRecorder()
+	pub.ServeHTTP(metaRec2, httptest.NewRequest(http.MethodGet, "/api/meta", nil))
+	var enabledMeta MetaResponse
+	if err := json.Unmarshal(metaRec2.Body.Bytes(), &enabledMeta); err != nil {
+		t.Fatalf("decode enabled /api/meta: %v", err)
+	}
+	if !enabledMeta.AuthEnabled {
+		t.Fatal("expected authEnabled=true when auth server is configured")
+	}
+
+	statsRec := httptest.NewRecorder()
+	internal.ServeHTTP(statsRec, httptest.NewRequest(http.MethodGet, "/internal/stats", nil))
+	if statsRec.Code != http.StatusOK || !strings.Contains(statsRec.Body.String(), `"authEnabled":true`) {
+		t.Fatalf("expected authEnabled:true in /internal/stats, got %d %s", statsRec.Code, statsRec.Body.String())
+	}
+
+	postJSON := func(path, bearer string, body any) *httptest.ResponseRecorder {
+		raw, _ := json.Marshal(body)
+		req := httptest.NewRequest(http.MethodPost, path, bytes.NewReader(raw))
+		req.Header.Set("Content-Type", "application/json")
+		if bearer != "" {
+			req.Header.Set("Authorization", "Bearer "+bearer)
+		}
+		rec := httptest.NewRecorder()
+		pub.ServeHTTP(rec, req)
+		return rec
+	}
+
+	// Public key
+	pkRec := httptest.NewRecorder()
+	pub.ServeHTTP(pkRec, httptest.NewRequest(http.MethodGet, "/api/auth/public-key", nil))
+	if pkRec.Code != http.StatusOK || !strings.Contains(pkRec.Body.String(), `"alg":"EdDSA"`) {
+		t.Fatalf("unexpected /api/auth/public-key response: %d %s", pkRec.Code, pkRec.Body.String())
+	}
+
+	// Register bootstrap admin -> 201 custodian
+	regRec := postJSON("/api/auth/register", "", map[string]any{
+		"email":       "will@gov.bc.ca",
+		"displayName": "Will",
+		"password":    "StrongVProPassword123!",
+		"machineId":   "web-browser-1",
+		"deviceLabel": "Chrome",
+	})
+	if regRec.Code != http.StatusCreated {
+		t.Fatalf("register expected 201, got %d: %s", regRec.Code, regRec.Body.String())
+	}
+	var adminAuth authserver.AuthResponse
+	if err := json.Unmarshal(regRec.Body.Bytes(), &adminAuth); err != nil {
+		t.Fatalf("decode register response: %v", err)
+	}
+	if adminAuth.User.Role != authserver.RoleCustodian {
+		t.Fatalf("expected bootstrap custodian role, got %q", adminAuth.User.Role)
+	}
+
+	// Admin users list via mounted /api/auth/admin/users
+	listReq := httptest.NewRequest(http.MethodGet, "/api/auth/admin/users", nil)
+	listReq.Header.Set("Authorization", "Bearer "+adminAuth.AccessToken)
+	listRec := httptest.NewRecorder()
+	pub.ServeHTTP(listRec, listReq)
+	if listRec.Code != http.StatusOK || !strings.Contains(listRec.Body.String(), "will@gov.bc.ca") {
+		t.Fatalf("GET /api/auth/admin/users failed: %d %s", listRec.Code, listRec.Body.String())
+	}
+
+	// Forgot + reset password end-to-end through vpro-web public handler
+	fpRec := postJSON("/api/auth/forgot-password", "", map[string]any{"email": "will@gov.bc.ca"})
+	if fpRec.Code != http.StatusOK || mailer.lastCode == "" {
+		t.Fatalf("forgot-password failed: code=%d resetCode=%q", fpRec.Code, mailer.lastCode)
+	}
+	resetRec := postJSON("/api/auth/reset-password", "", map[string]any{
+		"email":       "will@gov.bc.ca",
+		"code":        mailer.lastCode,
+		"newPassword": "UpdatedVProPassword456!",
+		"machineId":   "web-browser-2",
+	})
+	if resetRec.Code != http.StatusOK {
+		t.Fatalf("reset-password failed: %d %s", resetRec.Code, resetRec.Body.String())
+	}
+}
