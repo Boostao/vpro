@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"path/filepath"
 	"strings"
 	"sync"
 
@@ -111,16 +112,19 @@ type SpatialAttributeSuggestion struct {
 	Diagnostics            []string `json:"diagnostics"`
 }
 
-// PMTilesAttributor manages cached PMTiles v3 readers for BGC v13, Admin boundaries, and embedded overview fallback.
+// PMTilesAttributor manages cached PMTiles v3 readers for BGC v13, Admin boundaries,
+// offline SQLite MBTiles BGC tile cache fallback, and embedded overview fallback.
 type PMTilesAttributor struct {
 	dataDir   string
 	extraDirs []string
 
-	mu       sync.Mutex
-	loaded   bool
-	bgcRdr   *pmtilesReader
-	adminRdr *pmtilesReader
-	ovwRdr   *pmtilesReader
+	mu              sync.Mutex
+	loaded          bool
+	bgcRdr          *pmtilesReader
+	adminRdr        *pmtilesReader
+	ovwRdr          *pmtilesReader
+	bgcTileCache    *BGCTileCache
+	bgcDecodedCache bgcDecodedTileCache
 }
 
 // NewPMTilesAttributor constructs a cached spatial attributor searching <dataDir>/maps, extraDirs, and embedded overview.
@@ -129,6 +133,18 @@ func NewPMTilesAttributor(dataDir string, extraDirs ...string) *PMTilesAttributo
 		dataDir:   dataDir,
 		extraDirs: append([]string(nil), extraDirs...),
 	}
+}
+
+// SetBGCTileCache attaches a shared non-owning BGCTileCache used for offline z14..z5 PIP fallback
+// when full-resolution bc-bgc-v13.pmtiles is not installed or yields no polygon hit.
+func (a *PMTilesAttributor) SetBGCTileCache(cache *BGCTileCache) {
+	if a == nil {
+		return
+	}
+	a.mu.Lock()
+	a.bgcTileCache = cache
+	a.mu.Unlock()
+	a.bgcDecodedCache.reset()
 }
 
 func (a *PMTilesAttributor) Close() error {
@@ -150,6 +166,7 @@ func (a *PMTilesAttributor) Close() error {
 		err = errors.Join(err, a.ovwRdr.Close())
 		a.ovwRdr = nil
 	}
+	a.bgcDecodedCache.reset()
 	a.loaded = false
 	return err
 }
@@ -215,13 +232,27 @@ func (a *PMTilesAttributor) SuggestSpatialAttributes(lat, lon float64) (*Spatial
 		out.UTMNorthing = n
 	}
 
-	// 1. BGC v13 lookup (full-res z=10 first, then embedded overview z=6 fallback)
+	// 1. BGC v13 lookup: full-res bc-bgc-v13.pmtiles -> local SQLite MBTiles cache (z14..z5) -> embedded overview z=6 fallback
 	var bgcProps map[string]any
 	if a.bgcRdr != nil {
 		if p, z, hit, err := queryLayerAtLatLon(a.bgcRdr, "bgc", normLat, normLon); err == nil && hit {
 			bgcProps = p
 			out.BGCZoom = z
 			out.BGCSource = PMTilesBGCArchiveName
+		}
+	}
+	if bgcProps == nil {
+		a.mu.Lock()
+		tileCache := a.bgcTileCache
+		a.mu.Unlock()
+		diskCachePath := ""
+		if tileCache == nil && strings.TrimSpace(a.dataDir) != "" {
+			diskCachePath = filepath.Join(a.dataDir, "maps", BGCTileCacheFileName)
+		}
+		if p, z, hit, err := queryBGCTileCacheAtLatLon(tileCache, diskCachePath, normLat, normLon, &a.bgcDecodedCache); err == nil && hit {
+			bgcProps = p
+			out.BGCZoom = z
+			out.BGCSource = BGCTileCacheFileName
 		}
 	}
 	if bgcProps == nil && a.ovwRdr != nil {

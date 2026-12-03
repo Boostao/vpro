@@ -3,6 +3,8 @@ package spatial
 import (
 	"bytes"
 	"compress/gzip"
+	"context"
+	"database/sql"
 	"encoding/binary"
 	"errors"
 	"fmt"
@@ -13,6 +15,8 @@ import (
 	"sort"
 	"strings"
 	"sync"
+
+	"github.com/boostao/vpro/app/internal/sqlutil"
 )
 
 const (
@@ -480,4 +484,315 @@ func (r *pmtilesReader) getDecodedTileByID(tileID uint64) (map[string]*mvtDecode
 	r.mu.Unlock()
 
 	return layers, true, nil
+}
+
+// ParsedBGCUnit splits a compact BC_BGC_v13_26 polygon code (e.g. "CWHvm1") into BEC fields.
+type ParsedBGCUnit struct {
+	Zone     string
+	SubZone  string
+	MapLabel string
+	ZoneName string
+}
+
+// BECZoneFullName returns the official BC Ministry of Forests BEC zone name for a 2- to 4-letter zone code.
+func BECZoneFullName(zone string) string {
+	switch strings.ToUpper(strings.TrimSpace(zone)) {
+	case "BAFA":
+		return "Boreal Altai Fescue Alpine"
+	case "BG":
+		return "Bunchgrass"
+	case "BWBS":
+		return "Boreal White and Black Spruce"
+	case "CDF":
+		return "Coastal Douglas-fir"
+	case "CMA":
+		return "Coastal Mountain-heather Alpine"
+	case "CWH":
+		return "Coastal Western Hemlock"
+	case "ESSF":
+		return "Engelmann Spruce - Subalpine Fir"
+	case "ICH":
+		return "Interior Cedar - Hemlock"
+	case "IDF":
+		return "Interior Douglas-fir"
+	case "IMA":
+		return "Interior Mountain-heather Alpine"
+	case "MH":
+		return "Mountain Hemlock"
+	case "MS":
+		return "Montane Spruce"
+	case "PP":
+		return "Ponderosa Pine"
+	case "SBPS":
+		return "Sub-Boreal Pine - Spruce"
+	case "SBS":
+		return "Sub-Boreal Spruce"
+	case "SWB":
+		return "Spruce - Willow - Birch"
+	default:
+		return ""
+	}
+}
+
+// ParseBGCUnitCode splits a compact BC_BGC_v13_26 BGC code (e.g. "CWHvm1", "ESSFdc1", "BAFAun", "BGxh1", "MSdk")
+// into Zone, SubZone, MapLabel, and ZoneName using canonical longest-zone-prefix matching:
+// 4-letter zones (BAFA, BWBS, ESSF, SBPS), 3-letter zones (CDF, CMA, CWH, ICH, IDF, IMA, SBS, SWB),
+// and 2-letter zones (BG, MH, MS, PP).
+func ParseBGCUnitCode(raw string) ParsedBGCUnit {
+	compact := NormalizeCompactBGCCode(raw)
+	if compact == "" {
+		return ParsedBGCUnit{}
+	}
+	upper := strings.ToUpper(compact)
+
+	if len(upper) >= 4 {
+		switch upper[:4] {
+		case "BAFA", "BWBS", "ESSF", "SBPS":
+			zone := upper[:4]
+			sub := compact[4:]
+			return ParsedBGCUnit{
+				Zone:     zone,
+				SubZone:  sub,
+				MapLabel: zone + sub,
+				ZoneName: BECZoneFullName(zone),
+			}
+		}
+	}
+	if len(upper) >= 3 {
+		switch upper[:3] {
+		case "CDF", "CMA", "CWH", "ICH", "IDF", "IMA", "SBS", "SWB":
+			zone := upper[:3]
+			sub := compact[3:]
+			return ParsedBGCUnit{
+				Zone:     zone,
+				SubZone:  sub,
+				MapLabel: zone + sub,
+				ZoneName: BECZoneFullName(zone),
+			}
+		}
+	}
+	if len(upper) >= 2 {
+		switch upper[:2] {
+		case "BG", "MH", "MS", "PP":
+			zone := upper[:2]
+			sub := compact[2:]
+			return ParsedBGCUnit{
+				Zone:     zone,
+				SubZone:  sub,
+				MapLabel: zone + sub,
+				ZoneName: BECZoneFullName(zone),
+			}
+		}
+	}
+	return ParsedBGCUnit{MapLabel: compact}
+}
+
+type bgcDecodedTileCache struct {
+	mu    sync.Mutex
+	gen   uint64
+	tiles map[bgcTileKey]map[string]*mvtDecodedLayer
+}
+
+func (c *bgcDecodedTileCache) reset() {
+	if c == nil {
+		return
+	}
+	c.mu.Lock()
+	c.tiles = nil
+	c.mu.Unlock()
+}
+
+func (c *bgcDecodedTileCache) get(gen uint64, key bgcTileKey) (map[string]*mvtDecodedLayer, bool) {
+	if c == nil {
+		return nil, false
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.gen != gen || c.tiles == nil {
+		return nil, false
+	}
+	layers, ok := c.tiles[key]
+	return layers, ok
+}
+
+func (c *bgcDecodedTileCache) put(gen uint64, key bgcTileKey, layers map[string]*mvtDecodedLayer) {
+	if c == nil {
+		return
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.gen != gen || c.tiles == nil || len(c.tiles) > 64 {
+		c.gen = gen
+		c.tiles = make(map[bgcTileKey]map[string]*mvtDecodedLayer)
+	}
+	c.tiles[key] = layers
+}
+
+func queryDecodedMVTLayerAtLatLon(layer *mvtDecodedLayer, lat, lon float64, z int) (map[string]any, bool) {
+	if layer == nil || len(layer.features) == 0 {
+		return nil, false
+	}
+	_, _, px, py := LatLonToWebMercatorTile(lat, lon, z, layer.extent)
+	for _, feat := range layer.features {
+		if px < feat.bbox[0] || px > feat.bbox[2] || py < feat.bbox[1] || py > feat.bbox[3] {
+			continue
+		}
+		if PointInMVTPolygonRings(px, py, feat.rings) {
+			return feat.properties, true
+		}
+	}
+	// Sub-pixel shoreline fallback (±2 units) when point lands on coastal boundary
+	offsets := [4][2]float64{{2, 0}, {-2, 0}, {0, 2}, {0, -2}}
+	for _, off := range offsets {
+		qx, qy := px+off[0], py+off[1]
+		for _, feat := range layer.features {
+			if qx < feat.bbox[0] || qx > feat.bbox[2] || qy < feat.bbox[1] || qy > feat.bbox[3] {
+				continue
+			}
+			if PointInMVTPolygonRings(qx, qy, feat.rings) {
+				return feat.properties, true
+			}
+		}
+	}
+	return nil, false
+}
+
+func normalizeCachedBGCProperties(raw map[string]any) map[string]any {
+	if raw == nil {
+		return nil
+	}
+	out := make(map[string]any, len(raw)+6)
+	for k, v := range raw {
+		out[k] = v
+	}
+	bgcStr := stringProp(out, "BGC")
+	if bgcStr == "" {
+		bgcStr = stringProp(out, "MAP_LABEL")
+	}
+	if bgcStr == "" {
+		bgcStr = stringProp(out, "BGC_LABEL")
+	}
+	if bgcStr != "" {
+		parsed := ParseBGCUnitCode(bgcStr)
+		if stringProp(out, "MAP_LABEL") == "" && parsed.MapLabel != "" {
+			out["MAP_LABEL"] = parsed.MapLabel
+		}
+		if stringProp(out, "BGC_LABEL") == "" && parsed.MapLabel != "" {
+			out["BGC_LABEL"] = parsed.MapLabel
+		}
+		if stringProp(out, "ZONE") == "" && parsed.Zone != "" {
+			out["ZONE"] = parsed.Zone
+		}
+		if stringProp(out, "SUBZONE") == "" && parsed.SubZone != "" {
+			out["SUBZONE"] = parsed.SubZone
+		}
+		if stringProp(out, "ZONE_NAME") == "" && parsed.ZoneName != "" {
+			out["ZONE_NAME"] = parsed.ZoneName
+		}
+	}
+	return out
+}
+
+const maxBGCMVTDecompressedBytes = 16 * 1024 * 1024
+
+func decodeRawBGCMVTBytes(raw []byte) (map[string]*mvtDecodedLayer, error) {
+	mvtBytes := raw
+	if IsGzipPayload(raw) {
+		zr, err := gzip.NewReader(bytes.NewReader(raw))
+		if err != nil {
+			return nil, fmt.Errorf("gzip header error: %w", err)
+		}
+		defer zr.Close()
+		decomp, err := io.ReadAll(io.LimitReader(zr, maxBGCMVTDecompressedBytes+1))
+		if err != nil {
+			return nil, fmt.Errorf("gzip read error: %w", err)
+		}
+		if len(decomp) > maxBGCMVTDecompressedBytes {
+			return nil, fmt.Errorf("decompressed BGC tile exceeds %d-byte safety limit", maxBGCMVTDecompressedBytes)
+		}
+		mvtBytes = decomp
+	}
+	return decodeMVTTile(mvtBytes)
+}
+
+// queryBGCTileCacheAtLatLon evaluates offline Point-in-Polygon against locally cached BC_BGC_v13_26
+// vector tiles in bgc-v13-26-cache.sqlite from highest cached zoom (14) down to 5 with zero network I/O.
+func queryBGCTileCacheAtLatLon(
+	cache *BGCTileCache,
+	cachePath string,
+	lat, lon float64,
+	decodedCache *bgcDecodedTileCache,
+) (map[string]any, int, bool, error) {
+	var diskDB *sql.DB
+	if cache == nil {
+		trimmed := strings.TrimSpace(cachePath)
+		if trimmed == "" {
+			return nil, 0, false, nil
+		}
+		if info, err := os.Stat(trimmed); err != nil || !info.Mode().IsRegular() {
+			return nil, 0, false, nil
+		}
+		opened, err := sqlutil.OpenQueryOnlySQLite(trimmed)
+		if err != nil {
+			return nil, 0, false, nil
+		}
+		diskDB = opened
+		defer diskDB.Close()
+	}
+
+	gen := cache.Generation()
+	for z := BGCTileMaxZoom; z >= BGCTileMinZoom; z-- {
+		tx, ty, _, _ := LatLonToWebMercatorTile(lat, lon, z, 4096)
+		key := bgcTileKey{z: z, x: int(tx), y: int(ty)}
+
+		var layers map[string]*mvtDecodedLayer
+		if cache != nil && decodedCache != nil {
+			if cachedLayers, ok := decodedCache.get(gen, key); ok {
+				layers = cachedLayers
+			}
+		}
+
+		if layers == nil {
+			var raw []byte
+			if cache != nil {
+				data, isEmpty, found, err := cache.GetCachedTile(context.Background(), key.z, key.x, key.y)
+				if err != nil || !found || isEmpty || len(data) == 0 {
+					continue
+				}
+				raw = data
+			} else if diskDB != nil {
+				tmsY := xyzToTMSY(key.z, key.y)
+				var tileData []byte
+				var isEmpty int
+				err := diskDB.QueryRow(
+					`SELECT tile_data, is_empty FROM tiles WHERE zoom_level = ? AND tile_column = ? AND tile_row = ?`,
+					key.z, key.x, tmsY,
+				).Scan(&tileData, &isEmpty)
+				if err != nil || isEmpty != 0 || len(tileData) == 0 {
+					continue
+				}
+				raw = tileData
+			}
+			decoded, err := decodeRawBGCMVTBytes(raw)
+			if err != nil {
+				continue
+			}
+			layers = decoded
+			if cache != nil && decodedCache != nil {
+				decodedCache.put(gen, key, layers)
+			}
+		}
+
+		layer := layers[BGCTileVectorLayerName]
+		if layer == nil {
+			layer = layers["bgc"]
+		}
+		if layer == nil || len(layer.features) == 0 {
+			continue
+		}
+		if props, hit := queryDecodedMVTLayerAtLatLon(layer, lat, lon, z); hit {
+			return normalizeCachedBGCProperties(props), z, true, nil
+		}
+	}
+	return nil, 0, false, nil
 }

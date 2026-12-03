@@ -836,21 +836,40 @@ test('geospatialWorkbench resolves /pmtiles and custom pmtilesBaseUrl in web rea
     webGeo.resolvePMTilesArchiveUrl('bc_bgc_v13.pmtiles', 'https://cdn.example.ca/tiles/'),
     'pmtiles://https://cdn.example.ca/tiles/bc_bgc_v13.pmtiles'
   );
-  const style = webGeo.buildMapLibreGeospatialStyle(
+  const liveStyle = webGeo.buildMapLibreGeospatialStyle(
+    null,
     {
-      bgc: true,
+      bgcFill: true,
+      bgcLabels: true,
       ecosections: false,
-      districts: false,
-      plots: true,
+      nrDistricts: false,
+      hillshade3D: false,
       bcOpenMapsWMS: false,
+      discrepancyVectors: false,
     },
-    {
-      bgcPmtilesAvailable: true,
-      adminPmtilesAvailable: false,
-      pmtilesBaseUrl: '/pmtiles',
-    }
+    { pmtilesBaseUrl: '/pmtiles' }
   );
-  assert.equal(style.sources.bc_bgc_pmtiles.url, 'pmtiles:///pmtiles/bc-bgc-v13.pmtiles');
+  assert.deepEqual(
+    [...liveStyle.sources.bc_bgc_live.tiles],
+    ['https://tileserver.thebeczone.ca/data/BC_BGC_v13_26/{z}/{x}/{y}.pbf']
+  );
+  assert.equal(liveStyle.sources.bc_bgc_live.minzoom, 5);
+  assert.equal(liveStyle.sources.bc_bgc_live.maxzoom, 17);
+
+  const pmtilesStyle = webGeo.buildMapLibreGeospatialStyle(
+    null,
+    {
+      bgcFill: true,
+      bgcLabels: true,
+      ecosections: false,
+      nrDistricts: false,
+      hillshade3D: false,
+      bcOpenMapsWMS: false,
+      discrepancyVectors: false,
+    },
+    { pmtilesBaseUrl: '/pmtiles', preferLocalPmtiles: true }
+  );
+  assert.equal(pmtilesStyle.sources.bc_bgc_pmtiles.url, 'pmtiles:///pmtiles/bc-bgc-v13.pmtiles');
 });
 
 test('read-only component guards exclude Audit Trail, Promote-to-SU, GIS stamps, Save AOI to SU, Import tabs, and Picture/Datasheet writes in web mode', () => {

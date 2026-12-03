@@ -1,16 +1,23 @@
 <script lang="ts">
+  import { onMount } from 'svelte';
   import type { BGCMapSyncResult, BGCMapSyncStatus } from '../../bindings/github.com/boostao/vpro/app';
   import { IS_WEB_READONLY } from '../web/runtimeMode';
   import {
     BC_FOREST_REGIONS,
     DEFAULT_MAP_BASEMAP,
     MAP_BASEMAP_OPTIONS,
+    createDefaultBGCTileCachePort,
     describeBGCMapSource,
     formatMapByteSize,
     formatSyncTimestamp,
+    getActiveGeospatialMapBounds,
     resolveGoogleHybridBasemap,
+    type BGCTileCacheOpResult,
+    type BGCTileCachePort,
+    type BGCTileCacheStatus,
     type GoogleHybridConfig,
     type MapBasemapId,
+    type MapBoundsLike,
     type MapLayerVisibility,
   } from './geospatialWorkbench';
 
@@ -25,6 +32,9 @@
     bgcSyncSha256 = $bindable(''),
     bgcSyncError = '',
     bgcLastSyncResult = null,
+    bgcTileCachePort = undefined,
+    bgcTileCacheStatus = null,
+    getViewportBounds = undefined,
     onApplyLayers,
     onSaveGoogleHybridConfig,
     onRefreshBgcSyncStatus,
@@ -40,6 +50,9 @@
     bgcSyncSha256?: string;
     bgcSyncError?: string;
     bgcLastSyncResult?: BGCMapSyncResult | null;
+    bgcTileCachePort?: BGCTileCachePort;
+    bgcTileCacheStatus?: BGCTileCacheStatus | null;
+    getViewportBounds?: () => MapBoundsLike | null;
     onApplyLayers: () => void;
     onSaveGoogleHybridConfig: (next: GoogleHybridConfig) => void;
     onRefreshBgcSyncStatus?: () => Promise<void> | void;
@@ -50,6 +63,14 @@
   let draftApiKey = $state('');
   let showGoogleConfig = $state(false);
   let lastSyncedCfgKey = '';
+  let localTileCacheStatus = $state<BGCTileCacheStatus | null>(null);
+  let tileCacheLoading = $state(false);
+  let tileCacheBusyAction = $state<'' | 'overview' | 'area' | 'clear'>('');
+  let tileCacheError = $state('');
+  let tileCacheNote = $state('');
+  let tileCacheLastOp = $state<BGCTileCacheOpResult | null>(null);
+  let tileCacheOpGen = 0;
+  let alive = true;
   const googleTilePlaceholder = 'https://tile.googleapis.com/v1/2dtiles/{z}/{x}/{y}?session=...&key={key}';
   const googleKeyPlaceholder = 'Paste API key if your tile URL uses {key}';
 
@@ -67,6 +88,136 @@
     resolveGoogleHybridBasemap({ tileUrlTemplate: draftTileUrl, apiKey: draftApiKey })
   );
   const effectiveSyncUrl = $derived((bgcSyncUrl || bgcSyncStatus?.defaultSourceUrl || '').trim());
+  const effectiveTileCacheStatus = $derived(localTileCacheStatus ?? bgcTileCacheStatus ?? null);
+  const tileCacheBusy = $derived(tileCacheBusyAction !== '');
+
+  function getTileCachePort(): BGCTileCachePort {
+    return bgcTileCachePort ?? createDefaultBGCTileCachePort();
+  }
+
+  function formatTileCacheError(cause: unknown): string {
+    if (cause instanceof Error && cause.message.trim()) return cause.message.trim();
+    const text = String(cause ?? '').trim();
+    return text || 'Could not complete offline BGC map cache action.';
+  }
+
+  async function refreshTileCacheStatus() {
+    if (IS_WEB_READONLY || tileCacheLoading || tileCacheBusy) return;
+    const gen = ++tileCacheOpGen;
+    tileCacheLoading = true;
+    tileCacheError = '';
+    try {
+      const next = await getTileCachePort().getStatus();
+      if (alive && gen === tileCacheOpGen && next) {
+        localTileCacheStatus = next;
+      }
+    } catch (cause) {
+      if (alive && gen === tileCacheOpGen) {
+        tileCacheError = formatTileCacheError(cause);
+      }
+    } finally {
+      if (alive && gen === tileCacheOpGen) {
+        tileCacheLoading = false;
+      }
+    }
+  }
+
+  async function preCacheBCOverview() {
+    if (IS_WEB_READONLY || tileCacheBusy) return;
+    const gen = ++tileCacheOpGen;
+    tileCacheLoading = false;
+    tileCacheBusyAction = 'overview';
+    tileCacheError = '';
+    tileCacheNote = '';
+    try {
+      const res = await getTileCachePort().preCacheOverview();
+      if (!alive || gen !== tileCacheOpGen) return;
+      tileCacheLastOp = res;
+      if (res?.status) {
+        localTileCacheStatus = res.status;
+      }
+      tileCacheNote = `Saved BC Overview (z5-z9): ${res.downloaded.toLocaleString()} new, ${res.skippedCached.toLocaleString()} already cached.`;
+    } catch (cause) {
+      if (alive && gen === tileCacheOpGen) {
+        tileCacheError = formatTileCacheError(cause);
+      }
+    } finally {
+      if (alive && gen === tileCacheOpGen) {
+        tileCacheBusyAction = '';
+      }
+    }
+  }
+
+  async function preCacheCurrentMapArea() {
+    if (IS_WEB_READONLY || tileCacheBusy) return;
+    const bounds = getViewportBounds?.() ?? getActiveGeospatialMapBounds();
+    if (!bounds) {
+      tileCacheError = 'Open the map view first so VPro knows which fieldwork area to cache.';
+      return;
+    }
+    const gen = ++tileCacheOpGen;
+    tileCacheLoading = false;
+    tileCacheBusyAction = 'area';
+    tileCacheError = '';
+    tileCacheNote = '';
+    try {
+      const res = await getTileCachePort().preCacheArea(
+        bounds.getWest(),
+        bounds.getSouth(),
+        bounds.getEast(),
+        bounds.getNorth(),
+        12
+      );
+      if (!alive || gen !== tileCacheOpGen) return;
+      tileCacheLastOp = res;
+      if (res?.status) {
+        localTileCacheStatus = res.status;
+      }
+      tileCacheNote = `Saved current fieldwork area (up to z12): ${res.downloaded.toLocaleString()} new, ${res.skippedCached.toLocaleString()} already cached.`;
+    } catch (cause) {
+      if (alive && gen === tileCacheOpGen) {
+        tileCacheError = formatTileCacheError(cause);
+      }
+    } finally {
+      if (alive && gen === tileCacheOpGen) {
+        tileCacheBusyAction = '';
+      }
+    }
+  }
+
+  async function clearCachedTiles() {
+    if (IS_WEB_READONLY || tileCacheBusy) return;
+    const gen = ++tileCacheOpGen;
+    tileCacheLoading = false;
+    tileCacheBusyAction = 'clear';
+    tileCacheError = '';
+    tileCacheNote = '';
+    try {
+      const next = await getTileCachePort().clearCache();
+      if (!alive || gen !== tileCacheOpGen) return;
+      tileCacheLastOp = null;
+      localTileCacheStatus = next;
+      tileCacheNote = 'Cleared locally cached BGC map tiles.';
+    } catch (cause) {
+      if (alive && gen === tileCacheOpGen) {
+        tileCacheError = formatTileCacheError(cause);
+      }
+    } finally {
+      if (alive && gen === tileCacheOpGen) {
+        tileCacheBusyAction = '';
+      }
+    }
+  }
+
+  onMount(() => {
+    alive = true;
+    if (!IS_WEB_READONLY && !bgcTileCacheStatus) {
+      void refreshTileCacheStatus();
+    }
+    return () => {
+      alive = false;
+    };
+  });
 
   function selectBasemap(id: MapBasemapId) {
     basemap = id;
@@ -245,6 +396,112 @@
   </section>
 
   {#if !IS_WEB_READONLY}
+    <section class="wb-card" aria-label="Live BGC v13 Map and Offline Cache" data-bgc-tile-cache-section>
+      <div class="wb-card-head">
+        <h2>Live BGC v13 Map &amp; Offline Cache</h2>
+        <button
+          type="button"
+          class="wb-btn"
+          data-bgc-cache-refresh-btn
+          onclick={() => void refreshTileCacheStatus()}
+          disabled={tileCacheLoading || tileCacheBusy}
+        >
+          {tileCacheLoading ? 'Checking...' : 'Refresh'}
+        </button>
+      </div>
+      <p class="wb-help-copy">
+        BC BGC v13 zone and subzone boundaries stream automatically as you explore the map and save locally so you can
+        keep working offline in the field.
+      </p>
+
+      {#if effectiveTileCacheStatus}
+        <dl class="wb-kv-grid" data-bgc-tile-cache-metadata>
+          <div>
+            <dt>Cached Tiles</dt>
+            <dd>
+              {effectiveTileCacheStatus.tileCount > 0
+                ? `${effectiveTileCacheStatus.tileCount.toLocaleString()} tiles`
+                : 'None cached yet'}
+            </dd>
+          </div>
+          <div>
+            <dt>Cache Size</dt>
+            <dd>{formatMapByteSize(effectiveTileCacheStatus.sizeBytes)}</dd>
+          </div>
+          <div>
+            <dt>Zoom Levels</dt>
+            <dd>
+              {effectiveTileCacheStatus.minZoom > 0 && effectiveTileCacheStatus.maxZoom > 0
+                ? `z${effectiveTileCacheStatus.minZoom}..z${effectiveTileCacheStatus.maxZoom}`
+                : 'Not cached yet'}
+            </dd>
+          </div>
+          <div>
+            <dt>BC Overview (z5-z9)</dt>
+            <dd>{effectiveTileCacheStatus.overviewCached ? 'Ready offline' : 'Not downloaded'}</dd>
+          </div>
+          <div>
+            <dt>Last Updated</dt>
+            <dd>{formatSyncTimestamp(effectiveTileCacheStatus.updatedAt)}</dd>
+          </div>
+        </dl>
+      {:else if tileCacheLoading}
+        <p class="wb-help-copy">Checking offline BGC map cache...</p>
+      {:else}
+        <p class="wb-help-copy">No BGC map tiles are cached on this device yet.</p>
+      {/if}
+
+      {#if tileCacheError}
+        <p class="wb-flag-text wb-small-msg" role="alert" data-bgc-tile-cache-error>{tileCacheError}</p>
+      {/if}
+
+      <div class="wb-sync-actions">
+        <button
+          type="button"
+          class="wb-btn wb-btn-primary"
+          data-bgc-precache-overview-btn
+          disabled={tileCacheBusy}
+          onclick={() => void preCacheBCOverview()}
+        >
+          {tileCacheBusyAction === 'overview' ? 'Pre-caching BC Overview...' : 'Pre-cache BC Overview (z5\u2013z9)'}
+        </button>
+        <button
+          type="button"
+          class="wb-btn wb-btn-gold"
+          data-bgc-precache-area-btn
+          disabled={tileCacheBusy}
+          onclick={() => void preCacheCurrentMapArea()}
+        >
+          {tileCacheBusyAction === 'area'
+            ? 'Caching Fieldwork Area...'
+            : 'Cache Current Map Area for Fieldwork (up to z12)'}
+        </button>
+        <button
+          type="button"
+          class="wb-btn"
+          data-bgc-clear-cache-btn
+          disabled={tileCacheBusy || ((effectiveTileCacheStatus?.tileCount ?? 0) === 0 && (effectiveTileCacheStatus?.emptyTileCount ?? 0) === 0)}
+          onclick={() => void clearCachedTiles()}
+        >
+          {tileCacheBusyAction === 'clear' ? 'Clearing Cache...' : 'Clear Cached Tiles'}
+        </button>
+      </div>
+
+      {#if tileCacheNote}
+        <div class="wb-sync-result" role="status" data-bgc-tile-cache-result>
+          <strong>{tileCacheNote}</strong>
+          {#if tileCacheLastOp}
+            <span>
+              {formatMapByteSize(tileCacheLastOp.totalBytes)} downloaded across {tileCacheLastOp.totalTiles.toLocaleString()} map tiles
+              {#if tileCacheLastOp.failed > 0}
+                ({tileCacheLastOp.failed.toLocaleString()} could not be reached)
+              {/if}
+            </span>
+          {/if}
+        </div>
+      {/if}
+    </section>
+
     <section class="wb-card" aria-label="BGC Base Map Sync" data-bgc-sync-section>
       <div class="wb-card-head">
         <h2>BGC Base Map Sync</h2>

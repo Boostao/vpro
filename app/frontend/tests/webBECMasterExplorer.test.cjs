@@ -403,7 +403,7 @@ test('filter state composition, dynamic zone->subzone narrowing, bbox normalizat
   filterMod.syncExplorerUrlState({ plot: '00337', tab: 'map' }, fakeWin);
   assert.deepEqual(replaced, ['/?plot=00337']);
 
-  // All 5 basemaps + BGC v13 PMTiles style generation
+  // All 5 basemaps default to live HTTPS BC_BGC_v13_26 vector tiles and support explicit local PMTiles fallback
   for (const bm of ['esri-hybrid', 'satellite', 'bc-gov-topo', 'osm', 'offline-neutral']) {
     const style = filterMod.buildWebExplorerMapStyle({
       basemap: bm,
@@ -411,8 +411,24 @@ test('filter state composition, dynamic zone->subzone narrowing, bbox normalizat
       pmtilesBaseUrl: '/pmtiles',
     });
     assert.equal(style.version, 8);
-    assert.equal(style.sources.bc_bgc_pmtiles.url, 'pmtiles:///pmtiles/bc-bgc-v13.pmtiles');
+    assert.deepEqual(
+      [...style.sources.bc_bgc_live.tiles],
+      ['https://tileserver.thebeczone.ca/data/BC_BGC_v13_26/{z}/{x}/{y}.pbf']
+    );
+    assert.equal(style.sources.bc_bgc_live.minzoom, 5);
+    assert.equal(style.sources.bc_bgc_live.maxzoom, 17);
+    const fillLayer = style.layers.find((l) => l.id === 'bgc-zones-fill');
+    assert.equal(fillLayer.source, 'bc_bgc_live');
+    assert.equal(fillLayer['source-layer'], 'BC_BGC_v13_26');
   }
+  const pmtilesStyle = filterMod.buildWebExplorerMapStyle({
+    basemap: 'esri-hybrid',
+    showBgcOverlay: true,
+    pmtilesBaseUrl: '/pmtiles',
+    preferLocalPmtiles: true,
+  });
+  assert.equal(pmtilesStyle.sources.bc_bgc_pmtiles.url, 'pmtiles:///pmtiles/bc-bgc-v13.pmtiles');
+  assert.equal(pmtilesStyle.layers.find((l) => l.id === 'bgc-zones-fill')['source-layer'], 'bgc');
   const geo = filterMod.buildPlotsGeoJSON([
     { plotNumber: '00337', lat: 54.5, lon: -128.6, zone: 'CWH', subZone: 'ws1', siteSeries: '01', projectId: 'P1', region: 'RSK' },
   ]);

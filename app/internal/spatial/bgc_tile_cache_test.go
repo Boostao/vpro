@@ -1,0 +1,571 @@
+package spatial
+
+import (
+	"bytes"
+	"compress/gzip"
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/boostao/vpro/app/internal/sqlutil"
+)
+
+func gzipBytesForTest(t *testing.T, raw []byte) []byte {
+	t.Helper()
+	var buf bytes.Buffer
+	zw := gzip.NewWriter(&buf)
+	if _, err := zw.Write(raw); err != nil {
+		t.Fatalf("gzip write: %v", err)
+	}
+	if err := zw.Close(); err != nil {
+		t.Fatalf("gzip close: %v", err)
+	}
+	return buf.Bytes()
+}
+
+func makeSyntheticBGCLiveTile(t *testing.T, bgcCode string, gzipped bool) []byte {
+	t.Helper()
+	raw := encodeSyntheticMVTTile([]syntheticMVTLayer{
+		{
+			name:   BGCTileVectorLayerName,
+			extent: 4096,
+			features: []syntheticMVTFeature{
+				{
+					id:         1,
+					x0:         0,
+					y0:         0,
+					x1:         4096,
+					y1:         4096,
+					properties: map[string]string{"BGC": bgcCode},
+				},
+			},
+		},
+	})
+	if gzipped {
+		return gzipBytesForTest(t, raw)
+	}
+	return raw
+}
+
+func TestNormalizeBGCTileServerURL(t *testing.T) {
+	t.Setenv(BGCTileServerURLEnvVar, "")
+
+	def, err := NormalizeBGCTileServerURL("")
+	if err != nil || def != DefaultBGCTileServerURL {
+		t.Fatalf("default URL = (%q, %v), want %q", def, err, DefaultBGCTileServerURL)
+	}
+
+	upgraded, err := NormalizeBGCTileServerURL("http://tileserver.thebeczone.ca/data/BC_BGC_v13_26/{z}/{x}/{y}.pbf")
+	if err != nil || upgraded != DefaultBGCTileServerURL {
+		t.Fatalf("http upgrade = (%q, %v), want %q", upgraded, err, DefaultBGCTileServerURL)
+	}
+
+	t.Setenv(BGCTileServerURLEnvVar, "https://cdn.example.ca/bgc/{z}/{x}/{y}.pbf")
+	envURL, err := NormalizeBGCTileServerURL("")
+	if err != nil || envURL != "https://cdn.example.ca/bgc/{z}/{x}/{y}.pbf" {
+		t.Fatalf("env override = (%q, %v)", envURL, err)
+	}
+
+	loopback, err := NormalizeBGCTileServerURL("http://127.0.0.1:9999/tiles/{z}/{x}/{y}.pbf")
+	if err != nil || loopback != "http://127.0.0.1:9999/tiles/{z}/{x}/{y}.pbf" {
+		t.Fatalf("loopback URL = (%q, %v)", loopback, err)
+	}
+
+	for _, bad := range []string{
+		"http://example.com/data/{z}/{x}/{y}.pbf",
+		"http://192.168.1.50/data/{z}/{x}/{y}.pbf",
+		"http://tileserver.thebeczone.ca.evil.com/data/{z}/{x}/{y}.pbf",
+		"http://tileserver.thebeczone.ca:secret@evil.com/data/{z}/{x}/{y}.pbf",
+		"https://user:pass@tileserver.thebeczone.ca/data/{z}/{x}/{y}.pbf",
+		"ftp://tileserver.thebeczone.ca/data/{z}/{x}/{y}.pbf",
+		"https://tileserver.thebeczone.ca/data/missing-placeholders.pbf",
+	} {
+		if _, err := NormalizeBGCTileServerURL(bad); err == nil {
+			t.Fatalf("expected invalid BGC tile URL %q to be rejected", bad)
+		}
+	}
+}
+
+func TestBGCTileCacheFetchSingleflightOfflineEmptyTTLAndTMS(t *testing.T) {
+	t.Setenv(BGCTileServerURLEnvVar, "")
+	dataDir := t.TempDir()
+	gzTile := makeSyntheticBGCLiveTile(t, "CWHvm1", true)
+
+	var fetchCalls atomic.Int32
+	var emptyCalls atomic.Int32
+	gate := make(chan struct{})
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/data/BC_BGC_v13_26/5/4/10.pbf":
+			fetchCalls.Add(1)
+			<-gate
+			w.Header().Set("Content-Type", "application/x-protobuf")
+			w.Header().Set("Content-Encoding", "gzip")
+			_, _ = w.Write(gzTile)
+		case "/data/BC_BGC_v13_26/5/3/9.pbf":
+			emptyCalls.Add(1)
+			w.WriteHeader(http.StatusNoContent)
+		case "/data/BC_BGC_v13_26/5/5/11.pbf":
+			w.WriteHeader(http.StatusNotFound)
+		case "/data/BC_BGC_v13_26/5/4/9.pbf":
+			// Exceeds 4 MiB body cap
+			w.WriteHeader(http.StatusOK)
+			_, _ = w.Write(bytes.Repeat([]byte{'A'}, BGCTileMaxBodyBytes+10))
+		case "/data/BC_BGC_v13_26/5/4/11.pbf":
+			w.WriteHeader(http.StatusInternalServerError)
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer srv.Close()
+
+	cache, err := NewBGCTileCache(dataDir, srv.URL+"/data/BC_BGC_v13_26/{z}/{x}/{y}.pbf")
+	if err != nil {
+		t.Fatalf("NewBGCTileCache: %v", err)
+	}
+	defer cache.Close()
+
+	curTime := time.Date(2026, 6, 1, 12, 0, 0, 0, time.UTC)
+	cache.nowFn = func() time.Time { return curTime }
+
+	ctx := context.Background()
+
+	// 1. Invalid coordinates rejected
+	for _, tc := range [][3]int{{4, 0, 0}, {15, 0, 0}, {5, -1, 10}, {5, 32, 10}, {5, 4, 32}} {
+		if _, _, err := cache.GetOrFetchTile(ctx, tc[0], tc[1], tc[2]); !errors.Is(err, ErrInvalidBGCTileCoords) {
+			t.Fatalf("expected ErrInvalidBGCTileCoords for %v, got %v", tc, err)
+		}
+	}
+
+	// 2. Outside-BC coordinates return empty without touching upstream
+	if data, empty, err := cache.GetOrFetchTile(ctx, 5, 0, 0); err != nil || !empty || len(data) != 0 {
+		t.Fatalf("outside-BC tile = (len=%d, empty=%v, err=%v), want empty nil", len(data), empty, err)
+	}
+
+	// 3. Singleflight deduplication: 16 concurrent goroutines -> strictly 1 upstream HTTP request
+	const workers = 16
+	var wg sync.WaitGroup
+	errs := make(chan error, workers)
+	for i := 0; i < workers; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			got, empty, gErr := cache.GetOrFetchTile(ctx, 5, 4, 10)
+			if gErr != nil {
+				errs <- gErr
+				return
+			}
+			if empty || !bytes.Equal(got, gzTile) {
+				errs <- fmt.Errorf("unexpected tile payload len=%d empty=%v", len(got), empty)
+			}
+		}()
+	}
+	time.Sleep(25 * time.Millisecond)
+	close(gate)
+	wg.Wait()
+	close(errs)
+	for gErr := range errs {
+		t.Fatalf("concurrent GetOrFetchTile failed: %v", gErr)
+	}
+	if got := fetchCalls.Load(); got != 1 {
+		t.Fatalf("singleflight upstream calls = %d, want 1", got)
+	}
+
+	// 4. Verify standard MBTiles SQLite WAL schema and TMS tile_row = (1<<5)-1-10 = 21
+	db, err := sqlutil.OpenQueryOnlySQLite(cache.CachePath())
+	if err != nil {
+		t.Fatalf("open cache SQLite: %v", err)
+	}
+	var journalMode string
+	if err := db.QueryRow(`PRAGMA journal_mode`).Scan(&journalMode); err != nil {
+		t.Fatalf("PRAGMA journal_mode: %v", err)
+	}
+	if !strings.EqualFold(journalMode, "wal") {
+		t.Fatalf("journal_mode = %q, want wal", journalMode)
+	}
+	var metaName string
+	if err := db.QueryRow(`SELECT value FROM metadata WHERE name = 'name'`).Scan(&metaName); err != nil || metaName != BGCTileVectorLayerName {
+		t.Fatalf("metadata name = (%q, %v), want %q", metaName, err, BGCTileVectorLayerName)
+	}
+	var storedTMSRow int
+	if err := db.QueryRow(`SELECT tile_row FROM tiles WHERE zoom_level = 5 AND tile_column = 4`).Scan(&storedTMSRow); err != nil || storedTMSRow != 21 {
+		t.Fatalf("stored TMS tile_row = (%d, %v), want 21", storedTMSRow, err)
+	}
+	_ = db.Close()
+
+	// 5. Empty tile caching (204 & 404) with 7-day TTL
+	if _, empty, err := cache.GetOrFetchTile(ctx, 5, 3, 9); err != nil || !empty {
+		t.Fatalf("204 tile = (empty=%v, err=%v), want empty nil", empty, err)
+	}
+	if _, empty, err := cache.GetOrFetchTile(ctx, 5, 3, 9); err != nil || !empty {
+		t.Fatalf("cached 204 tile = (empty=%v, err=%v), want empty nil", empty, err)
+	}
+	if emptyCalls.Load() != 1 {
+		t.Fatalf("expected 1 upstream call for cached empty tile within 7d, got %d", emptyCalls.Load())
+	}
+	curTime = curTime.Add(BGCTileEmptyTTL + time.Minute)
+	if _, empty, err := cache.GetOrFetchTile(ctx, 5, 3, 9); err != nil || !empty {
+		t.Fatalf("expired 204 tile re-fetch = (empty=%v, err=%v)", empty, err)
+	}
+	if emptyCalls.Load() != 2 {
+		t.Fatalf("expected re-fetch after 7d TTL expiry, got %d calls", emptyCalls.Load())
+	}
+	if _, empty, err := cache.GetOrFetchTile(ctx, 5, 5, 11); err != nil || !empty {
+		t.Fatalf("404 tile = (empty=%v, err=%v), want empty nil", empty, err)
+	}
+
+	// 6. Oversized body (> 4 MiB) and 500 server error must fail and NOT be cached
+	if _, _, err := cache.GetOrFetchTile(ctx, 5, 4, 9); err == nil {
+		t.Fatal("expected > 4 MiB tile to fail")
+	}
+	if _, _, err := cache.GetOrFetchTile(ctx, 5, 4, 11); err == nil {
+		t.Fatal("expected HTTP 500 tile to fail")
+	}
+
+	// 7. Close upstream server completely -> cached tile still serves 100% offline with 0 network!
+	srv.Close()
+	offlineTile, empty, err := cache.GetOrFetchTile(ctx, 5, 4, 10)
+	if err != nil || empty || !bytes.Equal(offlineTile, gzTile) {
+		t.Fatalf("offline cache hit failed: len=%d empty=%v err=%v", len(offlineTile), empty, err)
+	}
+
+	// 8. Status & Clear
+	st := cache.Status()
+	if !st.Available || st.TileCount != 1 || st.EmptyTileCount != 2 || st.MinZoom != 5 || st.MaxZoom != 5 || st.SizeBytes <= 0 || st.UpdatedAt == "" {
+		t.Fatalf("unexpected cache status: %+v", st)
+	}
+	cleared, err := cache.Clear()
+	if err != nil {
+		t.Fatalf("Clear: %v", err)
+	}
+	if cleared.TileCount != 0 || cleared.EmptyTileCount != 0 || cleared.OverviewCached {
+		t.Fatalf("expected empty status after Clear, got %+v", cleared)
+	}
+}
+
+func TestBGCTileCachePreCacheOverviewAreaCeilingAndCancellation(t *testing.T) {
+	t.Setenv(BGCTileServerURLEnvVar, "")
+	dataDir := t.TempDir()
+	tileBytes := makeSyntheticBGCLiveTile(t, "ESSFdc1", true)
+
+	var reqCount atomic.Int64
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		reqCount.Add(1)
+		// Treat odd x at z=9 as empty ocean/neighbouring tile to verify empty accounting
+		parts := strings.Split(strings.TrimPrefix(r.URL.Path, "/tiles/"), "/")
+		if len(parts) == 3 && parts[0] == "9" {
+			if x, err := strconv.Atoi(parts[1]); err == nil && x%5 == 0 {
+				w.WriteHeader(http.StatusNoContent)
+				return
+			}
+		}
+		w.Header().Set("Content-Type", "application/x-protobuf")
+		w.Header().Set("Content-Encoding", "gzip")
+		_, _ = w.Write(tileBytes)
+	}))
+	defer srv.Close()
+
+	cache, err := NewBGCTileCache(dataDir, srv.URL+"/tiles/{z}/{x}/{y}.pbf")
+	if err != nil {
+		t.Fatalf("NewBGCTileCache: %v", err)
+	}
+	defer cache.Close()
+
+	ctx := context.Background()
+
+	// 1. PreCacheArea enforces 2500-tile safety ceiling on full BC at z12 with clear plain-language error
+	if _, err := cache.PreCacheArea(ctx, BCProvincialBounds[0], BCProvincialBounds[1], BCProvincialBounds[2], BCProvincialBounds[3], 12); err == nil || !strings.Contains(strings.ToLower(err.Error()), "zoom in") {
+		t.Fatalf("expected zoom-in ceiling error for oversized z12 area, got %v", err)
+	}
+
+	// 2. Outside-BC bounds rejected with clear error
+	if _, err := cache.PreCacheArea(ctx, -80.0, 43.0, -79.0, 44.0, 10); err == nil {
+		t.Fatal("expected error for area outside BC")
+	}
+
+	// 3. Fieldwork AOI preset (around Prince George) clamps maxZoom > 12 to 12 and caches cleanly
+	areaRes, err := cache.PreCacheArea(ctx, -123.0, 53.7, -122.4, 54.1, 15)
+	if err != nil {
+		t.Fatalf("PreCacheArea: %v", err)
+	}
+	if areaRes.TotalTiles == 0 || areaRes.Downloaded == 0 || areaRes.Failed != 0 || areaRes.TotalBytes <= 0 {
+		t.Fatalf("unexpected PreCacheArea result: %+v", areaRes)
+	}
+	if areaRes.Status.MaxZoom != 12 {
+		t.Fatalf("expected maxZoom clamped to 12, got %d", areaRes.Status.MaxZoom)
+	}
+
+	// 4. Re-running same area skips 100% cached tiles with zero new upstream hits
+	beforeRetry := reqCount.Load()
+	areaRetry, err := cache.PreCacheArea(ctx, -123.0, 53.7, -122.4, 54.1, 12)
+	if err != nil {
+		t.Fatalf("PreCacheArea retry: %v", err)
+	}
+	if areaRetry.Downloaded != 0 || areaRetry.SkippedCached != areaRes.TotalTiles {
+		t.Fatalf("expected all %d tiles skipped on retry, got %+v", areaRes.TotalTiles, areaRetry)
+	}
+	if reqCount.Load() != beforeRetry {
+		t.Fatalf("retry triggered unexpected upstream requests: before=%d after=%d", beforeRetry, reqCount.Load())
+	}
+
+	// 5. Provincial overview preset (z5..z9) marks OverviewCached=true
+	ovRes, err := cache.PreCacheOverview(ctx)
+	if err != nil {
+		t.Fatalf("PreCacheOverview: %v", err)
+	}
+	if ovRes.Failed != 0 || !ovRes.Status.OverviewCached || ovRes.Downloaded+ovRes.SkippedCached+ovRes.Empty != ovRes.TotalTiles {
+		t.Fatalf("unexpected PreCacheOverview result: %+v", ovRes)
+	}
+
+	// 6. Context cancellation returns cleanly
+	cancelCtx, cancel := context.WithCancel(ctx)
+	cancel()
+	if _, err := cache.PreCacheBounds(cancelCtx, BCProvincialBounds, 5, 6, 100); !errors.Is(err, context.Canceled) {
+		t.Fatalf("expected context.Canceled, got %v", err)
+	}
+}
+
+func TestDynamicPMTilesAssetHandlerBGCTilesRoute(t *testing.T) {
+	t.Setenv(BGCTileServerURLEnvVar, "")
+	dataDir := t.TempDir()
+	gzTile := makeSyntheticBGCLiveTile(t, "BAFAun", true)
+	rawTile := makeSyntheticBGCLiveTile(t, "BGxh1", false)
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/bgc/5/4/10.pbf":
+			w.Header().Set("Content-Type", "application/x-protobuf")
+			w.Header().Set("Content-Encoding", "gzip")
+			_, _ = w.Write(gzTile)
+		case "/bgc/5/5/10.pbf":
+			w.Header().Set("Content-Type", "application/x-protobuf")
+			_, _ = w.Write(rawTile)
+		case "/bgc/5/3/10.pbf":
+			w.WriteHeader(http.StatusNotFound)
+		default:
+			w.WriteHeader(http.StatusNoContent)
+		}
+	}))
+	defer srv.Close()
+
+	cache, err := NewBGCTileCache(dataDir, srv.URL+"/bgc/{z}/{x}/{y}.pbf")
+	if err != nil {
+		t.Fatalf("NewBGCTileCache: %v", err)
+	}
+	defer cache.Close()
+
+	h := NewDynamicPMTilesAssetHandler(http.NotFoundHandler(), dataDir, nil, cache)
+
+	// 1. Gzipped tile sets Content-Encoding: gzip + Content-Type: application/x-protobuf + Cache-Control
+	recGz := httptest.NewRecorder()
+	h.ServeHTTP(recGz, httptest.NewRequest(http.MethodGet, "/bgc-tiles/5/4/10.pbf", nil))
+	if recGz.Code != http.StatusOK {
+		t.Fatalf("gzip tile status = %d, want 200", recGz.Code)
+	}
+	if recGz.Header().Get("Content-Encoding") != "gzip" || recGz.Header().Get("Content-Type") != "application/x-protobuf" || recGz.Header().Get("Cache-Control") == "" {
+		t.Fatalf("unexpected gzip tile headers: %+v", recGz.Header())
+	}
+	if !bytes.Equal(recGz.Body.Bytes(), gzTile) {
+		t.Fatalf("gzip tile body mismatch")
+	}
+
+	// 2. Uncompressed tile omits Content-Encoding header
+	recRaw := httptest.NewRecorder()
+	h.ServeHTTP(recRaw, httptest.NewRequest(http.MethodGet, "/bgc-tiles/5/5/10.pbf", nil))
+	if recRaw.Code != http.StatusOK || recRaw.Header().Get("Content-Encoding") != "" || recRaw.Header().Get("Content-Type") != "application/x-protobuf" {
+		t.Fatalf("unexpected raw tile response: code=%d headers=%+v", recRaw.Code, recRaw.Header())
+	}
+	if !bytes.Equal(recRaw.Body.Bytes(), rawTile) {
+		t.Fatalf("raw tile body mismatch")
+	}
+
+	// 3. HEAD request returns headers with empty body
+	recHead := httptest.NewRecorder()
+	h.ServeHTTP(recHead, httptest.NewRequest(http.MethodHead, "/bgc-tiles/5/4/10.pbf", nil))
+	if recHead.Code != http.StatusOK || recHead.Body.Len() != 0 || recHead.Header().Get("Content-Encoding") != "gzip" {
+		t.Fatalf("HEAD response unexpected: code=%d len=%d headers=%+v", recHead.Code, recHead.Body.Len(), recHead.Header())
+	}
+
+	// 4. Empty upstream 404/204 -> 204 No Content (zero MapLibre console errors)
+	recEmpty := httptest.NewRecorder()
+	h.ServeHTTP(recEmpty, httptest.NewRequest(http.MethodGet, "/bgc-tiles/5/3/10.pbf", nil))
+	if recEmpty.Code != http.StatusNoContent {
+		t.Fatalf("empty tile status = %d, want 204", recEmpty.Code)
+	}
+
+	// 5. Outside-BC tile -> 204 No Content
+	recOutside := httptest.NewRecorder()
+	h.ServeHTTP(recOutside, httptest.NewRequest(http.MethodGet, "/bgc-tiles/5/0/0.pbf", nil))
+	if recOutside.Code != http.StatusNoContent {
+		t.Fatalf("outside-BC tile status = %d, want 204", recOutside.Code)
+	}
+
+	// 6. Invalid coords & path traversal -> 400; POST -> 405
+	for _, badPath := range []string{
+		"/bgc-tiles/4/2/5.pbf",
+		"/bgc-tiles/15/100/100.pbf",
+		"/bgc-tiles/5/abc/10.pbf",
+		"/bgc-tiles/5/../10.pbf",
+		"/bgc-tiles/5/%2e%2e/10.pbf",
+		"/bgc-tiles/5/4/10.png",
+	} {
+		recBad := httptest.NewRecorder()
+		h.ServeHTTP(recBad, httptest.NewRequest(http.MethodGet, badPath, nil))
+		if recBad.Code != http.StatusBadRequest {
+			t.Fatalf("bad path %q status = %d, want 400", badPath, recBad.Code)
+		}
+	}
+	recPost := httptest.NewRecorder()
+	h.ServeHTTP(recPost, httptest.NewRequest(http.MethodPost, "/bgc-tiles/5/4/10.pbf", nil))
+	if recPost.Code != http.StatusMethodNotAllowed {
+		t.Fatalf("POST status = %d, want 405", recPost.Code)
+	}
+
+	// 7. Offline serve after upstream server shuts down
+	srv.Close()
+	recOffline := httptest.NewRecorder()
+	h.ServeHTTP(recOffline, httptest.NewRequest(http.MethodGet, "/bgc-tiles/5/4/10.pbf", nil))
+	if recOffline.Code != http.StatusOK || !bytes.Equal(recOffline.Body.Bytes(), gzTile) {
+		t.Fatalf("offline tile serve failed: code=%d len=%d", recOffline.Code, recOffline.Body.Len())
+	}
+}
+
+func TestParseBGCUnitCodeAll16Zones(t *testing.T) {
+	cases := []struct {
+		raw      string
+		wantZone string
+		wantSub  string
+		wantMap  string
+	}{
+		// 4-letter zones
+		{"BAFAun", "BAFA", "un", "BAFAun"},
+		{"BWBSmw", "BWBS", "mw", "BWBSmw"},
+		{"ESSFdc1", "ESSF", "dc1", "ESSFdc1"},
+		{"SBPSxc", "SBPS", "xc", "SBPSxc"},
+		// 3-letter zones
+		{"CDFmm", "CDF", "mm", "CDFmm"},
+		{"CMAun", "CMA", "un", "CMAun"},
+		{"CWHvm1", "CWH", "vm1", "CWHvm1"},
+		{"ICHvk2", "ICH", "vk2", "ICHvk2"},
+		{"IDFdk3", "IDF", "dk3", "IDFdk3"},
+		{"IMAun", "IMA", "un", "IMAun"},
+		{"SBSmk1", "SBS", "mk1", "SBSmk1"},
+		{"SWBmk", "SWB", "mk", "SWBmk"},
+		// 2-letter zones
+		{"BGxh1", "BG", "xh1", "BGxh1"},
+		{"MHmm1", "MH", "mm1", "MHmm1"},
+		{"MSdk", "MS", "dk", "MSdk"},
+		{"PPxh1", "PP", "xh1", "PPxh1"},
+		// Spacing & mixed-case prefix normalization
+		{" cwh vm 1 ", "CWH", "vm1", "CWHvm1"},
+	}
+	for _, tc := range cases {
+		got := ParseBGCUnitCode(tc.raw)
+		if got.Zone != tc.wantZone || got.SubZone != tc.wantSub || got.MapLabel != tc.wantMap || got.ZoneName == "" {
+			t.Fatalf("ParseBGCUnitCode(%q) = %+v, want Zone=%q SubZone=%q MapLabel=%q with non-empty ZoneName",
+				tc.raw, got, tc.wantZone, tc.wantSub, tc.wantMap)
+		}
+	}
+}
+
+func TestOfflinePIPUsesCachedBGCTileCacheHighestZoomFirst(t *testing.T) {
+	t.Setenv(BGCTileServerURLEnvVar, "")
+	dataDir := t.TempDir()
+
+	// Prince George coordinates: seed z=10 with SBSmk1 and z=12 with ESSFdc1 to verify highest zoom wins!
+	const lat, lon = 53.9171, -122.7497
+	tx10, ty10, _, _ := LatLonToWebMercatorTile(lat, lon, 10, 4096)
+	tx12, ty12, _, _ := LatLonToWebMercatorTile(lat, lon, 12, 4096)
+	tileZ10 := makeSyntheticBGCLiveTile(t, "SBSmk1", false)
+	tileZ12 := makeSyntheticBGCLiveTile(t, "ESSFdc1", true)
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case fmt.Sprintf("/tiles/10/%d/%d.pbf", tx10, ty10):
+			_, _ = w.Write(tileZ10)
+		case fmt.Sprintf("/tiles/12/%d/%d.pbf", tx12, ty12):
+			w.Header().Set("Content-Encoding", "gzip")
+			_, _ = w.Write(tileZ12)
+		default:
+			w.WriteHeader(http.StatusNoContent)
+		}
+	}))
+	defer srv.Close()
+
+	cache, err := NewBGCTileCache(dataDir, srv.URL+"/tiles/{z}/{x}/{y}.pbf")
+	if err != nil {
+		t.Fatalf("NewBGCTileCache: %v", err)
+	}
+	defer cache.Close()
+
+	ctx := context.Background()
+	if _, _, err := cache.GetOrFetchTile(ctx, 10, int(tx10), int(ty10)); err != nil {
+		t.Fatalf("seed z10: %v", err)
+	}
+	if _, _, err := cache.GetOrFetchTile(ctx, 12, int(tx12), int(ty12)); err != nil {
+		t.Fatalf("seed z12: %v", err)
+	}
+
+	// Shut down upstream server completely so PIP is proven 100% offline.
+	srv.Close()
+
+	// 1. Wired attributor with shared cache picks highest cached zoom (z12 -> ESSFdc1)
+	attr := NewPMTilesAttributor(dataDir)
+	attr.SetBGCTileCache(cache)
+	defer attr.Close()
+
+	sug, err := attr.SuggestSpatialAttributes(lat, lon)
+	if err != nil {
+		t.Fatalf("SuggestSpatialAttributes (wired cache): %v", err)
+	}
+	if sug.BGCSource != BGCTileCacheFileName || sug.BGCZoom != 12 {
+		t.Fatalf("expected source=%q zoom=12, got source=%q zoom=%d", BGCTileCacheFileName, sug.BGCSource, sug.BGCZoom)
+	}
+	if sug.Zone != "ESSF" || sug.SubZone != "dc1" || sug.VProSubZone != "dc1" || sug.MapLabel != "ESSFdc1" || sug.GISBGC != "ESSFdc1" {
+		t.Fatalf("unexpected parsed BGC fields: %+v", sug)
+	}
+	if sug.ZoneName == "" || sug.ExpectedElevationMinM == nil || sug.ExpectedElevationMaxM == nil {
+		t.Fatalf("expected zone name and elevation envelope populated: %+v", sug)
+	}
+
+	// 2. Standalone NewPMTilesAttributor(dataDir) discovers <dataDir>/maps/bgc-v13-26-cache.sqlite on disk
+	standalone := NewPMTilesAttributor(dataDir)
+	defer standalone.Close()
+	sugDisk, err := standalone.SuggestSpatialAttributes(lat, lon)
+	if err != nil {
+		t.Fatalf("SuggestSpatialAttributes (disk cache): %v", err)
+	}
+	if sugDisk.BGCSource != BGCTileCacheFileName || sugDisk.BGCZoom != 12 || sugDisk.GISBGC != "ESSFdc1" {
+		t.Fatalf("disk fallback mismatch: %+v", sugDisk)
+	}
+
+	// 3. Clearing cache invalidates decoded cache and falls back cleanly to embedded bc-overview.pmtiles
+	if _, err := cache.Clear(); err != nil {
+		t.Fatalf("Clear: %v", err)
+	}
+	sugAfterClear, err := attr.SuggestSpatialAttributes(lat, lon)
+	if err != nil {
+		t.Fatalf("SuggestSpatialAttributes after clear: %v", err)
+	}
+	if sugAfterClear.BGCSource == BGCTileCacheFileName {
+		t.Fatalf("expected PIP to fall back after Clear(), still returned %q", sugAfterClear.BGCSource)
+	}
+
+	// 4. Verify database file path stays strictly inside <dataDir>/maps/bgc-v13-26-cache.sqlite
+	wantPath := filepath.Join(dataDir, "maps", BGCTileCacheFileName)
+	if cache.CachePath() != wantPath {
+		t.Fatalf("CachePath = %q, want %q", cache.CachePath(), wantPath)
+	}
+	_ = sql.ErrNoRows // keep sql import used if needed
+}

@@ -23,9 +23,11 @@
     buildPlotsGeoJSON,
     buildWebExplorerMapStyle,
     computePointsBounds,
+    extractWebBGCFeatureSummary,
     normalizeBoundingBox,
     type BECMasterBoundingBox,
     type BECMasterMapPoint,
+    type WebBGCFeatureSummary,
     type WebMapBasemapId,
   } from './webBECMasterFilter';
 
@@ -67,13 +69,16 @@
   let mapContainer = $state<HTMLDivElement | undefined>(undefined);
   let mapInstance: MapLibreMap | null = null;
   let hoverPopup: Popup | null = null;
+  let bgcPopup: Popup | null = null;
   let styleReady = false;
   let alive = true;
 
   let basemap = $state<WebMapBasemapId>(DEFAULT_WEB_MAP_BASEMAP);
   let showBgcOverlay = $state(true);
   let bgcOpacity = $state(0.35);
+  let forceLiveBgcFallback = $state(false);
   let forceNoPmtiles = $state(false);
+  let hoveredBgc = $state<WebBGCFeatureSummary | null>(null);
   let mapWarning = $state('');
 
   let dragStartLngLat: [number, number] | null = null;
@@ -222,6 +227,7 @@
       bgcOpacity,
       pmtilesBaseUrl,
       manifest,
+      forceLiveBgcFallback,
       forceNoPmtiles,
     });
     map.setStyle(style);
@@ -297,8 +303,47 @@
     const feat = e.features?.[0];
     const plotNum = feat?.properties?.plotNumber;
     if (typeof plotNum === 'string' && plotNum.length > 0) {
+      bgcPopup?.remove();
       onSelectPlot(plotNum);
     }
+  }
+
+  function handleBgcHover(e: MapLayerMouseEvent) {
+    if (drawBBoxMode || draggingBox) return;
+    const feat = e.features?.[0];
+    hoveredBgc = extractWebBGCFeatureSummary((feat?.properties ?? null) as Record<string, unknown> | null);
+  }
+
+  function clearBgcHover() {
+    hoveredBgc = null;
+  }
+
+  function handleBgcClick(e: MapLayerMouseEvent) {
+    const map = mapInstance;
+    if (!map || drawBBoxMode || draggingBox) return;
+    const plotLayers = [LYR_SEL, LYR_ALL].filter((id) => Boolean(map.getLayer(id)));
+    if (plotLayers.length > 0 && map.queryRenderedFeatures(e.point, { layers: plotLayers }).length > 0) {
+      return;
+    }
+    const feat = e.features?.[0];
+    const info = extractWebBGCFeatureSummary((feat?.properties ?? null) as Record<string, unknown> | null);
+    if (!info) return;
+    if (!bgcPopup) {
+      bgcPopup = new Popup({ closeButton: true, closeOnClick: true, offset: 8, maxWidth: '240px' });
+    }
+    const unitHtml = escapeHtml(info.bgcUnit);
+    const zoneHtml = escapeHtml(info.zone);
+    const zoneNameHtml = escapeHtml(info.zoneName);
+    bgcPopup
+      .setLngLat(e.lngLat)
+      .setHTML(
+        `<div class="web-map-tooltip">` +
+          `<div class="web-map-tt-title">BGC ${unitHtml}</div>` +
+          (zoneHtml ? `<div>Zone: <strong>${zoneHtml}</strong></div>` : '') +
+          (zoneNameHtml ? `<div>${zoneNameHtml}</div>` : '') +
+          `</div>`
+      )
+      .addTo(map);
   }
 
   function unprojectClientPoint(clientX: number, clientY: number): [number, number] | null {
@@ -364,6 +409,7 @@
       map.dragPan.disable();
       map.getCanvas().style.cursor = 'crosshair';
       hoverPopup?.remove();
+      bgcPopup?.remove();
     } else {
       map.dragPan.enable();
       map.getCanvas().style.cursor = '';
@@ -429,15 +475,25 @@
 
       map.on('click', LYR_SEL, handlePlotClick);
       map.on('click', LYR_ALL, handlePlotClick);
+      map.on('click', 'bgc-zones-fill', handleBgcClick);
       map.on('mouseenter', LYR_SEL, showHoverForEvent);
       map.on('mouseenter', LYR_ALL, showHoverForEvent);
       map.on('mouseleave', LYR_SEL, clearHover);
       map.on('mouseleave', LYR_ALL, clearHover);
+      map.on('mousemove', 'bgc-zones-fill', handleBgcHover);
+      map.on('mouseleave', 'bgc-zones-fill', clearBgcHover);
 
       map.on('error', (evt) => {
         if (!alive) return;
-        const errMsg = String((evt as { error?: { message?: string } })?.error?.message ?? '');
-        if (!forceNoPmtiles && /pmtiles|bc-bgc-v13/i.test(errMsg)) {
+        const rec = evt as { sourceId?: string; error?: { message?: string } };
+        const sourceId = String(rec?.sourceId ?? '');
+        const errMsg = String(rec?.error?.message ?? '');
+        if (!forceLiveBgcFallback && (sourceId === 'bc_bgc_live' || /tileserver\.thebeczone\.ca|BC_BGC_v13_26/i.test(errMsg))) {
+          forceLiveBgcFallback = true;
+          updateStyle();
+          return;
+        }
+        if (!forceNoPmtiles && (sourceId === 'bc_bgc_pmtiles' || /pmtiles|bc-bgc-v13/i.test(errMsg))) {
           forceNoPmtiles = true;
           updateStyle();
         }
@@ -454,6 +510,8 @@
     alive = false;
     hoverPopup?.remove();
     hoverPopup = null;
+    bgcPopup?.remove();
+    bgcPopup = null;
     if (mapInstance) {
       mapInstance.remove();
       mapInstance = null;
@@ -555,7 +613,12 @@
         <span>Bounding Box</span>
       </span>
     {/if}
-    <span class="web-legend-tip">Click any plot dot to view its FS882 field card</span>
+    {#if hoveredBgc}
+      <span class="web-legend-item" data-web-bgc-hover>
+        <span>BGC: {hoveredBgc.bgcUnit}{hoveredBgc.zoneName ? ` (${hoveredBgc.zoneName})` : ''}</span>
+      </span>
+    {/if}
+    <span class="web-legend-tip">Click any plot dot for its FS882 card or click a zone for its BGC unit</span>
   </div>
 </section>
 

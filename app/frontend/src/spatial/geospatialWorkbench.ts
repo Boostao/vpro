@@ -552,6 +552,214 @@ export const BEC_ZONE_PALETTE: Record<string, string> = {
   SWB: '#6d8fa6',
 };
 
+export const BEC_ZONE_NAMES: Readonly<Record<string, string>> = Object.freeze({
+  BAFA: 'Boreal Altai Fescue Alpine',
+  BG: 'Bunchgrass',
+  BWBS: 'Boreal White and Black Spruce',
+  CDF: 'Coastal Douglas-fir',
+  CMA: 'Coastal Mountain-heather Alpine',
+  CWH: 'Coastal Western Hemlock',
+  ESSF: 'Engelmann Spruce - Subalpine Fir',
+  ICH: 'Interior Cedar - Hemlock',
+  IDF: 'Interior Douglas-fir',
+  IMA: 'Interior Mountain-heather Alpine',
+  MH: 'Mountain Hemlock',
+  MS: 'Montane Spruce',
+  PP: 'Ponderosa Pine',
+  SBPS: 'Sub-Boreal Pine - Spruce',
+  SBS: 'Sub-Boreal Spruce',
+  SWB: 'Spruce - Willow - Birch',
+});
+
+export const DEFAULT_LIVE_BGC_TILE_URL =
+  'https://tileserver.thebeczone.ca/data/BC_BGC_v13_26/{z}/{x}/{y}.pbf';
+
+export const DESKTOP_BGC_TILE_URL = '/bgc-tiles/{z}/{x}/{y}.pbf';
+
+export const LIVE_BGC_VECTOR_LAYER = 'BC_BGC_v13_26';
+
+export const BC_BGC_TILE_BOUNDS: [number, number, number, number] = [
+  -139.061302, 48.296809, -114.054151, 60.001928,
+];
+
+export const BGC_FEATURE_INSPECT_EVENT = 'vpro:bgc-feature-inspect';
+
+export interface BGCTileCacheStatus {
+  available: boolean;
+  cachePath: string;
+  upstreamUrl: string;
+  tileCount: number;
+  emptyTileCount: number;
+  minZoom: number;
+  maxZoom: number;
+  sizeBytes: number;
+  updatedAt?: string;
+  overviewCached: boolean;
+}
+
+export interface BGCTileCacheOpResult {
+  downloaded: number;
+  skippedCached: number;
+  empty: number;
+  failed: number;
+  totalTiles: number;
+  totalBytes: number;
+  status: BGCTileCacheStatus;
+}
+
+export interface BGCTileCachePort {
+  getStatus(): Promise<BGCTileCacheStatus>;
+  preCacheOverview(): Promise<BGCTileCacheOpResult>;
+  preCacheArea(
+    minLon: number,
+    minLat: number,
+    maxLon: number,
+    maxLat: number,
+    maxZoom: number
+  ): Promise<BGCTileCacheOpResult>;
+  clearCache(): Promise<BGCTileCacheStatus>;
+}
+
+export interface BGCFeatureInspectInfo {
+  bgcUnit: string;
+  zone: string;
+  subZone: string;
+  zoneName: string;
+  lngLat?: [number, number];
+}
+
+export interface MapBoundsLike {
+  getWest(): number;
+  getSouth(): number;
+  getEast(): number;
+  getNorth(): number;
+}
+
+const BEC_ZONES_4 = ['BAFA', 'BWBS', 'ESSF', 'SBPS'] as const;
+const BEC_ZONES_3 = ['CDF', 'CMA', 'CWH', 'ICH', 'IDF', 'IMA', 'SBS', 'SWB'] as const;
+const BEC_ZONES_2 = ['BG', 'MH', 'MS', 'PP'] as const;
+
+export function parseBECZoneFromBGC(raw: string | null | undefined): {
+  zone: string;
+  subZone: string;
+  bgcUnit: string;
+  zoneName: string;
+} {
+  const compact = String(raw ?? '').replace(/\s+/g, '');
+  if (!compact) {
+    return { zone: '', subZone: '', bgcUnit: '', zoneName: '' };
+  }
+  const upper = compact.toUpperCase();
+  for (const prefix of BEC_ZONES_4) {
+    if (upper.startsWith(prefix)) {
+      const subZone = compact.slice(4);
+      return { zone: prefix, subZone, bgcUnit: `${prefix}${subZone}`, zoneName: BEC_ZONE_NAMES[prefix] ?? '' };
+    }
+  }
+  for (const prefix of BEC_ZONES_3) {
+    if (upper.startsWith(prefix)) {
+      const subZone = compact.slice(3);
+      return { zone: prefix, subZone, bgcUnit: `${prefix}${subZone}`, zoneName: BEC_ZONE_NAMES[prefix] ?? '' };
+    }
+  }
+  for (const prefix of BEC_ZONES_2) {
+    if (upper.startsWith(prefix)) {
+      const subZone = compact.slice(2);
+      return { zone: prefix, subZone, bgcUnit: `${prefix}${subZone}`, zoneName: BEC_ZONE_NAMES[prefix] ?? '' };
+    }
+  }
+  return { zone: '', subZone: '', bgcUnit: compact, zoneName: '' };
+}
+
+export function extractBGCFeatureInfo(
+  props: Record<string, unknown> | null | undefined,
+  lngLat?: [number, number]
+): BGCFeatureInspectInfo | null {
+  if (!props || typeof props !== 'object') return null;
+  const readStr = (key: string): string => {
+    const val = props[key];
+    return typeof val === 'string' ? val.trim() : val != null ? String(val).trim() : '';
+  };
+  const rawBgc = readStr('BGC');
+  const rawMapLabel = readStr('MAP_LABEL');
+  const rawBgcLabel = readStr('BGC_LABEL');
+  const rawZone = readStr('ZONE').toUpperCase();
+  const rawSubZone = `${readStr('SUBZONE')}${readStr('VARIANT')}${readStr('PHASE')}`;
+  const rawZoneName = readStr('ZONE_NAME');
+
+  const sourceCode = rawBgc || rawMapLabel || rawBgcLabel || (rawZone ? `${rawZone}${rawSubZone}` : '');
+  if (!sourceCode && !rawZone) return null;
+
+  const parsed = parseBECZoneFromBGC(sourceCode);
+  const zone = rawZone || parsed.zone;
+  const subZone = rawSubZone || parsed.subZone;
+  const bgcUnit = rawBgc || rawMapLabel || parsed.bgcUnit || (zone ? `${zone}${subZone}` : '');
+  const zoneName = rawZoneName || (zone ? (BEC_ZONE_NAMES[zone] ?? '') : '');
+  return {
+    bgcUnit,
+    zone,
+    subZone,
+    zoneName,
+    ...(lngLat ? { lngLat } : {}),
+  };
+}
+
+async function invokeSpatialRPC<T>(methodName: string, ...args: unknown[]): Promise<T> {
+  const hostSvc = (
+    globalThis as {
+      __vproSpatialService?: Record<string, (...params: unknown[]) => Promise<T>>;
+    }
+  ).__vproSpatialService;
+  if (typeof hostSvc?.[methodName] === 'function') {
+    return await hostSvc[methodName](...args);
+  }
+  if (typeof fetch !== 'function' || typeof window === 'undefined' || !window.location?.origin) {
+    throw new Error(`Offline BGC tile cache action ${methodName} is unavailable in this environment.`);
+  }
+  const callId =
+    typeof globalThis.crypto?.randomUUID === 'function'
+      ? globalThis.crypto.randomUUID()
+      : `${Date.now().toString(16)}-${Math.random().toString(16).slice(2)}`;
+  const resp = await fetch(`${window.location.origin}/wails/runtime`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'x-wails-client-id': callId,
+    },
+    body: JSON.stringify({
+      object: 0,
+      method: 0,
+      args: {
+        'call-id': callId,
+        methodName: `github.com/boostao/vpro/app.SpatialService.${methodName}`,
+        args,
+      },
+    }),
+  });
+  const ct = resp.headers.get('Content-Type') ?? '';
+  if (!resp.ok) {
+    if (ct.includes('application/json')) {
+      const errJson = (await resp.json()) as { message?: string };
+      throw new Error(errJson?.message || `Offline BGC tile cache request failed (HTTP ${resp.status}).`);
+    }
+    throw new Error((await resp.text()) || `Offline BGC tile cache request failed (HTTP ${resp.status}).`);
+  }
+  if (ct.includes('application/json')) {
+    return (await resp.json()) as T;
+  }
+  return (await resp.text()) as unknown as T;
+}
+
+export function createDefaultBGCTileCachePort(): BGCTileCachePort {
+  return {
+    getStatus: () => invokeSpatialRPC<BGCTileCacheStatus>('GetBGCTileCacheStatus'),
+    preCacheOverview: () => invokeSpatialRPC<BGCTileCacheOpResult>('PreCacheBGCOverview'),
+    preCacheArea: (minLon, minLat, maxLon, maxLat, maxZoom) =>
+      invokeSpatialRPC<BGCTileCacheOpResult>('PreCacheBGCArea', minLon, minLat, maxLon, maxLat, maxZoom),
+    clearCache: () => invokeSpatialRPC<BGCTileCacheStatus>('ClearBGCTileCache'),
+  };
+}
+
 const DEFAULT_BC_VIEW_STATE = {
   longitude: -124.8,
   latitude: 54.2,
@@ -643,12 +851,38 @@ export function materializeWorkbenchPlots(cols: SpatialGeoArrowColumns | null | 
   return { points, coordsFloat32, discrepancyVectors };
 }
 
-function buildBECZoneMatchExpression(): ExpressionSpecification {
+export function buildBECZoneMatchExpression(): ExpressionSpecification {
   const stops: string[] = [];
   for (const [zone, hex] of Object.entries(BEC_ZONE_PALETTE)) {
     stops.push(zone, hex);
   }
-  return ['match', ['get', 'ZONE'], ...stops, '#474543'] as unknown as ExpressionSpecification;
+  const zoneProp = ['to-string', ['coalesce', ['get', 'ZONE'], '']];
+  const bgcProp = ['to-string', ['coalesce', ['get', 'BGC'], '']];
+  const derivedZone = [
+    'case',
+    ['!=', zoneProp, ''],
+    zoneProp,
+    [
+      'match',
+      ['slice', bgcProp, 0, 4],
+      [...BEC_ZONES_4],
+      ['slice', bgcProp, 0, 4],
+      [
+        'match',
+        ['slice', bgcProp, 0, 3],
+        [...BEC_ZONES_3],
+        ['slice', bgcProp, 0, 3],
+        [
+          'match',
+          ['slice', bgcProp, 0, 2],
+          [...BEC_ZONES_2],
+          ['slice', bgcProp, 0, 2],
+          '',
+        ],
+      ],
+    ],
+  ];
+  return ['match', derivedZone, ...stops, '#474543'] as unknown as ExpressionSpecification;
 }
 
 function buildForestRegionMatchExpression(): ExpressionSpecification {
@@ -767,12 +1001,21 @@ export function buildMapLibreGeospatialStyle(
     pmtilesBaseUrl?: string;
     bgcCacheVersion?: string;
     googleHybrid?: GoogleHybridConfig | null;
+    preferLocalPmtiles?: boolean;
+    liveBgcTileUrl?: string;
   }
 ): StyleSpecification {
+  const isWeb = typeof __VPRO_WEB_READONLY__ !== 'undefined' && __VPRO_WEB_READONLY__ === true;
   const bgcArchive = manifest?.archives?.['bc-bgc-v13.pmtiles'] as PMTilesArchiveStatusExt | undefined;
   const adminArchive = manifest?.archives?.['bc-admin-ecosections-districts.pmtiles'] as
     PMTilesArchiveStatusExt | undefined;
-  const bgcAvailable = !options?.forceGraticuleFallback && bgcArchive?.available !== false;
+  const hasFullResBgcPMTiles = Boolean(bgcArchive?.available && bgcArchive?.fullResolution);
+  const usePmtilesBgc =
+    !options?.forceGraticuleFallback &&
+    (hasFullResBgcPMTiles || (isWeb && options?.preferLocalPmtiles === true));
+  const useLiveBgc =
+    !options?.forceGraticuleFallback && !usePmtilesBgc && bgcArchive?.available !== false;
+  const bgcAvailable = usePmtilesBgc || useLiveBgc;
   const adminAvailable = !options?.forceGraticuleFallback && adminArchive?.available !== false;
   const bgcMaxZoom = bgcArchive?.maxZoom && bgcArchive.maxZoom > 0 ? bgcArchive.maxZoom : 6;
   const adminMaxZoom = adminArchive?.maxZoom && adminArchive.maxZoom > 0 ? adminArchive.maxZoom : 6;
@@ -812,12 +1055,30 @@ export function buildMapLibreGeospatialStyle(
     };
   }
 
-  if (bgcAvailable) {
+  let bgcSourceId = 'bc_bgc_pmtiles';
+  let bgcSourceLayer = 'bgc';
+  if (usePmtilesBgc) {
     sources.bc_bgc_pmtiles = {
       type: 'vector',
       url: resolvePMTilesArchiveUrl('bc-bgc-v13.pmtiles', options?.pmtilesBaseUrl, options?.bgcCacheVersion),
       minzoom: 3,
       maxzoom: bgcMaxZoom,
+      attribution: 'BC Ministry of Forests BEC v13',
+    };
+  } else if (useLiveBgc) {
+    bgcSourceId = 'bc_bgc_live';
+    bgcSourceLayer = LIVE_BGC_VECTOR_LAYER;
+    const trimmedVer = (options?.bgcCacheVersion ?? '').trim();
+    const verSuffix = trimmedVer ? `?v=${encodeURIComponent(trimmedVer)}` : '';
+    const liveTileTemplate = isWeb
+      ? (options?.liveBgcTileUrl?.trim() || DEFAULT_LIVE_BGC_TILE_URL)
+      : `${DESKTOP_BGC_TILE_URL}${verSuffix}`;
+    sources.bc_bgc_live = {
+      type: 'vector',
+      tiles: [liveTileTemplate],
+      bounds: BC_BGC_TILE_BOUNDS,
+      minzoom: 5,
+      maxzoom: isWeb ? 17 : 14,
       attribution: 'BC Ministry of Forests BEC v13',
     };
   }
@@ -877,8 +1138,8 @@ export function buildMapLibreGeospatialStyle(
       {
         id: 'bgc-zones-fill',
         type: 'fill',
-        source: 'bc_bgc_pmtiles',
-        'source-layer': 'bgc',
+        source: bgcSourceId,
+        'source-layer': bgcSourceLayer,
         layout: {
           visibility: visibility.bgcFill ? 'visible' : 'none',
         },
@@ -890,8 +1151,8 @@ export function buildMapLibreGeospatialStyle(
       {
         id: 'bgc-subzone-outline',
         type: 'line',
-        source: 'bc_bgc_pmtiles',
-        'source-layer': 'bgc',
+        source: bgcSourceId,
+        'source-layer': bgcSourceLayer,
         layout: {
           visibility: visibility.bgcFill ? 'visible' : 'none',
         },
@@ -1887,12 +2148,58 @@ function handleGeospatialMapError(opts: {
   }
 }
 
+let activeGeospatialMapInstance: { getBounds?: () => MapBoundsLike } | null = null;
+
+export function getActiveGeospatialMapBounds(): MapBoundsLike | null {
+  if (!activeGeospatialMapInstance || typeof activeGeospatialMapInstance.getBounds !== 'function') {
+    return null;
+  }
+  try {
+    return activeGeospatialMapInstance.getBounds();
+  } catch {
+    return null;
+  }
+}
+
+function queryMapBGCFeatureAtEvent(
+  map: {
+    getLayer?: (id: string) => unknown;
+    queryRenderedFeatures?: (
+      point: unknown,
+      options?: { layers?: string[] }
+    ) => Array<{ properties?: Record<string, unknown> }>;
+  },
+  evt: unknown
+): BGCFeatureInspectInfo | null {
+  if (typeof map.queryRenderedFeatures !== 'function') return null;
+  if (typeof map.getLayer === 'function' && !map.getLayer('bgc-zones-fill')) return null;
+  const rec = evt as { point?: unknown; lngLat?: { lng: number; lat: number } } | undefined;
+  if (!rec?.point) return null;
+  try {
+    const feats = map.queryRenderedFeatures(rec.point, { layers: ['bgc-zones-fill'] });
+    const first = feats?.[0];
+    if (!first?.properties) return null;
+    const lngLat: [number, number] | undefined = rec.lngLat
+      ? [Math.round(rec.lngLat.lng * 1e5) / 1e5, Math.round(rec.lngLat.lat * 1e5) / 1e5]
+      : undefined;
+    return extractBGCFeatureInfo(first.properties, lngLat);
+  } catch {
+    return null;
+  }
+}
+
 export function createGeospatialMapInstance<TMap, TOverlay>(
   ctors: [
     new (opts: Record<string, unknown>) => TMap & {
       addControl(ctrl: unknown, pos?: string): unknown;
       on(event: string, cb: (evt?: unknown) => void): unknown;
       setStyle(style: StyleSpecification): unknown;
+      getBounds?: () => MapBoundsLike;
+      getLayer?: (id: string) => unknown;
+      queryRenderedFeatures?: (
+        point: unknown,
+        options?: { layers?: string[] }
+      ) => Array<{ properties?: Record<string, unknown> }>;
     },
     new (opts: { visualizePitch: boolean }) => unknown,
     new (opts: { maxWidth: number; unit: 'metric' }) => unknown,
@@ -1911,10 +2218,22 @@ export function createGeospatialMapInstance<TMap, TOverlay>(
   const [container, style] = target;
   const { longitude, latitude, zoom } = DEFAULT_BC_VIEW_STATE;
   const map = new MapCtor({ container, style, center: [longitude, latitude], zoom, pitch: 0, bearing: 0 });
+  activeGeospatialMapInstance = map;
   map.addControl(new NavCtrlCtor({ visualizePitch: true }), 'top-right');
   map.addControl(new ScaleCtrlCtor({ maxWidth: 140, unit: 'metric' }), 'bottom-left');
   const overlay = new OverlayCtor({ interleaved: false, layers: [] });
   map.addControl(overlay);
+
+  const emitInspect = (mode: 'hover' | 'click', feature: BGCFeatureInspectInfo | null) => {
+    if (typeof container?.dispatchEvent !== 'function' || typeof CustomEvent !== 'function') return;
+    container.dispatchEvent(
+      new CustomEvent(BGC_FEATURE_INSPECT_EVENT, {
+        detail: { mode, feature },
+      })
+    );
+  };
+
+  let lastHoverKey = '';
   bindGeospatialMapListeners({
     map,
     isAlive: hooks.isAlive,
@@ -1923,6 +2242,33 @@ export function createGeospatialMapInstance<TMap, TOverlay>(
     onMapError: (evt) => hooks.onError(map, evt),
     onMapClick: (ll) => hooks.onClick([Math.round(ll.lng * 1e6) / 1e6, Math.round(ll.lat * 1e6) / 1e6]),
   });
+
+  if (typeof map.queryRenderedFeatures === 'function') {
+    map.on('mousemove', (evt) => {
+      if (!hooks.isAlive()) return;
+      const feature = queryMapBGCFeatureAtEvent(map, evt);
+      const nextKey = feature ? `${feature.bgcUnit}|${feature.zone}` : '';
+      if (nextKey !== lastHoverKey) {
+        lastHoverKey = nextKey;
+        emitInspect('hover', feature);
+      }
+    });
+    map.on('mouseout', () => {
+      if (!hooks.isAlive()) return;
+      if (lastHoverKey) {
+        lastHoverKey = '';
+        emitInspect('hover', null);
+      }
+    });
+    map.on('click', (evt) => {
+      if (!hooks.isAlive()) return;
+      const feature = queryMapBGCFeatureAtEvent(map, evt);
+      if (feature) {
+        emitInspect('click', feature);
+      }
+    });
+  }
+
   return { map, overlay };
 }
 
@@ -2030,6 +2376,9 @@ export function disposeGeospatialMap(
   mapInstance: { removeControl(ctrl: never): void; remove(): void } | null,
   deckOverlay: unknown
 ): void {
+  if (activeGeospatialMapInstance === (mapInstance as unknown)) {
+    activeGeospatialMapInstance = null;
+  }
   if (deckOverlay && mapInstance) {
     try {
       mapInstance.removeControl(deckOverlay as never);

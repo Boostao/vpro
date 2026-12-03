@@ -36,11 +36,14 @@ type BECMasterMapPoint = spatialpkg.BECMasterMapPoint
 type BECMasterFilterResult = spatialpkg.BECMasterFilterResult
 type BGCMapSyncStatus = spatialpkg.BGCMapSyncStatus
 type BGCMapSyncResult = spatialpkg.BGCMapSyncResult
+type BGCTileCacheStatus = spatialpkg.BGCTileCacheStatus
+type BGCTileCacheOpResult = spatialpkg.BGCTileCacheOpResult
 
 var ResolveSpatialExtraDirs = spatialpkg.ResolveSpatialExtraDirs
 var NewPMTilesAssetHandler = spatialpkg.NewPMTilesAssetHandler
 var NewDynamicPMTilesAssetHandler = spatialpkg.NewDynamicPMTilesAssetHandler
 var NewPMTilesAttributor = spatialpkg.NewPMTilesAttributor
+var NewBGCTileCache = spatialpkg.NewBGCTileCache
 
 type SpatialService struct {
 	runtime                *runtimeShutdownTracker
@@ -54,6 +57,7 @@ type SpatialService struct {
 	dataDir                string
 	extraDirs              []string
 	attributor             *spatialpkg.PMTilesAttributor
+	bgcTileCache           *spatialpkg.BGCTileCache
 }
 
 func (s *SpatialService) acquire() (*SpatialService, func()) {
@@ -75,6 +79,7 @@ func buildSpatialService(
 	dataDir string,
 	extraDirs []string,
 	attributor *spatialpkg.PMTilesAttributor,
+	tileCache ...*spatialpkg.BGCTileCache,
 ) (SpatialService, error) {
 	core := unwrapContextService(contexts)
 	coordinates, err := vprocorepkg.NewCoordinateServiceInternal(configDir, preferences)
@@ -84,6 +89,10 @@ func buildSpatialService(
 	twoPageGoogleEarth, err := spatialpkg.NewTwoPageGoogleEarthService(core)
 	if err != nil {
 		return SpatialService{}, err
+	}
+	var activeCache *spatialpkg.BGCTileCache
+	if len(tileCache) > 0 {
+		activeCache = tileCache[0]
 	}
 	return SpatialService{
 		contexts:               contexts,
@@ -96,6 +105,7 @@ func buildSpatialService(
 		dataDir:                dataDir,
 		extraDirs:              append([]string(nil), extraDirs...),
 		attributor:             attributor,
+		bgcTileCache:           activeCache,
 	}, nil
 }
 
@@ -408,4 +418,61 @@ func (s *SpatialService) SyncLatestBGCMap(ctx context.Context, sourceURL, expect
 		_ = s.attributor.Close()
 	}
 	return res, nil
+}
+
+func (s *SpatialService) GetBGCTileCacheStatus(ctx context.Context) (BGCTileCacheStatus, error) {
+	s, release := s.acquire()
+	defer release()
+	if ctx != nil {
+		if err := ctx.Err(); err != nil {
+			return BGCTileCacheStatus{}, err
+		}
+	}
+	if s == nil {
+		return BGCTileCacheStatus{UpstreamURL: spatialpkg.DefaultBGCTileServerURL}, nil
+	}
+	if s.bgcTileCache != nil {
+		return s.bgcTileCache.Status(), nil
+	}
+	if s.dataDir == "" {
+		return BGCTileCacheStatus{UpstreamURL: spatialpkg.DefaultBGCTileServerURL}, nil
+	}
+	tempCache, err := spatialpkg.NewBGCTileCache(s.dataDir, "")
+	if err != nil {
+		return BGCTileCacheStatus{UpstreamURL: spatialpkg.DefaultBGCTileServerURL}, err
+	}
+	defer tempCache.Close()
+	return tempCache.Status(), nil
+}
+
+func (s *SpatialService) PreCacheBGCOverview(ctx context.Context) (BGCTileCacheOpResult, error) {
+	s, release := s.acquire()
+	defer release()
+	if s == nil || s.bgcTileCache == nil {
+		return BGCTileCacheOpResult{}, errors.New("BGC tile cache is unavailable")
+	}
+	return s.bgcTileCache.PreCacheOverview(ctx)
+}
+
+func (s *SpatialService) PreCacheBGCArea(ctx context.Context, minLon, minLat, maxLon, maxLat float64, maxZoom int) (BGCTileCacheOpResult, error) {
+	s, release := s.acquire()
+	defer release()
+	if s == nil || s.bgcTileCache == nil {
+		return BGCTileCacheOpResult{}, errors.New("BGC tile cache is unavailable")
+	}
+	return s.bgcTileCache.PreCacheArea(ctx, minLon, minLat, maxLon, maxLat, maxZoom)
+}
+
+func (s *SpatialService) ClearBGCTileCache(ctx context.Context) (BGCTileCacheStatus, error) {
+	s, release := s.acquire()
+	defer release()
+	if ctx != nil {
+		if err := ctx.Err(); err != nil {
+			return BGCTileCacheStatus{}, err
+		}
+	}
+	if s == nil || s.bgcTileCache == nil {
+		return BGCTileCacheStatus{}, errors.New("BGC tile cache is unavailable")
+	}
+	return s.bgcTileCache.Clear()
 }

@@ -3,11 +3,13 @@
   import type { SpatialWorkbenchPayload } from '../../bindings/github.com/boostao/vpro/app';
   import type { GeoPackageExportOutcome } from '../../bindings/github.com/boostao/vpro/app/internal/interchange/models';
   import {
+    BGC_FEATURE_INSPECT_EVENT,
     DEFAULT_BC_WMS_LAYER,
     DEFAULT_MAP_BASEMAP,
     INITIAL_LAYER_OPACITY,
     isAbsoluteFilesystemPath,
     type BCOpenMapsWMSLayerId,
+    type BGCFeatureInspectInfo,
     type GoogleHybridConfig,
     type MapBasemapId,
     type MapLayerOpacity,
@@ -45,6 +47,7 @@
     aoiDrawMode = false,
     aoiMatchedCount = 0,
     viewportMatchedCount = 0,
+    inspectedBgcFeature = null,
     mapContainer = $bindable<HTMLDivElement | undefined>(),
     onApplyLayers,
     onApplyOpacity,
@@ -80,6 +83,7 @@
     aoiDrawMode?: boolean;
     aoiMatchedCount?: number;
     viewportMatchedCount?: number;
+    inspectedBgcFeature?: BGCFeatureInspectInfo | null;
     mapContainer?: HTMLDivElement | undefined;
     onApplyLayers: () => void;
     onApplyOpacity: () => void;
@@ -90,6 +94,29 @@
     onOpenLayersSyncTab?: () => void;
     children: Snippet;
   } = $props();
+
+  let hoveredBgcFeature = $state<BGCFeatureInspectInfo | null>(null);
+  let pinnedBgcFeature = $state<BGCFeatureInspectInfo | null>(null);
+  const activeBgcFeature = $derived(inspectedBgcFeature ?? pinnedBgcFeature ?? hoveredBgcFeature);
+
+  $effect(() => {
+    const el = mapContainer;
+    if (!el || typeof el.addEventListener !== 'function') return;
+    const handleInspect = (event: Event) => {
+      const detail = (event as CustomEvent<{ mode?: 'hover' | 'click'; feature?: BGCFeatureInspectInfo | null }>)
+        .detail;
+      if (!detail) return;
+      if (detail.mode === 'click') {
+        pinnedBgcFeature = detail.feature ?? null;
+      } else {
+        hoveredBgcFeature = detail.feature ?? null;
+      }
+    };
+    el.addEventListener(BGC_FEATURE_INSPECT_EVENT, handleInspect);
+    return () => {
+      el.removeEventListener(BGC_FEATURE_INSPECT_EVENT, handleInspect);
+    };
+  });
 </script>
 
 <SpatialWorkbenchHeader
@@ -153,6 +180,36 @@
       class:wb-crosshair={aoiDrawMode}
       data-testid="maplibre-geospatial-canvas"
     ></div>
+    {#if activeBgcFeature}
+      <div class="wb-bgc-inspector" role="status" aria-live="polite" data-bgc-feature-inspector>
+        <div class="wb-bgc-inspector-head">
+          <span class="wb-bgc-inspector-code">{activeBgcFeature.bgcUnit}</span>
+          {#if activeBgcFeature.zone}
+            <span class="wb-bgc-inspector-zone">Zone {activeBgcFeature.zone}</span>
+          {/if}
+          {#if pinnedBgcFeature && !inspectedBgcFeature}
+            <button
+              type="button"
+              class="wb-bgc-inspector-close"
+              aria-label="Clear selected BGC unit"
+              onclick={() => {
+                pinnedBgcFeature = null;
+              }}
+            >
+              Clear
+            </button>
+          {/if}
+        </div>
+        {#if activeBgcFeature.zoneName}
+          <div class="wb-bgc-inspector-name">{activeBgcFeature.zoneName}</div>
+        {/if}
+        {#if activeBgcFeature.lngLat}
+          <div class="wb-bgc-inspector-coords mono">
+            {activeBgcFeature.lngLat[1].toFixed(4)} N, {activeBgcFeature.lngLat[0].toFixed(4)} E
+          </div>
+        {/if}
+      </div>
+    {/if}
     <SpatialMapLegend
       {aoiMatchedCount}
       {viewportMatchedCount}
@@ -176,5 +233,62 @@
     border-radius: 0.25rem;
     font-size: 0.875rem;
     margin: 0.35rem 0;
+  }
+  .wb-bgc-inspector {
+    position: absolute;
+    top: 0.6rem;
+    left: 0.6rem;
+    z-index: 4;
+    display: flex;
+    flex-direction: column;
+    gap: 0.15rem;
+    padding: 0.42rem 0.6rem;
+    border-radius: 5px;
+    border: 1px solid var(--vpro-border);
+    border-left: 3px solid var(--vpro-gold);
+    background: var(--vpro-surface);
+    color: var(--vpro-ink);
+    box-shadow: 0 2px 8px rgba(0, 34, 68, 0.14);
+    max-width: 240px;
+    font-size: 0.74rem;
+    line-height: 1.3;
+  }
+  .wb-bgc-inspector-head {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+  }
+  .wb-bgc-inspector-code {
+    font-weight: 700;
+    color: var(--vpro-navy);
+    font-size: 0.82rem;
+  }
+  .wb-bgc-inspector-zone {
+    font-size: 0.68rem;
+    font-weight: 600;
+    padding: 0.08rem 0.35rem;
+    border-radius: 999px;
+    background: var(--vpro-canvas);
+    border: 1px solid var(--vpro-border);
+    color: var(--vpro-navy);
+  }
+  .wb-bgc-inspector-close {
+    margin-left: auto;
+    border: none;
+    background: transparent;
+    color: var(--vpro-ink-secondary);
+    font-size: 0.68rem;
+    font-weight: 600;
+    text-decoration: underline;
+    cursor: pointer;
+    padding: 0;
+  }
+  .wb-bgc-inspector-name {
+    color: var(--vpro-ink-secondary);
+    font-size: 0.71rem;
+  }
+  .wb-bgc-inspector-coords {
+    color: var(--vpro-ink-secondary);
+    font-size: 0.67rem;
   }
 </style>

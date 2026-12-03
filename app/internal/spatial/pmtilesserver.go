@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -386,6 +387,101 @@ func BuildPMTilesManifest(dataDir string, extraDirs ...string) PMTilesManifest {
 	}
 }
 
+func parseBGCTilePath(rel string) (z, x, y int, ok bool) {
+	parts := strings.Split(rel, "/")
+	if len(parts) != 3 {
+		return 0, 0, 0, false
+	}
+	yPart := parts[2]
+	if !strings.HasSuffix(strings.ToLower(yPart), ".pbf") {
+		return 0, 0, 0, false
+	}
+	yStr := yPart[:len(yPart)-4]
+	parseUintPart := func(s string) (int, bool) {
+		if s == "" || len(s) > 10 {
+			return 0, false
+		}
+		for i := 0; i < len(s); i++ {
+			if s[i] < '0' || s[i] > '9' {
+				return 0, false
+			}
+		}
+		v, err := strconv.Atoi(s)
+		if err != nil || v < 0 {
+			return 0, false
+		}
+		return v, true
+	}
+	var okZ, okX, okY bool
+	z, okZ = parseUintPart(parts[0])
+	x, okX = parseUintPart(parts[1])
+	y, okY = parseUintPart(yStr)
+	if !okZ || !okX || !okY {
+		return 0, 0, 0, false
+	}
+	return z, x, y, true
+}
+
+func serveBGCTileRequest(w http.ResponseWriter, r *http.Request, rawURI string, cache *BGCTileCache) {
+	lowerURI := strings.ToLower(rawURI)
+	if strings.Contains(lowerURI, "%2e") || strings.Contains(lowerURI, "%2f") || strings.Contains(lowerURI, "%5c") || strings.Contains(rawURI, "..") {
+		http.Error(w, "invalid BGC tile path", http.StatusBadRequest)
+		return
+	}
+	if r.Method != http.MethodGet && r.Method != http.MethodHead {
+		w.Header().Set("Allow", "GET, HEAD")
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	rel := strings.TrimPrefix(r.URL.Path, "/bgc-tiles/")
+	z, x, y, ok := parseBGCTilePath(rel)
+	if !ok {
+		http.Error(w, "invalid BGC tile coordinates", http.StatusBadRequest)
+		return
+	}
+	if err := validateBGCTileCoords(z, x, y); err != nil {
+		http.Error(w, "invalid BGC tile coordinates", http.StatusBadRequest)
+		return
+	}
+	if !tileIntersectsBBox(z, x, y, BCProvincialBounds) {
+		w.Header().Set("Cache-Control", "public, max-age=86400")
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
+	if cache == nil {
+		http.Error(w, "BGC tile cache is unavailable", http.StatusServiceUnavailable)
+		return
+	}
+	data, isEmpty, err := cache.GetOrFetchTile(r.Context(), z, x, y)
+	if err != nil {
+		if errors.Is(err, ErrInvalidBGCTileCoords) {
+			http.Error(w, "invalid BGC tile coordinates", http.StatusBadRequest)
+			return
+		}
+		if r.Context().Err() != nil {
+			return
+		}
+		http.Error(w, "BGC tile is not cached locally and upstream tile server is unreachable", http.StatusBadGateway)
+		return
+	}
+	if isEmpty || len(data) == 0 {
+		w.Header().Set("Cache-Control", "public, max-age=86400")
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
+	w.Header().Set("Content-Type", "application/x-protobuf")
+	w.Header().Set("Cache-Control", "public, max-age=86400")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	if IsGzipPayload(data) {
+		w.Header().Set("Content-Encoding", "gzip")
+	}
+	w.Header().Set("Content-Length", strconv.Itoa(len(data)))
+	w.WriteHeader(http.StatusOK)
+	if r.Method != http.MethodHead {
+		_, _ = w.Write(data)
+	}
+}
+
 // NewPMTilesAssetHandler wraps Wails' asset file server to serve /maps/<name>.pmtiles
 // with RFC 7233 HTTP Range (206 Partial Content) support and /maps/manifest.json.
 func NewPMTilesAssetHandler(fallback http.Handler, dataDir string, extraDirs ...string) http.Handler {
@@ -395,7 +491,13 @@ func NewPMTilesAssetHandler(fallback http.Handler, dataDir string, extraDirs ...
 
 // NewDynamicPMTilesAssetHandler wraps Wails' asset file server using a dynamic extraDirs provider
 // so config.yml Spatial.AssetsDir updates and startup recovery take effect immediately.
-func NewDynamicPMTilesAssetHandler(fallback http.Handler, dataDir string, getExtraDirs func() []string) http.Handler {
+// When an optional BGCTileCache is supplied, /bgc-tiles/{z}/{x}/{y}.pbf streams and caches live
+// BC_BGC_v13_26 vector tiles locally for offline fieldwork.
+func NewDynamicPMTilesAssetHandler(fallback http.Handler, dataDir string, getExtraDirs func() []string, tileCache ...*BGCTileCache) http.Handler {
+	var activeBGCCache *BGCTileCache
+	if len(tileCache) > 0 {
+		activeBGCCache = tileCache[0]
+	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var copiedExtra []string
 		if getExtraDirs != nil {
@@ -404,6 +506,10 @@ func NewDynamicPMTilesAssetHandler(fallback http.Handler, dataDir string, getExt
 		rawURI := r.URL.EscapedPath()
 		if rawURI == "" {
 			rawURI = r.URL.Path
+		}
+		if strings.HasPrefix(rawURI, "/bgc-tiles/") || rawURI == "/bgc-tiles" {
+			serveBGCTileRequest(w, r, rawURI, activeBGCCache)
+			return
 		}
 		lowerURI := strings.ToLower(rawURI)
 		if strings.HasPrefix(rawURI, "/maps/") || rawURI == "/maps" {

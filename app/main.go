@@ -12,6 +12,7 @@ import (
 	cloudsyncpkg "github.com/boostao/vpro/app/internal/cloudsync"
 	lifecyclepkg "github.com/boostao/vpro/app/internal/lifecycle"
 	referencespkg "github.com/boostao/vpro/app/internal/references"
+	spatialpkg "github.com/boostao/vpro/app/internal/spatial"
 	vprocorepkg "github.com/boostao/vpro/app/internal/vprocore"
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/events"
@@ -77,6 +78,7 @@ type wailsServiceGraph struct {
 	pictures       *PictureService
 	help           *HelpService
 	tracker        *runtimeShutdownTracker
+	bgcTileCache   *spatialpkg.BGCTileCache
 }
 
 func newWailsServiceGraph(
@@ -105,7 +107,17 @@ func newWailsServiceGraphWithAuthLock(
 		becSvc = refs.bec
 	}
 	spatialExtraDirs := resolveSpatialExtraDirs(lookupEnv)
+	bgcTileURL := ""
+	if rawTileURL, ok := lookupEnv(spatialpkg.BGCTileServerURLEnvVar); ok {
+		bgcTileURL = rawTileURL
+	}
+	bgcTileCache, tileCacheErr := NewBGCTileCache(dataDir, bgcTileURL)
+	if tileCacheErr != nil {
+		log.Printf("Warning: invalid %s (%v); falling back to default BGC tile server", spatialpkg.BGCTileServerURLEnvVar, tileCacheErr)
+		bgcTileCache, _ = NewBGCTileCache(dataDir, spatialpkg.DefaultBGCTileServerURL)
+	}
 	initialAttributor := NewPMTilesAttributor(dataDir, spatialExtraDirs...)
+	initialAttributor.SetBGCTileCache(bgcTileCache)
 	initialBundle := &runtimeBundle{
 		attributor:     initialAttributor,
 		context:        &ContextService{cloud: cloudSyncManager},
@@ -117,9 +129,10 @@ func newWailsServiceGraphWithAuthLock(
 		vegReport:      &VegetationReportService{},
 		envReport:      &EnvironmentReportService{dataDir: dataDir},
 		spatial: &SpatialService{
-			dataDir:    dataDir,
-			extraDirs:  append([]string(nil), spatialExtraDirs...),
-			attributor: initialAttributor,
+			dataDir:      dataDir,
+			extraDirs:    append([]string(nil), spatialExtraDirs...),
+			attributor:   initialAttributor,
+			bgcTileCache: bgcTileCache,
 		},
 		pictures: &PictureService{},
 		help:     &HelpService{},
@@ -128,7 +141,12 @@ func newWailsServiceGraphWithAuthLock(
 
 	lifecycleService := NewLifecycleService(nil, closeService, nil)
 	lifecycleService.runtime = runtimeTracker
-	lifecycleService.onShutdown = func() { runtimeTracker.shutdown(refs, cloudSyncManager) }
+	lifecycleService.onShutdown = func() {
+		runtimeTracker.shutdown(refs, cloudSyncManager)
+		if bgcTileCache != nil {
+			_ = bgcTileCache.Close()
+		}
+	}
 
 	activateRuntime := func() (StartupState, error) {
 		active, err := openActiveProjectContext(dataDir, configDir, refs, cloudSyncManager)
@@ -195,7 +213,8 @@ func newWailsServiceGraphWithAuthLock(
 		}
 		effectiveExtraDirs := resolveSpatialExtraDirs(lookupEnv, active.configuredSpatialDir)
 		nextAttributor := NewPMTilesAttributor(dataDir, effectiveExtraDirs...)
-		builtSpatial, err := buildSpatialService(contextService, configDir, active.preferences, dataDir, effectiveExtraDirs, nextAttributor)
+		nextAttributor.SetBGCTileCache(bgcTileCache)
+		builtSpatial, err := buildSpatialService(contextService, configDir, active.preferences, dataDir, effectiveExtraDirs, nextAttributor, bgcTileCache)
 		if err != nil {
 			if nextAttributor != nil {
 				_ = nextAttributor.Close()
@@ -242,6 +261,7 @@ func newWailsServiceGraphWithAuthLock(
 		pictures:       &PictureService{runtime: runtimeTracker},
 		help:           &HelpService{runtime: runtimeTracker},
 		tracker:        runtimeTracker,
+		bgcTileCache:   bgcTileCache,
 	}
 }
 
@@ -307,8 +327,13 @@ func main() {
 		Description: "VENUS (Vegetation and Environment NexUS) Professional — B.C. Ministry of Forests, Research Branch (BEC Program)",
 		Services:    services,
 		Windows:     windows,
-		ShouldQuit:  closeService.ShouldQuit,
-		OnShutdown:  func() { runtimeTracker.shutdown(refs, cloudSyncManager) },
+		ShouldQuit: closeService.ShouldQuit,
+		OnShutdown: func() {
+			runtimeTracker.shutdown(refs, cloudSyncManager)
+			if wailsGraph.bgcTileCache != nil {
+				_ = wailsGraph.bgcTileCache.Close()
+			}
+		},
 		SingleInstance: &application.SingleInstanceOptions{
 			UniqueID: "ca.bc.gov.for.bec.vpro",
 			OnSecondInstanceLaunch: func(_ application.SecondInstanceData) {
@@ -324,7 +349,7 @@ func main() {
 			WebSocketOriginPatterns: parseWebSocketOriginPatterns(os.Getenv("VPRO_SERVER_WS_ORIGINS")),
 		},
 		Assets: application.AssetOptions{
-			Handler: NewDynamicPMTilesAssetHandler(application.AssetFileServerFS(assets), dataDir, runtimeTracker.currentExtraDirs),
+			Handler: NewDynamicPMTilesAssetHandler(application.AssetFileServerFS(assets), dataDir, runtimeTracker.currentExtraDirs, wailsGraph.bgcTileCache),
 		},
 		Mac: application.MacOptions{ApplicationShouldTerminateAfterLastWindowClosed: true},
 	})
