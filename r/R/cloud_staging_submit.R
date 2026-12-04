@@ -1,6 +1,118 @@
 # PostgreSQL BECMaster Contributor Staging Submit & Queue Review -------------
 
-#' Submit a local `VP08` project to PostgreSQL `BECMaster` staging
+.vpro_cloud_staging_summary_list_to_df <- function(items) {
+  if (is.null(items) || length(items) == 0L) {
+    return(data.frame(stringsAsFactors = FALSE))
+  }
+  get_c <- function(it, k) vpro_auth_scalar_chr(it[[k]], NA_character_)
+  get_i <- function(it, k) {
+    v <- it[[k]]
+    if (is.null(v) || length(v) == 0L || is.na(v[[1L]])) NA_integer_ else suppressWarnings(as.integer(v[[1L]]))
+  }
+  get_l <- function(it, k) {
+    v <- it[[k]]
+    if (is.null(v) || length(v) == 0L || is.na(v[[1L]])) NA else isTRUE(vpro_access_to_logical(v[[1L]]))
+  }
+  data.frame(
+    submission_id = vapply(items, get_c, character(1L), "submissionId"),
+    project_name = vapply(items, get_c, character(1L), "projectName"),
+    project_id = vapply(items, get_c, character(1L), "projectId"),
+    submitted_by = vapply(items, get_c, character(1L), "submittedBy"),
+    db_role = vapply(items, get_c, character(1L), "dbRole"),
+    submitted_at = vapply(items, get_c, character(1L), "submittedAt"),
+    status = vapply(items, get_c, character(1L), "status"),
+    plot_count = vapply(items, get_i, integer(1L), "plotCount"),
+    veg_row_count = vapply(items, get_i, integer(1L), "vegRowCount"),
+    source_db_sha256 = vapply(items, get_c, character(1L), "sourceDbSha256"),
+    compliance_passed = vapply(items, get_l, logical(1L), "compliancePassed"),
+    user_species_count = vapply(items, get_i, integer(1L), "userSpeciesCount"),
+    lump_row_count = vapply(items, get_i, integer(1L), "lumpRowCount"),
+    su_row_count = vapply(items, get_i, integer(1L), "suRowCount"),
+    submitter_notes = vapply(items, get_c, character(1L), "submitterNotes"),
+    base_snapshot_tag = vapply(items, get_c, character(1L), "baseSnapshotTag"),
+    reviewer_notes = vapply(items, get_c, character(1L), "reviewerNotes"),
+    reviewed_by = vapply(items, get_c, character(1L), "reviewedBy"),
+    reviewed_at = vapply(items, get_c, character(1L), "reviewedAt"),
+    merged_tx_id = vapply(items, get_c, character(1L), "mergedTxId"),
+    stringsAsFactors = FALSE
+  )
+}
+
+.vpro_staging_submit_cloud <- function(
+  pg,
+  ws_snap,
+  snap_path,
+  source_db_sha256,
+  submitter_clean,
+  notes_clean,
+  scope,
+  base_tag_clean,
+  custodian_override,
+  compliance_passed,
+  total_blocking,
+  comp_summary,
+  comp_payload,
+  artifacts
+) {
+  tmp_gz <- tempfile(pattern = "vpro-staging-upload-", fileext = ".db.gz")
+  on.exit(unlink(tmp_gz, force = TRUE), add = TRUE)
+  vpro_gzip_file_to(snap_path, tmp_gz)
+
+  meta_obj <- list(
+    projectName = ws_snap$project,
+    projectId = if (nzchar(artifacts$project_id)) artifacts$project_id else "",
+    submittedBy = submitter_clean,
+    custodianOverride = isTRUE(custodian_override),
+    useActiveSu = identical(scope, "su"),
+    scopedPlots = I(as.character(artifacts$scoped_plots)),
+    compliance = list(
+      passed = isTRUE(compliance_passed),
+      blockingCount = as.integer(total_blocking),
+      summary = comp_summary,
+      report = comp_payload
+    ),
+    userSpeciesManifest = artifacts$user_manifest,
+    lumpRows = artifacts$lump_records,
+    suRows = artifacts$su_records
+  )
+  if (!is.na(notes_clean)) meta_obj$submitterNotes <- notes_clean
+  if (!is.na(base_tag_clean)) meta_obj$baseSnapshotTag <- base_tag_clean
+
+  meta_json <- as.character(jsonlite::toJSON(meta_obj, dataframe = "rows", auto_unbox = TRUE, null = "null"))
+  resp <- vpro_cloud_request_auth(
+    pg = pg,
+    method = "POST",
+    path = "/api/cloud/v1/staging/submissions",
+    multipart = list(
+      meta = list(value = meta_json, type = "application/json"),
+      database = list(
+        path = tmp_gz,
+        type = "application/gzip",
+        filename = paste0(ws_snap$project, ".db.gz")
+      )
+    ),
+    accept_status = c(200L, 201L),
+    timeout = max(120, if (!is.null(pg$timeout)) pg$timeout else 120),
+    action = "Submit project to cloud staging"
+  )
+
+  list(
+    submission_id = vpro_auth_scalar_chr(resp$submissionId, NA_character_),
+    project_name = vpro_auth_scalar_chr(resp$projectName, ws_snap$project),
+    project_id = vpro_auth_scalar_chr(resp$projectId, artifacts$project_id),
+    submitted_by = vpro_auth_scalar_chr(resp$submittedBy, submitter_clean),
+    db_role = vpro_auth_scalar_chr(resp$dbRole, as.character(pg$role)),
+    status = vpro_auth_scalar_chr(resp$status, "pending"),
+    plot_count = if (!is.null(resp$plotCount)) as.integer(resp$plotCount[[1L]]) else as.integer(nrow(artifacts$tables$env)),
+    veg_row_count = if (!is.null(resp$vegRowCount)) as.integer(resp$vegRowCount[[1L]]) else as.integer(nrow(artifacts$tables$veg)),
+    user_species_count = if (!is.null(resp$userSpeciesCount)) as.integer(resp$userSpeciesCount[[1L]]) else as.integer(artifacts$user_manifest$rowCount),
+    source_db_sha256 = vpro_auth_scalar_chr(resp$sourceDbSha256, source_db_sha256),
+    compliance_passed = if (!is.null(resp$compliancePassed)) isTRUE(resp$compliancePassed) else isTRUE(compliance_passed),
+    submitted_at = vpro_auth_scalar_chr(resp$submittedAt, format(Sys.time(), "%Y-%m-%dT%H:%M:%SZ", tz = "UTC"))
+  )
+}
+
+#' Submit a local `VP08` project to `BECMaster` staging
 #'
 #' Runs mandatory pre-flight standards, referential, `LMH25 (2023)` pedological,
 #' text character-length (`PlotNumber <= 7`, `Species <= 8`, `Horizon <= 8`,
@@ -159,6 +271,26 @@ vpro_staging_submit <- function(
   )
 
   artifacts <- vpro_extract_submission_artifacts(ws_snap, snap_path, scope = scope)
+
+  if (vpro_is_cloud_conn(pg)) {
+    return(.vpro_staging_submit_cloud(
+      pg = pg,
+      ws_snap = ws_snap,
+      snap_path = snap_path,
+      source_db_sha256 = source_db_sha256,
+      submitter_clean = submitter_clean,
+      notes_clean = notes_clean,
+      scope = scope,
+      base_tag_clean = base_tag_clean,
+      custodian_override = custodian_override,
+      compliance_passed = compliance_passed,
+      total_blocking = total_blocking,
+      comp_summary = comp_summary,
+      comp_payload = comp_payload,
+      artifacts = artifacts
+    ))
+  }
+
   manifest_json <- as.character(
     jsonlite::toJSON(artifacts$user_manifest, auto_unbox = TRUE, null = "null")
   )
@@ -355,6 +487,7 @@ vpro_staging_list <- function(
     paste0("$", length(param_state$params))
   }
 
+  status_query <- NULL
   if (!is.null(status)) {
     if (!is.character(status) || length(status) != 1L || is.na(status)) {
       cli::cli_abort(
@@ -371,6 +504,7 @@ vpro_staging_list <- function(
           class = c("vpro_error_cloud", "vpro_error")
         )
       }
+      status_query <- st_clean
       clauses <- c(clauses, paste0("status = ", next_param(st_clean)))
     }
   }
@@ -378,6 +512,23 @@ vpro_staging_list <- function(
   sub_by_clean <- vpro_validate_optional_scalar_chr(submitted_by, "submitted_by")
   if (!is.na(sub_by_clean)) {
     clauses <- c(clauses, paste0("submitted_by = ", next_param(sub_by_clean)))
+  }
+
+  if (vpro_is_cloud_conn(pg)) {
+    resp <- vpro_cloud_request_auth(
+      pg = pg,
+      method = "GET",
+      path = "/api/cloud/v1/staging/submissions",
+      query = list(
+        status = status_query,
+        submittedBy = if (is.na(sub_by_clean)) NULL else sub_by_clean,
+        limit = limit_int
+      ),
+      action = "List cloud staging submissions",
+      simplify_vector = FALSE
+    )
+    subs <- if (is.list(resp$submissions)) resp$submissions else list()
+    return(vpro_format_staging_queue_df(.vpro_cloud_staging_summary_list_to_df(subs)))
   }
 
   lim_p <- next_param(limit_int)
@@ -414,6 +565,117 @@ print.vpro_staging_queue <- function(x, ...) {
   invisible(x)
 }
 
+.vpro_staging_inspect_cloud <- function(pg, sub_id) {
+  resp <- vpro_cloud_request_auth(
+    pg = pg,
+    method = "GET",
+    path = paste0("/api/cloud/v1/staging/submissions/", sub_id),
+    action = "Inspect cloud staging submission",
+    simplify_vector = FALSE
+  )
+  summary_tbl <- vpro_format_staging_queue_df(
+    .vpro_cloud_staging_summary_list_to_df(if (is.list(resp$summary)) list(resp$summary) else list())
+  )
+  comp_parsed <- if (is.list(resp$complianceReport)) {
+    resp$complianceReport
+  } else if (is.character(resp$complianceReport) && nzchar(trimws(resp$complianceReport))) {
+    tryCatch(jsonlite::fromJSON(resp$complianceReport, simplifyVector = TRUE), error = function(e) list())
+  } else {
+    list()
+  }
+
+  extr_chr <- function(rec, k) vpro_auth_scalar_chr(rec[[k]], NA_character_)
+  extr_int <- function(rec, k) {
+    v <- rec[[k]]
+    if (is.null(v) || length(v) == 0L || is.na(v[[1L]])) NA_integer_ else suppressWarnings(as.integer(v[[1L]]))
+  }
+  extr_num <- function(rec, k) {
+    v <- rec[[k]]
+    if (is.null(v) || length(v) == 0L || is.na(v[[1L]])) NA_real_ else suppressWarnings(as.double(v[[1L]]))
+  }
+  json_chr_or_empty <- function(v) {
+    if (is.null(v) || length(v) == 0L || is.na(v[[1L]])) "" else as.character(v[[1L]])
+  }
+
+  sp_list <- if (is.list(resp$userSpeciesManifest) && is.list(resp$userSpeciesManifest$species)) {
+    resp$userSpeciesManifest$species
+  } else {
+    list()
+  }
+  user_species_tbl <- if (length(sp_list) == 0L) {
+    tibble::tibble(
+      Code = character(),
+      ScientificName = character(),
+      LifeForm = integer(),
+      EnglishName = character(),
+      Report = numeric(),
+      SppNumber = integer(),
+      Codetype = character()
+    )
+  } else {
+    tibble::tibble(
+      Code = vapply(sp_list, extr_chr, character(1L), "code"),
+      ScientificName = vapply(sp_list, extr_chr, character(1L), "scientificName"),
+      LifeForm = vapply(sp_list, extr_int, integer(1L), "lifeForm"),
+      EnglishName = vapply(sp_list, extr_chr, character(1L), "englishName"),
+      Report = vapply(sp_list, extr_num, numeric(1L), "report"),
+      SppNumber = vapply(sp_list, extr_int, integer(1L), "sppNumber"),
+      Codetype = vapply(sp_list, extr_chr, character(1L), "codetype")
+    )
+  }
+
+  diff_list <- if (is.list(resp$provisionalSpeciesDiffs)) resp$provisionalSpeciesDiffs else list()
+  prov_diffs_tbl <- if (length(diff_list) == 0L) {
+    tibble::tibble(
+      Code = character(),
+      ScientificName = character(),
+      LifeForm = integer(),
+      status = character(),
+      official_code = character(),
+      official_scientific = character()
+    )
+  } else {
+    tibble::tibble(
+      Code = vapply(diff_list, extr_chr, character(1L), "code"),
+      ScientificName = vapply(diff_list, extr_chr, character(1L), "scientificName"),
+      LifeForm = vapply(diff_list, extr_int, integer(1L), "lifeForm"),
+      status = vapply(diff_list, extr_chr, character(1L), "status"),
+      official_code = vapply(diff_list, extr_chr, character(1L), "officialCode"),
+      official_scientific = vapply(diff_list, extr_chr, character(1L), "officialScientific")
+    )
+  }
+
+  lump_list <- if (is.list(resp$lumpRows)) resp$lumpRows else list()
+  lump_tbl <- if (length(lump_list) == 0L) {
+    tibble::tibble(LumpCode = character(), SppCode = character(), Use = logical())
+  } else {
+    tibble::tibble(
+      LumpCode = vapply(lump_list, function(r) json_chr_or_empty(r$lumpCode), character(1L)),
+      SppCode = vapply(lump_list, function(r) json_chr_or_empty(r$sppCode), character(1L)),
+      Use = vapply(lump_list, function(r) isTRUE(vpro_access_to_logical(r$use)), logical(1L))
+    )
+  }
+
+  su_list <- if (is.list(resp$suRows)) resp$suRows else list()
+  su_tbl <- if (length(su_list) == 0L) {
+    tibble::tibble(PlotNumber = character(), SiteUnit = character())
+  } else {
+    tibble::tibble(
+      PlotNumber = vapply(su_list, function(r) json_chr_or_empty(r$plotNumber), character(1L)),
+      SiteUnit = vapply(su_list, extr_chr, character(1L), "siteUnit")
+    )
+  }
+
+  list(
+    summary = summary_tbl,
+    compliance_report = comp_parsed,
+    user_species = user_species_tbl,
+    provisional_diffs = prov_diffs_tbl,
+    lump = lump_tbl,
+    su = su_tbl
+  )
+}
+
 #' Inspect a staging submission's compliance report and provisional species
 #'
 #' Retrieves full header metadata, parsed `compliance_report`, packaged personal
@@ -431,6 +693,9 @@ print.vpro_staging_queue <- function(x, ...) {
 vpro_staging_inspect <- function(pg, submission_id) {
   vpro_assert_pg_conn(pg, require_custodian = FALSE)
   sub_id <- vpro_validate_uuid_arg(submission_id, "submission_id")
+  if (vpro_is_cloud_conn(pg)) {
+    return(.vpro_staging_inspect_cloud(pg, sub_id))
+  }
 
   sql <- paste0(
     "SELECT sub.*, ",
@@ -641,7 +906,8 @@ vpro_staging_inspect <- function(pg, submission_id) {
 #'   record.
 #' @export
 vpro_staging_reject <- function(pg, submission_id, reviewer_notes, actor = NULL) {
-  vpro_assert_pg_conn(pg, require_custodian = TRUE)
+  is_cloud <- vpro_is_cloud_conn(pg)
+  vpro_assert_pg_conn(pg, require_custodian = !is_cloud)
   .vpro_register_sync_s3()
   sub_id <- vpro_validate_uuid_arg(submission_id, "submission_id")
 
@@ -653,6 +919,29 @@ vpro_staging_reject <- function(pg, submission_id, reviewer_notes, actor = NULL)
   }
   notes_clean <- trimws(reviewer_notes)
   actor_clean <- vpro_validate_optional_scalar_chr(actor, "actor")
+
+  if (is_cloud) {
+    if (identical(pg$role, "viewer")) {
+      cli::cli_abort(
+        "Read-only {.val viewer} accounts cannot reject staging submissions.",
+        class = c("vpro_error_cloud", "vpro_error")
+      )
+    }
+    payload <- list(reviewerNotes = notes_clean)
+    if (!is.na(actor_clean)) {
+      payload$actor <- actor_clean
+    }
+    resp <- vpro_cloud_request_auth(
+      pg = pg,
+      method = "POST",
+      path = paste0("/api/cloud/v1/staging/submissions/", sub_id, "/reject"),
+      body = payload,
+      action = "Reject cloud staging submission",
+      simplify_vector = FALSE
+    )
+    return(vpro_format_staging_queue_df(.vpro_cloud_staging_summary_list_to_df(list(resp))))
+  }
+
   actor_param <- if (is.na(actor_clean)) "" else actor_clean
 
   aff <- vpro_pg_execute(

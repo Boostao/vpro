@@ -15,24 +15,52 @@ vpro_pg_exec_safe <- function(expr_fn, secrets = character(), action = "PostgreS
   )
 }
 
+vpro_is_cloud_conn <- function(pg) {
+  inherits(pg, "vpro_pg_conn") &&
+    is.list(pg) &&
+    (identical(pg$transport, "cloud") || isTRUE(pg$is_cloud))
+}
+
 vpro_assert_pg_conn <- function(pg, require_custodian = FALSE) {
-  if (!inherits(pg, "vpro_pg_conn") || !is.list(pg) || is.null(pg$conn)) {
+  if (!inherits(pg, "vpro_pg_conn") || !is.list(pg)) {
     cli::cli_abort(
       "{.arg pg} must be a {.cls vpro_pg_conn} connection created by {.fn vpro_master_connect}.",
       class = c("vpro_error_cloud", "vpro_error")
     )
   }
-  valid <- tryCatch(DBI::dbIsValid(pg$conn), error = function(e) FALSE)
-  if (!isTRUE(valid)) {
-    cli::cli_abort(
-      "PostgreSQL BECMaster connection is closed or invalid. Reconnect with {.fn vpro_master_connect}.",
-      class = c("vpro_error_cloud", "vpro_error")
-    )
+  if (vpro_is_cloud_conn(pg)) {
+    if (!is.character(pg$server) || length(pg$server) != 1L || is.na(pg$server) || !nzchar(pg$server)) {
+      cli::cli_abort(
+        "{.arg pg} is missing a valid cloud server URL. Reconnect with {.fn vpro_master_connect}.",
+        class = c("vpro_error_cloud", "vpro_error")
+      )
+    }
+    valid <- is.environment(pg$.cloud_state) && isTRUE(pg$.cloud_state$connected)
+    if (!isTRUE(valid)) {
+      cli::cli_abort(
+        "VPro cloud BECMaster connection is closed or invalid. Reconnect with {.fn vpro_master_connect}.",
+        class = c("vpro_error_cloud", "vpro_error")
+      )
+    }
+  } else {
+    if (is.null(pg$conn)) {
+      cli::cli_abort(
+        "{.arg pg} must be a {.cls vpro_pg_conn} connection created by {.fn vpro_master_connect}.",
+        class = c("vpro_error_cloud", "vpro_error")
+      )
+    }
+    valid <- tryCatch(DBI::dbIsValid(pg$conn), error = function(e) FALSE)
+    if (!isTRUE(valid)) {
+      cli::cli_abort(
+        "PostgreSQL BECMaster connection is closed or invalid. Reconnect with {.fn vpro_master_connect}.",
+        class = c("vpro_error_cloud", "vpro_error")
+      )
+    }
   }
   if (isTRUE(require_custodian) && !identical(pg$role, "custodian")) {
     cli::cli_abort(
       c(
-        "This operation requires a {.val custodian} PostgreSQL connection (active role: {.val {pg$role}}).",
+        "This operation requires a {.val custodian} BECMaster connection (active role: {.val {pg$role}}).",
         "i" = "Connect with {.code vpro_master_connect(role = \"custodian\")}."
       ),
       class = c("vpro_error_cloud", "vpro_error")

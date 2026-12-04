@@ -2,7 +2,7 @@
 % Please edit documentation in R/cloud_master_workspace.R
 \name{vpro_master_standards}
 \alias{vpro_master_standards}
-\title{Read provincial BEC and taxonomy standards tables from PostgreSQL \verb{standards.*}}
+\title{Read provincial BEC and taxonomy standards tables from \verb{standards.*}}
 \usage{
 vpro_master_standards(
   pg,

@@ -61,13 +61,13 @@ A structured list with \code{snapshot_tag}, \code{created_at}, \code{created_by}
 \code{sha256}, \code{bytes}).
 }
 \description{
-Requires a custodian PostgreSQL connection (\code{pg$role == "custodian"}).
+Requires a custodian connection (\code{pg$role == "custodian"}).
 Pulls a snapshot-consistent release from \verb{becmaster.*}, writes the
 requested release artifacts (\code{"rds"}, \code{"sqlite"}, \code{"gpkg"} in \code{EPSG:3005},
 and/or \code{"csv"} directory + \code{.tar.gz} bundle) into \code{out_dir}, computes a
 deterministic SHA-256 manifest digest across artifact hashes, counts, and
-active standards versions, and upserts the release record into
-\code{becmaster.snapshots} matching VPro Desktop.
+active standards versions, and records the release in \code{becmaster.snapshots}
+matching VPro Desktop.
 }
 \seealso{
 \code{\link[=vpro_master_list_snapshots]{vpro_master_list_snapshots()}}, \code{\link[=vpro_export_rds]{vpro_export_rds()}},

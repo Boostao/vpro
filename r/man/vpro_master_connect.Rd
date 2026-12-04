@@ -2,10 +2,10 @@
 % Please edit documentation in R/cloud_pg_connect.R
 \name{vpro_master_connect}
 \alias{vpro_master_connect}
-\title{Connect to the PostgreSQL \code{BECMaster} cloud service}
+\title{Connect to the provincial \code{BECMaster} cloud service}
 \usage{
 vpro_master_connect(
-  role = c("contributor", "custodian"),
+  role = c("contributor", "custodian", "viewer"),
   host = NULL,
   port = NULL,
   dbname = NULL,
@@ -14,54 +14,73 @@ vpro_master_connect(
   sslmode = NULL,
   url = NULL,
   config_dir = vpro_config_dir(),
-  bootstrap = FALSE
+  bootstrap = FALSE,
+  mode = c("auto", "cloud", "pg"),
+  server = NULL,
+  timeout = 30
 )
 }
 \arguments{
-\item{role}{Connection role tier: \code{"contributor"} (read \verb{becmaster.*} /
-\verb{standards.*} and append to \verb{staging.*}) or \code{"custodian"} (full schema
-bootstrap, staging review, and 3-way master merge privileges).}
+\item{role}{Connection role tier: \code{"contributor"}, \code{"custodian"}, or
+\code{"viewer"} (cloud mode only). In cloud mode when omitted, adopts the live
+role assigned to your VPro account.}
 
-\item{host}{Optional PostgreSQL hostname override.}
+\item{host}{Optional direct PostgreSQL hostname override.}
 
-\item{port}{Optional TCP port override (\verb{1..65535}; default \code{5432L}).}
+\item{port}{Optional direct PostgreSQL TCP port override (\verb{1..65535};
+default \code{5432L}).}
 
-\item{dbname}{Optional database name override (default \code{"becmaster"}).}
+\item{dbname}{Optional direct PostgreSQL database name override (default
+\code{"becmaster"}).}
 
-\item{user}{Optional PostgreSQL role/username override.}
+\item{user}{Optional direct PostgreSQL role/username override.}
 
-\item{password}{Optional password override (never retained on the handle).}
+\item{password}{Optional direct PostgreSQL password override (never retained
+on the handle).}
 
-\item{sslmode}{Optional TLS mode (\code{"disable"}, \code{"allow"}, \code{"prefer"},
-\code{"require"}, \code{"verify-ca"}, or \code{"verify-full"}; default \code{"require"}).}
+\item{sslmode}{Optional direct PostgreSQL TLS mode (\code{"disable"}, \code{"allow"},
+\code{"prefer"}, \code{"require"}, \code{"verify-ca"}, or \code{"verify-full"}; default
+\code{"require"}).}
 
-\item{url}{Optional \verb{postgres://} or \verb{postgresql://} connection URI.}
+\item{url}{Optional direct \verb{postgres://} or \verb{postgresql://} connection URI.}
 
-\item{config_dir}{Directory inspected for \code{becmaster.env} (defaults to
-\code{\link[=vpro_config_dir]{vpro_config_dir()}}).}
+\item{config_dir}{Directory inspected for saved sessions and \code{becmaster.env}
+(defaults to \code{\link[=vpro_config_dir]{vpro_config_dir()}}).}
 
 \item{bootstrap}{If \code{TRUE} (requires \code{role = "custodian"}), runs idempotent
 \code{\link[=vpro_master_bootstrap]{vpro_master_bootstrap()}} immediately after connecting and refreshes
 \code{status}.}
+
+\item{mode}{Connection transport: \code{"auto"} (default), \code{"cloud"} (VPro
+account HTTPS gateway), or \code{"pg"} (direct PostgreSQL via \code{RPostgres}).}
+
+\item{server}{Optional VPro cloud server base URL (implies cloud mode when
+\code{mode = "auto"}).}
+
+\item{timeout}{Request timeout in seconds for cloud mode (default \code{30}).}
 }
 \value{
 An S3 object of class \code{vpro_pg_conn}.
 }
 \description{
-Opens a secret-redacted \code{RPostgres} connection to the provincial \code{BECMaster}
-PostgreSQL database (\code{becmaster}, \code{staging}, and \code{standards} schemas) using
-the exact credential precedence shared with VPro Desktop:
-\enumerate{
-\item Explicit function arguments (\code{source = "args"}).
-\item Process environment variables (\code{VPRO_PG_HOST}, \code{VPRO_PG_PORT},
-\code{VPRO_PG_DBNAME}, \code{VPRO_PG_SSLMODE}, plus \code{VPRO_PG_USER} /
-\code{VPRO_PG_PASSWORD} / \code{VPRO_PG_URL} for \code{"contributor"}, or
-\code{VPRO_PG_ADMIN_USER} / \code{VPRO_PG_ADMIN_PASSWORD} / \code{VPRO_PG_ADMIN_URL} for
-\code{"custodian"}, \code{source = "env"}).
-\item Fallback \code{file.path(config_dir, "becmaster.env")} (\code{source = "becmaster.env"}).
-}
+Connects either through your VPro cloud account over HTTPS (\code{mode = "cloud"},
+requiring no direct PostgreSQL driver or \code{becmaster.env} setup) or directly
+to PostgreSQL (\code{mode = "pg"}).
 }
 \details{
-Passwords and connection URLs are never stored on the returned
-\code{vpro_pg_conn} handle and are scrubbed from any connection errors.
+With the default \code{mode = "auto"}, \code{vpro_master_connect()} uses VPro cloud
+account transport whenever \code{server} is specified, \code{VPRO_AUTH_ACCESS_TOKEN}
+is set, a saved R session (\code{r_auth_session.json} from \code{\link[=vpro_login]{vpro_login()}}) exists,
+or an unexpired read-only VPro Desktop access token is available (unless
+explicit direct PostgreSQL connection arguments such as \code{host}, \code{user}, or
+\code{url} are supplied). Otherwise it falls back to direct PostgreSQL using
+explicit arguments, \verb{VPRO_PG_*} environment variables, or
+\code{file.path(config_dir, "becmaster.env")}.
+
+Passwords, tokens, and connection URLs are never stored on the returned
+\code{vpro_pg_conn} handle and are redacted from all error messages.
+}
+\seealso{
+\code{\link[=vpro_login]{vpro_login()}}, \code{\link[=vpro_auth_status]{vpro_auth_status()}}, \code{\link[=vpro_master_status]{vpro_master_status()}},
+\code{\link[=vpro_master_disconnect]{vpro_master_disconnect()}}
 }

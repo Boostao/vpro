@@ -35,8 +35,10 @@ Imports:
     tibble,
     yaml
 Suggests:
+    askpass,
     climr,
     cluster,
+    curl,
     duckdb,
     ggplot2,
     indicspecies,
@@ -93,6 +95,8 @@ Collate:
     'cloud_pg_specs.R'
     'cloud_pg_ddl.R'
     'cloud_pg_canon.R'
+    'cloud_auth.R'
+    'cloud_http_client.R'
     'cloud_pg_connect.R'
     'cloud_pg_bootstrap.R'
     'cloud_master_helpers.R'

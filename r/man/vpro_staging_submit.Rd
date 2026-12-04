@@ -2,7 +2,7 @@
 % Please edit documentation in R/cloud_staging_submit.R
 \name{vpro_staging_submit}
 \alias{vpro_staging_submit}
-\title{Submit a local \code{VP08} project to PostgreSQL \code{BECMaster} staging}
+\title{Submit a local \code{VP08} project to \code{BECMaster} staging}
 \usage{
 vpro_staging_submit(
   pg,

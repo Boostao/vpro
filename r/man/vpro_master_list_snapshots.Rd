@@ -2,7 +2,7 @@
 % Please edit documentation in R/cloud_snapshot_publish.R
 \name{vpro_master_list_snapshots}
 \alias{vpro_master_list_snapshots}
-\title{List published \code{BECMaster} snapshots from PostgreSQL}
+\title{List published \code{BECMaster} snapshots}
 \usage{
 vpro_master_list_snapshots(pg, limit = 100L)
 }

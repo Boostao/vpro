@@ -2,7 +2,7 @@
 % Please edit documentation in R/cloud_master_query.R
 \name{vpro_master_veg}
 \alias{vpro_master_veg}
-\title{Query tidy vegetation records from PostgreSQL \code{BECMaster} with lump and strata synthesis}
+\title{Query tidy vegetation records from \code{BECMaster} with lump and strata synthesis}
 \usage{
 vpro_master_veg(
   pg,
@@ -63,11 +63,11 @@ full-table query when no filter or \code{limit} is supplied.}
 A tibble matching \code{\link[=vpro_veg]{vpro_veg()}} column names and types identically.
 }
 \description{
-Pushes plot filtering down to PostgreSQL on \code{becmaster.env} +
-\code{becmaster.admin}, extracts matching \code{becmaster.veg} rows, and runs the exact
-\code{\link[=vpro_veg]{vpro_veg()}} phytosociological pipeline: VPro single-precision cover rounding,
-duplicate \verb{(PlotNumber, Species)} \code{max} deduplication, pre-lump effective
-stratum synthesis (\code{TotalA}/\code{TotalB} fallback), optional taxonomic lumping
-with VPro's \verb{99\%} per-layer cap (\code{pmin(sum, 99)}), optional \verb{BCPlantTaxonomy v19} synonym resolution (\code{standards.usys_all_specs} with bundled \code{VLists.db}
-fallback), and \code{total} / \code{abcd} / \code{lifeform} / \code{raw} aggregation.
+Pushes plot filtering down to \code{BECMaster}, extracts matching \code{becmaster.veg}
+rows, and runs the exact \code{\link[=vpro_veg]{vpro_veg()}} phytosociological pipeline: VPro
+single-precision cover rounding, duplicate \verb{(PlotNumber, Species)} \code{max}
+deduplication, pre-lump effective stratum synthesis (\code{TotalA}/\code{TotalB}
+fallback), optional taxonomic lumping with VPro's \verb{99\%} per-layer cap
+(\code{pmin(sum, 99)}), optional \verb{BCPlantTaxonomy v19} synonym resolution, and
+\code{total} / \code{abcd} / \code{lifeform} / \code{raw} aggregation.
 }

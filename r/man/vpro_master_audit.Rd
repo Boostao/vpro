@@ -2,7 +2,7 @@
 % Please edit documentation in R/cloud_master_workspace.R
 \name{vpro_master_audit}
 \alias{vpro_master_audit}
-\title{Query hash-chained audit records from PostgreSQL \code{becmaster.audit}}
+\title{Query hash-chained audit records from \code{becmaster.audit}}
 \usage{
 vpro_master_audit(
   pg,

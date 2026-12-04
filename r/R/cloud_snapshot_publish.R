@@ -17,7 +17,7 @@ vpro_write_snapshot_csv_bundle <- function(ws, snapshot_tag, out_dir_abs, proven
     .vpro_sensitive_species_codes(
       vlists_path = ws$vlists_path,
       extra_codes = attr(ws, "cloud_sensitive_codes"),
-      require_populated = TRUE
+      require_populated = !isTRUE(attr(ws, "cloud_server_redacted"))
     )
   } else {
     character(0L)
@@ -212,7 +212,7 @@ vpro_write_snapshot_csv_bundle <- function(ws, snapshot_tag, out_dir_abs, proven
       class = c("vpro_error_cloud", "vpro_error")
     )
   }
-  if (isTRUE(redact_sensitive)) {
+  if (isTRUE(redact_sensitive) && !vpro_is_cloud_conn(pg)) {
     .vpro_sensitive_species_codes(pg = pg, require_populated = TRUE)
   }
   if (!dir.exists(out_dir_abs)) {
@@ -341,15 +341,159 @@ vpro_write_snapshot_csv_bundle <- function(ws, snapshot_tag, out_dir_abs, proven
   do.call(rbind, art_rows)
 }
 
+.vpro_master_publish_snapshot_cloud <- function(
+  pg,
+  cfg,
+  snap_proj_name,
+  is_full,
+  zones,
+  subzones,
+  project_ids,
+  plots,
+  bbox,
+  compress,
+  overwrite,
+  redact_sensitive
+) {
+  tag <- cfg$tag
+  notes_clean <- cfg$notes_clean
+  req_formats <- cfg$req_formats
+
+  zones_clean <- vpro_pg_clean_tokens(zones, "zones")
+  snap_req <- list(
+    snapshotTag = tag,
+    includeSensitiveCoordinates = !isTRUE(redact_sensitive)
+  )
+  if (!is.na(notes_clean)) snap_req$notes <- notes_clean
+  if (length(zones_clean) > 0L) snap_req$zoneFilter <- paste(zones_clean, collapse = ",")
+
+  snap_rec <- vpro_cloud_request_auth(
+    pg = pg,
+    method = "POST",
+    path = "/api/cloud/v1/snapshots",
+    body = snap_req,
+    accept_status = c(200L, 201L),
+    action = "Publish BECMaster cloud snapshot",
+    simplify_vector = TRUE
+  )
+
+  want_sqlite <- "sqlite" %in% req_formats
+  if (!want_sqlite) {
+    stage_dir <- tempfile(pattern = "vpro-snap-stage-")
+    dir.create(stage_dir, recursive = TRUE, showWarnings = FALSE)
+    on.exit(unlink(stage_dir, recursive = TRUE, force = TRUE), add = TRUE)
+    stage_sqlite_path <- file.path(stage_dir, paste0(snap_proj_name, ".db"))
+  } else {
+    stage_sqlite_path <- cfg$sqlite_dest
+  }
+
+  pull_res <- vpro_master_pull_impl(
+    pg = pg,
+    dest_path = stage_sqlite_path,
+    project_name = snap_proj_name,
+    zones = zones,
+    subzones = subzones,
+    project_ids = project_ids,
+    plots = plots,
+    bbox = bbox,
+    overwrite = if (want_sqlite) overwrite else TRUE,
+    allow_full = is_full,
+    log_download = TRUE,
+    allow_reserved_name = TRUE,
+    redact_sensitive = isTRUE(redact_sensitive)
+  )
+
+  ws_snap <- pull_res$workspace
+  plot_count <- if (!is.null(snap_rec$plotCount)) as.integer(snap_rec$plotCount[[1L]]) else as.integer(pull_res$plot_count)
+  veg_count <- if (!is.null(snap_rec$vegCount)) as.integer(snap_rec$vegCount[[1L]]) else as.integer(pull_res$veg_count)
+  bec_version <- vpro_auth_scalar_chr(
+    snap_rec$becVersion,
+    if (!is.null(pull_res$snapshot_meta$bec_version)) pull_res$snapshot_meta$bec_version else .vpro_default_bec_version
+  )
+  taxonomy_version <- vpro_auth_scalar_chr(
+    snap_rec$taxonomyVersion,
+    if (!is.null(pull_res$snapshot_meta$taxonomy_version)) pull_res$snapshot_meta$taxonomy_version else .vpro_default_taxonomy_version
+  )
+  tail_audit_hash <- if (!is.null(pull_res$snapshot_meta$tail_audit_hash)) {
+    pull_res$snapshot_meta$tail_audit_hash
+  } else {
+    .vpro_genesis_audit_hash
+  }
+  created_at_iso <- vpro_auth_scalar_chr(snap_rec$createdAt, format(Sys.time(), "%Y-%m-%dT%H:%M:%SZ", tz = "UTC"))
+  created_by_str <- vpro_auth_scalar_chr(
+    snap_rec$createdBy,
+    if (!is.na(pg$email) && nzchar(pg$email)) pg$email else "VProCustodian"
+  )
+
+  prov_meta <- list(
+    snapshot_tag = tag,
+    created_at = created_at_iso,
+    created_by = created_by_str,
+    plot_count = plot_count,
+    veg_count = veg_count,
+    bec_version = bec_version,
+    taxonomy_version = taxonomy_version,
+    tail_audit_hash = tail_audit_hash,
+    notes = notes_clean
+  )
+
+  artifacts_tbl <- .vpro_snap_write_format_artifacts(
+    req_formats = req_formats,
+    ws_snap = ws_snap,
+    pull_res = pull_res,
+    tag = tag,
+    out_dir_abs = cfg$out_dir_abs,
+    rds_dest = cfg$rds_dest,
+    gpkg_dest = cfg$gpkg_dest,
+    prov_meta = prov_meta,
+    compress = compress,
+    overwrite = overwrite,
+    redact_sensitive = redact_sensitive
+  )
+
+  manifest_sha <- vpro_auth_scalar_chr(snap_rec$manifestSha256, "")
+  if (!nzchar(manifest_sha)) {
+    ord_fmt <- order(artifacts_tbl$format, method = "radix")
+    art_sig <- paste(
+      paste0(artifacts_tbl$format[ord_fmt], ":", tolower(artifacts_tbl$sha256[ord_fmt])),
+      collapse = ","
+    )
+    manifest_payload <- sprintf(
+      "%s|%d|%d|%s|%s|%s|%s",
+      tag,
+      plot_count,
+      veg_count,
+      bec_version,
+      taxonomy_version,
+      tail_audit_hash,
+      art_sig
+    )
+    manifest_sha <- tolower(vpro_sha256_utf8(manifest_payload)[[1L]])
+  }
+
+  list(
+    snapshot_tag = tag,
+    created_at = created_at_iso,
+    created_by = created_by_str,
+    plot_count = plot_count,
+    veg_count = veg_count,
+    bec_version = bec_version,
+    taxonomy_version = taxonomy_version,
+    manifest_sha256 = tolower(manifest_sha),
+    notes = vpro_auth_scalar_chr(snap_rec$notes, notes_clean),
+    artifacts = artifacts_tbl
+  )
+}
+
 #' Publish a custodian `BECMaster` snapshot and multi-format release artifacts
 #'
-#' Requires a custodian PostgreSQL connection (`pg$role == "custodian"`).
+#' Requires a custodian connection (`pg$role == "custodian"`).
 #' Pulls a snapshot-consistent release from `becmaster.*`, writes the
 #' requested release artifacts (`"rds"`, `"sqlite"`, `"gpkg"` in `EPSG:3005`,
 #' and/or `"csv"` directory + `.tar.gz` bundle) into `out_dir`, computes a
 #' deterministic SHA-256 manifest digest across artifact hashes, counts, and
-#' active standards versions, and upserts the release record into
-#' `becmaster.snapshots` matching VPro Desktop.
+#' active standards versions, and records the release in `becmaster.snapshots`
+#' matching VPro Desktop.
 #'
 #' @param pg A custodian `vpro_pg_conn` connection (`role == "custodian"`).
 #' @param snapshot_tag Snapshot release identifier (`1..80` ASCII characters
@@ -422,6 +566,23 @@ vpro_master_publish_snapshot <- function(
     length(vpro_pg_clean_tokens(project_ids, "project_ids")) == 0L &&
     length(vpro_pg_clean_tokens(plots, "plots")) == 0L &&
     is.null(bbox)
+
+  if (vpro_is_cloud_conn(pg)) {
+    return(.vpro_master_publish_snapshot_cloud(
+      pg = pg,
+      cfg = cfg,
+      snap_proj_name = snap_proj_name,
+      is_full = is_full,
+      zones = zones,
+      subzones = subzones,
+      project_ids = project_ids,
+      plots = plots,
+      bbox = bbox,
+      compress = compress,
+      overwrite = overwrite,
+      redact_sensitive = redact_sensitive
+    ))
+  }
 
   want_sqlite <- "sqlite" %in% req_formats
   if (!want_sqlite) {
@@ -585,7 +746,57 @@ vpro_master_publish_snapshot <- function(
   )
 }
 
-#' List published `BECMaster` snapshots from PostgreSQL
+.vpro_master_list_snapshots_cloud <- function(pg, limit_int) {
+  resp <- vpro_cloud_request_auth(
+    pg = pg,
+    method = "GET",
+    path = "/api/cloud/v1/snapshots",
+    query = list(limit = limit_int),
+    action = "List BECMaster cloud snapshots",
+    simplify_vector = FALSE
+  )
+  snaps <- if (is.list(resp$snapshots)) resp$snapshots else list()
+  if (length(snaps) == 0L) {
+    return(tibble::tibble(
+      snapshot_tag = character(),
+      created_at = as.POSIXct(character(), tz = "UTC"),
+      created_by = character(),
+      plot_count = integer(),
+      veg_count = integer(),
+      bec_version = character(),
+      taxonomy_version = character(),
+      manifest_sha256 = character(),
+      notes = character()
+    ))
+  }
+  get_c <- function(it, k) vpro_auth_scalar_chr(it[[k]], NA_character_)
+  get_d <- function(it, k) {
+    v <- it[[k]]
+    if (is.null(v) || length(v) == 0L || is.na(v[[1L]])) NA_real_ else suppressWarnings(as.double(v[[1L]]))
+  }
+  veg_dbl <- vapply(snaps, get_d, numeric(1L), "vegCount")
+  veg_col <- if (all(is.na(veg_dbl) | abs(veg_dbl) <= .Machine$integer.max)) {
+    as.integer(veg_dbl)
+  } else {
+    veg_dbl
+  }
+  ts_chr <- vapply(snaps, get_c, character(1L), "createdAt")
+  ts_vec <- do.call(c, lapply(ts_chr, vpro_parse_iso8601_utc))
+
+  tibble::tibble(
+    snapshot_tag = vapply(snaps, get_c, character(1L), "snapshotTag"),
+    created_at = ts_vec,
+    created_by = vapply(snaps, get_c, character(1L), "createdBy"),
+    plot_count = as.integer(vapply(snaps, get_d, numeric(1L), "plotCount")),
+    veg_count = veg_col,
+    bec_version = vapply(snaps, get_c, character(1L), "becVersion"),
+    taxonomy_version = vapply(snaps, get_c, character(1L), "taxonomyVersion"),
+    manifest_sha256 = vapply(snaps, get_c, character(1L), "manifestSha256"),
+    notes = vapply(snaps, get_c, character(1L), "notes")
+  )
+}
+
+#' List published `BECMaster` snapshots
 #'
 #' Queries `becmaster.snapshots` ordered newest-first (`created_at DESC`) and
 #' returns a tidy tibble matching `ListBECMasterSnapshots` in `vpro`.
@@ -601,6 +812,9 @@ vpro_master_publish_snapshot <- function(
 vpro_master_list_snapshots <- function(pg, limit = 100L) {
   vpro_assert_pg_conn(pg, require_custodian = FALSE)
   limit_int <- vpro_pg_validate_limit(limit, allow_null = FALSE)
+  if (vpro_is_cloud_conn(pg)) {
+    return(.vpro_master_list_snapshots_cloud(pg, limit_int))
+  }
 
   sql <- paste(
     "SELECT",

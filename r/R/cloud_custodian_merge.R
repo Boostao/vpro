@@ -667,6 +667,94 @@
   )
 }
 
+.vpro_staging_merge_cloud <- function(
+  pg,
+  sub_id,
+  default_resolution,
+  plot_res,
+  field_res,
+  expected_clean,
+  rev_notes_clean,
+  actor_clean,
+  base_info = NULL
+) {
+  req_obj <- list(
+    submissionId = sub_id,
+    defaultConflictResolution = default_resolution
+  )
+  if (!is.na(expected_clean)) req_obj$expectedPreviewDigest <- expected_clean
+  if (length(plot_res) > 0L) req_obj$plotResolutions <- as.list(plot_res)
+  if (length(field_res) > 0L) req_obj$fieldResolutions <- as.list(field_res)
+  if (!is.na(rev_notes_clean)) req_obj$reviewerNotes <- rev_notes_clean
+  if (!is.na(actor_clean)) req_obj$actor <- actor_clean
+  if (!is.null(base_info)) req_obj$baseProject <- base_info$project
+
+  path <- paste0("/api/cloud/v1/staging/submissions/", sub_id, "/merge")
+  if (is.null(base_info)) {
+    resp <- vpro_cloud_request_auth(
+      pg = pg,
+      method = "POST",
+      path = path,
+      body = req_obj,
+      timeout = max(120, if (!is.null(pg$timeout)) pg$timeout else 120),
+      action = "Execute cloud staging-to-BECMaster merge",
+      simplify_vector = TRUE
+    )
+  } else {
+    snap <- vpro_create_wal_consistent_snapshot(base_info$path)
+    on.exit(snap$cleanup(), add = TRUE)
+    tmp_gz <- tempfile(pattern = "vpro-merge-base-", fileext = ".db.gz")
+    on.exit(unlink(tmp_gz, force = TRUE), add = TRUE)
+    vpro_gzip_file_to(snap$path, tmp_gz)
+    meta_json <- as.character(jsonlite::toJSON(req_obj, auto_unbox = TRUE, null = "null"))
+    resp <- vpro_cloud_request_auth(
+      pg = pg,
+      method = "POST",
+      path = path,
+      multipart = list(
+        meta = list(value = meta_json, type = "application/json"),
+        baseDatabase = list(
+          path = tmp_gz,
+          type = "application/gzip",
+          filename = paste0(base_info$project, ".db.gz")
+        )
+      ),
+      timeout = max(120, if (!is.null(pg$timeout)) pg$timeout else 120),
+      action = "Execute cloud staging-to-BECMaster merge",
+      simplify_vector = TRUE
+    )
+  }
+
+  norm_ids <- function(v) {
+    if (is.null(v) || length(v) == 0L) {
+      return(integer(0L))
+    }
+    nums <- suppressWarnings(as.double(unlist(v, use.names = FALSE)))
+    nums <- sort(nums[!is.na(nums) & is.finite(nums)])
+    if (length(nums) == 0L) {
+      return(integer(0L))
+    }
+    if (all(abs(nums) <= .Machine$integer.max)) as.integer(nums) else nums
+  }
+  int_or0 <- function(v) {
+    if (is.null(v) || length(v) == 0L || is.na(v[[1L]])) 0L else as.integer(v[[1L]])
+  }
+
+  list(
+    merge_tx_id = vpro_auth_scalar_chr(resp$mergeTxId, NA_character_),
+    submission_id = vpro_auth_scalar_chr(resp$submissionId, sub_id),
+    source_project = vpro_auth_scalar_chr(resp$sourceProject, ""),
+    added_plots = int_or0(resp$addedPlots),
+    updated_plots = int_or0(resp$updatedPlots),
+    skipped_plots = int_or0(resp$skippedPlots),
+    allocated_child_ids = norm_ids(resp$allocatedChildIds),
+    reserved_deleted_ids = norm_ids(resp$reservedDeletedIds),
+    audit_rows_written = int_or0(resp$auditRowsWritten),
+    tail_audit_hash = vpro_auth_scalar_chr(resp$tailAuditHash, .vpro_genesis_audit_hash),
+    merged_at = vpro_auth_scalar_chr(resp$mergedAt, format(Sys.time(), "%Y-%m-%dT%H:%M:%SZ", tz = "UTC"))
+  )
+}
+
 #' Execute a conflict-checked custodian merge from `staging` into `BECMaster`
 #'
 #' Locks the pending `staging.submissions` record inside a single
@@ -729,6 +817,21 @@ vpro_staging_merge <- function(
   actor_clean <- vpro_validate_optional_scalar_chr(actor, "actor")
 
   base_info <- vpro_resolve_sqlite_base_db(base_db, base_project)
+
+  if (vpro_is_cloud_conn(pg)) {
+    return(.vpro_staging_merge_cloud(
+      pg = pg,
+      sub_id = sub_id,
+      default_resolution = default_resolution,
+      plot_res = plot_res,
+      field_res = field_res,
+      expected_clean = expected_clean,
+      rev_notes_clean = rev_notes_clean,
+      actor_clean = actor_clean,
+      base_info = base_info
+    ))
+  }
+
   preloaded_base <- vpro_load_sqlite_base_tables(base_info)
 
   spec_cache <- stats::setNames(

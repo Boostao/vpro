@@ -220,6 +220,137 @@ vpro_build_pg_merge_preview_on_conn <- function(conn, sub_id, base_info = NULL, 
 
 # Public Custodian 3-Way Diff, Merge & Reject API ------------------------------
 
+.vpro_cloud_conflict_items_to_tbl <- function(items) {
+  if (is.null(items) || length(items) == 0L) {
+    return(tibble::tibble(
+      conflict_id = character(),
+      PlotNumber = character(),
+      table = character(),
+      key = character(),
+      field = character(),
+      base_val = character(),
+      source_val = character(),
+      target_val = character(),
+      kind = character(),
+      default_resolution = character(),
+      custodian_protected = logical()
+    ))
+  }
+  get_c <- function(it, k) {
+    v <- it[[k]]
+    if (is.null(v) || length(v) == 0L || is.na(v[[1L]])) NA_character_ else as.character(v[[1L]])
+  }
+  get_l <- function(it, k) {
+    v <- it[[k]]
+    !is.null(v) && length(v) > 0L && isTRUE(vpro_access_to_logical(v[[1L]]))
+  }
+  tibble::tibble(
+    conflict_id = vapply(items, get_c, character(1L), "conflictId"),
+    PlotNumber = vapply(items, get_c, character(1L), "plotNumber"),
+    table = vapply(items, get_c, character(1L), "table"),
+    key = vapply(items, get_c, character(1L), "key"),
+    field = vapply(items, get_c, character(1L), "field"),
+    base_val = vapply(items, get_c, character(1L), "baseVal"),
+    source_val = vapply(items, get_c, character(1L), "sourceVal"),
+    target_val = vapply(items, get_c, character(1L), "targetVal"),
+    kind = vapply(items, get_c, character(1L), "kind"),
+    default_resolution = vapply(items, get_c, character(1L), "defaultResolution"),
+    custodian_protected = vapply(items, get_l, logical(1L), "custodianProtected")
+  )
+}
+
+.vpro_staging_diff_cloud <- function(pg, sub_id, base_info = NULL) {
+  path <- paste0("/api/cloud/v1/staging/submissions/", sub_id, "/merge-preview")
+  if (is.null(base_info)) {
+    resp <- vpro_cloud_request_auth(
+      pg = pg,
+      method = "POST",
+      path = path,
+      body = stats::setNames(list(), character(0L)),
+      action = "Compute cloud 3-way merge preview",
+      simplify_vector = FALSE
+    )
+  } else {
+    snap <- vpro_create_wal_consistent_snapshot(base_info$path)
+    on.exit(snap$cleanup(), add = TRUE)
+    tmp_gz <- tempfile(pattern = "vpro-merge-base-", fileext = ".db.gz")
+    on.exit(unlink(tmp_gz, force = TRUE), add = TRUE)
+    vpro_gzip_file_to(snap$path, tmp_gz)
+    meta_json <- as.character(jsonlite::toJSON(list(baseProject = base_info$project), auto_unbox = TRUE))
+    resp <- vpro_cloud_request_auth(
+      pg = pg,
+      method = "POST",
+      path = path,
+      multipart = list(
+        meta = list(value = meta_json, type = "application/json"),
+        baseDatabase = list(
+          path = tmp_gz,
+          type = "application/gzip",
+          filename = paste0(base_info$project, ".db.gz")
+        )
+      ),
+      timeout = max(120, if (!is.null(pg$timeout)) pg$timeout else 120),
+      action = "Compute cloud 3-way merge preview",
+      simplify_vector = FALSE
+    )
+  }
+
+  plot_list <- if (is.list(resp$plots)) resp$plots else list()
+  plots_tbl <- if (length(plot_list) == 0L) {
+    tibble::tibble(PlotNumber = character(), category = character(), n_items = integer())
+  } else {
+    tibble::tibble(
+      PlotNumber = vapply(plot_list, function(p) vpro_auth_scalar_chr(p$plotNumber, ""), character(1L)),
+      category = vapply(plot_list, function(p) vpro_auth_scalar_chr(p$category, ""), character(1L)),
+      n_items = vapply(plot_list, function(p) if (is.list(p$items)) as.integer(length(p$items)) else 0L, integer(1L))
+    )
+  }
+
+  all_items <- list()
+  for (p in plot_list) {
+    if (is.list(p$items) && length(p$items) > 0L) {
+      all_items <- c(all_items, p$items)
+    }
+  }
+  conflicts_tbl <- .vpro_cloud_conflict_items_to_tbl(if (is.list(resp$conflicts)) resp$conflicts else list())
+  protected_tbl <- .vpro_cloud_conflict_items_to_tbl(
+    if (is.list(resp$custodianProtectedDiffs)) resp$custodianProtectedDiffs else list()
+  )
+  items_tbl <- if (length(all_items) > 0L) {
+    .vpro_cloud_conflict_items_to_tbl(all_items)
+  } else if (nrow(conflicts_tbl) > 0L || nrow(protected_tbl) > 0L) {
+    comb <- rbind(conflicts_tbl, protected_tbl)
+    comb[!duplicated(comb$conflict_id), , drop = FALSE]
+  } else {
+    .vpro_cloud_conflict_items_to_tbl(list())
+  }
+
+  int_or0 <- function(v) {
+    if (is.null(v) || length(v) == 0L || is.na(v[[1L]])) 0L else as.integer(v[[1L]])
+  }
+
+  structure(
+    list(
+      submission_id = vpro_auth_scalar_chr(resp$submissionId, sub_id),
+      source_project = vpro_auth_scalar_chr(resp$sourceProject, ""),
+      target_project = vpro_auth_scalar_chr(resp$targetProject, "BECMaster"),
+      base_db = if (!is.null(base_info)) base_info$path else vpro_auth_scalar_chr(resp$baseDbPath, ""),
+      base_project = if (!is.null(base_info)) base_info$project else vpro_auth_scalar_chr(resp$baseProject, ""),
+      preview_digest = vpro_auth_scalar_chr(resp$previewDigest, ""),
+      added_count = int_or0(resp$addedCount),
+      identical_count = int_or0(resp$identicalCount),
+      fast_forward_count = int_or0(resp$fastForwardCount),
+      conflict_count = int_or0(resp$conflictCount),
+      target_only_count = int_or0(resp$targetOnlyCount),
+      plots = plots_tbl,
+      items = items_tbl,
+      conflicts = conflicts_tbl,
+      custodian_protected_diffs = protected_tbl
+    ),
+    class = "vpro_merge_preview"
+  )
+}
+
 #' Compute a custodian 3-way merge preview between `staging` and `BECMaster`
 #'
 #' Compares all six plot-keyed `VP08` tables (`Env`, `Admin`, `Veg`, `Humus`,
@@ -251,6 +382,11 @@ vpro_staging_diff <- function(
   .vpro_register_sync_s3()
   sub_id <- vpro_validate_uuid_arg(submission_id, "submission_id")
   base_info <- vpro_resolve_sqlite_base_db(base_db, base_project)
+
+  if (vpro_is_cloud_conn(pg)) {
+    return(.vpro_staging_diff_cloud(pg = pg, sub_id = sub_id, base_info = base_info))
+  }
+
   base_tables <- vpro_load_sqlite_base_tables(base_info)
 
   res <- vpro_pg_exec_safe(

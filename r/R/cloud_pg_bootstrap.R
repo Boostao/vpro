@@ -1,11 +1,61 @@
 # PostgreSQL BECMaster Schema Bootstrap, Status Inspection & Role Grants -----
 
-#' Inspect PostgreSQL `BECMaster` server health, RBAC privileges, and counts
+.vpro_master_status_cloud <- function(pg) {
+  .vpro_register_pg_s3()
+  t0 <- proc.time()[["elapsed"]]
+  resp <- vpro_cloud_request_auth(
+    pg = pg,
+    method = "GET",
+    path = "/api/cloud/v1/status",
+    action = "Check VPro cloud status"
+  )
+  elapsed_ms <- max(1L, as.integer(round((proc.time()[["elapsed"]] - t0) * 1000)))
+  int_or0 <- function(v) {
+    if (is.null(v) || length(v) == 0L || is.na(v[[1L]])) return(0L)
+    num <- suppressWarnings(as.double(v[[1L]]))
+    if (is.na(num) || !is.finite(num)) 0L else if (abs(num) <= .Machine$integer.max) as.integer(num) else num
+  }
+  lat_val <- int_or0(resp$latencyMs)
+  if (identical(lat_val, 0L)) {
+    lat_val <- elapsed_ms
+  }
+
+  structure(
+    list(
+      connected = if (is.null(resp$connected)) TRUE else isTRUE(resp$connected),
+      role = tolower(vpro_auth_scalar_chr(resp$activeRoleMode, as.character(pg$role))),
+      config_source = vpro_auth_scalar_chr(resp$configSource, "vpro_account"),
+      dbname = vpro_auth_scalar_chr(resp$database, as.character(pg$dbname)),
+      sslmode = vpro_auth_scalar_chr(resp$sslMode, as.character(pg$sslmode)),
+      latency_ms = as.integer(lat_val),
+      server_version = vpro_auth_scalar_chr(resp$serverVersion, NA_character_),
+      postgis_version = vpro_auth_scalar_chr(resp$postgisVersion, NA_character_),
+      schemas_bootstrapped = isTRUE(resp$schemasBootstrapped),
+      can_read_master = isTRUE(resp$canReadMaster),
+      can_submit_staging = isTRUE(resp$canSubmitStaging),
+      can_merge_master = isTRUE(resp$canMergeMaster),
+      can_bootstrap_schema = isTRUE(resp$canBootstrapSchema),
+      becmaster_plots = int_or0(resp$becmasterPlotCount),
+      becmaster_veg = int_or0(resp$becmasterVegCount),
+      pending_submissions = int_or0(resp$pendingSubmissionCount),
+      snapshot_count = int_or0(resp$snapshotCount),
+      latest_snapshot_tag = vpro_auth_scalar_chr(resp$latestSnapshotTag, NA_character_),
+      standards_release = vpro_auth_scalar_chr(resp$activeStandardsRelease, NA_character_),
+      bec_version = vpro_auth_scalar_chr(resp$activeBecVersion, NA_character_),
+      taxonomy_version = vpro_auth_scalar_chr(resp$activeTaxonomyVersion, NA_character_),
+      vlists_sha256 = vpro_auth_scalar_chr(resp$activeVListsSha256, NA_character_),
+      checked_at = vpro_auth_scalar_chr(resp$checkedAt, format(Sys.time(), "%Y-%m-%dT%H:%M:%SZ", tz = "UTC"))
+    ),
+    class = "vpro_pg_status"
+  )
+}
+
+#' Inspect `BECMaster` cloud server health, role permissions, and counts
 #'
-#' Probes round-trip latency, PostgreSQL and PostGIS versions, `becmaster` /
-#' `staging` / `standards` schema bootstrap status, table-level RBAC
-#' capabilities, master plot and vegetation row counts, snapshot tags, active
-#' 2026 standards release metadata, and pending contributor submissions.
+#' Probes round-trip latency, database and spatial versions, schema bootstrap
+#' status, role capabilities, master plot and vegetation row counts, snapshot
+#' tags, active standards release metadata, and pending contributor submissions.
+#' Works across both VPro cloud account and direct PostgreSQL connections.
 #'
 #' @param pg An active `vpro_pg_conn` connection object.
 #' @return An S3 object of class `vpro_pg_status` with `print()` and
@@ -13,6 +63,9 @@
 #' @export
 vpro_master_status <- function(pg) {
   vpro_assert_pg_conn(pg)
+  if (vpro_is_cloud_conn(pg)) {
+    return(.vpro_master_status_cloud(pg))
+  }
   .vpro_register_pg_s3()
 
   t0 <- proc.time()[["elapsed"]]
@@ -400,6 +453,33 @@ as_tibble.vpro_pg_status <- function(x, ...) {
   list(role_grants_applied = TRUE, contributor_role_set = has_contrib_role)
 }
 
+.vpro_master_bootstrap_cloud <- function(pg) {
+  resp <- vpro_cloud_request_auth(
+    pg = pg,
+    method = "POST",
+    path = "/api/cloud/v1/admin/bootstrap",
+    body = stats::setNames(list(), character(0L)),
+    action = "Bootstrap BECMaster cloud schemas"
+  )
+  chr_vec <- function(v) {
+    if (is.null(v) || length(v) == 0L) character(0L) else as.character(unlist(v, use.names = FALSE))
+  }
+  list(
+    schema_version = if (is.null(resp$schemaVersion)) 1L else as.integer(resp$schemaVersion[[1L]]),
+    schemas_verified = chr_vec(resp$schemasVerified),
+    existing_schemas = character(0L),
+    created_schemas = character(0L),
+    existing_tables = character(0L),
+    created_tables = character(0L),
+    applied_migrations = chr_vec(resp$appliedMigrations),
+    postgis_enabled = isTRUE(resp$postgisEnabled),
+    pgcrypto_enabled = isTRUE(resp$pgcryptoEnabled),
+    role_grants_applied = isTRUE(resp$roleGrantsApplied),
+    contributor_role_set = isTRUE(resp$contributorRoleSet),
+    bootstrapped_at = vpro_auth_scalar_chr(resp$bootstrappedAt, format(Sys.time(), "%Y-%m-%dT%H:%M:%SZ", tz = "UTC"))
+  )
+}
+
 #' Bootstrap `becmaster`, `staging`, and `standards` PostgreSQL schemas
 #'
 #' Non-destructively inspects `information_schema.schemata` and
@@ -421,6 +501,9 @@ as_tibble.vpro_pg_status <- function(x, ...) {
 #' @export
 vpro_master_bootstrap <- function(pg, contributor_role = NULL, custodian_role = NULL) {
   vpro_assert_pg_conn(pg, require_custodian = TRUE)
+  if (vpro_is_cloud_conn(pg)) {
+    return(.vpro_master_bootstrap_cloud(pg))
+  }
 
   norm_role <- function(r, arg_nm) {
     if (is.null(r)) {
