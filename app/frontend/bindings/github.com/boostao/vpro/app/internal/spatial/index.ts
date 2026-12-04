@@ -15,6 +15,8 @@ export type {
     BECMasterPublicationOption,
     BGCMapSyncResult,
     BGCMapSyncStatus,
+    BGCTileCacheOpResult,
+    BGCTileCacheStatus,
     GoogleEarthDescriptionFields,
     GoogleEarthKMLExportOutcome,
     GoogleEarthKMLExportReview,

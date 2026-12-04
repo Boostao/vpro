@@ -204,6 +204,35 @@ export interface BGCMapSyncStatus {
     "warning"?: string;
 }
 
+/**
+ * BGCTileCacheOpResult summarizes a bounded offline BGC tile pre-cache run.
+ */
+export interface BGCTileCacheOpResult {
+    "downloaded": number;
+    "skippedCached": number;
+    "empty": number;
+    "failed": number;
+    "totalTiles": number;
+    "totalBytes": number;
+    "status": BGCTileCacheStatus;
+}
+
+/**
+ * BGCTileCacheStatus reports the current state of the local SQLite MBTiles BGC v13 tile cache.
+ */
+export interface BGCTileCacheStatus {
+    "available": boolean;
+    "cachePath": string;
+    "upstreamUrl": string;
+    "tileCount": number;
+    "emptyTileCount": number;
+    "minZoom": number;
+    "maxZoom": number;
+    "sizeBytes": number;
+    "updatedAt"?: string;
+    "overviewCached": boolean;
+}
+
 export interface GoogleEarthDescriptionFields {
     "contextId": string;
     "project": string;

@@ -3,6 +3,8 @@
 
 export type {
     ActivityRecordResult,
+    AuthUserRecord,
+    PasswordResetRequestResult,
     SessionSummary,
     SignInResult
 } from "./models.js";

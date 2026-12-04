@@ -2,6 +2,8 @@ import type { ExpressionSpecification, LayerSpecification, SourceSpecification, 
 import type {
   BGCMapSyncResult,
   BGCMapSyncStatus,
+  BGCTileCacheOpResult,
+  BGCTileCacheStatus,
   PMTilesManifest,
   SpatialWorkbenchPayload,
 } from '../../bindings/github.com/boostao/vpro/app';
@@ -584,28 +586,7 @@ export const BC_BGC_TILE_BOUNDS: [number, number, number, number] = [
 
 export const BGC_FEATURE_INSPECT_EVENT = 'vpro:bgc-feature-inspect';
 
-export interface BGCTileCacheStatus {
-  available: boolean;
-  cachePath: string;
-  upstreamUrl: string;
-  tileCount: number;
-  emptyTileCount: number;
-  minZoom: number;
-  maxZoom: number;
-  sizeBytes: number;
-  updatedAt?: string;
-  overviewCached: boolean;
-}
-
-export interface BGCTileCacheOpResult {
-  downloaded: number;
-  skippedCached: number;
-  empty: number;
-  failed: number;
-  totalTiles: number;
-  totalBytes: number;
-  status: BGCTileCacheStatus;
-}
+export type { BGCTileCacheStatus, BGCTileCacheOpResult };
 
 export interface BGCTileCachePort {
   getStatus(): Promise<BGCTileCacheStatus>;

@@ -1,14 +1,7 @@
 <script module lang="ts">
-  export interface AuthUserRecord {
-    id: string;
-    email: string;
-    displayName: string;
-    role: string;
-    disabled: boolean;
-    emailVerified: boolean;
-    createdAt: string;
-    lastLoginAt: string;
-  }
+  import type { AuthUserRecord } from '../../bindings/github.com/boostao/vpro/app/internal/auth/models';
+
+  export type { AuthUserRecord };
 
   export interface AuthUsersAdminPort {
     ListAuthUsers: (query: string) => Promise<AuthUserRecord[]>;
@@ -24,37 +17,24 @@
   import { formatError } from '../shared/readRequests';
   import { notifications } from '../shell/notificationService.svelte';
 
-  type RuntimeContextAuthAdminService = {
-    ListAuthUsers?: (query: string) => Promise<AuthUserRecord[]>;
-    UpdateAuthUserRole?: (userID: string, role: string) => Promise<AuthUserRecord>;
-    SetAuthUserDisabled?: (userID: string, disabled: boolean) => Promise<AuthUserRecord>;
-  };
-
-  function runtimeContextAdmin(): RuntimeContextAuthAdminService {
-    return ContextService as unknown as RuntimeContextAuthAdminService;
-  }
-
   const defaultAdminPort: AuthUsersAdminPort = {
-    ListAuthUsers: (query: string) => {
-      const fn = runtimeContextAdmin().ListAuthUsers;
-      if (typeof fn !== 'function') {
-        return Promise.reject(new Error('User directory management is not available in this build.'));
+    ListAuthUsers: async (query: string) => {
+      if (typeof ContextService.ListAuthUsers !== 'function') {
+        throw new Error('User directory management is not available in this build.');
       }
-      return fn(query);
+      return (await ContextService.ListAuthUsers(query)) ?? [];
     },
     UpdateAuthUserRole: (userID: string, role: string) => {
-      const fn = runtimeContextAdmin().UpdateAuthUserRole;
-      if (typeof fn !== 'function') {
+      if (typeof ContextService.UpdateAuthUserRole !== 'function') {
         return Promise.reject(new Error('Updating user roles is not available in this build.'));
       }
-      return fn(userID, role);
+      return ContextService.UpdateAuthUserRole(userID, role);
     },
     SetAuthUserDisabled: (userID: string, disabled: boolean) => {
-      const fn = runtimeContextAdmin().SetAuthUserDisabled;
-      if (typeof fn !== 'function') {
+      if (typeof ContextService.SetAuthUserDisabled !== 'function') {
         return Promise.reject(new Error('Updating account status is not available in this build.'));
       }
-      return fn(userID, disabled);
+      return ContextService.SetAuthUserDisabled(userID, disabled);
     },
   };
 

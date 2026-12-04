@@ -14,6 +14,28 @@ export interface ActivityRecordResult {
 }
 
 /**
+ * AuthUserRecord represents a VPro user account returned by /api/auth/* endpoints.
+ */
+export interface AuthUserRecord {
+    "id": string;
+    "email": string;
+    "displayName": string;
+    "role": string;
+    "disabled": boolean;
+    "emailVerified": boolean;
+    "createdAt": string;
+    "lastLoginAt": string;
+}
+
+/**
+ * PasswordResetRequestResult is returned by RequestPasswordReset (/api/auth/forgot-password).
+ */
+export interface PasswordResetRequestResult {
+    "ok": boolean;
+    "message": string;
+}
+
+/**
  * SessionSummary is the secret-free session view returned to Wails/UI and vprocore.
  */
 export interface SessionSummary {
@@ -26,15 +48,19 @@ export interface SessionSummary {
     "rawRoles": string[] | null;
     "identityProvider": string;
     "issuer": string;
+    "authServerUrl": string;
     "signedInAt": string;
     "verifiedAt": string;
     "tokenExpiresAt": string;
     "offlineMode": boolean;
     "oidcConfigured": boolean;
+    "accountAuthConfigured": boolean;
     "devFallbackAvailable": boolean;
     "isDevEvaluation": boolean;
     "canEditWorkingProjects": boolean;
+    "canPushToStaging": boolean;
     "canEditBecMaster": boolean;
+    "canManageUsers": boolean;
 }
 
 /**

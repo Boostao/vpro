@@ -135,6 +135,10 @@ export type BGCMapSyncResult = spatial$0.BGCMapSyncResult;
 
 export type BGCMapSyncStatus = spatial$0.BGCMapSyncStatus;
 
+export type BGCTileCacheOpResult = spatial$0.BGCTileCacheOpResult;
+
+export type BGCTileCacheStatus = spatial$0.BGCTileCacheStatus;
+
 export type ClimateEdatopicRequest = rsidecar$0.ClimateEdatopicRequest;
 
 export type ClimateEdatopicResult = rsidecar$0.ClimateEdatopicResult;

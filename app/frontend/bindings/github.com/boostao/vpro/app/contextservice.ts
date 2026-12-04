@@ -97,6 +97,13 @@ export function ConfigureCloudSyncSession(req: cloudsync$0.SessionConfigRequest)
     return $Call.ByID(3560268208, req);
 }
 
+/**
+ * ConfirmPasswordReset completes a password reset using the emailed 8-character code and signs in.
+ */
+export function ConfirmPasswordReset(email: string, code: string, newPassword: string): $CancellablePromise<auth$0.SessionSummary> {
+    return $Call.ByID(2852353338, email, code, newPassword);
+}
+
 export function CreateBECMasterSnapshot(contextID: string, req: cloudsync$0.CreateSnapshotRequest): $CancellablePromise<cloudsync$0.SnapshotRecord> {
     return $Call.ByID(3978276606, contextID, req);
 }
@@ -194,7 +201,7 @@ export function ExportSplinterProject(contextID: string, req: projectops$0.Expor
 }
 
 /**
- * GetAuthSession returns the current cached/refreshed BC Gov OIDC (or dev evaluation) session summary.
+ * GetAuthSession returns the current cached/refreshed VPro account, OIDC, or dev evaluation session summary.
  */
 export function GetAuthSession(): $CancellablePromise<auth$0.SessionSummary> {
     return $Call.ByID(3925232228);
@@ -325,6 +332,13 @@ export function ListAuditEntries(contextID: string, plot: string): $CancellableP
 
 export function ListAuditReadEntries(contextID: string, plot: string): $CancellablePromise<vprocore$0.OrdinaryAuditReadEntry[] | null> {
     return $Call.ByID(218608203, contextID, plot);
+}
+
+/**
+ * ListAuthUsers returns VPro user accounts matching query (Custodian / Direct Edit & Admin only).
+ */
+export function ListAuthUsers(query: string): $CancellablePromise<auth$0.AuthUserRecord[] | null> {
+    return $Call.ByID(4092093128, query);
 }
 
 export function ListBECMasterDownloadLog(limit: number): $CancellablePromise<cloudsync$0.DownloadLogEntry[] | null> {
@@ -497,8 +511,23 @@ export function RecordAppActivity(eventKind: string, datasetName: string, plotCo
     return $Call.ByID(241871643, eventKind, datasetName, plotCount);
 }
 
+/**
+ * RegisterAccount creates a new VPro account on the central auth server, persists the verified
+ * offline-capable Ed25519 session, and unlocks editing for local working projects.
+ */
+export function RegisterAccount(email: string, displayName: string, password: string): $CancellablePromise<auth$0.SessionSummary> {
+    return $Call.ByID(2057140330, email, displayName, password);
+}
+
 export function RejectStagingSubmission(req: cloudsync$0.RejectSubmissionRequest): $CancellablePromise<cloudsync$0.StagingSubmissionSummary> {
     return $Call.ByID(1066255522, req);
+}
+
+/**
+ * RequestPasswordReset requests an 8-character password reset code for a VPro account email.
+ */
+export function RequestPasswordReset(email: string): $CancellablePromise<auth$0.PasswordResetRequestResult> {
+    return $Call.ByID(1049165917, email);
 }
 
 export function RequireSelectedListReportScope(contextID: string): $CancellablePromise<void> {
@@ -677,6 +706,13 @@ export function SetAuditRestoreSelection(contextID: string, plot: string, rowIDs
     return $Call.ByID(2095651677, contextID, plot, rowIDs);
 }
 
+/**
+ * SetAuthUserDisabled enables or disables a VPro account (Custodian / Direct Edit & Admin only).
+ */
+export function SetAuthUserDisabled(userID: string, disabled: boolean): $CancellablePromise<auth$0.AuthUserRecord> {
+    return $Call.ByID(812370583, userID, disabled);
+}
+
 export function SetPlotProfileEditing(p1: string, p2: $models.PlotProfileWriteRequest): $CancellablePromise<$models.ProjectState> {
     return $Call.ByID(1839630602, p1, p2);
 }
@@ -691,6 +727,14 @@ export function SetSpreadsheetAppPreference(contextID: string, pref: $models.Spr
 
 export function SetUserName(contextID: string, user: string): $CancellablePromise<$models.UserAccreditation> {
     return $Call.ByID(3552813818, contextID, user);
+}
+
+/**
+ * SignInWithPassword signs in to an existing VPro account on the central auth server and persists
+ * the verified offline-capable Ed25519 session.
+ */
+export function SignInWithPassword(email: string, password: string): $CancellablePromise<auth$0.SessionSummary> {
+    return $Call.ByID(403450529, email, password);
 }
 
 /**
@@ -730,6 +774,13 @@ export function UnattachWorkspaceResource(contextID: string, req: $models.Unatta
 
 export function UndoCreateSIVIPlot(contextID: string, req: sivi$0.UndoCreateSIVIPlotRequest): $CancellablePromise<sivi$0.UndoCreateSIVIPlotResult> {
     return $Call.ByID(3397446566, contextID, req);
+}
+
+/**
+ * UpdateAuthUserRole changes a VPro account's role (Custodian / Direct Edit & Admin only).
+ */
+export function UpdateAuthUserRole(userID: string, role: string): $CancellablePromise<auth$0.AuthUserRecord> {
+    return $Call.ByID(260239150, userID, role);
 }
 
 export function UpdateCollectedRecords(contextID: string, plot: string, updates: vprocore$0.CollectedRecordUpdate[] | null): $CancellablePromise<void> {

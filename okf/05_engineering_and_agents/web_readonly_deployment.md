@@ -2,12 +2,12 @@
 title: "Read-Only Web Server & Snapshot Deployment Runbook"
 status: active
 type: runbook
-verified_at: "2026-12-01"
+verified_at: "2026-12-03"
 ---
 
 # Read-Only Web Server & Snapshot Deployment Runbook (`vpro-web` & `vpro-snapshot`)
 
-> **Navigation:** [Master Index](../index.md) | **Engineering & Agents:** [Desktop App Engineering](./desktop_app_engineering.md) · [R SDK Engineering](./r_sdk_engineering.md) · `Web Read-Only Deployment` | **Related:** [System Architecture](../02_present_state/system_architecture.md) · [Decisions & Gaps (`D-14` · `D-15`)](../04_evidence_and_sources/decisions_and_gaps.md)
+> **Navigation:** [Master Index](../index.md) | **Engineering & Agents:** [Desktop App Engineering](./desktop_app_engineering.md) · [R SDK Engineering](./r_sdk_engineering.md) · `Web Read-Only Deployment` | **Related:** [System Architecture](../02_present_state/system_architecture.md) · [Decisions & Gaps (`D-14` · `D-15` · `D-17`)](../04_evidence_and_sources/decisions_and_gaps.md)
 
 ---
 
@@ -21,7 +21,7 @@ flowchart TB
     Caddy["Caddy 2 Reverse Proxy (vpro-caddy)<br/>Ports 80, 443 TCP+UDP (HTTP/1.1, H2, H3 QUIC)<br/>Auto Let's Encrypt TLS · zstd/gzip · /internal/* -> 404"]
 
     subgraph Web["vpro-web Container (UID 10001:10001 · read_only rootfs · cap_drop ALL)"]
-        HTTP["Public HTTP :8080<br/>Map-First Embedded Svelte 5 SPA · /api/meta · /api/becmaster/*<br/>/api/rpc/* (306 RO methods) · /api/downloads/* · /pmtiles/* · /maps/* · /healthz · /readyz"]
+        HTTP["Public HTTP :8080<br/>Map-First Embedded Svelte 5 SPA · /api/meta · /api/becmaster/*<br/>Optional /api/auth/* · /api/rpc/* (306 RO methods) · /api/downloads/* · /pmtiles/* · /maps/* · /healthz · /readyz"]
         INT["Loopback Control 127.0.0.1:9090<br/>POST /internal/reload · GET /internal/stats"]
         POOL["ReadOnlyContextPool (mode=ro&immutable=1)<br/>Keyed by (DatasetID, SU, Hierarchy) · Bounded LRU Cache"]
         SEM["Worker Semaphores (503 + Retry-After: 5)<br/>Exports (default 3, 120s) · R Sidecar (default 2, 180s)"]
@@ -55,7 +55,8 @@ flowchart TB
   - `GET /api/becmaster/filter-options` — returns distinct BGC Zones/Subzones, Forest Regions, ProjectIDs, publication flags, quality tiers, and survey year bounds for the active snapshot.
   - `POST /api/becmaster/filter` — evaluates Region / Project / Bounding Box / All modes plus BGC, year, successional status, structural stage, publication, Site/Veg/Soil quality, and location accuracy filters, returning live selected plot counts and map markers.
   - `POST /api/becmaster/download` — runs behind the export semaphore (`VPRO_WEB_EXPORT_CONCURRENCY`) to stream filtered subsets in 6 formats: **`vpro64`** (clean `journal_mode=DELETE` + `VACUUM` single-file `VP08` SQLite `.db` compatible with VPro 2.0 and VPro64 ODBC import), **`csv`** (ZIP), **`gpkg`** (OGC GeoPackage), **`rds`** (RData), **`turboveg`** (`XML` or `SQLite`), and **`kml`**.
-  - `GET /api/meta` — surfaces published snapshot provenance, standards stamps, Open Government Licence – British Columbia (`OGL-BC`) licence & citation text, and curated external BEC links (`BECweb`, `byBEC`, overridable via **`VPRO_WEB_EXTERNAL_LINKS_JSON`**).
+  - `GET /api/meta` — surfaces published snapshot provenance, standards stamps, Open Government Licence – British Columbia (`OGL-BC`) licence & citation text, `"authEnabled"` boolean, and curated external BEC links (`BECweb`, `byBEC`, overridable via **`VPRO_WEB_EXTERNAL_LINKS_JSON`**).
+- **Optional Central Account Auth Server (`app/internal/authserver`, `/api/auth/*`):** When `VPRO_AUTH_PG_DSN` is configured, `vpro-web` automatically applies the idempotent PostgreSQL `auth` schema (`auth.users`, `auth.refresh_tokens`, `auth.password_resets`, `auth.audit_log`) on startup and mounts `/api/auth/{public-key,register,login,refresh,logout,me,forgot-password,reset-password,admin/users*}` (`"authEnabled": true` in `/api/meta` and `/internal/stats`). Leaving `VPRO_AUTH_PG_DSN` empty preserves pure read-only snapshot startup (`"authEnabled": false`, zero PostgreSQL connection). Remote PostgreSQL hosts require TLS by default and unconditionally in `prod`; Argon2id hashing is concurrency-bounded (`MaxArgon2Concurrent = 2`, `GOMEMLIMIT` default `1400MiB`), Ed25519 JWTs support 365-day desktop offline verification, and Custodians manage user roles from either VPro Desktop or the Web Explorer topbar drawer (`D-17`).
 - **Strict 306-Method Read-Only RPC Allowlist:** Every `/api/rpc/<Service>/<Method>` call is gated against [`app/resources/web_rpc_allowlist.json`](../../app/resources/web_rpc_allowlist.json) (`306` methods across `12` services: `229` `rpc`, `50` `prefs`, `27` `download` — including all 6 `QuickRun*Workbook` web download handlers forcing `SavePreferences=false`, `OpenInSpreadsheet=false`, server-minted `DestinationPath`, and scrubbed response paths). Build-time verification (`node scripts/generate-web-rpc-map.mjs --check`) and startup bijection checks in [`app/cmd/vpro-web/rpc_router.go`](../../app/cmd/vpro-web/rpc_router.go) guarantee that zero mutation endpoints exist.
 - **Zero-Write / Zero-Audit Container Posture:** Container runs as non-root `10001:10001` with `read_only: true`, `cap_drop: [ALL]`, `no-new-privileges:true`, and `tmpfs` mounts for `/tmp` (`64 MiB`) and `/tmp/vpro-exports` (`512 MiB`, `noexec,nosuid`). Published SQLite databases have `0` rows in `<Project>_Audit` and open strictly with `mode=ro&immutable=1`. Session preferences stay in memory (`NewInMemoryDesktopConfig`) with zero server-side persistence.
 - **Two Container Image Flavors (`INCLUDE_R` Build Arg):**
@@ -173,7 +174,7 @@ All DigitalOcean, Cloudflare, Droplet bootstrap, GitHub Environment, and initial
 ### 3.3 Secrets Management Posture
 
 - **No DigitalOcean Droplet Secrets Manager:** DigitalOcean does not provide a standalone Droplet Secrets Manager service. Secrets are never baked into Git, container images, or Droplet user-data.
-- **Zero PostgreSQL Credentials on `vpro-web`:** The public `vpro-web` container operates strictly on pre-built, immutable SQLite snapshot bundles and holds **zero** `BECMaster` PostgreSQL credentials, API tokens, or write privileges.
+- **Zero `BECMaster` PostgreSQL Credentials on `vpro-web`:** The public `vpro-web` container serves ecological plots strictly from pre-built, immutable SQLite snapshot bundles and holds **zero** `BECMaster` PostgreSQL write privileges. When optional VPro Account authentication is enabled (`D-17`), `VPRO_AUTH_PG_DSN` must use a least-privilege role scoped **exclusively** to the isolated PostgreSQL `auth` schema (`VPRO_AUTH_SIGNING_KEY` and Resend/SMTP credentials live only in the host-side `0600`/`0640` `.env` file, never in Git or container images, and are redacted from all logs/errors).
 - **CI/CD Deployment Secrets in GitHub Environments (`dev` / `prod`):** `provision-all.sh` generates an ephemeral Ed25519 keypair in a temporary `0700` directory, authorizes only the public key on `deploy`, uploads the private key directly to GitHub Environment secret `DO_SSH_KEY` via stdin, and shreds/deletes the local private key on exit.
 - **Future Scheduled `BECMaster` Snapshot Extraction:** When automated PostgreSQL $\rightarrow$ `vpro-snapshot` builds are added later, store read-only PG extraction credentials either in a dedicated GitHub Actions Environment (for off-box runner builds) or in a root-only host file (`/etc/vpro/snapshot-pg.env`, `root:root`, `0600`, inside `/etc/vpro` `0700`) that is **never** bind-mounted into the `vpro-web` container.
 
@@ -346,15 +347,34 @@ Consistent with `app/internal/cloudsync` and [`D-12` / `D-14`](../04_evidence_an
 | `VPRO_WEB_CACHE_MAX_MB` | `256` | Bounded in-memory LRU preview/summary response cache budget (MiB) |
 | `VPRO_WEB_PMTILES_DIR` / `VPRO_WEB_PMTILES_CDN_BASE_URL` | `/pmtiles` / *(empty)* | Local read-only `PMTiles` directory or external CDN/Spaces base URL |
 | `VPRO_WEB_EXTERNAL_LINKS_JSON` | `BECweb` + `byBEC` | Optional JSON array `[{"label","url","description"}]` overriding curated external BEC links returned in `GET /api/meta` (strict `http`/`https` validation, unknown fields rejected) |
+| `VPRO_GOMEMLIMIT` | `1400MiB` | Soft Go runtime memory limit (`GOMEMLIMIT`) leaving headroom for Argon2id, `tmpfs` exports, and R workers inside `VPRO_MEM_LIMIT` |
 
-### 7.2 Placeholder Handoff Summary (Values to Replace at Provisioning)
+### 7.2 Optional Central Account Auth `VPRO_AUTH_*` Knobs (`app/internal/authserver` & `deploy/vpro-web/env.example`)
+
+Leave `VPRO_AUTH_PG_DSN` empty to run `vpro-web` without user accounts (`authEnabled: false`). When configured:
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `VPRO_AUTH_PG_DSN` | *(empty — disabled)* | PostgreSQL connection URI scoped to the `auth` schema (automatically bootstrapped idempotently on startup; remote hosts require TLS by default and unconditionally in `prod`) |
+| `VPRO_AUTH_ALLOW_INSECURE_PG_TLS` | `false` | Dev-only opt-in to bypass remote PostgreSQL TLS check when `VPRO_WEB_ENV=dev` (unconditionally rejected in `prod`) |
+| `VPRO_AUTH_SIGNING_KEY` | *(empty)* | Base64-encoded Ed25519 32-byte seed or 64-byte private key for JWT signing (required in `prod` unless `VPRO_AUTH_SIGNING_KEY_FILE` is set; dev falls back to an ephemeral key) |
+| `VPRO_AUTH_SIGNING_KEY_FILE` | *(empty)* | Optional filesystem path to load/persist the Ed25519 signing key (`0600` auto-created if missing) |
+| `VPRO_AUTH_BOOTSTRAP_ADMINS` | *(empty)* | Comma-separated emails auto-promoted to `custodian` (Direct Edit & Admin) on registration (case-insensitive) |
+| `VPRO_AUTH_MAILER` | `auto` | Password reset email transport: `auto` (Resend $\rightarrow$ SMTP $\rightarrow$ log), `resend`, `smtp`, or `log` (dev only) |
+| `VPRO_AUTH_ALLOW_LOG_MAILER` | `false` | Explicit opt-in required to permit `LogMailer` in `prod` (leave `false` in production so reset emails are delivered) |
+| `VPRO_AUTH_FROM_EMAIL` | `VPro Accounts <noreply@boostao.ca>` | Sender address for password reset code emails |
+| `VPRO_AUTH_RESEND_API_KEY` | *(empty)* | Resend HTTPS API key (`POST https://api.resend.com/emails`) |
+| `VPRO_AUTH_SMTP_HOST` / `VPRO_AUTH_SMTP_PORT` | *(empty)* / `587` | SMTP relay host and port (`587` STARTTLS or `465` implicit TLS) |
+| `VPRO_AUTH_SMTP_USER` / `VPRO_AUTH_SMTP_PASS` | *(empty)* | Optional SMTP authentication credentials (redacted from all logs/errors) |
+
+### 7.3 Placeholder Handoff Summary (Values to Replace at Provisioning)
 All checked-in deployment files use safe placeholder values so no real IP, domain, or secret is committed to Git. Before going live on DigitalOcean, replace:
 1. **Droplet `.env` (from [`deploy/vpro-web/env.example`](../../deploy/vpro-web/env.example)):** `VPRO_ENV` (`dev` | `prod`), `VPRO_DOMAIN` (`becmaster-dev.<domain>` / `becmaster.<domain>`), `VPRO_IMAGE` (pin immutable `web-v*` tag in `prod`), `VPRO_MEM_LIMIT` / `VPRO_CPUS`, and optional `VPRO_WEB_PMTILES_CDN_BASE_URL` / `VPRO_WEB_EXTERNAL_LINKS_JSON`.
 2. **DNS Records:** `A` (and optional `AAAA`) pointing `VPRO_DOMAIN` to the Droplet public IP before first Caddy start.
 3. **GitHub Environment Secrets (`dev` and `prod`):** `DO_HOST`, `DO_USER`, `DO_SSH_KEY`, plus optional `DO_DEPLOY_DIR` (`/srv/vpro/deploy`), `VPRO_HEALTHCHECK_URL`, and `DO_SSH_KNOWN_HOSTS`.
 4. **Initial Snapshot:** Build, verify (`vpro-snapshot verify`), transfer, and activate at least one bundle via `sync-snapshot.sh` so `/srv/vpro/data/current` exists before first `docker compose up -d`.
 
-### 7.3 Health, Readiness & Loopback Inspection Commands
+### 7.4 Health, Readiness & Loopback Inspection Commands
 ```bash
 # Public liveness, readiness, snapshot/standards/external-links metadata & BECMaster filter options
 curl -fsS https://<VPRO_DOMAIN>/healthz

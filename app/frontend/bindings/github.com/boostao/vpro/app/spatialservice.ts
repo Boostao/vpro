@@ -21,6 +21,10 @@ export function BatchAuditSpatialQA(contextID: string): $CancellablePromise<$mod
     return $Call.ByID(3788178792, contextID);
 }
 
+export function ClearBGCTileCache(): $CancellablePromise<$models.BGCTileCacheStatus> {
+    return $Call.ByID(1819441852);
+}
+
 export function ComputeBCGSMapSheet(lat: number, lon: number): $CancellablePromise<string> {
     return $Call.ByID(2692800350, lat, lon);
 }
@@ -51,6 +55,10 @@ export function GetBECMasterFilterOptions(contextID: string): $CancellablePromis
 
 export function GetBGCMapSyncStatus(): $CancellablePromise<$models.BGCMapSyncStatus> {
     return $Call.ByID(3231464468);
+}
+
+export function GetBGCTileCacheStatus(): $CancellablePromise<$models.BGCTileCacheStatus> {
+    return $Call.ByID(259832463);
 }
 
 export function GetCoordinateMode(): $CancellablePromise<$models.CoordinateMode> {
@@ -99,6 +107,14 @@ export function GetTwoPageGoogleEarthOptions(contextID: string, plot: string, fo
 
 export function GetTwoPageGoogleEarthReview(contextID: string, plot: string, form: string, requestJSON: string): $CancellablePromise<$models.TwoPageGoogleEarthReview | null> {
     return $Call.ByID(2579238665, contextID, plot, form, requestJSON);
+}
+
+export function PreCacheBGCArea(minLon: number, minLat: number, maxLon: number, maxLat: number, maxZoom: number): $CancellablePromise<$models.BGCTileCacheOpResult> {
+    return $Call.ByID(3640408333, minLon, minLat, maxLon, maxLat, maxZoom);
+}
+
+export function PreCacheBGCOverview(): $CancellablePromise<$models.BGCTileCacheOpResult> {
+    return $Call.ByID(1395052991);
 }
 
 export function ProjectNAD83LatLonToUTM(lat: number, lon: number): $CancellablePromise<$models.NAD83UTMProjection> {

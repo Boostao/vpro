@@ -60,6 +60,8 @@ export type {
     BECZone,
     BGCMapSyncResult,
     BGCMapSyncStatus,
+    BGCTileCacheOpResult,
+    BGCTileCacheStatus,
     ClimateEdatopicRequest,
     ClimateEdatopicResult,
     ClusteringRequest,
