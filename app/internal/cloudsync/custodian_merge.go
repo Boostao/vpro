@@ -60,6 +60,9 @@ func (m *Manager) ExecuteStagingToMasterMerge(ctx context.Context, req StagingMe
 	if err != nil {
 		return StagingMergeResult{}, err
 	}
+	if gw, ok := m.activeHTTPGateway(); ok {
+		return gw.ExecuteStagingToMasterMerge(ctx, req)
+	}
 	resolveChoice := buildCloudMergeChoiceResolver(req, defaultRes)
 
 	conn, creds, err := m.OpenDedicatedConn(ctx, RoleModeCustodian)

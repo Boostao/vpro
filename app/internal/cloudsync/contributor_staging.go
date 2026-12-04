@@ -631,6 +631,9 @@ func (m *Manager) SubmitProjectToStaging(
 	req SubmitStagingRequest,
 	validator ComplianceValidatorFunc,
 ) (SubmitStagingResult, error) {
+	if gw, ok := m.activeHTTPGateway(); ok {
+		return gw.SubmitProjectToStaging(ctx, s, contextID, req, validator)
+	}
 	if s == nil {
 		return SubmitStagingResult{}, errors.New("project context service is unavailable")
 	}

@@ -1782,3 +1782,193 @@ test('UX-CLOUD-006: subset Limit requires a regional filter or full checkout, an
   assert.ok(cutBtnMatch, 'Cut Dated Snapshot button must render');
   assert.equal(/\bdisabled(?:\s|=|$)/.test(cutBtnMatch[1]), false, '65-char snapshot tag must keep Cut Dated Snapshot button enabled');
 });
+
+test('VPro Account HTTPS Cloud Sync helpers, error mappings, JWT redaction, and probe bypass work cleanly', async () => {
+  const vproAccountStatus = {
+    configured: true,
+    configSource: 'vpro_account',
+    transportMode: 'vpro_account',
+    serverUrl: 'https://vpro.devl.boostao.ca/',
+    vproAccountRole: 'custodian',
+    envFileDetected: false,
+    activeRoleMode: 'custodian',
+    hasContributorCreds: false,
+    hasCustodianCreds: false,
+    sessionOverride: false,
+    port: 5432,
+    database: 'becmaster',
+    sslMode: 'require',
+  };
+
+  // 1. Transport mode detection and explicit Direct PG override precedence
+  assert.equal(cloudSync.isVProAccountCloudMode(vproAccountStatus), true);
+  assert.equal(cloudSync.isVProAccountCloudMode({ ...vproAccountStatus, transportMode: undefined }), true);
+  assert.equal(cloudSync.isVProAccountCloudMode({ ...vproAccountStatus, sessionOverride: true }), false);
+  assert.equal(
+    cloudSync.isVProAccountCloudMode({ ...vproAccountStatus, transportMode: 'direct_pg', configSource: 'becmaster.env' }),
+    false
+  );
+  assert.equal(cloudSync.isVProAccountCloudMode(null), false);
+
+  // 2. Server and role labels
+  assert.equal(cloudSync.formatCloudServerLabel('https://vpro.devl.boostao.ca/'), 'vpro.devl.boostao.ca');
+  assert.equal(cloudSync.formatCloudServerLabel('http://127.0.0.1:8080'), '127.0.0.1:8080');
+  assert.equal(cloudSync.formatCloudServerLabel(''), 'VPro Cloud');
+  assert.equal(cloudSync.formatCloudServerLabel(null), 'VPro Cloud');
+
+  assert.equal(cloudSync.formatCloudRoleLabel('contributor', 'viewer', true), 'Viewer (Read-Only)');
+  assert.equal(cloudSync.formatCloudRoleLabel('contributor', 'contributor', true), 'Contributor');
+  assert.equal(cloudSync.formatCloudRoleLabel('custodian', 'custodian', true), 'Custodian Admin');
+  assert.equal(cloudSync.formatCloudRoleLabel('contributor', 'viewer', false), 'Contributor');
+  assert.equal(cloudSync.formatCloudRoleLabel('custodian', 'viewer', false), 'Custodian Admin');
+  assert.equal(cloudSync.toSelectableCloudRoleMode('custodian'), 'custodian');
+  assert.equal(cloudSync.toSelectableCloudRoleMode('contributor'), 'contributor');
+  assert.equal(cloudSync.toSelectableCloudRoleMode('viewer'), undefined);
+  assert.equal(cloudSync.toSelectableCloudRoleMode(''), undefined);
+
+  // 3. Legacy PostgreSQL credentials notice stays hidden in VPro Account mode
+  assert.equal(
+    cloudSync.shouldShowSignedInCloudDatabaseNotice(
+      { signedIn: true, role: 'custodian', canManageUsers: true },
+      vproAccountStatus,
+      null
+    ),
+    false
+  );
+
+  // 4. Bearer / JWT redaction and HTTP gateway plain-language error formatting
+  const fakeJwt = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJ1LXdpbGwifQ.SflKxwRJSMeKKF2QT4fwpMeJf36POk6yJV_adQssw5c';
+  const scrubbed = cloudSync.redactCloudSecrets(`Authorization: Bearer ${fakeJwt} failed on token ${fakeJwt}`);
+  assert.equal(scrubbed.includes(fakeJwt), false);
+  assert.match(scrubbed, /Bearer <redacted>/);
+  assert.match(scrubbed, /<redacted-jwt>/);
+
+  assert.match(
+    cloudSync.formatCloudSyncError('HTTPS is required for remote VPro cloud sync servers (got http://example.ca)'),
+    /secure HTTPS connection is required/
+  );
+  assert.match(
+    cloudSync.formatCloudSyncError(`Invalid or expired access token (Bearer ${fakeJwt})`),
+    /sign-in session has expired/
+  );
+  assert.equal(
+    cloudSync.formatCloudSyncError(`Invalid or expired access token (Bearer ${fakeJwt})`).includes(fakeJwt),
+    false
+  );
+  assert.match(
+    cloudSync.formatCloudSyncError('Your VPro account has been disabled'),
+    /VPro Account has been disabled/
+  );
+  assert.match(
+    cloudSync.formatCloudSyncError('redaction_metadata_missing: 0 Red/Blue-listed species rows in standards.usys_spp_attributes'),
+    /Rare-species coordinate protection metadata is unavailable/
+  );
+
+  // 5. executeConnectionProbe skips configureCloudSyncSession when skipRoleConfigure=true (VPro Account mode)
+  const calls = [];
+  let reported = null;
+  const outcome = await cloudSync.executeConnectionProbe(
+    {
+      async configureCloudSyncSession(req) {
+        calls.push(['configure', req]);
+        return vproAccountStatus;
+      },
+      async testCloudConnection() {
+        calls.push(['test']);
+        return {
+          connected: true,
+          activeRoleMode: 'custodian',
+          configSource: 'vpro_account',
+          latencyMs: 22,
+          serverVersion: 'vpro-sync (PostgreSQL 17.2)',
+          database: 'becmaster',
+          sslMode: 'https',
+          schemasBootstrapped: true,
+          canReadMaster: true,
+          canSubmitStaging: true,
+          canMergeMaster: true,
+          canBootstrapSchema: true,
+          becmasterPlotCount: 71567,
+          becmasterVegCount: 1651842,
+          pendingSubmissionCount: 0,
+          snapshotCount: 1,
+          checkedAt: '2026-12-04T18:00:00Z',
+        };
+      },
+    },
+    'contributor',
+    { roleMode: 'custodian' },
+    () => true,
+    {
+      onRoleConfigured() {
+        calls.push(['onRoleConfigured']);
+      },
+      onReport(rep) {
+        reported = rep;
+      },
+    },
+    true
+  );
+  assert.deepEqual(calls, [['test']]);
+  assert.equal(reported?.connected, true);
+  assert.equal(outcome?.severity, 'success');
+
+  // 6. CloudSyncSessionBar SSR renders VPro Account pill and Viewer (Read-Only) label
+  const SessionBar = serverComponent(read('CloudSyncSessionBar.svelte'), 'CloudSyncSessionBar.svelte', {
+    './cloudSyncWorkbench': cloudSync,
+    './CloudSyncAuthPanel.svelte': { default: () => '' },
+  });
+  const barHtml = render(SessionBar, {
+    props: {
+      busy: false,
+      operationHeld: false,
+      activeProject: 'Sample',
+      activeRoleMode: 'contributor',
+      configStatus: { ...vproAccountStatus, activeRoleMode: 'contributor', vproAccountRole: 'viewer' },
+      connectionReport: null,
+      pullStandardsResult: null,
+      error: null,
+      onswitchroleandconnect: () => {},
+      onsyncstandards: () => {},
+      onapplysessionconfig: () => {},
+    },
+  }).body;
+  assert.match(barHtml, /Viewer \(Read-Only\)/);
+  assert.match(barHtml, /VPro Account/);
+
+  // 7. CloudSyncSessionBar prefers live connected server role over stale cached JWT role
+  const promotedBarHtml = render(SessionBar, {
+    props: {
+      busy: false,
+      operationHeld: false,
+      activeProject: 'Sample',
+      activeRoleMode: 'custodian',
+      configStatus: { ...vproAccountStatus, activeRoleMode: 'contributor', vproAccountRole: 'contributor' },
+      connectionReport: {
+        connected: true,
+        activeRoleMode: 'custodian',
+        configSource: 'vpro_account',
+        latencyMs: 12,
+        serverVersion: 'vpro-sync',
+        database: 'becmaster',
+        sslMode: 'https',
+        schemasBootstrapped: true,
+        canReadMaster: true,
+        canSubmitStaging: true,
+        canMergeMaster: true,
+        canBootstrapSchema: true,
+        becmasterPlotCount: 10,
+        becmasterVegCount: 20,
+        pendingSubmissionCount: 0,
+        snapshotCount: 1,
+        checkedAt: '2026-12-04T18:00:00Z',
+      },
+      pullStandardsResult: null,
+      error: null,
+      onswitchroleandconnect: () => {},
+      onsyncstandards: () => {},
+      onapplysessionconfig: () => {},
+    },
+  }).body;
+  assert.match(promotedBarHtml, /Custodian Admin/);
+});

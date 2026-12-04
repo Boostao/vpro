@@ -199,6 +199,9 @@ func validateSplinterProjectName(raw string) (string, error) {
 // PullCloudStandards compares standards.library_releases SHA-256 against local VLists.db
 // and atomically swaps + reloads local VLists.db when a newer cloud release is active.
 func (m *Manager) PullCloudStandards(ctx context.Context, s *vprocore.ContextService, contextID string) (PullStandardsResult, error) {
+	if gw, ok := m.activeHTTPGateway(); ok {
+		return gw.PullCloudStandards(ctx, s, contextID)
+	}
 	if s == nil {
 		return PullStandardsResult{}, errors.New("project context service is unavailable")
 	}

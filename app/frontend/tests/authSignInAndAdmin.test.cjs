@@ -1208,3 +1208,335 @@ test('AuthSignInModal loadGen fencing prevents slow refreshStatus from overwriti
   assert.equal(ctx.session.signedIn, true, 'stale refreshStatus must not overwrite newer signed-in session');
   assert.equal(ctx.session.userId, 'u-will');
 });
+
+test('CloudSyncAuthPanel renders unified VPro Account HTTPS sync UI and collapsed Advanced Direct PostgreSQL disclosure', () => {
+  const authPanelSrc = readFileSync(srcPath('admin/CloudSyncAuthPanel.svelte'), 'utf8');
+  const AuthPanel = serverComponent(authPanelSrc, 'admin/CloudSyncAuthPanel.svelte', {
+    '@lucide/svelte': iconsProxy,
+    '../../bindings/github.com/boostao/vpro/app': { ContextService: {} },
+  });
+
+  const baseProps = {
+    busy: false,
+    operationHeld: false,
+    activeRoleMode: 'custodian',
+    configStatus: {
+      configured: true,
+      configSource: 'vpro_account',
+      transportMode: 'vpro_account',
+      serverUrl: 'https://vpro.devl.boostao.ca',
+      vproAccountRole: 'custodian',
+      envFileDetected: false,
+      activeRoleMode: 'custodian',
+      hasContributorCreds: false,
+      hasCustodianCreds: false,
+      sessionOverride: false,
+      port: 5432,
+      database: 'becmaster',
+      sslMode: 'require',
+    },
+    connectionReport: null,
+    pullStandardsResult: null,
+    selectedRoleMode: 'custodian',
+    overrideHost: '',
+    overridePort: '5432',
+    overrideDatabase: '',
+    overrideSslMode: 'require',
+    overrideUser: '',
+    overridePassword: '',
+    overrideAdminUser: '',
+    overrideAdminPassword: '',
+    authSession: {
+      signedIn: true,
+      userId: 'u-will',
+      email: 'will@gov.bc.ca',
+      displayName: 'Will MacKenzie',
+      role: 'custodian',
+      authServerUrl: 'https://vpro.devl.boostao.ca',
+      canManageUsers: true,
+    },
+    onSwitchRoleAndConnect: () => {},
+    onSyncProvincialStandards: () => {},
+    onApplySessionConfig: () => {},
+  };
+
+  // 1. Signed-in Custodian in VPro Account mode: calm VPro Account banner, no legacy PG warning, no manual role dropdown, collapsed Advanced disclosure
+  const custodianVProHtml = render(AuthPanel, { props: baseProps }).body;
+  assert.match(custodianVProHtml, /data-cloud-vpro-account-banner/);
+  assert.match(custodianVProHtml, /VPro Account \(vpro\.devl\.boostao\.ca\)/);
+  assert.match(custodianVProHtml, /Custodian Admin/);
+  assert.match(custodianVProHtml, /data-cloud-users-toggle/);
+  assert.doesNotMatch(custodianVProHtml, /data-cloud-pg-credentials-notice/);
+  assert.doesNotMatch(custodianVProHtml, /id="cloud-role-mode-select"/);
+  assert.match(custodianVProHtml, /<details\b(?![^>]*\bopen\b)[^>]*data-session-override-panel/);
+  assert.match(custodianVProHtml, /Advanced: Direct PostgreSQL Connection/);
+
+  // 2. Signed-in Viewer in VPro Account mode: displays Viewer (Read-Only) role badge and hides Users & Roles button
+  const viewerVProHtml = render(AuthPanel, {
+    props: {
+      ...baseProps,
+      activeRoleMode: 'contributor',
+      selectedRoleMode: 'contributor',
+      configStatus: {
+        ...baseProps.configStatus,
+        activeRoleMode: 'contributor',
+        vproAccountRole: 'viewer',
+      },
+      authSession: {
+        ...baseProps.authSession,
+        userId: 'u-viewer',
+        email: 'field@example.ca',
+        displayName: 'Field Viewer',
+        role: 'viewer',
+        canManageUsers: false,
+      },
+    },
+  }).body;
+  assert.match(viewerVProHtml, /data-cloud-vpro-account-banner/);
+  assert.match(viewerVProHtml, /Viewer \(Read-Only\)/);
+  assert.doesNotMatch(viewerVProHtml, /data-cloud-users-toggle/);
+  assert.doesNotMatch(viewerVProHtml, /data-cloud-pg-credentials-notice/);
+
+  // 3. Explicit Direct PG session override takes precedence over VPro Account mode and explains how to return
+  const directOverrideHtml = render(AuthPanel, {
+    props: {
+      ...baseProps,
+      configStatus: {
+        ...baseProps.configStatus,
+        configSource: 'session',
+        transportMode: 'direct_pg',
+        sessionOverride: true,
+        hasCustodianCreds: true,
+      },
+    },
+  }).body;
+  assert.doesNotMatch(directOverrideHtml, /data-cloud-vpro-account-banner/);
+  assert.match(directOverrideHtml, /id="cloud-role-mode-select"/);
+  assert.match(directOverrideHtml, /Session Override \(session\)/);
+  assert.match(directOverrideHtml, /return to\s+automatic VPro Account Cloud Sync/);
+
+  // 4. Live connected server role overrides stale cached JWT role in header badge & banner (promotion & demotion)
+  const demotedLiveHtml = render(AuthPanel, {
+    props: {
+      ...baseProps,
+      activeRoleMode: 'contributor',
+      configStatus: {
+        ...baseProps.configStatus,
+        activeRoleMode: 'contributor',
+        vproAccountRole: 'contributor',
+      },
+      connectionReport: {
+        connected: true,
+        activeRoleMode: 'viewer',
+        configSource: 'vpro_account',
+        latencyMs: 15,
+        serverVersion: 'vpro-sync',
+        database: 'becmaster',
+        sslMode: 'https',
+        schemasBootstrapped: true,
+        canReadMaster: true,
+        canSubmitStaging: false,
+        canMergeMaster: false,
+        canBootstrapSchema: false,
+        becmasterPlotCount: 100,
+        becmasterVegCount: 2000,
+        pendingSubmissionCount: 0,
+        snapshotCount: 1,
+        checkedAt: '2026-12-04T18:00:00Z',
+      },
+      authSession: {
+        ...baseProps.authSession,
+        role: 'contributor',
+        canManageUsers: false,
+      },
+    },
+  }).body;
+  assert.match(demotedLiveHtml, /Viewer \(Read-Only\)/);
+  assert.doesNotMatch(demotedLiveHtml, /data-cloud-role-badge="contributor"[^>]*>\s*Contributor\s*</);
+});
+
+test('CloudSyncWorkbench reloads cloud config status and clears stale connection report on vpro:auth-changed', async () => {
+  const client = await import('svelte/internal/client');
+  let script = readFileSync(srcPath('admin/CloudSyncWorkbench.svelte'), 'utf8').match(
+    /<script lang="ts">([\s\S]*?)<\/script>/
+  )[1];
+  script = script.replace(
+    'oncontextswitched?: (state: unknown) => void;',
+    'oncontextswitched?: (state: unknown) => void; inspect?: (v: any) => void;'
+  );
+  script = script.replace('oncontextswitched,', 'oncontextswitched, inspect,');
+  script += `\n$effect(() => inspect?.({
+    getState: () => ({ configStatus, connectionReport, activeRoleMode, selectedRoleMode }),
+    switchRoleAndConnect,
+  }));`;
+
+  const compiled = compile(`<script lang="ts">${script}</script>`, { generate: 'client' });
+  assert.equal(compiled.warnings.length, 0);
+
+  const listeners = new Map();
+  const fakeWindow = {
+    addEventListener(type, fn) {
+      listeners.set(type, fn);
+    },
+    removeEventListener(type, fn) {
+      if (listeners.get(type) === fn) listeners.delete(type);
+    },
+  };
+  const mountCallbacks = [];
+  const mountCleanups = [];
+  const destroyCallbacks = [];
+  const cloudMod = loadTypeScript('admin/cloudSyncWorkbench.ts', {
+    '../../bindings/github.com/boostao/vpro/app': { ContextService: {} },
+  });
+  const cjsMod = { exports: {} };
+  vm.runInNewContext(
+    ts.transpileModule(compiled.js.code, {
+      compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+    }).outputText,
+    {
+      module: cjsMod,
+      exports: cjsMod.exports,
+      window: fakeWindow,
+      structuredClone,
+      queueMicrotask,
+      Promise,
+      Set,
+      Number,
+      String,
+      Object,
+      require(name) {
+        if (name === 'svelte') {
+          return {
+            onMount: (fn) => mountCallbacks.push(fn),
+            onDestroy: (fn) => destroyCallbacks.push(fn),
+          };
+        }
+        if (name === 'svelte/internal/client') return client;
+        if (name === 'svelte/internal/init-operations') return {};
+        if (name.startsWith('svelte/')) return require(name);
+        if (name === './cloudSyncWorkbench') return cloudMod;
+        throw new Error(`Unexpected module ${name}`);
+      },
+    }
+  );
+
+  let statusResponses = [
+    {
+      configured: false,
+      configSource: 'unconfigured',
+      transportMode: 'direct_pg',
+      envFileDetected: false,
+      activeRoleMode: 'contributor',
+      hasContributorCreds: false,
+      hasCustodianCreds: false,
+      sessionOverride: false,
+      port: 5432,
+      database: 'becmaster',
+      sslMode: 'require',
+    },
+    {
+      configured: true,
+      configSource: 'vpro_account',
+      transportMode: 'vpro_account',
+      serverUrl: 'https://vpro.devl.boostao.ca',
+      vproAccountRole: 'custodian',
+      envFileDetected: false,
+      activeRoleMode: 'custodian',
+      hasContributorCreds: false,
+      hasCustodianCreds: false,
+      sessionOverride: false,
+      port: 5432,
+      database: 'becmaster',
+      sslMode: 'require',
+    },
+  ];
+  let configureCalls = 0;
+  let testCalls = 0;
+  let nextTestRole = 'custodian';
+  const mockPort = {
+    async getCloudSyncConfigStatus() {
+      return statusResponses.shift() ?? statusResponses[0];
+    },
+    async configureCloudSyncSession() {
+      configureCalls += 1;
+      throw new Error('configureCloudSyncSession must not be called in vpro_account mode');
+    },
+    async testCloudConnection() {
+      testCalls += 1;
+      return {
+        connected: true,
+        activeRoleMode: nextTestRole,
+        configSource: 'vpro_account',
+        latencyMs: 18,
+        serverVersion: 'vpro-sync',
+        database: 'becmaster',
+        sslMode: 'https',
+        schemasBootstrapped: true,
+        canReadMaster: true,
+        canSubmitStaging: nextTestRole !== 'viewer',
+        canMergeMaster: nextTestRole === 'custodian',
+        canBootstrapSchema: nextTestRole === 'custodian',
+        becmasterPlotCount: 100,
+        becmasterVegCount: 2000,
+        pendingSubmissionCount: 1,
+        snapshotCount: 2,
+        checkedAt: '2026-12-04T18:00:00Z',
+      };
+    },
+  };
+
+  let api = null;
+  const cleanup = client.effect_root(() => {
+    cjsMod.exports.default(
+      {},
+      {
+        contextId: 'ctx-1',
+        activeProject: 'Sample',
+        port: mockPort,
+        inspect: (v) => {
+          api = v;
+        },
+      }
+    );
+  });
+
+  client.flush();
+  for (const fn of mountCallbacks) {
+    const ret = fn();
+    if (typeof ret === 'function') mountCleanups.push(ret);
+  }
+  await new Promise((r) => setTimeout(r, 0));
+  client.flush();
+
+  assert.equal(api.getState().configStatus.transportMode, 'direct_pg');
+  assert.equal(listeners.has('vpro:auth-changed'), true);
+
+  // Sign-in fires vpro:auth-changed -> reloads configStatus into vpro_account mode
+  listeners.get('vpro:auth-changed')();
+  await new Promise((r) => setTimeout(r, 0));
+  client.flush();
+
+  assert.equal(api.getState().configStatus.transportMode, 'vpro_account');
+  assert.equal(api.getState().activeRoleMode, 'custodian');
+
+  // Test Connection calls testCloudConnection directly without calling configureCloudSyncSession
+  await api.switchRoleAndConnect();
+  client.flush();
+  assert.equal(configureCalls, 0);
+  assert.equal(testCalls, 1);
+  assert.equal(api.getState().connectionReport?.connected, true);
+
+  // Live "viewer" role from GET /api/cloud/v1/status must NOT write "viewer" into selectedRoleMode (<select> state)
+  nextTestRole = 'viewer';
+  await api.switchRoleAndConnect();
+  client.flush();
+  assert.equal(testCalls, 2);
+  assert.equal(api.getState().connectionReport?.activeRoleMode, 'viewer');
+  assert.equal(api.getState().activeRoleMode, 'contributor');
+  assert.notEqual(api.getState().selectedRoleMode, 'viewer');
+
+  for (const fn of mountCleanups) fn();
+  for (const fn of destroyCallbacks) fn();
+  cleanup();
+  assert.equal(listeners.has('vpro:auth-changed'), false);
+});

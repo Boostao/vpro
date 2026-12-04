@@ -1,9 +1,11 @@
 package cloudsync
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"net"
+	"net/http"
 	"net/netip"
 	"net/url"
 	"os"
@@ -19,14 +21,28 @@ import (
 )
 
 const (
-	RoleModeContributor = "contributor"
-	RoleModeCustodian   = "custodian"
+	RoleModeContributor      = "contributor"
+	RoleModeCustodian        = "custodian"
+	TransportModeVProAccount = "vpro_account"
+	TransportModeDirectPG    = "direct_pg"
 )
+
+// CloudTokenProvider supplies VPro Account server URL, verified session role,
+// and single-flight refreshed Bearer access tokens for the HTTPS Cloud BECMaster
+// Sync gateway without creating an import edge from internal/cloudsync to internal/auth.
+type CloudTokenProvider interface {
+	BaseURL() string
+	AccessToken(ctx context.Context, forceRefresh bool) (string, error)
+	SessionRole() string
+	SignedIn() bool
+}
 
 var (
 	ipv4Pattern      = regexp.MustCompile(`\b\d{1,3}(?:\.\d{1,3}){3}\b`)
 	pgURLPattern     = regexp.MustCompile(`(?i)postgres(?:ql)?://[^\s"']+`)
 	kvPasswordRegexp = regexp.MustCompile(`(?i)(password\s*=\s*)([^\s"']+|'[^']*'|"[^"]*")`)
+	bearerTokenRegex = regexp.MustCompile(`(?i)(bearer\s+)[A-Za-z0-9._~+/=-]+`)
+	jwtShapeRegex    = regexp.MustCompile(`\beyJ[A-Za-z0-9_-]{6,}\.[A-Za-z0-9_-]{6,}\.[A-Za-z0-9_-]{6,}\b`)
 )
 
 // EnvLookup resolves an environment variable key.
@@ -74,7 +90,10 @@ func (r *SessionConfigRequest) UnmarshalJSON(data []byte) error {
 // CloudConfigStatus is the secret-free status summary safe for UI and logs.
 type CloudConfigStatus struct {
 	Configured          bool   `json:"configured"`
-	ConfigSource        string `json:"configSource"` // "env" | "becmaster.env" | "session" | "unconfigured"
+	ConfigSource        string `json:"configSource"`              // "vpro_account" | "env" | "becmaster.env" | "session" | "unconfigured"
+	TransportMode       string `json:"transportMode"`             // "vpro_account" | "direct_pg"
+	ServerURL           string `json:"serverUrl,omitempty"`       // Active VPro Account HTTPS server URL when signed in
+	VProAccountRole     string `json:"vproAccountRole,omitempty"` // "viewer" | "contributor" | "custodian"
 	EnvFileDetected     bool   `json:"envFileDetected"`
 	ActiveRoleMode      string `json:"activeRoleMode"` // "contributor" | "custodian"
 	HasContributorCreds bool   `json:"hasContributorCreds"`
@@ -131,6 +150,8 @@ func RedactSecrets(msg string, creds *ResolvedCredentials, extraSecrets ...strin
 	}
 	out := pgURLPattern.ReplaceAllString(msg, "postgres://<redacted>")
 	out = kvPasswordRegexp.ReplaceAllString(out, "${1}<redacted>")
+	out = bearerTokenRegex.ReplaceAllString(out, "${1}<redacted>")
+	out = jwtShapeRegex.ReplaceAllString(out, "<redacted-jwt>")
 	var replacements []string
 	addSecret := func(val, placeholder string) {
 		trimmed := strings.TrimSpace(val)
@@ -197,17 +218,76 @@ func wrapRedactedError(prefix string, err error, creds *ResolvedCredentials) err
 	return fmt.Errorf("%s: %s", prefix, sanitized)
 }
 
-// Manager manages offline-safe PostgreSQL credentials, role mode selection, and connection pools.
+// Manager manages offline-safe PostgreSQL credentials, role mode selection,
+// VPro Account HTTPS gateway transport, and connection pools.
 type Manager struct {
-	mu        sync.RWMutex
-	envLookup EnvLookup
-	configDir string
-	roleMode  string
-	overrides sessionOverrides
-	userPool  *pgxpool.Pool
-	userKey   string
-	adminPool *pgxpool.Pool
-	adminKey  string
+	mu            sync.RWMutex
+	envLookup     EnvLookup
+	configDir     string
+	roleMode      string
+	overrides     sessionOverrides
+	userPool      *pgxpool.Pool
+	userKey       string
+	adminPool     *pgxpool.Pool
+	adminKey      string
+	tokenProvider CloudTokenProvider
+	httpClient    *http.Client
+}
+
+// SetTokenProvider injects a VPro Account token provider so Cloud BECMaster Sync
+// automatically uses the authenticated HTTPS gateway whenever signed in and no
+// explicit Direct PostgreSQL session override is active.
+func (m *Manager) SetTokenProvider(provider CloudTokenProvider) {
+	if m == nil {
+		return
+	}
+	m.mu.Lock()
+	m.tokenProvider = provider
+	m.mu.Unlock()
+}
+
+// HasTokenProvider reports whether a VPro Account token provider has been wired.
+func (m *Manager) HasTokenProvider() bool {
+	if m == nil {
+		return false
+	}
+	m.mu.RLock()
+	has := m.tokenProvider != nil
+	m.mu.RUnlock()
+	return has
+}
+
+// SetHTTPClient configures a custom *http.Client for the HTTPS gateway transport
+// (primarily used in tests with httptest.NewServer).
+func (m *Manager) SetHTTPClient(client *http.Client) {
+	if m == nil {
+		return
+	}
+	m.mu.Lock()
+	m.httpClient = client
+	m.mu.Unlock()
+}
+
+func (m *Manager) activeHTTPGateway() (*HTTPGatewayTransport, bool) {
+	if m == nil {
+		return nil, false
+	}
+	m.mu.RLock()
+	tp := m.tokenProvider
+	ovActive := m.overrides.active
+	client := m.httpClient
+	m.mu.RUnlock()
+	if tp == nil || ovActive {
+		return nil, false
+	}
+	if !tp.SignedIn() {
+		return nil, false
+	}
+	baseURL := strings.TrimRight(strings.TrimSpace(tp.BaseURL()), "/")
+	if baseURL == "" {
+		return nil, false
+	}
+	return NewHTTPGatewayTransport(baseURL, tp, client), true
 }
 
 func NewManager(configDir string, envLookup EnvLookup) *Manager {
@@ -426,11 +506,38 @@ func (m *Manager) GetConfigStatus() (CloudConfigStatus, error) {
 	if !configured {
 		src = "unconfigured"
 	}
+
+	m.mu.RLock()
+	tp := m.tokenProvider
+	m.mu.RUnlock()
+
+	transportMode := TransportModeDirectPG
+	serverURL := ""
+	vproRole := ""
+	activeRoleMode := creds.ActiveRoleMode
+	if tp != nil && tp.SignedIn() {
+		serverURL = strings.TrimRight(strings.TrimSpace(tp.BaseURL()), "/")
+		vproRole = strings.ToLower(strings.TrimSpace(tp.SessionRole()))
+		if serverURL != "" && !creds.SessionOverride {
+			transportMode = TransportModeVProAccount
+			configured = true
+			src = TransportModeVProAccount
+			if vproRole == RoleModeCustodian {
+				activeRoleMode = RoleModeCustodian
+			} else {
+				activeRoleMode = RoleModeContributor
+			}
+		}
+	}
+
 	return CloudConfigStatus{
 		Configured:          configured,
 		ConfigSource:        src,
+		TransportMode:       transportMode,
+		ServerURL:           serverURL,
+		VProAccountRole:     vproRole,
 		EnvFileDetected:     creds.EnvFileExists,
-		ActiveRoleMode:      creds.ActiveRoleMode,
+		ActiveRoleMode:      activeRoleMode,
 		HasContributorCreds: hasContributor,
 		HasCustodianCreds:   hasCustodian,
 		SessionOverride:     creds.SessionOverride,

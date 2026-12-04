@@ -150,6 +150,9 @@ func (m *Manager) OpenDedicatedConn(ctx context.Context, roleMode string) (*pgx.
 
 // TestCloudConnection probes PostgreSQL connectivity, latency, privileges, and counts for the active role.
 func (m *Manager) TestCloudConnection(ctx context.Context) (CloudConnectionReport, error) {
+	if gw, ok := m.activeHTTPGateway(); ok {
+		return gw.TestCloudConnection(ctx)
+	}
 	creds, err := m.ResolveCredentials()
 	if err != nil {
 		return CloudConnectionReport{}, err

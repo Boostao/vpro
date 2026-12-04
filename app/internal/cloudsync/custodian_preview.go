@@ -364,6 +364,9 @@ func (m *Manager) PreviewStagingToMasterMerge(ctx context.Context, req StagingMe
 	if _, err := uuid.Parse(subID); err != nil {
 		return StagingMergePreview{}, errors.New("submissionId must be a valid UUID")
 	}
+	if gw, ok := m.activeHTTPGateway(); ok {
+		return gw.PreviewStagingToMasterMerge(ctx, req)
+	}
 	pool, creds, err := m.AcquirePool(ctx, "")
 	if err != nil {
 		return StagingMergePreview{}, err
