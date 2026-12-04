@@ -1,0 +1,159 @@
+import base64
+import os
+from pathlib import Path
+import stat
+import subprocess
+import tempfile
+import unittest
+
+try:
+    import yaml
+except ImportError:  # pragma: no cover
+    yaml = None
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+SYNC_AUTH_ENV_SH = REPO_ROOT / "deploy" / "vpro-web" / "sync-auth-env.sh"
+CONFIGURE_GH_ENV_SH = REPO_ROOT / "deploy" / "vpro-web" / "infra" / "configure-github-env.sh"
+WEB_DEPLOY_YML = REPO_ROOT / ".github" / "workflows" / "web-deploy.yml"
+
+
+def encode_updates(items: list[tuple[str, str]]) -> bytes:
+    lines = []
+    for k, v in items:
+        b64 = base64.b64encode(v.encode("utf-8")).decode("ascii")
+        lines.append(f"{k}\t{b64}\n")
+    return "".join(lines).encode("utf-8")
+
+
+class WebAuthDeploySyncTests(unittest.TestCase):
+    def test_sync_auth_env_upserts_preserves_existing_chmod_600_and_redacts_output(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            env_path = Path(tmp) / ".env"
+            env_path.write_text(
+                "# Header comment\n"
+                "VPRO_ENV=dev\n"
+                "VPRO_IMAGE=ghcr.io/boostao/vpro/vpro-web:dev\n"
+                "VPRO_AUTH_PG_DSN=\n"
+                "VPRO_AUTH_MAILER=log\n",
+                encoding="utf-8",
+            )
+            os.chmod(env_path, 0o644)
+
+            secret_dsn = "postgres://admin:p$ss+w/d?x=1&y=2@db.example.com:25060/vpro?sslmode=require"
+            secret_key = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789+/=="
+            secret_smtp_pass = "quote'and$dollar\\slash\"end"
+            from_email = "VPro Accounts <noreply@boostao.ca>"
+
+            payload = encode_updates([
+                ("VPRO_AUTH_PG_DSN", secret_dsn),
+                ("VPRO_AUTH_SIGNING_KEY", secret_key),
+                ("VPRO_AUTH_BOOTSTRAP_ADMINS", "Will.MacKenzie@gov.bc.ca,Kiri.Daust@gov.bc.ca"),
+                ("VPRO_AUTH_MAILER", "auto"),
+                ("VPRO_AUTH_FROM_EMAIL", from_email),
+                ("VPRO_AUTH_SMTP_PASS", secret_smtp_pass),
+            ])
+
+            proc = subprocess.run(
+                ["bash", str(SYNC_AUTH_ENV_SH), str(env_path)],
+                input=payload,
+                capture_output=True,
+                check=False,
+            )
+            self.assertEqual(proc.returncode, 0, proc.stderr.decode("utf-8", "replace"))
+            combined_out = proc.stdout.decode("utf-8", "replace") + proc.stderr.decode("utf-8", "replace")
+            for secret in (secret_dsn, secret_key, secret_smtp_pass, "p$ss+w/d"):
+                self.assertNotIn(secret, combined_out)
+            self.assertIn("VPRO_AUTH_PG_DSN", combined_out)
+            self.assertIn("VPRO_AUTH_SIGNING_KEY", combined_out)
+
+            mode = stat.S_IMODE(env_path.stat().st_mode)
+            self.assertEqual(mode, 0o600)
+
+            content = env_path.read_text(encoding="utf-8")
+            self.assertIn("# Header comment\n", content)
+            self.assertIn("VPRO_ENV=dev\n", content)
+            self.assertIn("VPRO_IMAGE=ghcr.io/boostao/vpro/vpro-web:dev\n", content)
+            self.assertEqual(content.count("VPRO_AUTH_PG_DSN="), 1)
+            self.assertEqual(content.count("VPRO_AUTH_MAILER="), 1)
+            self.assertIn(f"VPRO_AUTH_PG_DSN='{secret_dsn}'\n", content)
+            self.assertIn(f"VPRO_AUTH_SIGNING_KEY='{secret_key}'\n", content)
+            self.assertIn("VPRO_AUTH_MAILER='auto'\n", content)
+            self.assertIn(f"VPRO_AUTH_FROM_EMAIL='{from_email}'\n", content)
+            self.assertIn('VPRO_AUTH_SMTP_PASS="quote\'and\\$dollar\\\\slash\\"end"\n', content)
+
+    def test_sync_auth_env_rejects_disallowed_key_and_newlines_without_mutating(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            env_path = Path(tmp) / ".env"
+            original = "VPRO_ENV=dev\nVPRO_IMAGE=old\n"
+            env_path.write_text(original, encoding="utf-8")
+
+            proc_key = subprocess.run(
+                ["bash", str(SYNC_AUTH_ENV_SH), str(env_path)],
+                input=encode_updates([("VPRO_IMAGE", "evil")]),
+                capture_output=True,
+                check=False,
+            )
+            self.assertNotEqual(proc_key.returncode, 0)
+            self.assertEqual(env_path.read_text(encoding="utf-8"), original)
+
+            proc_nl = subprocess.run(
+                ["bash", str(SYNC_AUTH_ENV_SH), str(env_path)],
+                input=encode_updates([("VPRO_AUTH_MAILER", "auto\nVPRO_IMAGE=evil")]),
+                capture_output=True,
+                check=False,
+            )
+            self.assertNotEqual(proc_nl.returncode, 0)
+            self.assertEqual(env_path.read_text(encoding="utf-8"), original)
+
+    def test_web_deploy_workflow_and_configure_script_contract(self) -> None:
+        raw = WEB_DEPLOY_YML.read_text(encoding="utf-8")
+        self.assertNotIn("VPRO_AUTH_MAILER_MODE", raw)
+        self.assertNotIn("VPRO_AUTH_MAIL_FROM", raw)
+
+        if yaml is not None:
+            parsed = yaml.safe_load(raw)
+            jobs = parsed["jobs"]
+            dev_env = jobs["deploy-dev"]["steps"][-1]["env"]
+            prod_env = jobs["deploy-prod"]["steps"][-1]["env"]
+
+            expected_common = {
+                "VPRO_AUTH_PG_DSN",
+                "VPRO_AUTH_SIGNING_KEY",
+                "VPRO_AUTH_RESEND_API_KEY",
+                "VPRO_AUTH_SMTP_PASS",
+                "VPRO_AUTH_BOOTSTRAP_ADMINS",
+                "VPRO_AUTH_MAILER",
+                "VPRO_AUTH_ALLOW_LOG_MAILER",
+                "VPRO_AUTH_FROM_EMAIL",
+                "VPRO_AUTH_SMTP_HOST",
+                "VPRO_AUTH_SMTP_PORT",
+                "VPRO_AUTH_SMTP_USER",
+            }
+            for key in expected_common:
+                self.assertIn(key, dev_env)
+                self.assertIn(key, prod_env)
+            self.assertIn("VPRO_AUTH_ALLOW_INSECURE_PG_TLS", dev_env)
+            self.assertNotIn("VPRO_AUTH_ALLOW_INSECURE_PG_TLS", prod_env)
+
+        proc_syntax = subprocess.run(["bash", "-n", str(CONFIGURE_GH_ENV_SH)], capture_output=True, check=False)
+        self.assertEqual(proc_syntax.returncode, 0, proc_syntax.stderr.decode("utf-8", "replace"))
+
+        proc_prod_guard = subprocess.run(
+            [
+                "bash",
+                str(CONFIGURE_GH_ENV_SH),
+                "--auth-only",
+                "--env",
+                "prod",
+                "--auth-allow-insecure-pg-tls",
+                "true",
+            ],
+            capture_output=True,
+            check=False,
+        )
+        self.assertNotEqual(proc_prod_guard.returncode, 0)
+        self.assertIn("VPRO_AUTH_ALLOW_INSECURE_PG_TLS", proc_prod_guard.stderr.decode("utf-8", "replace"))
+
+
+if __name__ == "__main__":
+    unittest.main()

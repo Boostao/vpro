@@ -237,6 +237,19 @@ jobs:
           GHCR_USERNAME: ${{ github.actor }}
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TARGET_IMAGE: ${{ needs.plan.outputs.image_repo }}:${{ needs.plan.outputs.image_tag }}
+          # Optional Central Account Auth (/api/auth/*) secrets & variables synced into ${DO_DEPLOY_DIR}/.env
+          VPRO_AUTH_PG_DSN: ${{ secrets.VPRO_AUTH_PG_DSN }}
+          VPRO_AUTH_SIGNING_KEY: ${{ secrets.VPRO_AUTH_SIGNING_KEY }}
+          VPRO_AUTH_RESEND_API_KEY: ${{ secrets.VPRO_AUTH_RESEND_API_KEY }}
+          VPRO_AUTH_SMTP_PASS: ${{ secrets.VPRO_AUTH_SMTP_PASS }}
+          VPRO_AUTH_BOOTSTRAP_ADMINS: ${{ vars.VPRO_AUTH_BOOTSTRAP_ADMINS || secrets.VPRO_AUTH_BOOTSTRAP_ADMINS }}
+          VPRO_AUTH_MAILER: ${{ vars.VPRO_AUTH_MAILER || secrets.VPRO_AUTH_MAILER }}
+          VPRO_AUTH_ALLOW_LOG_MAILER: ${{ vars.VPRO_AUTH_ALLOW_LOG_MAILER || secrets.VPRO_AUTH_ALLOW_LOG_MAILER }}
+          VPRO_AUTH_FROM_EMAIL: ${{ vars.VPRO_AUTH_FROM_EMAIL || secrets.VPRO_AUTH_FROM_EMAIL }}
+          VPRO_AUTH_SMTP_HOST: ${{ vars.VPRO_AUTH_SMTP_HOST || secrets.VPRO_AUTH_SMTP_HOST }}
+          VPRO_AUTH_SMTP_PORT: ${{ vars.VPRO_AUTH_SMTP_PORT || secrets.VPRO_AUTH_SMTP_PORT }}
+          VPRO_AUTH_SMTP_USER: ${{ vars.VPRO_AUTH_SMTP_USER || secrets.VPRO_AUTH_SMTP_USER }}
+          VPRO_AUTH_ALLOW_INSECURE_PG_TLS: ${{ vars.VPRO_AUTH_ALLOW_INSECURE_PG_TLS || secrets.VPRO_AUTH_ALLOW_INSECURE_PG_TLS }}
         run: |
           set -euo pipefail
           DEPLOY_DIR="${DO_DEPLOY_DIR:-/opt/vpro-web}"
@@ -256,16 +269,47 @@ jobs:
             SSH_OPTS+=(-o StrictHostKeyChecking=accept-new -o "UserKnownHostsFile=${SSH_DIR}/known_hosts")
           fi
 
+          AUTH_UPDATES_FILE="${SSH_DIR}/auth_env_updates"
+          : > "${AUTH_UPDATES_FILE}"
+          chmod 600 "${AUTH_UPDATES_FILE}"
+          for auth_key in \
+            VPRO_AUTH_PG_DSN \
+            VPRO_AUTH_ALLOW_INSECURE_PG_TLS \
+            VPRO_AUTH_SIGNING_KEY \
+            VPRO_AUTH_BOOTSTRAP_ADMINS \
+            VPRO_AUTH_MAILER \
+            VPRO_AUTH_ALLOW_LOG_MAILER \
+            VPRO_AUTH_FROM_EMAIL \
+            VPRO_AUTH_RESEND_API_KEY \
+            VPRO_AUTH_SMTP_HOST \
+            VPRO_AUTH_SMTP_PORT \
+            VPRO_AUTH_SMTP_USER \
+            VPRO_AUTH_SMTP_PASS; do
+            if [ -n "${!auth_key+x}" ] && [ -n "${!auth_key}" ]; then
+              printf '%s\t%s\n' "${auth_key}" "$(printf '%s' "${!auth_key}" | base64 -w 0)" >> "${AUTH_UPDATES_FILE}"
+            fi
+          done
+
           REMOTE="${DO_USER}@${DO_HOST}"
           ssh "${SSH_OPTS[@]}" "${REMOTE}" "mkdir -p '${DEPLOY_DIR}'"
           scp "${SSH_OPTS[@]}" \
             deploy/vpro-web/docker-compose.yml \
             deploy/vpro-web/Caddyfile \
             deploy/vpro-web/sync-snapshot.sh \
+            deploy/vpro-web/sync-auth-env.sh \
             "${REMOTE}:${DEPLOY_DIR}/"
 
           printf '%s\n' "${GHCR_TOKEN}" | ssh "${SSH_OPTS[@]}" "${REMOTE}" \
             "docker login ghcr.io --username '${GHCR_USERNAME}' --password-stdin"
+
+          ssh "${SSH_OPTS[@]}" "${REMOTE}" \
+            "set -euo pipefail; cd '${DEPLOY_DIR}'; chmod +x sync-snapshot.sh sync-auth-env.sh; [ -f .env ] || { echo 'ERROR: ${DEPLOY_DIR}/.env is missing (copy deploy/vpro-web/env.example first)' >&2; exit 1; }; umask 077; cp -p .env .env.prev; chmod 600 .env.prev"
+
+          if [ -s "${AUTH_UPDATES_FILE}" ]; then
+            ssh "${SSH_OPTS[@]}" "${REMOTE}" \
+              "'${DEPLOY_DIR}/sync-auth-env.sh' '${DEPLOY_DIR}/.env'" \
+              < "${AUTH_UPDATES_FILE}"
+          fi
 
           ssh "${SSH_OPTS[@]}" "${REMOTE}" \
             bash -s -- "${DEPLOY_DIR}" "${TARGET_IMAGE}" "${VPRO_HEALTHCHECK_URL}" <<'REMOTE_SH'
@@ -275,7 +319,7 @@ jobs:
           HEALTHCHECK_URL="$3"
 
           cd "${DEPLOY_DIR}"
-          chmod +x sync-snapshot.sh
+          chmod +x sync-snapshot.sh sync-auth-env.sh
           [ -f .env ] || { echo "ERROR: ${DEPLOY_DIR}/.env is missing (copy deploy/vpro-web/env.example first)" >&2; exit 1; }
 
           PREVIOUS_IMAGE="$(grep -E '^VPRO_IMAGE=' .env | tail -n 1 | cut -d '=' -f 2- | tr -d '\r' || true)"
@@ -287,7 +331,9 @@ jobs:
           update_env_image() {
             local img="$1"
             local tmp_env
+            umask 077
             tmp_env="$(mktemp "${DEPLOY_DIR}/.env.tmp.XXXXXX")"
+            chmod 600 "${tmp_env}"
             if grep -qE '^VPRO_IMAGE=' .env; then
               awk -v img="${img}" 'BEGIN{FS=OFS="="} $1=="VPRO_IMAGE"{$0="VPRO_IMAGE="img} {print}' .env > "${tmp_env}"
             else
@@ -295,6 +341,7 @@ jobs:
               printf '\nVPRO_IMAGE=%s\n' "${img}" >> "${tmp_env}"
             fi
             mv -f "${tmp_env}" .env
+            chmod 600 .env
           }
 
           verify_ready() {
@@ -320,7 +367,18 @@ jobs:
 
           if ! verify_ready; then
             echo "ERROR: /readyz check failed for ${TARGET_IMAGE}!" >&2
-            if [ -n "${PREVIOUS_IMAGE}" ] && [ "${PREVIOUS_IMAGE}" != "${TARGET_IMAGE}" ]; then
+            if [ -f .env.prev ]; then
+              echo "Restoring previous .env (image + auth config) and rolling back..." >&2
+              mv -f .env.prev .env
+              chmod 600 .env
+              docker compose pull vpro-web || true
+              docker compose up -d --remove-orphans
+              if verify_ready; then
+                echo "Rollback succeeded and /readyz is healthy." >&2
+              else
+                echo "CRITICAL: Rollback also failed /readyz!" >&2
+              fi
+            elif [ -n "${PREVIOUS_IMAGE}" ] && [ "${PREVIOUS_IMAGE}" != "${TARGET_IMAGE}" ]; then
               echo "Rolling back to ${PREVIOUS_IMAGE}..." >&2
               update_env_image "${PREVIOUS_IMAGE}"
               docker compose pull vpro-web || true
@@ -333,6 +391,7 @@ jobs:
             fi
             exit 1
           fi
+          rm -f .env.prev
           echo "Deployment verified healthy: ${TARGET_IMAGE}"
           REMOTE_SH
 
@@ -389,6 +448,19 @@ jobs:
           GHCR_USERNAME: ${{ github.actor }}
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TARGET_IMAGE: ${{ needs.plan.outputs.image_repo }}:${{ needs.plan.outputs.image_tag }}
+          # Optional Central Account Auth (/api/auth/*) secrets & variables synced into ${DO_DEPLOY_DIR}/.env
+          # Note: VPRO_AUTH_ALLOW_INSECURE_PG_TLS is intentionally omitted in prod (TLS enforced unconditionally).
+          VPRO_AUTH_PG_DSN: ${{ secrets.VPRO_AUTH_PG_DSN }}
+          VPRO_AUTH_SIGNING_KEY: ${{ secrets.VPRO_AUTH_SIGNING_KEY }}
+          VPRO_AUTH_RESEND_API_KEY: ${{ secrets.VPRO_AUTH_RESEND_API_KEY }}
+          VPRO_AUTH_SMTP_PASS: ${{ secrets.VPRO_AUTH_SMTP_PASS }}
+          VPRO_AUTH_BOOTSTRAP_ADMINS: ${{ vars.VPRO_AUTH_BOOTSTRAP_ADMINS || secrets.VPRO_AUTH_BOOTSTRAP_ADMINS }}
+          VPRO_AUTH_MAILER: ${{ vars.VPRO_AUTH_MAILER || secrets.VPRO_AUTH_MAILER }}
+          VPRO_AUTH_ALLOW_LOG_MAILER: ${{ vars.VPRO_AUTH_ALLOW_LOG_MAILER || secrets.VPRO_AUTH_ALLOW_LOG_MAILER }}
+          VPRO_AUTH_FROM_EMAIL: ${{ vars.VPRO_AUTH_FROM_EMAIL || secrets.VPRO_AUTH_FROM_EMAIL }}
+          VPRO_AUTH_SMTP_HOST: ${{ vars.VPRO_AUTH_SMTP_HOST || secrets.VPRO_AUTH_SMTP_HOST }}
+          VPRO_AUTH_SMTP_PORT: ${{ vars.VPRO_AUTH_SMTP_PORT || secrets.VPRO_AUTH_SMTP_PORT }}
+          VPRO_AUTH_SMTP_USER: ${{ vars.VPRO_AUTH_SMTP_USER || secrets.VPRO_AUTH_SMTP_USER }}
         run: |
           set -euo pipefail
           DEPLOY_DIR="${DO_DEPLOY_DIR:-/opt/vpro-web}"
@@ -408,16 +480,46 @@ jobs:
             SSH_OPTS+=(-o StrictHostKeyChecking=accept-new -o "UserKnownHostsFile=${SSH_DIR}/known_hosts")
           fi
 
+          AUTH_UPDATES_FILE="${SSH_DIR}/auth_env_updates"
+          : > "${AUTH_UPDATES_FILE}"
+          chmod 600 "${AUTH_UPDATES_FILE}"
+          for auth_key in \
+            VPRO_AUTH_PG_DSN \
+            VPRO_AUTH_SIGNING_KEY \
+            VPRO_AUTH_BOOTSTRAP_ADMINS \
+            VPRO_AUTH_MAILER \
+            VPRO_AUTH_ALLOW_LOG_MAILER \
+            VPRO_AUTH_FROM_EMAIL \
+            VPRO_AUTH_RESEND_API_KEY \
+            VPRO_AUTH_SMTP_HOST \
+            VPRO_AUTH_SMTP_PORT \
+            VPRO_AUTH_SMTP_USER \
+            VPRO_AUTH_SMTP_PASS; do
+            if [ -n "${!auth_key+x}" ] && [ -n "${!auth_key}" ]; then
+              printf '%s\t%s\n' "${auth_key}" "$(printf '%s' "${!auth_key}" | base64 -w 0)" >> "${AUTH_UPDATES_FILE}"
+            fi
+          done
+
           REMOTE="${DO_USER}@${DO_HOST}"
           ssh "${SSH_OPTS[@]}" "${REMOTE}" "mkdir -p '${DEPLOY_DIR}'"
           scp "${SSH_OPTS[@]}" \
             deploy/vpro-web/docker-compose.yml \
             deploy/vpro-web/Caddyfile \
             deploy/vpro-web/sync-snapshot.sh \
+            deploy/vpro-web/sync-auth-env.sh \
             "${REMOTE}:${DEPLOY_DIR}/"
 
           printf '%s\n' "${GHCR_TOKEN}" | ssh "${SSH_OPTS[@]}" "${REMOTE}" \
             "docker login ghcr.io --username '${GHCR_USERNAME}' --password-stdin"
+
+          ssh "${SSH_OPTS[@]}" "${REMOTE}" \
+            "set -euo pipefail; cd '${DEPLOY_DIR}'; chmod +x sync-snapshot.sh sync-auth-env.sh; [ -f .env ] || { echo 'ERROR: ${DEPLOY_DIR}/.env is missing (copy deploy/vpro-web/env.example first)' >&2; exit 1; }; umask 077; cp -p .env .env.prev; chmod 600 .env.prev"
+
+          if [ -s "${AUTH_UPDATES_FILE}" ]; then
+            ssh "${SSH_OPTS[@]}" "${REMOTE}" \
+              "'${DEPLOY_DIR}/sync-auth-env.sh' '${DEPLOY_DIR}/.env'" \
+              < "${AUTH_UPDATES_FILE}"
+          fi
 
           ssh "${SSH_OPTS[@]}" "${REMOTE}" \
             bash -s -- "${DEPLOY_DIR}" "${TARGET_IMAGE}" "${VPRO_HEALTHCHECK_URL}" <<'REMOTE_SH'
@@ -427,7 +529,7 @@ jobs:
           HEALTHCHECK_URL="$3"
 
           cd "${DEPLOY_DIR}"
-          chmod +x sync-snapshot.sh
+          chmod +x sync-snapshot.sh sync-auth-env.sh
           [ -f .env ] || { echo "ERROR: ${DEPLOY_DIR}/.env is missing (copy deploy/vpro-web/env.example first)" >&2; exit 1; }
 
           PREVIOUS_IMAGE="$(grep -E '^VPRO_IMAGE=' .env | tail -n 1 | cut -d '=' -f 2- | tr -d '\r' || true)"
@@ -439,7 +541,9 @@ jobs:
           update_env_image() {
             local img="$1"
             local tmp_env
+            umask 077
             tmp_env="$(mktemp "${DEPLOY_DIR}/.env.tmp.XXXXXX")"
+            chmod 600 "${tmp_env}"
             if grep -qE '^VPRO_IMAGE=' .env; then
               awk -v img="${img}" 'BEGIN{FS=OFS="="} $1=="VPRO_IMAGE"{$0="VPRO_IMAGE="img} {print}' .env > "${tmp_env}"
             else
@@ -447,6 +551,7 @@ jobs:
               printf '\nVPRO_IMAGE=%s\n' "${img}" >> "${tmp_env}"
             fi
             mv -f "${tmp_env}" .env
+            chmod 600 .env
           }
 
           verify_ready() {
@@ -472,7 +577,18 @@ jobs:
 
           if ! verify_ready; then
             echo "ERROR: /readyz check failed for ${TARGET_IMAGE}!" >&2
-            if [ -n "${PREVIOUS_IMAGE}" ] && [ "${PREVIOUS_IMAGE}" != "${TARGET_IMAGE}" ]; then
+            if [ -f .env.prev ]; then
+              echo "Restoring previous .env (image + auth config) and rolling back..." >&2
+              mv -f .env.prev .env
+              chmod 600 .env
+              docker compose pull vpro-web || true
+              docker compose up -d --remove-orphans
+              if verify_ready; then
+                echo "Rollback succeeded and /readyz is healthy." >&2
+              else
+                echo "CRITICAL: Rollback also failed /readyz!" >&2
+              fi
+            elif [ -n "${PREVIOUS_IMAGE}" ] && [ "${PREVIOUS_IMAGE}" != "${TARGET_IMAGE}" ]; then
               echo "Rolling back to ${PREVIOUS_IMAGE}..." >&2
               update_env_image "${PREVIOUS_IMAGE}"
               docker compose pull vpro-web || true
@@ -485,5 +601,6 @@ jobs:
             fi
             exit 1
           fi
+          rm -f .env.prev
           echo "Deployment verified healthy: ${TARGET_IMAGE}"
           REMOTE_SH

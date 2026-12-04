@@ -167,7 +167,7 @@ All DigitalOcean, Cloudflare, Droplet bootstrap, GitHub Environment, and initial
 | [`deploy/vpro-web/infra/provision-do.sh`](../../deploy/vpro-web/infra/provision-do.sh) | Idempotently ensures both `vpro-devl` & `vpro-prod` DO Projects, target Droplet, project resource assignment, and Cloud Firewall (supports `--projects-only`, `--ssh-cidr`, `--json`) |
 | [`deploy/vpro-web/infra/configure-dns.sh`](../../deploy/vpro-web/infra/configure-dns.sh) | Idempotently creates or updates the Cloudflare `A` record in `boostao.ca` via `cf` CLI (DNS-only `proxied=false`, `ttl=300` by default) |
 | [`deploy/vpro-web/infra/bootstrap-droplet.sh`](../../deploy/vpro-web/infra/bootstrap-droplet.sh) | Waits for SSH readiness, installs Docker Engine + Compose v2 & `unattended-upgrades`, hardens `sshd` (`99-vpro-hardening.conf`), creates password-locked `deploy` user in `docker` group, provisions `/srv/vpro/*` (`deploy:10001`, `0755`) and `/etc/vpro` (`root:root`, `0700`), uploads compose/Caddy/`sync-snapshot.sh`, and writes `0600` `.env` (preserving existing `.env` unless `--overwrite-env`) |
-| [`deploy/vpro-web/infra/configure-github-env.sh`](../../deploy/vpro-web/infra/configure-github-env.sh) | Ensures GitHub Environment (`dev` or `prod`), pins ED25519 host key via `ssh-keyscan`, and sets `DO_HOST`, `DO_USER`, `DO_SSH_KEY`, `DO_SSH_KNOWN_HOSTS`, `DO_DEPLOY_DIR`, and `VPRO_HEALTHCHECK_URL` without echoing private keys |
+| [`deploy/vpro-web/infra/configure-github-env.sh`](../../deploy/vpro-web/infra/configure-github-env.sh) | Ensures GitHub Environment (`dev` or `prod`), pins ED25519 host key via `ssh-keyscan`, sets the 6 SSH/healthcheck deployment secrets, and optionally sets `VPRO_AUTH_*` secrets/variables (including `--auth-only`, `--generate-auth-signing-key`, `--from-auth-env`, and file-backed secret ingestion) without echoing private keys |
 | [`deploy/vpro-web/infra/seed-initial-snapshot.sh`](../../deploy/vpro-web/infra/seed-initial-snapshot.sh) | Runs fail-closed local `vpro-snapshot verify` first, then either triggers zero-downtime `sync-snapshot.sh` if `vpro-web` is running or cold-seeds `/srv/vpro/data/releases/<snapshotId>` (`0444`/`0555`) + atomic `/srv/vpro/data/current` symlink before first deploy |
 | [`deploy/vpro-web/infra/provision-all.sh`](../../deploy/vpro-web/infra/provision-all.sh) | End-to-end orchestrator running all steps with an ephemeral Ed25519 deploy keypair (shredded on exit), optional `--pmtiles-dir` rsync, optional `--snapshot-bundle` seed, and optional `--trigger-deploy` dispatch |
 
@@ -231,16 +231,44 @@ gh workflow run web-deploy.yml --repo Boostao/vpro -f environment=prod
 - **Graceful Skip Gate:** If `DO_HOST`, `DO_USER`, or `DO_SSH_KEY` is not yet set on the target environment, the build/push still succeeds and the SSH deploy step skips cleanly with a reminder in the job summary.
 - **Recommended GitHub Environment Protection (`prod`):** Require at least 1 reviewer approval on the `prod` GitHub Environment and restrict deployments to `web-v*` tags / protected branches.
 
-### 4.2 Exact Secrets Per Environment (`dev` and `prod`)
+### 4.2 Exact Secrets & Variables Per Environment (`dev` and `prod`)
+
+**Required / Core Deployment Secrets:**
 
 | Secret Name | Required | Example Value / Notes |
 |---|---|---|
 | **`DO_HOST`** | **Yes** | Droplet public IPv4 or FQDN (e.g., `203.0.113.10` or `becmaster-dev.example.com`) |
 | **`DO_USER`** | **Yes** | Non-root SSH user in `docker` group (e.g., `deploy`) |
 | **`DO_SSH_KEY`** | **Yes** | Dedicated Ed25519 private key (PEM/OpenSSH format) authorized on the Droplet |
-| **`DO_DEPLOY_DIR`** | Optional | Remote directory holding `docker-compose.yml`, `Caddyfile`, `sync-snapshot.sh`, and `.env` (defaults to `/opt/vpro-web`; set `/srv/vpro/deploy` to match the `/srv/vpro/` layout) |
+| **`DO_DEPLOY_DIR`** | Optional | Remote directory holding `docker-compose.yml`, `Caddyfile`, `sync-snapshot.sh`, `sync-auth-env.sh`, and `.env` (defaults to `/opt/vpro-web`; set `/srv/vpro/deploy` to match the `/srv/vpro/` layout) |
 | **`VPRO_HEALTHCHECK_URL`** | Optional | External readiness URL verified after deploy (e.g., `https://becmaster-dev.example.com/readyz` or `https://becmaster.example.com/readyz`). If omitted, CI probes `http://127.0.0.1:8080/readyz` inside `vpro-web`. |
 | **`DO_SSH_KNOWN_HOSTS`** | Optional *(recommended)* | Output of `ssh-keyscan -t ed25519 <DO_HOST>` to enforce `StrictHostKeyChecking=yes` instead of `accept-new` |
+
+**Optional Central Account Auth (`/api/auth/*`) Secrets & Variables:**
+
+When set on GitHub Environment `dev` or `prod`, [`web-deploy.yml`](../../.github/workflows/web-deploy.yml) streams any non-empty `VPRO_AUTH_*` values strictly over SSH stdin (base64-encoded, never via CLI args or logs) to [`deploy/vpro-web/sync-auth-env.sh`](../../deploy/vpro-web/sync-auth-env.sh), which atomically upserts them into `${DO_DEPLOY_DIR}/.env` (`chmod 600`) while preserving untouched keys and backing up `.env.prev` for automatic rollback if `/readyz` fails:
+
+| Name | Kind | Notes |
+|---|---|---|
+| **`VPRO_AUTH_PG_DSN`** | **Secret** | PostgreSQL URI scoped to the `auth` schema (`sslmode=require` on remote hosts) |
+| **`VPRO_AUTH_SIGNING_KEY`** | **Secret** | Base64-encoded 32-byte Ed25519 seed (or 64-byte key) persisted across restarts |
+| **`VPRO_AUTH_RESEND_API_KEY`** | **Secret** | Optional Resend HTTPS API key for password reset emails |
+| **`VPRO_AUTH_SMTP_PASS`** | **Secret** | Optional SMTP relay password |
+| **`VPRO_AUTH_BOOTSTRAP_ADMINS`** | **Variable** *(or Secret)* | Comma-separated Custodian emails auto-promoted on registration |
+| **`VPRO_AUTH_MAILER`** | **Variable** *(or Secret)* | `auto` (default), `resend`, `smtp`, or `log` (dev only) |
+| **`VPRO_AUTH_ALLOW_LOG_MAILER`** | **Variable** *(or Secret)* | Leave unset/`false` in `prod` |
+| **`VPRO_AUTH_FROM_EMAIL`** | **Variable** *(or Secret)* | Sender address (e.g., `VPro Accounts <noreply@boostao.ca>`) |
+| **`VPRO_AUTH_SMTP_HOST` / `VPRO_AUTH_SMTP_PORT` / `VPRO_AUTH_SMTP_USER`** | **Variable** *(or Secret)* | Optional SMTP relay host, port (`587`/`465`), and username |
+| **`VPRO_AUTH_ALLOW_INSECURE_PG_TLS`** | **Variable** *(dev only)* | Dev-only opt-in; intentionally never synced by `deploy-prod` |
+
+Update auth secrets/variables on an existing environment at any time via:
+```bash
+deploy/vpro-web/infra/configure-github-env.sh --auth-only --env devl \
+  --auth-pg-dsn-file /tmp/pg.dsn \
+  --generate-auth-signing-key \
+  --auth-bootstrap-admins "Will.MacKenzie@gov.bc.ca,Kiri.Daust@gov.bc.ca" \
+  --auth-mailer auto
+```
 
 ### 4.3 GHCR Pull Authentication (Private Repository Note)
 - **During CI Deploys:** `web-deploy.yml` authenticates the Droplet to `ghcr.io` using `${{ github.actor }}` + `${{ secrets.GITHUB_TOKEN }}` (`packages: read`).
