@@ -433,10 +433,17 @@ vpro_pg_load_cloud_taxonomy <- function(pg, resolve_synonyms = TRUE) {
   su_keep <- !duplicated(raw_df$PlotNumber)
   su_map <- stats::setNames(su_vals[su_keep], raw_df$PlotNumber[su_keep])
 
+  res_sp <- if ("ResolvedSpecies" %in% names(raw_df)) {
+    toupper(trimws(ifelse(is.na(raw_df$ResolvedSpecies), "", as.character(raw_df$ResolvedSpecies))))
+  } else {
+    rep("", nrow(raw_df))
+  }
+  tax_code <- ifelse(nzchar(res_sp), res_sp, raw_df$Species)
+
   base_tax <- vpro_taxonomy(NULL, include_synonyms = FALSE, include_user = FALSE)
   if (any(c("ScientificName", "EnglishName", "Lifeform") %in% names(raw_df))) {
     srv_tax <- data.frame(
-      Code = raw_df$Species,
+      Code = tax_code,
       ScientificName = if ("ScientificName" %in% names(raw_df)) as.character(raw_df$ScientificName) else rep(NA_character_, nrow(raw_df)),
       EnglishName = if ("EnglishName" %in% names(raw_df)) as.character(raw_df$EnglishName) else rep(NA_character_, nrow(raw_df)),
       Lifeform = if ("Lifeform" %in% names(raw_df)) suppressWarnings(as.integer(raw_df$Lifeform)) else rep(NA_integer_, nrow(raw_df)),
@@ -455,7 +462,20 @@ vpro_pg_load_cloud_taxonomy <- function(pg, resolve_synonyms = TRUE) {
     tax_tbl <- base_tax
   }
 
-  syn_map <- if (isTRUE(resolve_synonyms)) vpro_synonym_map(NULL) else character()
+  syn_map <- character()
+  if (isTRUE(resolve_synonyms)) {
+    local_syn <- vpro_synonym_map(NULL)
+    syn_idx <- which(nzchar(res_sp) & res_sp != raw_df$Species)
+    if (length(syn_idx) > 0L) {
+      raw_k <- raw_df$Species[syn_idx]
+      res_v <- res_sp[syn_idx]
+      keep_u <- !duplicated(raw_k)
+      srv_syn <- stats::setNames(res_v[keep_u], raw_k[keep_u])
+      syn_map <- c(srv_syn, local_syn[!(names(local_syn) %in% names(srv_syn))])
+    } else {
+      syn_map <- local_syn
+    }
+  }
   .vpro_fold_veg_records(
     raw_df = raw_df,
     strata = strata,

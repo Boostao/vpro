@@ -327,6 +327,43 @@ test_that("cloud env, veg, soil, and audit queries preserve VP08 invariants, LMH
   expect_identical(veg_tbl$Species, "CONIF")
   expect_equal(veg_tbl$Cover, 99)
 
+  # Cloud-only synonym returned via ResolvedSpecies resolves species and keys server taxonomy
+  withr::with_options(list(
+    vpro.cloud_http_fn = function(req) {
+      p <- sub("^https://[^/]+", "", req$url)
+      if (identical(p, "/api/cloud/v1/query/veg")) {
+        return(list(
+          status = 200L,
+          headers = c("content-type" = "application/json"),
+          body = list(
+            columns = list(
+              "PlotNumber", "Species", "ResolvedSpecies", "ScientificName", "EnglishName", "Lifeform",
+              "Layer", "Cover6", "Flag", "ID", "SiteUnit"
+            ),
+            types = list(
+              "text", "text", "text", "text", "text", "integer",
+              "text", "double precision", "smallint", "bigint", "text"
+            ),
+            rows = list(
+              list("00337", "CLOUDOLD", "CLOUDNEW", "Cloudia nova", "Cloud Fern", 6L, "6", 15.0, 0L, 201L, "CWHvm1/01")
+            )
+          )
+        ))
+      }
+      list(status = 404L, headers = character(), body = list(error = p, code = "not_found"))
+    }
+  ), {
+    veg_syn <- vpro_master_veg(pg, zones = "CWH", strata = "total", resolve_synonyms = TRUE)
+    expect_identical(veg_syn$PlotNumber, "00337")
+    expect_identical(veg_syn$Species, "CLOUDNEW")
+    expect_identical(veg_syn$ScientificName, "Cloudia nova")
+    expect_identical(veg_syn$EnglishName, "Cloud Fern")
+    expect_identical(veg_syn$Lifeform, 6L)
+
+    veg_nosyn <- vpro_master_veg(pg, zones = "CWH", strata = "total", resolve_synonyms = FALSE)
+    expect_identical(veg_nosyn$Species, "CLOUDOLD")
+  })
+
   # Soil query: LMH25 ordering (upland L/F/H UpperDepth DESC, mineral UpperDepth ASC)
   soil_obj <- vpro_master_soil(pg, zones = "CWH", type = "both")
   expect_s3_class(soil_obj, "vpro_soil")

@@ -377,6 +377,10 @@ vpro_read_desktop_readonly_session <- function(config_dir = vpro_config_dir(), n
   if (!isTRUE(obj$signedIn) || isTRUE(obj$isDevEvaluation)) {
     return(NULL)
   }
+  idp <- tolower(vpro_auth_scalar_chr(obj$identityProvider, ""))
+  if (nzchar(idp) && !identical(idp, "vpro_account")) {
+    return(NULL)
+  }
   access_tok <- vpro_auth_scalar_chr(obj$accessToken, "")
   if (!nzchar(access_tok)) {
     return(NULL)

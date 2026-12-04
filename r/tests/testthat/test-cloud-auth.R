@@ -302,6 +302,16 @@ test_that("read-only Desktop auth_session.json fallback never refreshes or mutat
   st_exp <- vpro_auth_status()
   expect_false(isTRUE(st_exp$signed_in))
   expect_identical(st_exp$source, "none")
+
+  # Case 3: Non-vpro_account Desktop identityProvider ("oidc", "dev_evaluation") is rejected
+  for (bad_idp in c("oidc", "dev_evaluation")) {
+    desk_obj$tokenExpiresAt <- future_exp
+    desk_obj$identityProvider <- bad_idp
+    writeLines(as.character(jsonlite::toJSON(desk_obj, auto_unbox = TRUE)), desktop_path)
+    st_idp <- vpro_auth_status()
+    expect_false(isTRUE(st_idp$signed_in), info = bad_idp)
+    expect_identical(st_idp$source, "none", info = bad_idp)
+  }
 })
 
 test_that("401 triggers single-flight refresh retry on r_auth_session.json and atomically persists rotated token (0600)", {
