@@ -20,14 +20,18 @@ OVERRIDE_DOMAIN=""
 AUTH_ONLY=0
 FROM_AUTH_ENV=0
 
-# Optional VPRO_AUTH_* secret files (never accepted as plain CLI argv values)
+# Optional VPRO_AUTH_* and VPRO_CLOUD_* secret files (never accepted as plain CLI argv values)
 AUTH_PG_DSN_FILE=""
+AUTH_RO_PG_DSN_FILE=""
 AUTH_SIGNING_KEY_FILE=""
+AUTH_PUBLIC_KEY_FILE=""
 GENERATE_AUTH_SIGNING_KEY=0
 AUTH_RESEND_API_KEY_FILE=""
 AUTH_SMTP_PASS_FILE=""
+CLOUD_PG_CONTRIB_DSN_FILE=""
+CLOUD_PG_CUSTODIAN_DSN_FILE=""
 
-# Optional VPRO_AUTH_* GitHub Environment variables
+# Optional VPRO_AUTH_* and VPRO_CLOUD_* GitHub Environment variables
 AUTH_BOOTSTRAP_ADMINS=""
 AUTH_MAILER=""
 AUTH_ALLOW_LOG_MAILER=""
@@ -36,6 +40,8 @@ AUTH_SMTP_HOST=""
 AUTH_SMTP_PORT=""
 AUTH_SMTP_USER=""
 AUTH_ALLOW_INSECURE_PG_TLS=""
+AUTH_PUBLIC_KEY_URL=""
+CLOUD_ALLOW_INSECURE_PG_TLS=""
 
 usage() {
   cat <<'EOF'
@@ -77,6 +83,12 @@ Options:
   --auth-smtp-port <port>               Set VPRO_AUTH_SMTP_PORT variable
   --auth-smtp-user <user>               Set VPRO_AUTH_SMTP_USER variable
   --auth-allow-insecure-pg-tls <bool>   Set VPRO_AUTH_ALLOW_INSECURE_PG_TLS variable (dev only)
+  --auth-ro-pg-dsn-file <path>          Read VPRO_AUTH_RO_PG_DSN secret from file (for vpro-sync)
+  --auth-public-key-file <path>         Read VPRO_AUTH_PUBLIC_KEY secret from file (optional static pubkey)
+  --auth-public-key-url <url>           Set VPRO_AUTH_PUBLIC_KEY_URL variable (default in-cluster vpro-web URL)
+  --cloud-pg-contrib-dsn-file <path>    Read VPRO_CLOUD_PG_CONTRIB_DSN secret from file (for vpro-sync)
+  --cloud-pg-custodian-dsn-file <path>  Read VPRO_CLOUD_PG_CUSTODIAN_DSN secret from file (for vpro-sync)
+  --cloud-allow-insecure-pg-tls <bool>  Set VPRO_CLOUD_ALLOW_INSECURE_PG_TLS variable (dev only)
   -h, --help                            Show this help message
 EOF
 }
@@ -190,6 +202,36 @@ while [ $# -gt 0 ]; do
       AUTH_ALLOW_INSECURE_PG_TLS="$2"
       shift 2
       ;;
+    --auth-ro-pg-dsn-file)
+      [ $# -ge 2 ] || vpro_infra_die "--auth-ro-pg-dsn-file requires a path"
+      AUTH_RO_PG_DSN_FILE="$2"
+      shift 2
+      ;;
+    --auth-public-key-file)
+      [ $# -ge 2 ] || vpro_infra_die "--auth-public-key-file requires a path"
+      AUTH_PUBLIC_KEY_FILE="$2"
+      shift 2
+      ;;
+    --auth-public-key-url)
+      [ $# -ge 2 ] || vpro_infra_die "--auth-public-key-url requires a value"
+      AUTH_PUBLIC_KEY_URL="$2"
+      shift 2
+      ;;
+    --cloud-pg-contrib-dsn-file)
+      [ $# -ge 2 ] || vpro_infra_die "--cloud-pg-contrib-dsn-file requires a path"
+      CLOUD_PG_CONTRIB_DSN_FILE="$2"
+      shift 2
+      ;;
+    --cloud-pg-custodian-dsn-file)
+      [ $# -ge 2 ] || vpro_infra_die "--cloud-pg-custodian-dsn-file requires a path"
+      CLOUD_PG_CUSTODIAN_DSN_FILE="$2"
+      shift 2
+      ;;
+    --cloud-allow-insecure-pg-tls)
+      [ $# -ge 2 ] || vpro_infra_die "--cloud-allow-insecure-pg-tls requires a value"
+      CLOUD_ALLOW_INSECURE_PG_TLS="$2"
+      shift 2
+      ;;
     -h|--help)
       usage
       exit 0
@@ -224,12 +266,21 @@ if [ "${FROM_AUTH_ENV}" -eq 1 ]; then
   [ -n "${AUTH_SMTP_PORT}" ] || AUTH_SMTP_PORT="${VPRO_AUTH_SMTP_PORT:-}"
   [ -n "${AUTH_SMTP_USER}" ] || AUTH_SMTP_USER="${VPRO_AUTH_SMTP_USER:-}"
   [ -n "${AUTH_ALLOW_INSECURE_PG_TLS}" ] || AUTH_ALLOW_INSECURE_PG_TLS="${VPRO_AUTH_ALLOW_INSECURE_PG_TLS:-}"
+  [ -n "${AUTH_PUBLIC_KEY_URL}" ] || AUTH_PUBLIC_KEY_URL="${VPRO_AUTH_PUBLIC_KEY_URL:-}"
+  [ -n "${CLOUD_ALLOW_INSECURE_PG_TLS}" ] || CLOUD_ALLOW_INSECURE_PG_TLS="${VPRO_CLOUD_ALLOW_INSECURE_PG_TLS:-}"
 fi
 
 if [ "${GH_ENV}" = "prod" ] && [ -n "${AUTH_ALLOW_INSECURE_PG_TLS}" ]; then
   case "$(printf '%s' "${AUTH_ALLOW_INSECURE_PG_TLS}" | tr '[:upper:]' '[:lower:]')" in
     false|0|no) ;;
     *) vpro_infra_die "VPRO_AUTH_ALLOW_INSECURE_PG_TLS cannot be enabled on prod" ;;
+  esac
+fi
+
+if [ "${GH_ENV}" = "prod" ] && [ -n "${CLOUD_ALLOW_INSECURE_PG_TLS}" ]; then
+  case "$(printf '%s' "${CLOUD_ALLOW_INSECURE_PG_TLS}" | tr '[:upper:]' '[:lower:]')" in
+    false|0|no) ;;
+    *) vpro_infra_die "VPRO_CLOUD_ALLOW_INSECURE_PG_TLS cannot be enabled on prod" ;;
   esac
 fi
 
@@ -316,7 +367,31 @@ elif [ "${FROM_AUTH_ENV}" -eq 1 ] && [ -n "${VPRO_AUTH_SMTP_PASS:-}" ]; then
   set_gh_secret_value VPRO_AUTH_SMTP_PASS "${VPRO_AUTH_SMTP_PASS}"
 fi
 
-# Optional VPRO_AUTH_* non-secret GitHub Environment variables
+if [ -n "${AUTH_RO_PG_DSN_FILE}" ]; then
+  set_gh_secret_value VPRO_AUTH_RO_PG_DSN "$(read_secret_file "${AUTH_RO_PG_DSN_FILE}" "VPRO_AUTH_RO_PG_DSN")"
+elif [ "${FROM_AUTH_ENV}" -eq 1 ] && [ -n "${VPRO_AUTH_RO_PG_DSN:-}" ]; then
+  set_gh_secret_value VPRO_AUTH_RO_PG_DSN "${VPRO_AUTH_RO_PG_DSN}"
+fi
+
+if [ -n "${AUTH_PUBLIC_KEY_FILE}" ]; then
+  set_gh_secret_value VPRO_AUTH_PUBLIC_KEY "$(read_secret_file "${AUTH_PUBLIC_KEY_FILE}" "VPRO_AUTH_PUBLIC_KEY")"
+elif [ "${FROM_AUTH_ENV}" -eq 1 ] && [ -n "${VPRO_AUTH_PUBLIC_KEY:-}" ]; then
+  set_gh_secret_value VPRO_AUTH_PUBLIC_KEY "${VPRO_AUTH_PUBLIC_KEY}"
+fi
+
+if [ -n "${CLOUD_PG_CONTRIB_DSN_FILE}" ]; then
+  set_gh_secret_value VPRO_CLOUD_PG_CONTRIB_DSN "$(read_secret_file "${CLOUD_PG_CONTRIB_DSN_FILE}" "VPRO_CLOUD_PG_CONTRIB_DSN")"
+elif [ "${FROM_AUTH_ENV}" -eq 1 ] && [ -n "${VPRO_CLOUD_PG_CONTRIB_DSN:-}" ]; then
+  set_gh_secret_value VPRO_CLOUD_PG_CONTRIB_DSN "${VPRO_CLOUD_PG_CONTRIB_DSN}"
+fi
+
+if [ -n "${CLOUD_PG_CUSTODIAN_DSN_FILE}" ]; then
+  set_gh_secret_value VPRO_CLOUD_PG_CUSTODIAN_DSN "$(read_secret_file "${CLOUD_PG_CUSTODIAN_DSN_FILE}" "VPRO_CLOUD_PG_CUSTODIAN_DSN")"
+elif [ "${FROM_AUTH_ENV}" -eq 1 ] && [ -n "${VPRO_CLOUD_PG_CUSTODIAN_DSN:-}" ]; then
+  set_gh_secret_value VPRO_CLOUD_PG_CUSTODIAN_DSN "${VPRO_CLOUD_PG_CUSTODIAN_DSN}"
+fi
+
+# Optional VPRO_AUTH_* and VPRO_CLOUD_* non-secret GitHub Environment variables
 [ -n "${AUTH_BOOTSTRAP_ADMINS}" ] && set_gh_var_value VPRO_AUTH_BOOTSTRAP_ADMINS "${AUTH_BOOTSTRAP_ADMINS}"
 [ -n "${AUTH_MAILER}" ] && set_gh_var_value VPRO_AUTH_MAILER "${AUTH_MAILER}"
 [ -n "${AUTH_ALLOW_LOG_MAILER}" ] && set_gh_var_value VPRO_AUTH_ALLOW_LOG_MAILER "${AUTH_ALLOW_LOG_MAILER}"
@@ -325,6 +400,8 @@ fi
 [ -n "${AUTH_SMTP_PORT}" ] && set_gh_var_value VPRO_AUTH_SMTP_PORT "${AUTH_SMTP_PORT}"
 [ -n "${AUTH_SMTP_USER}" ] && set_gh_var_value VPRO_AUTH_SMTP_USER "${AUTH_SMTP_USER}"
 [ -n "${AUTH_ALLOW_INSECURE_PG_TLS}" ] && set_gh_var_value VPRO_AUTH_ALLOW_INSECURE_PG_TLS "${AUTH_ALLOW_INSECURE_PG_TLS}"
+[ -n "${AUTH_PUBLIC_KEY_URL}" ] && set_gh_var_value VPRO_AUTH_PUBLIC_KEY_URL "${AUTH_PUBLIC_KEY_URL}"
+[ -n "${CLOUD_ALLOW_INSECURE_PG_TLS}" ] && set_gh_var_value VPRO_CLOUD_ALLOW_INSECURE_PG_TLS "${CLOUD_ALLOW_INSECURE_PG_TLS}"
 
 if [ "${AUTH_ONLY}" -eq 1 ]; then
   vpro_infra_log "GitHub Environment '${GH_ENV}' auth config updated (secrets=[${AUTH_SECRETS_SET[*]:-none}], vars=[${AUTH_VARS_SET[*]:-none}])."
