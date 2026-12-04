@@ -132,6 +132,9 @@ func inspectExtensions(ctx context.Context, conn *pgx.Conn) (hasPostGIS bool, ha
 // BootstrapSchemas runs idempotent versioned DDL migrations for becmaster, staging, and standards
 // and applies contributor vs custodian role grants without touching public or any non-VPro schema.
 func (m *Manager) BootstrapSchemas(ctx context.Context) (SchemaBootstrapResult, error) {
+	if gw, ok := m.activeHTTPGateway(); ok {
+		return gw.BootstrapSchemas(ctx)
+	}
 	creds, err := m.ResolveCredentials()
 	if err != nil {
 		return SchemaBootstrapResult{}, err

@@ -159,6 +159,9 @@ func newWailsServiceGraphWithAuthLock(
 			if mgr, core, authErr := contextService.authManager(); authErr != nil {
 				log.Printf("Warning: failed to initialize desktop auth edit-lock: %v", authErr)
 			} else if mgr != nil {
+				if cloudSyncManager != nil {
+					cloudSyncManager.SetTokenProvider(mgr.CloudTokenProvider())
+				}
 				syncAuthActorToPlots(core, mgr.CachedSessionSummary())
 			}
 		}

@@ -18,6 +18,7 @@ export function redactCloudSecrets(message: string, secrets: readonly string[] =
     '$1$2<redacted>'
   );
   out = out.replace(/\bBearer\s+\S+/gi, 'Bearer <redacted>');
+  out = out.replace(/\beyJ[A-Za-z0-9_-]{6,}\.[A-Za-z0-9_-]{6,}\.[A-Za-z0-9_-]{6,}\b/g, '<redacted-jwt>');
   for (const raw of secrets) {
     if (typeof raw !== 'string') continue;
     const candidates = [raw, raw.trim()].filter((val, idx, arr) => val.length >= 2 && arr.indexOf(val) === idx);
@@ -86,6 +87,18 @@ export function formatCloudSyncError(cause: unknown, secrets: readonly string[] 
   }
   if (/PostgreSQL credentials are not configured|PostgreSQL host is empty/i.test(msg)) {
     return 'PostgreSQL database connection settings are incomplete (separate from your VPro Account). Enter the Server Host and database credentials under Session Credential Override, or save them in becmaster.env.';
+  }
+  if (/HTTPS is required for remote VPro cloud sync servers/i.test(msg)) {
+    return 'A secure HTTPS connection is required for remote VPro cloud sync servers.';
+  }
+  if (/Invalid or expired access token|sign-in session expired or was revoked|sign-in session has expired/i.test(msg)) {
+    return 'Your VPro Account sign-in session has expired. Sign in again to reconnect to Cloud BECMaster Sync.';
+  }
+  if (/account has been disabled/i.test(msg)) {
+    return 'Your VPro Account has been disabled. Contact a BECMaster administrator for help.';
+  }
+  if (/conservation status.*missing|0 Red\/Blue-listed species rows|redaction_metadata_missing/i.test(msg)) {
+    return 'Rare-species coordinate protection metadata is unavailable on the server, so plot downloads are paused until an administrator updates provincial standards.';
   }
 
   // 2. Remote plaintext TLS guard & SSL / X.509 handshake failures
@@ -231,12 +244,47 @@ export function formatCloudSyncError(cause: unknown, secrets: readonly string[] 
 }
 
 export type CloudRoleMode = 'contributor' | 'custodian';
+export type CloudTransportMode = 'vpro_account' | 'direct_pg';
 export type CloudMergeResolution = 'keep_target' | 'accept_source';
 
 export interface CloudAuthSessionLike {
   signedIn?: boolean;
   role?: string;
   canManageUsers?: boolean;
+}
+
+export function isVProAccountCloudMode(configStatus: CloudConfigStatus | null | undefined): boolean {
+  if (!configStatus) return false;
+  if (configStatus.sessionOverride) return false;
+  if (configStatus.transportMode) {
+    return configStatus.transportMode === 'vpro_account';
+  }
+  return configStatus.configSource === 'vpro_account';
+}
+
+export function formatCloudServerLabel(serverUrl: string | null | undefined): string {
+  const trimmed = (serverUrl ?? '').trim();
+  if (!trimmed) return 'VPro Cloud';
+  try {
+    const parsed = new URL(trimmed);
+    return parsed.host || trimmed;
+  } catch {
+    return trimmed.replace(/^https?:\/\//i, '').replace(/\/+$/, '') || 'VPro Cloud';
+  }
+}
+
+export function formatCloudRoleLabel(
+  activeRoleMode: CloudRoleMode,
+  vproAccountRole?: string | null,
+  vproAccountMode = false
+): string {
+  if (vproAccountMode) {
+    const normalized = (vproAccountRole ?? '').trim().toLowerCase();
+    if (normalized === 'custodian') return 'Custodian Admin';
+    if (normalized === 'viewer') return 'Viewer (Read-Only)';
+    if (normalized === 'contributor') return 'Contributor';
+  }
+  return activeRoleMode === 'custodian' ? 'Custodian Admin' : 'Contributor';
 }
 
 export function isVproCustodianAccount(authSession: CloudAuthSessionLike | null | undefined): boolean {
@@ -254,6 +302,7 @@ export function shouldShowSignedInCloudDatabaseNotice(
   if (!authSession?.signedIn) return false;
   if (connectionReport?.connected) return false;
   if (!configStatus) return false;
+  if (isVProAccountCloudMode(configStatus)) return false;
   return !configStatus.configured;
 }
 
@@ -287,6 +336,9 @@ export const CUSTODIAN_PROTECTED_FIELDS = ['BECSiteUnit', 'BEC_Use', 'GIS_BGC'] 
 export interface CloudConfigStatus {
   configured: boolean;
   configSource: string;
+  transportMode?: CloudTransportMode | string;
+  serverUrl?: string;
+  vproAccountRole?: string;
   envFileDetected: boolean;
   activeRoleMode: CloudRoleMode;
   hasContributorCreds: boolean;
@@ -1474,10 +1526,11 @@ export async function executeConnectionProbe(
   hooks: {
     onRoleConfigured: (status: CloudConfigStatus) => void;
     onReport: (report: CloudConnectionReport | null) => void;
-  }
+  },
+  skipRoleConfigure = false
 ): Promise<CloudOpOutcome | void> {
   try {
-    if (currentRole !== roleReq.roleMode) {
+    if (!skipRoleConfigure && currentRole !== roleReq.roleMode) {
       const status = await port.configureCloudSyncSession(roleReq);
       if (!isCurrent()) return;
       hooks.onRoleConfigured(status);

@@ -14,6 +14,9 @@ import (
 // SeedBECMasterBaseline streams a VP08 SQLite project (e.g. 71,567-plot BECMaster_fixing.db)
 // into becmaster.* via pgx.CopyFrom without OOM, seeding child_identity, hash-chained audit, and baseline snapshot.
 func (m *Manager) SeedBECMasterBaseline(ctx context.Context, req SeedBaselineRequest) (SeedBaselineResult, error) {
+	if gw, ok := m.activeHTTPGateway(); ok {
+		return gw.SeedBECMasterBaseline(ctx, req)
+	}
 	t0 := time.Now()
 	resolvedPath, project, err := resolveProjectInSQLiteFile(ctx, req.SourceDBPath, req.SourceProject)
 	if err != nil {

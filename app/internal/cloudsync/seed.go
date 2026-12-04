@@ -277,6 +277,9 @@ func copySQLiteTableToPG(
 
 // PublishStandardsToCloud streams VLists.db + bec.db + VMetaData.db into standards.* via pgx.CopyFrom.
 func (m *Manager) PublishStandardsToCloud(ctx context.Context, s *vprocore.ContextService, contextID string, req PublishStandardsRequest) (PublishStandardsResult, error) {
+	if gw, ok := m.activeHTTPGateway(); ok {
+		return gw.PublishStandardsToCloud(ctx, s, contextID, req)
+	}
 	t0 := time.Now()
 	defaultBECVer, defaultTaxVer := readBundledStandardsVersions()
 	becVer := strings.TrimSpace(req.BECVersion)

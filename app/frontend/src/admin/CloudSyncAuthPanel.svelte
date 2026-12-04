@@ -5,6 +5,9 @@
   import type { AuthSessionSummary } from '../shell/AuthSignInModal.svelte';
   import AuthUsersAdminPanel, { type AuthUsersAdminPort } from './AuthUsersAdminPanel.svelte';
   import {
+    formatCloudRoleLabel,
+    formatCloudServerLabel,
+    isVProAccountCloudMode,
     isVproCustodianAccount,
     resolveDefaultCloudRoleMode,
     shouldShowSignedInCloudDatabaseNotice,
@@ -73,6 +76,14 @@
   );
 
   const isVproCustodian = $derived(isVproCustodianAccount(effectiveAuthSession));
+
+  const isVProAccountMode = $derived(isVProAccountCloudMode(configStatus));
+
+  const vproServerLabel = $derived(formatCloudServerLabel(configStatus?.serverUrl ?? effectiveAuthSession?.authServerUrl));
+
+  const effectiveVProRole = $derived(configStatus?.vproAccountRole || effectiveAuthSession?.role || '');
+
+  const headerRoleLabel = $derived(formatCloudRoleLabel(activeRoleMode, effectiveVProRole, isVProAccountMode));
 
   const showUsersAndRolesControl = $derived(isVproCustodian || activeRoleMode === 'custodian');
 
@@ -158,13 +169,15 @@
           class="rounded bg-vpro-gold px-2 py-0.5 text-xs font-bold text-vpro-navy"
           data-cloud-role-badge={activeRoleMode}
         >
-          {activeRoleMode === 'custodian' ? 'Custodian Admin' : 'Contributor'}
+          {headerRoleLabel}
         </span>
         <span
           class="rounded border border-vpro-border-strong/50 bg-vpro-navy-dark px-2 py-0.5 font-mono text-[11px] text-vpro-ink-muted"
           data-cloud-env-indicator
         >
-          {#if configStatus?.sessionOverride}
+          {#if isVProAccountMode}
+            VPro Account ({vproServerLabel})
+          {:else if configStatus?.sessionOverride}
             Session Override ({configStatus.configSource})
           {:else if configStatus?.envFileDetected}
             becmaster.env detected ({configStatus.configSource})
@@ -177,19 +190,21 @@
       </div>
 
       <div class="flex flex-wrap items-center gap-2">
-        <label class="sr-only" for="cloud-role-mode-select">Active Cloud Role</label>
-        <select
-          id="cloud-role-mode-select"
-          class="rounded border border-vpro-border-strong bg-white px-2.5 py-1.5 text-xs font-semibold text-vpro-navy"
-          bind:value={selectedRoleMode}
-          onchange={() => {
-            userSelectedRole = true;
-          }}
-          disabled={busy || operationHeld}
-        >
-          <option value="contributor">Role: Contributor</option>
-          <option value="custodian">Role: Custodian Admin</option>
-        </select>
+        {#if !isVProAccountMode}
+          <label class="sr-only" for="cloud-role-mode-select">Active Cloud Role</label>
+          <select
+            id="cloud-role-mode-select"
+            class="rounded border border-vpro-border-strong bg-white px-2.5 py-1.5 text-xs font-semibold text-vpro-navy"
+            bind:value={selectedRoleMode}
+            onchange={() => {
+              userSelectedRole = true;
+            }}
+            disabled={busy || operationHeld}
+          >
+            <option value="contributor">Role: Contributor</option>
+            <option value="custodian">Role: Custodian Admin</option>
+          </select>
+        {/if}
         {#if showUsersAndRolesControl}
           <button
             type="button"
@@ -320,7 +335,24 @@
     </div>
   {/if}
 
-  {#if showSignedInDatabaseNotice}
+  {#if isVProAccountMode}
+    <div
+      class="border-b border-vpro-border border-l-4 border-l-vpro-success bg-vpro-surface-subtle px-4 py-2.5 text-xs text-vpro-ink"
+      role="status"
+      data-cloud-vpro-account-banner
+    >
+      <p class="m-0">
+        <strong class="text-vpro-navy">VPro Account Cloud Sync</strong>
+        (<span class="font-mono text-[11px]">{vproServerLabel}</span> &middot;
+        <strong class="text-vpro-navy">{headerRoleLabel}</strong>):
+        Cloud BECMaster Sync uses your signed-in VPro Account automatically — no
+        <code class="font-mono text-[11px]">becmaster.env</code> file or separate database password is needed.
+        {#if !connectionReport?.connected}
+          Click <strong class="text-vpro-navy">Test Connection / Refresh Cloud Status</strong> to check live server status.
+        {/if}
+      </p>
+    </div>
+  {:else if showSignedInDatabaseNotice}
     <div
       class="border-b border-vpro-border border-l-4 border-l-vpro-navy bg-vpro-surface-subtle px-4 py-2.5 text-xs text-vpro-ink"
       role="status"
@@ -336,15 +368,23 @@
     </div>
   {/if}
 
-  <!-- Collapsible Session Credential Override Panel -->
+  <!-- Collapsible Advanced Direct PostgreSQL Override Panel -->
   <details class="px-4 py-2.5 text-xs" data-session-override-panel>
     <summary class="cursor-pointer font-semibold text-vpro-navy select-none">
-      Session Credential Override (Used for This Session Only — Never Saved to Disk)
+      Advanced: Direct PostgreSQL Connection (Optional — Session Credential Override, Never Saved to Disk)
     </summary>
     <div class="mt-3 space-y-3 border-t border-vpro-border pt-3">
       <p class="text-xs text-vpro-ink-secondary">
-        Credentials entered here apply strictly to the current desktop session and are never written to local
-        configuration files or echoed after submission.
+        {#if isVProAccountMode}
+          Your VPro Account connects to Cloud BECMaster Sync automatically. Only enter direct PostgreSQL credentials
+          here if you need to connect to a separate database server for this desktop session.
+        {:else if configStatus?.sessionOverride && effectiveAuthSession?.signedIn}
+          Direct PostgreSQL session override is active. Click <strong>Clear Session Override</strong> to return to
+          automatic VPro Account Cloud Sync.
+        {:else}
+          Credentials entered here apply strictly to the current desktop session and are never written to local
+          configuration files or echoed after submission.
+        {/if}
       </p>
       <div class="grid grid-cols-1 gap-3 sm:grid-cols-4">
         <div class="space-y-1">

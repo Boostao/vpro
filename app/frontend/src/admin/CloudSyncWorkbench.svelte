@@ -116,21 +116,37 @@
     cloudLib.pushCloudSyncNotification('error', title, error, activeProject, secrets);
   }
 
-  onMount(() => {
-    const mountGen = generation;
+  function loadCloudConfigStatus(clearConnectionOnRefresh = false) {
+    const reqGen = generation;
     void port
       .getCloudSyncConfigStatus()
       .then((status) => {
-        if (mountGen !== generation || !status) return;
+        if (reqGen !== generation || !status) return;
         configStatus = status;
         selectedRoleMode = status.activeRoleMode;
+        if (clearConnectionOnRefresh) connectionReport = null;
         applySessionFields(cloudLib.resolveInitialSessionFields(status, currentSessionFields()));
       })
       .catch((cause) => {
-        if (mountGen !== generation) return;
+        if (reqGen !== generation) return;
         const detail = cloudLib.formatCloudSyncError(cause, [overridePassword, overrideAdminPassword]);
         failCloud('Cloud config status unavailable', `Could not read local cloud sync configuration status: ${detail}`);
       });
+  }
+
+  onMount(() => {
+    loadCloudConfigStatus(false);
+    const handleAuthChanged = () => {
+      loadCloudConfigStatus(true);
+    };
+    if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+      window.addEventListener('vpro:auth-changed', handleAuthChanged);
+    }
+    return () => {
+      if (typeof window !== 'undefined' && typeof window.removeEventListener === 'function') {
+        window.removeEventListener('vpro:auth-changed', handleAuthChanged);
+      }
+    };
   });
 
   onDestroy(() => {
@@ -217,6 +233,7 @@
   }
   async function switchRoleAndConnect() {
     const roleReq = $state.snapshot({ roleMode: selectedRoleMode });
+    const useVProAccount = cloudLib.isVProAccountCloudMode(configStatus);
     await runCloudOp('Cloud connection probe', 'probing cloud status', (isCurrent) =>
       cloudLib.executeConnectionProbe(
         port,
@@ -232,7 +249,8 @@
             connectionReport = report?.connected ? report : null;
             if (report?.activeRoleMode) selectedRoleMode = report.activeRoleMode;
           },
-        }
+        },
+        useVProAccount
       )
     );
   }

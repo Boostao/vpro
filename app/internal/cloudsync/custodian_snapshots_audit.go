@@ -27,6 +27,9 @@ func (m *Manager) RejectStagingSubmission(ctx context.Context, req RejectSubmiss
 	if notes == "" {
 		return StagingSubmissionSummary{}, errors.New("reviewerNotes are required when rejecting a staging submission")
 	}
+	if gw, ok := m.activeHTTPGateway(); ok {
+		return gw.RejectStagingSubmission(ctx, req)
+	}
 
 	pool, creds, err := m.AcquirePool(ctx, RoleModeCustodian)
 	if err != nil {
@@ -99,6 +102,9 @@ func (m *Manager) CreateBECMasterSnapshot(
 	format := strings.ToLower(strings.TrimSpace(req.ExportFormat))
 	if format != "" && format != "sqlite" && format != "rds" && format != "gpkg" {
 		return SnapshotRecord{}, fmt.Errorf("unsupported snapshot exportFormat %q (expected sqlite, rds, or gpkg)", format)
+	}
+	if gw, ok := m.activeHTTPGateway(); ok {
+		return gw.CreateBECMasterSnapshot(ctx, s, contextID, req, bundleExporter)
 	}
 
 	pool, creds, err := m.AcquirePool(ctx, RoleModeCustodian)
@@ -226,6 +232,9 @@ func (m *Manager) CreateBECMasterSnapshot(
 
 // ListBECMasterSnapshots lists dated snapshots newest-first.
 func (m *Manager) ListBECMasterSnapshots(ctx context.Context) ([]SnapshotRecord, error) {
+	if gw, ok := m.activeHTTPGateway(); ok {
+		return gw.ListBECMasterSnapshots(ctx)
+	}
 	pool, creds, err := m.AcquirePool(ctx, "")
 	if err != nil {
 		return nil, err
@@ -262,6 +271,9 @@ func (m *Manager) ListBECMasterSnapshots(ctx context.Context) ([]SnapshotRecord,
 func (m *Manager) ListBECMasterDownloadLog(ctx context.Context, limit int) ([]DownloadLogEntry, error) {
 	if limit <= 0 || limit > 500 {
 		limit = 100
+	}
+	if gw, ok := m.activeHTTPGateway(); ok {
+		return gw.ListBECMasterDownloadLog(ctx, limit)
 	}
 	pool, creds, err := m.AcquirePool(ctx, RoleModeCustodian)
 	if err != nil {
@@ -390,6 +402,9 @@ func coerceAuditString(raw any) string {
 func (m *Manager) VerifyBECMasterAuditChain(ctx context.Context, limit int) (AuditChainVerification, error) {
 	if limit < 0 {
 		return AuditChainVerification{}, errors.New("audit limit must be >= 0 (0 = full chain)")
+	}
+	if gw, ok := m.activeHTTPGateway(); ok {
+		return gw.VerifyBECMasterAuditChain(ctx, limit)
 	}
 	pool, creds, err := m.AcquirePool(ctx, "")
 	if err != nil {

@@ -1,10 +1,12 @@
 <script lang="ts">
   import CloudSyncAuthPanel from './CloudSyncAuthPanel.svelte';
-  import type {
-    CloudConfigStatus,
-    CloudConnectionReport,
-    CloudRoleMode,
-    PullStandardsResult,
+  import {
+    formatCloudRoleLabel,
+    isVProAccountCloudMode,
+    type CloudConfigStatus,
+    type CloudConnectionReport,
+    type CloudRoleMode,
+    type PullStandardsResult,
   } from './cloudSyncWorkbench';
 
   let {
@@ -50,6 +52,10 @@
     onsyncstandards: () => void;
     onapplysessionconfig: (clearOverrides?: boolean) => void;
   } = $props();
+  const vproAccountMode = $derived(isVProAccountCloudMode(configStatus));
+  const stickyRoleLabel = $derived(
+    formatCloudRoleLabel(activeRoleMode, configStatus?.vproAccountRole, vproAccountMode)
+  );
 </script>
 
 <div
@@ -59,8 +65,13 @@
   <div class="flex flex-wrap items-center gap-2 text-xs text-vpro-ink">
     <span class="font-semibold text-vpro-navy">BECMaster Cloud Sync</span>
     <span class="rounded bg-vpro-canvas px-2 py-0.5 font-mono text-[11px] text-vpro-navy">
-      {activeRoleMode === 'custodian' ? 'Custodian Admin' : 'Contributor'}
+      {stickyRoleLabel}
     </span>
+    {#if vproAccountMode}
+      <span class="rounded border border-vpro-border bg-vpro-surface-subtle px-2 py-0.5 text-[11px] font-medium text-vpro-navy">
+        VPro Account
+      </span>
+    {/if}
     <span class="text-vpro-ink-secondary">
       {connectionReport?.connected ? `Connected (${connectionReport.database})` : 'Offline / Unprobed'}
     </span>

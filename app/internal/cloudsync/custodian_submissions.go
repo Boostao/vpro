@@ -236,6 +236,9 @@ type pgQueryer interface {
 
 // ListStagingSubmissions lists staging queue entries ordered newest-first.
 func (m *Manager) ListStagingSubmissions(ctx context.Context, filter ListSubmissionsFilter) ([]StagingSubmissionSummary, error) {
+	if gw, ok := m.activeHTTPGateway(); ok {
+		return gw.ListStagingSubmissions(ctx, filter)
+	}
 	pool, creds, err := m.AcquirePool(ctx, "")
 	if err != nil {
 		return nil, err
@@ -338,6 +341,9 @@ func (m *Manager) ListStagingSubmissions(ctx context.Context, filter ListSubmiss
 func (m *Manager) GetStagingSubmissionDetail(ctx context.Context, submissionID string) (StagingSubmissionDetail, error) {
 	if _, err := uuid.Parse(strings.TrimSpace(submissionID)); err != nil {
 		return StagingSubmissionDetail{}, errors.New("submissionId must be a valid UUID")
+	}
+	if gw, ok := m.activeHTTPGateway(); ok {
+		return gw.GetStagingSubmissionDetail(ctx, submissionID)
 	}
 	pool, creds, err := m.AcquirePool(ctx, "")
 	if err != nil {

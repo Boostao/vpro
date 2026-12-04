@@ -114,6 +114,9 @@ func hasEnvGeomColumn(ctx context.Context, q interface {
 
 // PreviewBECMasterSubset previews matching plot and vegetation row counts for a regional checkout filter.
 func (m *Manager) PreviewBECMasterSubset(ctx context.Context, filter SubsetFilter) (SubsetPreview, error) {
+	if gw, ok := m.activeHTTPGateway(); ok {
+		return gw.PreviewBECMasterSubset(ctx, filter)
+	}
 	pool, creds, err := m.AcquirePool(ctx, "")
 	if err != nil {
 		return SubsetPreview{}, err
@@ -192,6 +195,9 @@ func (m *Manager) PreviewBECMasterSubset(ctx context.Context, filter SubsetFilte
 // PullBECMasterSubset streams a filtered BECMaster subset into a fresh local VP08 SQLite .db
 // (WAL mode, _table_metadata 'VP08', __VPRO_ChildIdentity seeded) and logs to becmaster.download_log.
 func (m *Manager) PullBECMasterSubset(ctx context.Context, s *vprocore.ContextService, contextID string, req PullSubsetRequest) (PullSubsetResult, error) {
+	if gw, ok := m.activeHTTPGateway(); ok {
+		return gw.PullBECMasterSubset(ctx, s, contextID, req)
+	}
 	if s == nil {
 		return PullSubsetResult{}, errors.New("project context service is unavailable")
 	}
