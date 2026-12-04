@@ -12,6 +12,7 @@ import (
 	"log"
 	"net"
 	"net/http"
+	"net/url"
 	"strings"
 	"sync"
 	"time"
@@ -99,6 +100,19 @@ func NewPublicKeySource(cfg PublicKeySourceConfig) (*PublicKeySource, error) {
 	}
 
 	urlStr := strings.TrimSpace(cfg.PublicKeyURL)
+	if urlStr != "" {
+		parsedURL, err := url.Parse(urlStr)
+		if err != nil {
+			return nil, fmt.Errorf("invalid VPRO_AUTH_PUBLIC_KEY_URL: %w", err)
+		}
+		scheme := strings.ToLower(strings.TrimSpace(parsedURL.Scheme))
+		if scheme != "http" && scheme != "https" {
+			return nil, fmt.Errorf("invalid VPRO_AUTH_PUBLIC_KEY_URL scheme %q (expected http or https)", parsedURL.Scheme)
+		}
+		if strings.TrimSpace(parsedURL.Host) == "" {
+			return nil, errors.New("invalid VPRO_AUTH_PUBLIC_KEY_URL: host is required")
+		}
+	}
 	if len(staticPub) == 0 && urlStr == "" {
 		return nil, errors.New("either VPRO_AUTH_PUBLIC_KEY or VPRO_AUTH_PUBLIC_KEY_URL must be configured")
 	}

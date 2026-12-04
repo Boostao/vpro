@@ -7,6 +7,8 @@ import (
 	"encoding/base64"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -147,5 +149,28 @@ func TestBuildSyncServerConfiguredLocalhost(t *testing.T) {
 	rt.Server.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/healthz", nil))
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"configured":true`) {
 		t.Fatalf("configured /healthz expected 200 configured=true, got %d %s", rec.Code, rec.Body.String())
+	}
+}
+
+func TestSweepStaleTempFiles(t *testing.T) {
+	dir := t.TempDir()
+	stale1 := filepath.Join(dir, "vpro-subset-123.db")
+	stale2 := filepath.Join(dir, "vpro-staging-456.db-wal")
+	keep := filepath.Join(dir, "other-keep.txt")
+	for _, p := range []string{stale1, stale2, keep} {
+		if err := os.WriteFile(p, []byte("x"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if removed := sweepStaleTempFiles(dir); removed != 2 {
+		t.Fatalf("expected 2 stale temp files removed, got %d", removed)
+	}
+	for _, p := range []string{stale1, stale2} {
+		if _, err := os.Stat(p); !os.IsNotExist(err) {
+			t.Fatalf("expected %s to be removed", p)
+		}
+	}
+	if _, err := os.Stat(keep); err != nil {
+		t.Fatalf("expected unrelated file %s to be preserved: %v", keep, err)
 	}
 }

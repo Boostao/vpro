@@ -265,3 +265,17 @@ func TestTableQueryResultJSONSerialization(t *testing.T) {
 		t.Fatalf("expected veg result to omit env redaction fields, got: %s", rawVeg)
 	}
 }
+
+func TestParseSnapshotZoneFilter(t *testing.T) {
+	if got := parseSnapshotZoneFilter("   "); len(got) != 0 {
+		t.Fatalf("expected empty slice for blank zoneFilter, got %v", got)
+	}
+	gotSingle := parseSnapshotZoneFilter("CWH")
+	if len(gotSingle) != 1 || gotSingle[0] != "CWH" {
+		t.Fatalf("expected [CWH], got %v", gotSingle)
+	}
+	gotMulti := parseSnapshotZoneFilter("CWH, ICH , , ESSF, CWH")
+	if len(gotMulti) != 3 || gotMulti[0] != "CWH" || gotMulti[1] != "ICH" || gotMulti[2] != "ESSF" {
+		t.Fatalf("expected [CWH ICH ESSF], got %v", gotMulti)
+	}
+}

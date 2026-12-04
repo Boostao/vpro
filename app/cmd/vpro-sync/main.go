@@ -9,6 +9,8 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"path/filepath"
+	"strings"
 	"syscall"
 	"time"
 
@@ -37,9 +39,39 @@ func (r *SyncRuntime) Close() {
 	}
 }
 
+// sweepStaleTempFiles cleans up orphaned vpro-* temp files left behind by a prior crash
+// inside the disk-backed VPRO_SYNC_TMP_DIR volume.
+func sweepStaleTempFiles(dir string) int {
+	trimmed := strings.TrimSpace(dir)
+	if trimmed == "" {
+		return 0
+	}
+	entries, err := os.ReadDir(trimmed)
+	if err != nil {
+		return 0
+	}
+	removed := 0
+	for _, entry := range entries {
+		if entry.IsDir() {
+			continue
+		}
+		name := entry.Name()
+		if !strings.HasPrefix(name, "vpro-") {
+			continue
+		}
+		if err := os.Remove(filepath.Join(trimmed, name)); err == nil {
+			removed++
+		}
+	}
+	return removed
+}
+
 // BuildSyncServer initializes either an idle healthy server (when VPRO_CLOUD_PG_CONTRIB_DSN is unset)
 // or a fully wired Cloud BECMaster Sync HTTP Gateway backed by bounded PG pools and live auth.users checks.
 func BuildSyncServer(ctx context.Context, cfg SyncConfig) (*SyncRuntime, error) {
+	if removed := sweepStaleTempFiles(cfg.TempDir); removed > 0 {
+		log.Printf("vpro-sync: swept %d stale temporary file(s) from %s", removed, cfg.TempDir)
+	}
 	secrets := cfg.RedactSecrets()
 	if !cfg.Configured() {
 		srv, err := cloudgateway.NewServer(cloudgateway.Config{

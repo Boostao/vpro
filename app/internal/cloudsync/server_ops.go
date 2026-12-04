@@ -2348,6 +2348,13 @@ func (e *ServerExecutor) ListSnapshots(ctx context.Context, limit int) ([]Snapsh
 	return out, e.redactErr("iterate becmaster.snapshots", rows.Err())
 }
 
+func parseSnapshotZoneFilter(raw string) []string {
+	if strings.TrimSpace(raw) == "" {
+		return nil
+	}
+	return cleanTokens(strings.Split(raw, ","))
+}
+
 // CreateSnapshot records a dated snapshot in becmaster.snapshots (Custodian only).
 // Local .sqlite/.rds/.gpkg/.csv export bundles are built client-side from /api/cloud/v1/subset/pull.
 func (e *ServerExecutor) CreateSnapshot(ctx context.Context, actor ServerActor, req CreateSnapshotRequest) (SnapshotRecord, error) {
@@ -2363,16 +2370,17 @@ func (e *ServerExecutor) CreateSnapshot(ctx context.Context, actor ServerActor, 
 		return SnapshotRecord{}, err
 	}
 
+	zones := parseSnapshotZoneFilter(req.ZoneFilter)
 	var plotCount int
 	var vegCount int64
 	var tailHash string
-	if z := strings.TrimSpace(req.ZoneFilter); z != "" {
+	if len(zones) > 0 {
 		if err := pool.QueryRow(ctx, `
 			SELECT
-				(SELECT COUNT(*) FROM becmaster.env WHERE "Zone" = $1),
-				(SELECT COUNT(*) FROM becmaster.veg v WHERE v."PlotNumber" IN (SELECT "PlotNumber" FROM becmaster.env WHERE "Zone" = $1)),
+				(SELECT COUNT(*) FROM becmaster.env WHERE "Zone" = ANY($1)),
+				(SELECT COUNT(*) FROM becmaster.veg v WHERE v."PlotNumber" IN (SELECT "PlotNumber" FROM becmaster.env WHERE "Zone" = ANY($1))),
 				COALESCE((SELECT row_hash FROM becmaster.audit ORDER BY audit_seq DESC LIMIT 1), $2)
-		`, z, GenesisAuditHash).Scan(&plotCount, &vegCount, &tailHash); err != nil {
+		`, zones, GenesisAuditHash).Scan(&plotCount, &vegCount, &tailHash); err != nil {
 			return SnapshotRecord{}, e.redactErr("read filtered BECMaster snapshot counts", err)
 		}
 	} else {
@@ -2397,16 +2405,16 @@ func (e *ServerExecutor) CreateSnapshot(ctx context.Context, actor ServerActor, 
 		// Default public snapshot metadata reports how many plots require RedBlueList masking.
 		var hasSppAttr bool
 		if qErr := pool.QueryRow(ctx, `SELECT to_regclass('standards.usys_spp_attributes') IS NOT NULL`).Scan(&hasSppAttr); qErr == nil && hasSppAttr {
-			if z := strings.TrimSpace(req.ZoneFilter); z != "" {
+			if len(zones) > 0 {
 				_ = pool.QueryRow(ctx, `
 					SELECT COUNT(DISTINCT v."PlotNumber")
 					FROM becmaster.veg v
 					INNER JOIN becmaster.env e ON e."PlotNumber" = v."PlotNumber"
 					INNER JOIN standards.usys_spp_attributes a ON UPPER(TRIM(v."Species")) = UPPER(TRIM(a."Code"))
-					WHERE e."Zone" = $1
+					WHERE e."Zone" = ANY($1)
 					  AND COALESCE(UPPER(TRIM(a."Codetype")), '') <> 'S'
 					  AND UPPER(TRIM(COALESCE(a."RedBlueList", ''))) IN ('R', 'B', 'RED', 'BLUE')
-				`, z).Scan(&maskedSensitive)
+				`, zones).Scan(&maskedSensitive)
 			} else {
 				_ = pool.QueryRow(ctx, `
 					SELECT COUNT(DISTINCT v."PlotNumber")

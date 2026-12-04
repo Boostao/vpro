@@ -482,6 +482,28 @@ func TestParseEd25519PublicKey(t *testing.T) {
 	}
 }
 
+func TestNewPublicKeySourceURLValidation(t *testing.T) {
+	badURLs := []string{
+		"://missing-scheme",
+		"file:///etc/passwd",
+		"ftp://vpro-web:8080/api/auth/public-key",
+		"javascript:alert(1)",
+		"http:///no-host",
+		"https:///no-host",
+		"vpro-web:8080/no-scheme",
+	}
+	for _, raw := range badURLs {
+		if _, err := NewPublicKeySource(PublicKeySourceConfig{PublicKeyURL: raw}); err == nil {
+			t.Fatalf("expected NewPublicKeySource to reject URL %q", raw)
+		}
+	}
+	for _, good := range []string{"http://vpro-web:8080/api/auth/public-key", "https://vpro.devl.boostao.ca/api/auth/public-key"} {
+		if _, err := NewPublicKeySource(PublicKeySourceConfig{PublicKeyURL: good}); err != nil {
+			t.Fatalf("expected NewPublicKeySource to accept URL %q, got: %v", good, err)
+		}
+	}
+}
+
 func TestPublicKeySourceURLFetchAndKidRotation(t *testing.T) {
 	signer1 := newTestSigner(t)
 	signer2 := newTestSigner(t)

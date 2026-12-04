@@ -116,9 +116,12 @@ services:
       VPRO_AUTH_PUBLIC_KEY: ${VPRO_AUTH_PUBLIC_KEY:-}
       VPRO_AUTH_PUBLIC_KEY_URL: ${VPRO_AUTH_PUBLIC_KEY_URL:-http://vpro-web:8080/api/auth/public-key}
       TMPDIR: /tmp/vpro-sync
+    volumes:
+      # Disk-backed scratch volume for large VP08 SQLite subset pulls (638+ MB) and multipart uploads
+      # so staging files never consume container RAM inside mem_limit=512m.
+      - vpro_sync_tmp:/tmp/vpro-sync
     tmpfs:
       - /tmp:size=64m,noexec,nosuid,mode=1777
-      - /tmp/vpro-sync:size=256m,noexec,nosuid,uid=10001,gid=10001,mode=0750
     healthcheck:
       test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8081/healthz"]
       interval: 15s
@@ -153,6 +156,7 @@ services:
 volumes:
   caddy_data:
   caddy_config:
+  vpro_sync_tmp:
 
 networks:
   vpro_net:

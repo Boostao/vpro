@@ -164,7 +164,7 @@ func (s *Server) handlePublishStandards(w http.ResponseWriter, r *http.Request, 
 	}()
 
 	if fh := firstFormFile(form, "vlists"); fh != nil {
-		p, ok := s.materializeUploadedSQLite(w, fh, "vlists-", maxUncompressedUploadBytes)
+		p, ok := s.materializeUploadedSQLite(w, fh, "vpro-vlists-", maxUncompressedUploadBytes)
 		if !ok {
 			return
 		}
@@ -172,7 +172,7 @@ func (s *Server) handlePublishStandards(w http.ResponseWriter, r *http.Request, 
 		req.VListsPath = p
 	}
 	if fh := firstFormFile(form, "becdb"); fh != nil {
-		p, ok := s.materializeUploadedSQLite(w, fh, "becdb-", maxUncompressedUploadBytes)
+		p, ok := s.materializeUploadedSQLite(w, fh, "vpro-becdb-", maxUncompressedUploadBytes)
 		if !ok {
 			return
 		}
@@ -180,7 +180,7 @@ func (s *Server) handlePublishStandards(w http.ResponseWriter, r *http.Request, 
 		req.BECDBPath = p
 	}
 	if fh := firstFormFile(form, "vmetadata"); fh != nil {
-		p, ok := s.materializeUploadedSQLite(w, fh, "vmetadata-", maxUncompressedUploadBytes)
+		p, ok := s.materializeUploadedSQLite(w, fh, "vpro-vmetadata-", maxUncompressedUploadBytes)
 		if !ok {
 			return
 		}

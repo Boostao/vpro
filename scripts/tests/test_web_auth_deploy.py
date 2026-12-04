@@ -264,6 +264,11 @@ class WebAuthDeploySyncTests(unittest.TestCase):
             self.assertIn("VPRO_AUTH_RO_PG_DSN", sync_env)
             self.assertIn("VPRO_AUTH_PUBLIC_KEY_URL", sync_env)
             self.assertIn("vpro-sync", services["caddy"]["depends_on"])
+            # /tmp/vpro-sync must be disk-backed (named volume) rather than RAM tmpfs inside mem_limit=512m.
+            self.assertIn("vpro_sync_tmp:/tmp/vpro-sync", sync_svc.get("volumes", []))
+            self.assertIn("vpro_sync_tmp", compose.get("volumes", {}))
+            for tfs in sync_svc.get("tmpfs", []):
+                self.assertNotIn("/tmp/vpro-sync", str(tfs))
 
 
 if __name__ == "__main__":
