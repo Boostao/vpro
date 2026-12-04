@@ -37,13 +37,29 @@
 	# 	bec-reviewer $2a$14$REPLACE_WITH_CADDY_BCRYPT_HASH_PLACEHOLDER
 	# }
 
-	reverse_proxy vpro-web:8080 {
-		transport http {
-			dial_timeout 10s
-			read_timeout 180s
-			write_timeout 180s
-			response_header_timeout 180s
+	# Cloud BECMaster Sync HTTP Gateway (/api/cloud/v1/*) isolated from read-only vpro-web
+	handle /api/cloud/* {
+		reverse_proxy vpro-sync:8081 {
+			flush_interval -1
+			transport http {
+				dial_timeout 10s
+				read_timeout 300s
+				write_timeout 300s
+				response_header_timeout 300s
+			}
+			header_up X-Real-IP {remote_host}
 		}
-		header_up X-Real-IP {remote_host}
+	}
+
+	handle {
+		reverse_proxy vpro-web:8080 {
+			transport http {
+				dial_timeout 10s
+				read_timeout 180s
+				write_timeout 180s
+				response_header_timeout 180s
+			}
+			header_up X-Real-IP {remote_host}
+		}
 	}
 }

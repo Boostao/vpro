@@ -64,6 +64,7 @@ RUN --mount=type=cache,target=/go/pkg/mod \
     --mount=type=cache,target=/root/.cache/go-build \
     mkdir -p /out \
     && go build -tags vpro_headless -trimpath -ldflags="-s -w" -o /out/vpro-web ./cmd/vpro-web \
+    && go build -tags vpro_headless -trimpath -ldflags="-s -w" -o /out/vpro-sync ./cmd/vpro-sync \
     && go build -tags vpro_headless -trimpath -ldflags="-s -w" -o /out/vpro-snapshot ./cmd/vpro-snapshot
 
 # ------------------------------------------------------------------------------
@@ -240,9 +241,10 @@ LABEL org.opencontainers.image.title="VPro 2.0 Read-Only Web Server" \
 
 RUN groupadd --gid 10001 --system vpro \
     && useradd --uid 10001 --gid 10001 --system --home-dir /tmp/vpro-exports/home --shell /usr/sbin/nologin vpro \
-    && install -d -o 10001 -g 10001 -m 0755 /data /srv/vpro/data /pmtiles /pictures /tmp/vpro-exports
+    && install -d -o 10001 -g 10001 -m 0755 /data /srv/vpro/data /pmtiles /pictures /tmp/vpro-exports /tmp/vpro-sync
 
 COPY --from=go-builder --chmod=0755 /out/vpro-web /usr/local/bin/vpro-web
+COPY --from=go-builder --chmod=0755 /out/vpro-sync /usr/local/bin/vpro-sync
 COPY --from=go-builder --chmod=0755 /out/vpro-snapshot /usr/local/bin/vpro-snapshot
 
 ENV TMPDIR=/tmp/vpro-exports \

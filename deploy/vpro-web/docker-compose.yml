@@ -84,12 +84,61 @@ services:
     networks:
       - vpro_net
 
+  vpro-sync:
+    image: ${VPRO_IMAGE:-ghcr.io/boostao/vpro/vpro-web:dev}
+    container_name: vpro-sync
+    entrypoint: ["/usr/local/bin/vpro-sync"]
+    restart: unless-stopped
+    init: true
+    read_only: true
+    user: "10001:10001"
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: ${VPRO_SYNC_MEM_LIMIT:-512m}
+    cpus: ${VPRO_SYNC_CPUS:-0.5}
+    expose:
+      - "8081"
+    environment:
+      VPRO_SYNC_ENV: ${VPRO_ENV:-dev}
+      VPRO_SYNC_LISTEN: ":8081"
+      VPRO_SYNC_TMP_DIR: /tmp/vpro-sync
+      GOMEMLIMIT: ${VPRO_SYNC_GOMEMLIMIT:-384MiB}
+      # Isolated Cloud BECMaster PostgreSQL pools (vpro-web NEVER receives these).
+      # Leave VPRO_CLOUD_PG_CONTRIB_DSN empty to run vpro-sync in healthy idle mode (503 on /api/cloud/*).
+      VPRO_CLOUD_PG_CONTRIB_DSN: ${VPRO_CLOUD_PG_CONTRIB_DSN:-}
+      VPRO_CLOUD_PG_CUSTODIAN_DSN: ${VPRO_CLOUD_PG_CUSTODIAN_DSN:-}
+      VPRO_CLOUD_ALLOW_INSECURE_PG_TLS: ${VPRO_CLOUD_ALLOW_INSECURE_PG_TLS:-false}
+      # Read-only auth.users lookup + Ed25519 public-key verification ONLY (NEVER VPRO_AUTH_SIGNING_KEY).
+      VPRO_AUTH_RO_PG_DSN: ${VPRO_AUTH_RO_PG_DSN:-${VPRO_AUTH_PG_DSN:-}}
+      VPRO_AUTH_ALLOW_INSECURE_PG_TLS: ${VPRO_AUTH_ALLOW_INSECURE_PG_TLS:-false}
+      VPRO_AUTH_PUBLIC_KEY: ${VPRO_AUTH_PUBLIC_KEY:-}
+      VPRO_AUTH_PUBLIC_KEY_URL: ${VPRO_AUTH_PUBLIC_KEY_URL:-http://vpro-web:8080/api/auth/public-key}
+      TMPDIR: /tmp/vpro-sync
+    volumes:
+      # Disk-backed scratch volume for large VP08 SQLite subset pulls (638+ MB) and multipart uploads
+      # so staging files never consume container RAM inside mem_limit=512m.
+      - vpro_sync_tmp:/tmp/vpro-sync
+    tmpfs:
+      - /tmp:size=64m,noexec,nosuid,mode=1777
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8081/healthz"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+    networks:
+      - vpro_net
+
   caddy:
     image: caddy:2-alpine
     container_name: vpro-caddy
     restart: unless-stopped
     depends_on:
       vpro-web:
+        condition: service_healthy
+      vpro-sync:
         condition: service_healthy
     ports:
       - "80:80"
@@ -107,6 +156,7 @@ services:
 volumes:
   caddy_data:
   caddy_config:
+  vpro_sync_tmp:
 
 networks:
   vpro_net:
