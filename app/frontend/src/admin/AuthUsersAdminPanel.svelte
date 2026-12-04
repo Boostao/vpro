@@ -442,7 +442,7 @@
                     </span>
                   {/if}
                 </div>
-                <div class="mt-0.5 text-[10px] text-vpro-ink-secondary">
+                <div class="mt-0.5 text-[10px] leading-snug text-vpro-ink-secondary">
                   {describeRole(user.role)}
                 </div>
               </td>
@@ -503,3 +503,16 @@
     signs out active sessions immediately.
   </p>
 </section>
+
+<style>
+  [data-auth-admin-table] td {
+    max-width: none;
+    overflow: visible;
+    text-overflow: clip;
+    white-space: normal;
+  }
+
+  [data-auth-admin-table] td[data-auth-user-last-login] {
+    white-space: nowrap;
+  }
+</style>

@@ -344,6 +344,10 @@ test('AuthSignInModal validates password length, confirmation match, 2-step rese
 
 test('AuthUsersAdminPanel renders role counts, accessible table, self-account guard, and role/status mutations', async () => {
   const adminSrc = readFileSync(srcPath('admin/AuthUsersAdminPanel.svelte'), 'utf8');
+  // Must override global unlayered vpro.css `td { max-width: 240px; white-space: nowrap; overflow: hidden }`
+  // so role descriptions wrap cleanly while keeping Last Sign-In single-line.
+  assert.match(adminSrc, /\[data-auth-admin-table\]\s+td\s*\{[\s\S]*max-width:\s*none;[\s\S]*white-space:\s*normal;/);
+  assert.match(adminSrc, /\[data-auth-admin-table\]\s+td\[data-auth-user-last-login\]\s*\{[\s\S]*white-space:\s*nowrap;/);
   const Panel = serverComponent(adminSrc, 'admin/AuthUsersAdminPanel.svelte', {
     '@lucide/svelte': iconsProxy,
     '../../bindings/github.com/boostao/vpro/app': { ContextService: {} },
