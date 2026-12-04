@@ -2,7 +2,7 @@
 % Please edit documentation in R/cloud_pg_bootstrap.R
 \name{vpro_master_status}
 \alias{vpro_master_status}
-\title{Inspect PostgreSQL \code{BECMaster} server health, RBAC privileges, and counts}
+\title{Inspect \code{BECMaster} cloud server health, role permissions, and counts}
 \usage{
 vpro_master_status(pg)
 }
@@ -14,8 +14,8 @@ An S3 object of class \code{vpro_pg_status} with \code{print()} and
 \code{as_tibble()} methods.
 }
 \description{
-Probes round-trip latency, PostgreSQL and PostGIS versions, \code{becmaster} /
-\code{staging} / \code{standards} schema bootstrap status, table-level RBAC
-capabilities, master plot and vegetation row counts, snapshot tags, active
-2026 standards release metadata, and pending contributor submissions.
+Probes round-trip latency, database and spatial versions, schema bootstrap
+status, role capabilities, master plot and vegetation row counts, snapshot
+tags, active standards release metadata, and pending contributor submissions.
+Works across both VPro cloud account and direct PostgreSQL connections.
 }

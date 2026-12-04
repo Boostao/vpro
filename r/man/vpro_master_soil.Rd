@@ -2,7 +2,7 @@
 % Please edit documentation in R/cloud_master_query.R
 \name{vpro_master_soil}
 \alias{vpro_master_soil}
-\title{Query tidy \code{LMH25 (2023)}-ordered soil horizon records from PostgreSQL \code{BECMaster}}
+\title{Query tidy \code{LMH25 (2023)}-ordered soil horizon records from \code{BECMaster}}
 \usage{
 vpro_master_soil(
   pg,

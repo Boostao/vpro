@@ -2,7 +2,7 @@
 % Please edit documentation in R/cloud_master_query.R
 \name{vpro_master_env}
 \alias{vpro_master_env}
-\title{Query tidy plot environment and administration records from PostgreSQL \code{BECMaster}}
+\title{Query tidy plot environment and administration records from \code{BECMaster}}
 \usage{
 vpro_master_env(
   pg,
@@ -53,6 +53,6 @@ strings, converting VPro yes/no flags to R \code{logical}, applying VPro
 single-precision rounding to \verb{StrataCover*} columns, and deriving \code{SiteUnit}
 so the returned tibble matches \code{\link[=vpro_env]{vpro_env()}} column names and types. When connecting
 as a non-custodian role, coordinates (\code{Latitude}, \code{Longitude}, \code{UTMEasting},
-\code{UTMNorthing}, \code{UTMZone}) are automatically redacted to \code{NA} on plots
+\code{UTMNorthing}, \code{XCoord}, \code{YCoord}) are automatically generalized to ~10 km on plots
 containing sensitive (\code{USysSppAttributes.RedBlueList}) species.
 }

@@ -2,7 +2,7 @@
 % Please edit documentation in R/cloud_pg_connect.R
 \name{vpro_master_disconnect}
 \alias{vpro_master_disconnect}
-\title{Disconnect a PostgreSQL \code{BECMaster} connection}
+\title{Disconnect a \code{BECMaster} cloud or PostgreSQL connection}
 \usage{
 vpro_master_disconnect(pg)
 }
@@ -14,6 +14,7 @@ vpro_master_disconnect(pg)
 \code{invisible(FALSE)} when \code{pg} was already disconnected.
 }
 \description{
-Cleanly closes the underlying \code{PqConnection} when valid. Safe to call inside
-\code{on.exit()} even if the connection has already been closed.
+Cleanly closes an active \code{vpro_pg_conn} handle (both VPro cloud account and
+direct PostgreSQL transports). Safe to call inside \code{on.exit()} even if the
+connection has already been closed.
 }

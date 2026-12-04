@@ -1,6 +1,115 @@
 # PostgreSQL BECMaster Tidy Ecological Queries (Env, Veg, Soil) --------------
 
-#' Query tidy plot environment and administration records from PostgreSQL `BECMaster`
+.vpro_master_env_cloud <- function(
+  pg,
+  zones,
+  subzones,
+  project_ids,
+  plots,
+  bbox,
+  include_admin,
+  columns,
+  limit,
+  allow_full
+) {
+  filt <- vpro_cloud_subset_filter(
+    zones = zones,
+    subzones = subzones,
+    project_ids = project_ids,
+    plots = plots,
+    bbox = bbox,
+    limit = limit,
+    allow_full = allow_full
+  )
+  payload <- list(
+    filter = filt,
+    includeAdmin = isTRUE(include_admin),
+    maskSensitiveCoordinates = !identical(pg$role, "custodian")
+  )
+  if (!is.null(columns)) {
+    if (!is.character(columns)) {
+      cli::cli_abort(
+        "{.arg columns} must be {.code NULL} or a character vector of column names.",
+        class = c("vpro_error_cloud", "vpro_error")
+      )
+    }
+    payload$columns <- I(unique(c("PlotNumber", as.character(columns))))
+  }
+
+  resp <- vpro_cloud_request_auth(
+    pg = pg,
+    method = "POST",
+    path = "/api/cloud/v1/query/env",
+    body = payload,
+    action = "Query BECMaster environment records",
+    simplify_vector = FALSE
+  )
+
+  df <- vpro_cloud_rows_to_df(resp$columns, resp$rows, resp$types)
+  env_spec <- vpro_pg_vp08_specs("Env")
+  adm_spec <- vpro_pg_vp08_specs("Admin")
+  comb_spec <- rbind(
+    env_spec[env_spec$name %in% names(df), , drop = FALSE],
+    adm_spec[adm_spec$name %in% setdiff(names(df), env_spec$name), , drop = FALSE]
+  )
+  if (nrow(comb_spec) > 0L) {
+    su_col <- if ("SiteUnit" %in% names(df)) as.character(df$SiteUnit) else rep(NA_character_, nrow(df))
+    canon_sub <- vpro_pg_canonicalize_to_tidy(
+      df[, intersect(comb_spec$name, names(df)), drop = FALSE],
+      comb_spec
+    )
+    for (nm in names(canon_sub)) {
+      df[[nm]] <- canon_sub[[nm]]
+    }
+    df$SiteUnit <- su_col
+  }
+  if (!("PlotNumber" %in% names(df))) {
+    df$PlotNumber <- character(nrow(df))
+  } else {
+    df$PlotNumber <- as.character(df$PlotNumber)
+  }
+  if (!("SiteUnit" %in% names(df))) {
+    df$SiteUnit <- rep(NA_character_, nrow(df))
+  } else {
+    df$SiteUnit <- as.character(df$SiteUnit)
+  }
+
+  bool_cols <- unique(c(
+    "SpeciesListComplete",
+    "Flag",
+    "SV_FloodPlain",
+    "UpdatedFromCards",
+    as.character(comb_spec$name[!is.na(comb_spec$is_bool) & comb_spec$is_bool])
+  ))
+  for (bc in intersect(bool_cols, names(df))) {
+    df[[bc]] <- vpro_access_to_logical(df[[bc]])
+  }
+  cov_cols <- unique(c(
+    grep("^StrataCover", names(df), value = TRUE),
+    as.character(comb_spec$name[!is.na(comb_spec$is_cover) & comb_spec$is_cover])
+  ))
+  for (cc in intersect(cov_cols, names(df))) {
+    df[[cc]] <- vpro_narrow_float32(as.numeric(df[[cc]]))
+  }
+
+  front <- intersect(c("PlotNumber", "SiteUnit"), names(df))
+  df <- df[, c(front, setdiff(names(df), front)), drop = FALSE]
+  rownames(df) <- NULL
+  tbl <- tibble::as_tibble(df)
+
+  coords_masked <- isTRUE(resp$coordinatesMasked) || !identical(pg$role, "custodian")
+  n_masked <- if (!is.null(resp$sensitivePlotsMasked) && length(resp$sensitivePlotsMasked) >= 1L) {
+    suppressWarnings(as.integer(resp$sensitivePlotsMasked[[1L]]))
+  } else {
+    0L
+  }
+  attr(tbl, "cloud_redacted") <- coords_masked
+  attr(tbl, "coordinates_masked") <- coords_masked
+  attr(tbl, "sensitive_plots_masked") <- if (is.na(n_masked)) 0L else n_masked
+  tbl
+}
+
+#' Query tidy plot environment and administration records from `BECMaster`
 #'
 #' Executes a parameterized push-down query against `becmaster.env` (optionally
 #' left-joining `becmaster.admin`), preserving literal leading-zero `PlotNumber`
@@ -8,7 +117,7 @@
 #' single-precision rounding to `StrataCover*` columns, and deriving `SiteUnit`
 #' so the returned tibble matches [vpro_env()] column names and types. When connecting
 #' as a non-custodian role, coordinates (`Latitude`, `Longitude`, `UTMEasting`,
-#' `UTMNorthing`, `UTMZone`) are automatically redacted to `NA` on plots
+#' `UTMNorthing`, `XCoord`, `YCoord`) are automatically generalized to ~10 km on plots
 #' containing sensitive (`USysSppAttributes.RedBlueList`) species.
 #'
 #' @param pg A `vpro_pg_conn` handle created by `vpro_master_connect()`.
@@ -44,6 +153,21 @@ vpro_master_env <- function(
   include_admin <- vpro_pg_validate_flag(include_admin, "include_admin")
   allow_full <- vpro_pg_validate_flag(allow_full, "allow_full")
   limit_int <- vpro_pg_validate_limit(limit, allow_null = TRUE)
+
+  if (vpro_is_cloud_conn(pg)) {
+    return(.vpro_master_env_cloud(
+      pg = pg,
+      zones = zones,
+      subzones = subzones,
+      project_ids = project_ids,
+      plots = plots,
+      bbox = bbox,
+      include_admin = include_admin,
+      columns = columns,
+      limit = limit_int,
+      allow_full = allow_full
+    ))
+  }
 
   sub <- vpro_pg_subset_where(
     pg = pg,
@@ -250,16 +374,130 @@ vpro_pg_load_cloud_taxonomy <- function(pg, resolve_synonyms = TRUE) {
   )
 }
 
-#' Query tidy vegetation records from PostgreSQL `BECMaster` with lump and strata synthesis
+.vpro_master_veg_cloud <- function(
+  pg,
+  zones,
+  subzones,
+  project_ids,
+  plots,
+  bbox,
+  strata,
+  combine,
+  lump_tbl,
+  resolve_synonyms,
+  cover_precedence,
+  limit,
+  allow_full
+) {
+  filt <- vpro_cloud_subset_filter(
+    zones = zones,
+    subzones = subzones,
+    project_ids = project_ids,
+    plots = plots,
+    bbox = bbox,
+    limit = limit,
+    allow_full = allow_full
+  )
+  resp <- vpro_cloud_request_auth(
+    pg = pg,
+    method = "POST",
+    path = "/api/cloud/v1/query/veg",
+    body = list(
+      filter = filt,
+      includeTaxonomy = TRUE,
+      resolveSynonyms = isTRUE(resolve_synonyms)
+    ),
+    action = "Query BECMaster vegetation records",
+    simplify_vector = FALSE
+  )
+  raw_df <- vpro_cloud_rows_to_df(resp$columns, resp$rows, resp$types)
+  if (nrow(raw_df) == 0L) {
+    return(.vpro_empty_veg_tibble(strata))
+  }
+
+  raw_df$PlotNumber <- as.character(raw_df$PlotNumber)
+  raw_df$Species <- toupper(trimws(as.character(raw_df$Species)))
+  valid_sp <- !is.na(raw_df$Species) & nzchar(raw_df$Species)
+  raw_df <- raw_df[valid_sp, , drop = FALSE]
+  if (nrow(raw_df) == 0L) {
+    return(.vpro_empty_veg_tibble(strata))
+  }
+
+  su_vals <- if ("__SiteUnit" %in% names(raw_df)) {
+    as.character(raw_df[["__SiteUnit"]])
+  } else if ("SiteUnit" %in% names(raw_df)) {
+    as.character(raw_df[["SiteUnit"]])
+  } else {
+    rep(NA_character_, nrow(raw_df))
+  }
+  su_keep <- !duplicated(raw_df$PlotNumber)
+  su_map <- stats::setNames(su_vals[su_keep], raw_df$PlotNumber[su_keep])
+
+  res_sp <- if ("ResolvedSpecies" %in% names(raw_df)) {
+    toupper(trimws(ifelse(is.na(raw_df$ResolvedSpecies), "", as.character(raw_df$ResolvedSpecies))))
+  } else {
+    rep("", nrow(raw_df))
+  }
+  tax_code <- ifelse(nzchar(res_sp), res_sp, raw_df$Species)
+
+  base_tax <- vpro_taxonomy(NULL, include_synonyms = FALSE, include_user = FALSE)
+  if (any(c("ScientificName", "EnglishName", "Lifeform") %in% names(raw_df))) {
+    srv_tax <- data.frame(
+      Code = tax_code,
+      ScientificName = if ("ScientificName" %in% names(raw_df)) as.character(raw_df$ScientificName) else rep(NA_character_, nrow(raw_df)),
+      EnglishName = if ("EnglishName" %in% names(raw_df)) as.character(raw_df$EnglishName) else rep(NA_character_, nrow(raw_df)),
+      Lifeform = if ("Lifeform" %in% names(raw_df)) suppressWarnings(as.integer(raw_df$Lifeform)) else rep(NA_integer_, nrow(raw_df)),
+      stringsAsFactors = FALSE
+    )
+    has_info <- !is.na(srv_tax$ScientificName) | !is.na(srv_tax$EnglishName) | !is.na(srv_tax$Lifeform)
+    srv_tax <- srv_tax[has_info, , drop = FALSE]
+    srv_tax <- srv_tax[!duplicated(srv_tax$Code), , drop = FALSE]
+    if (nrow(srv_tax) > 0L) {
+      keep_base <- base_tax[!(base_tax$Code %in% srv_tax$Code), c("Code", "ScientificName", "EnglishName", "Lifeform"), drop = FALSE]
+      tax_tbl <- rbind(srv_tax, as.data.frame(keep_base, stringsAsFactors = FALSE))
+    } else {
+      tax_tbl <- base_tax
+    }
+  } else {
+    tax_tbl <- base_tax
+  }
+
+  syn_map <- character()
+  if (isTRUE(resolve_synonyms)) {
+    local_syn <- vpro_synonym_map(NULL)
+    syn_idx <- which(nzchar(res_sp) & res_sp != raw_df$Species)
+    if (length(syn_idx) > 0L) {
+      raw_k <- raw_df$Species[syn_idx]
+      res_v <- res_sp[syn_idx]
+      keep_u <- !duplicated(raw_k)
+      srv_syn <- stats::setNames(res_v[keep_u], raw_k[keep_u])
+      syn_map <- c(srv_syn, local_syn[!(names(local_syn) %in% names(srv_syn))])
+    } else {
+      syn_map <- local_syn
+    }
+  }
+  .vpro_fold_veg_records(
+    raw_df = raw_df,
+    strata = strata,
+    combine = combine,
+    cover_precedence = cover_precedence,
+    lump_tbl = lump_tbl,
+    syn_map = syn_map,
+    tax = tax_tbl,
+    su_df = NULL,
+    su_map = su_map
+  )
+}
+
+#' Query tidy vegetation records from `BECMaster` with lump and strata synthesis
 #'
-#' Pushes plot filtering down to PostgreSQL on `becmaster.env` +
-#' `becmaster.admin`, extracts matching `becmaster.veg` rows, and runs the exact
-#' [vpro_veg()] phytosociological pipeline: VPro single-precision cover rounding,
-#' duplicate `(PlotNumber, Species)` `max` deduplication, pre-lump effective
-#' stratum synthesis (`TotalA`/`TotalB` fallback), optional taxonomic lumping
-#' with VPro's `99%` per-layer cap (`pmin(sum, 99)`), optional `BCPlantTaxonomy
-#' v19` synonym resolution (`standards.usys_all_specs` with bundled `VLists.db`
-#' fallback), and `total` / `abcd` / `lifeform` / `raw` aggregation.
+#' Pushes plot filtering down to `BECMaster`, extracts matching `becmaster.veg`
+#' rows, and runs the exact [vpro_veg()] phytosociological pipeline: VPro
+#' single-precision cover rounding, duplicate `(PlotNumber, Species)` `max`
+#' deduplication, pre-lump effective stratum synthesis (`TotalA`/`TotalB`
+#' fallback), optional taxonomic lumping with VPro's `99%` per-layer cap
+#' (`pmin(sum, 99)`), optional `BCPlantTaxonomy v19` synonym resolution, and
+#' `total` / `abcd` / `lifeform` / `raw` aggregation.
 #'
 #' @inheritParams vpro_master_env
 #' @param strata Aggregation level: `"total"` (default), `"abcd"` (`A`, `B`, `C`,
@@ -308,6 +546,24 @@ vpro_master_veg <- function(
     )
   }
   lump_tbl <- vpro_lump_map(ws = NULL, lump = lump)
+
+  if (vpro_is_cloud_conn(pg)) {
+    return(.vpro_master_veg_cloud(
+      pg = pg,
+      zones = zones,
+      subzones = subzones,
+      project_ids = project_ids,
+      plots = plots,
+      bbox = bbox,
+      strata = strata,
+      combine = combine,
+      lump_tbl = lump_tbl,
+      resolve_synonyms = resolve_synonyms,
+      cover_precedence = cover_precedence,
+      limit = limit_int,
+      allow_full = allow_full
+    ))
+  }
 
   sub <- vpro_pg_subset_where(
     pg = pg,
@@ -381,7 +637,70 @@ vpro_master_veg <- function(
   )
 }
 
-#' Query tidy `LMH25 (2023)`-ordered soil horizon records from PostgreSQL `BECMaster`
+.vpro_master_soil_cloud <- function(
+  pg,
+  zones,
+  subzones,
+  project_ids,
+  plots,
+  bbox,
+  type,
+  limit,
+  allow_full
+) {
+  filt <- vpro_cloud_subset_filter(
+    zones = zones,
+    subzones = subzones,
+    project_ids = project_ids,
+    plots = plots,
+    bbox = bbox,
+    limit = limit,
+    allow_full = allow_full
+  )
+  resp <- vpro_cloud_request_auth(
+    pg = pg,
+    method = "POST",
+    path = "/api/cloud/v1/query/soil",
+    body = list(filter = filt, horizonType = type),
+    action = "Query BECMaster soil horizons",
+    simplify_vector = FALSE
+  )
+
+  decode_one <- function(part, suffix) {
+    spec <- vpro_pg_vp08_specs(suffix)
+    raw <- if (is.list(part) && !is.null(part$columns)) {
+      vpro_cloud_rows_to_df(part$columns, part$rows, part$types)
+    } else {
+      data.frame()
+    }
+    raw <- vpro_pg_canonicalize_to_tidy(raw, spec)
+    raw$PlotNumber <- as.character(raw$PlotNumber)
+    if ("Flag" %in% names(raw)) {
+      raw$Flag <- vpro_access_to_logical(raw$Flag)
+    }
+    if (nrow(raw) == 0L) {
+      raw$HorizonRegime <- character()
+      return(tibble::as_tibble(raw))
+    }
+    vpro_order_soil_df(raw, kind = suffix)
+  }
+
+  if (identical(type, "humus")) {
+    return(decode_one(resp$humus, "Humus"))
+  }
+  if (identical(type, "mineral")) {
+    return(decode_one(resp$mineral, "Mineral"))
+  }
+  structure(
+    list(
+      humus = decode_one(resp$humus, "Humus"),
+      mineral = decode_one(resp$mineral, "Mineral")
+    ),
+    class = "vpro_soil"
+  )
+}
+
+#' Query tidy `LMH25 (2023)`-ordered soil horizon records from `BECMaster`
 #'
 #' Pushes plot filtering down into `becmaster.humus` and/or `becmaster.mineral`,
 #' normalizes literal character `PlotNumber` and logical `Flag` columns,
@@ -408,6 +727,20 @@ vpro_master_soil <- function(
   type <- match.arg(type)
   allow_full <- vpro_pg_validate_flag(allow_full, "allow_full")
   limit_int <- vpro_pg_validate_limit(limit, allow_null = TRUE)
+
+  if (vpro_is_cloud_conn(pg)) {
+    return(.vpro_master_soil_cloud(
+      pg = pg,
+      zones = zones,
+      subzones = subzones,
+      project_ids = project_ids,
+      plots = plots,
+      bbox = bbox,
+      type = type,
+      limit = limit_int,
+      allow_full = allow_full
+    ))
+  }
 
   sub <- vpro_pg_subset_where(
     pg = pg,

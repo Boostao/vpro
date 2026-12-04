@@ -87,7 +87,7 @@ vpro_export_rds <- function(
     .vpro_sensitive_species_codes(
       vlists_path = ws$vlists_path,
       extra_codes = attr(ws, "cloud_sensitive_codes"),
-      require_populated = TRUE
+      require_populated = !isTRUE(attr(ws, "cloud_server_redacted"))
     )
   } else {
     character(0L)

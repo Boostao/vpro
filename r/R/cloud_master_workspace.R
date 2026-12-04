@@ -1,6 +1,93 @@
 # PostgreSQL BECMaster Audit, Ephemeral Workspace & Standards Sync -----------
 
-#' Query hash-chained audit records from PostgreSQL `becmaster.audit`
+.vpro_master_audit_cloud <- function(
+  pg,
+  plots_clean,
+  zones_clean,
+  subzones_clean,
+  project_ids_clean,
+  merge_tx_clean,
+  limit_int,
+  verify_chain
+) {
+  payload <- list(verifyChain = isTRUE(verify_chain))
+  if (length(plots_clean) > 0L) payload$plots <- I(plots_clean)
+  if (length(zones_clean) > 0L) payload$zones <- I(zones_clean)
+  if (length(subzones_clean) > 0L) payload$subzones <- I(subzones_clean)
+  if (length(project_ids_clean) > 0L) payload$projectIds <- I(project_ids_clean)
+  if (length(merge_tx_clean) > 0L) payload$mergeTxId <- I(merge_tx_clean)
+  if (!is.null(limit_int)) payload$limit <- as.integer(limit_int)
+
+  resp <- vpro_cloud_request_auth(
+    pg = pg,
+    method = "POST",
+    path = "/api/cloud/v1/query/audit",
+    body = payload,
+    action = "Query BECMaster audit trail",
+    simplify_vector = FALSE
+  )
+
+  df <- vpro_cloud_rows_to_df(resp$columns, resp$rows, resp$types)
+  audit_spec <- vpro_pg_vp08_specs("Audit")
+  if (nrow(df) > 0L || ncol(df) > 0L) {
+    present_a <- intersect(audit_spec$name, names(df))
+    if (length(present_a) > 0L) {
+      canon <- vpro_pg_canonicalize_to_tidy(df[, present_a, drop = FALSE], audit_spec[audit_spec$name %in% present_a, , drop = FALSE])
+      for (nm in names(canon)) {
+        df[[nm]] <- canon[[nm]]
+      }
+    }
+  }
+  if (!("PlotNumber" %in% names(df))) {
+    df$PlotNumber <- character(nrow(df))
+  } else {
+    df$PlotNumber <- as.character(df$PlotNumber)
+  }
+  for (bc in intersect(c("Restore", "Flag"), names(df))) {
+    df[[bc]] <- vpro_access_to_logical(df[[bc]])
+  }
+  for (tc in intersect(c("merge_tx_id", "prev_hash", "row_hash"), names(df))) {
+    df[[tc]] <- as.character(df[[tc]])
+  }
+
+  tbl <- tibble::as_tibble(df)
+  if (isTRUE(verify_chain)) {
+    cv <- resp$chainVerification
+    if (is.null(cv) && identical(pg$role, "custodian")) {
+      v_lim <- if (is.null(limit_int)) 0L else as.integer(limit_int)
+      cv <- vpro_cloud_request_auth(
+        pg = pg,
+        method = "POST",
+        path = "/api/cloud/v1/audit/verify",
+        body = list(limit = v_lim),
+        action = "Verify BECMaster audit chain",
+        simplify_vector = TRUE
+      )
+    }
+    if (is.list(cv)) {
+      v_rows <- if (!is.null(cv$verifiedRows)) as.integer(cv$verifiedRows[[1L]]) else 0L
+      p_win <- isTRUE(cv$partialWindow)
+      det_str <- vpro_auth_scalar_chr(
+        cv$detail,
+        sprintf(
+          "Verified %d audit row(s)%s.",
+          v_rows,
+          if (p_win) " (partial window anchored to predecessor)" else " from genesis"
+        )
+      )
+      attr(tbl, "chain_verification") <- list(
+        verified_rows = v_rows,
+        valid = isTRUE(cv$valid),
+        partial_window = p_win,
+        tail_hash = vpro_auth_scalar_chr(cv$tailHash, .vpro_genesis_audit_hash),
+        detail = det_str
+      )
+    }
+  }
+  tbl
+}
+
+#' Query hash-chained audit records from `becmaster.audit`
 #'
 #' Retrieves audit trail entries filtered by `plots`, `zones` / `subzones` /
 #' `project_ids` (via `becmaster.env`), and/or `merge_tx_id`, ordered by
@@ -38,6 +125,19 @@ vpro_master_audit <- function(
   subzones_clean <- vpro_pg_clean_tokens(subzones, "subzones")
   project_ids_clean <- vpro_pg_clean_tokens(project_ids, "project_ids")
   merge_tx_clean <- vpro_pg_clean_tokens(merge_tx_id, "merge_tx_id")
+
+  if (vpro_is_cloud_conn(pg)) {
+    return(.vpro_master_audit_cloud(
+      pg = pg,
+      plots_clean = plots_clean,
+      zones_clean = zones_clean,
+      subzones_clean = subzones_clean,
+      project_ids_clean = project_ids_clean,
+      merge_tx_clean = merge_tx_clean,
+      limit_int = limit_int,
+      verify_chain = verify_chain
+    ))
+  }
 
   clauses <- character()
   param_state <- new.env(parent = emptyenv())
@@ -146,7 +246,61 @@ vpro_master_audit <- function(
   tbl
 }
 
-#' Read provincial BEC and taxonomy standards tables from PostgreSQL `standards.*`
+.vpro_master_standards_cloud <- function(pg, table) {
+  resp <- vpro_cloud_request_auth(
+    pg = pg,
+    method = "GET",
+    path = paste0("/api/cloud/v1/standards/tables/", table),
+    action = paste0("Query cloud standards.", table),
+    simplify_vector = FALSE
+  )
+  df <- vpro_cloud_rows_to_df(resp$columns, resp$rows, resp$types)
+
+  if (identical(table, "releases")) {
+    for (tc in intersect(
+      c(
+        "release_id",
+        "published_by",
+        "bec_version",
+        "taxonomy_version",
+        "vlists_sha256",
+        "bec_db_sha256",
+        "vmetadata_sha256",
+        "notes"
+      ),
+      names(df)
+    )) {
+      df[[tc]] <- as.character(df[[tc]])
+    }
+    if ("is_current" %in% names(df)) {
+      df$is_current <- vpro_access_to_logical(df$is_current)
+    }
+    if ("vlists_gzip_bytes" %in% names(df)) {
+      df$vlists_gzip_bytes <- suppressWarnings(as.integer(as.character(df$vlists_gzip_bytes)))
+    }
+    return(tibble::as_tibble(df))
+  }
+
+  spec <- vpro_pg_standards_specs(table)
+  df <- vpro_pg_canonicalize_to_tidy(df, spec)
+  text_cols <- as.character(spec$name[!is.na(spec$pg_type) & toupper(spec$pg_type) == "TEXT"])
+  for (tc in intersect(text_cols, names(df))) {
+    df[[tc]] <- as.character(df[[tc]])
+  }
+  bool_cols <- as.character(spec$name[
+    (!is.na(spec$is_bool) & spec$is_bool) |
+      (!is.na(spec$sqlite_type) & toupper(spec$sqlite_type) == "BOOLEAN")
+  ])
+  for (bc in intersect(bool_cols, names(df))) {
+    df[[bc]] <- vpro_access_to_logical(df[[bc]])
+  }
+  if ("Lifeform" %in% names(df)) {
+    df$Lifeform <- suppressWarnings(as.integer(as.character(df$Lifeform)))
+  }
+  tibble::as_tibble(df)
+}
+
+#' Read provincial BEC and taxonomy standards tables from `standards.*`
 #'
 #' Queries either release metadata (`table = "releases"`, omitting the binary
 #' `vlists_gzip` payload and reporting `vlists_gzip_bytes`) or one of the six
@@ -174,6 +328,9 @@ vpro_master_standards <- function(
 ) {
   vpro_assert_pg_conn(pg, require_custodian = FALSE)
   table <- match.arg(table)
+  if (vpro_is_cloud_conn(pg)) {
+    return(.vpro_master_standards_cloud(pg, table))
+  }
 
   if (identical(table, "releases")) {
     sql <- paste(
@@ -393,6 +550,208 @@ vpro_rebuild_vlists_from_standards <- function(pg, base_vlists_path, out_path, b
   invisible(out_path)
 }
 
+.vpro_master_standards_sync_cloud <- function(pg, data_dir) {
+  cand_fam <- file.path(data_dir, "database-family", "VLists.db")
+  cand_top <- file.path(data_dir, "VLists.db")
+  if (.vpro_is_valid_support_db(cand_fam, "VLists.db")) {
+    target_path <- normalizePath(cand_fam, winslash = "/", mustWork = FALSE)
+    target_exists <- TRUE
+  } else if (file.exists(cand_fam) && !dir.exists(cand_fam)) {
+    target_path <- normalizePath(cand_fam, winslash = "/", mustWork = FALSE)
+    target_exists <- FALSE
+  } else if (.vpro_is_valid_support_db(cand_top, "VLists.db")) {
+    target_path <- normalizePath(cand_top, winslash = "/", mustWork = FALSE)
+    target_exists <- TRUE
+  } else {
+    fam_dir <- file.path(data_dir, "database-family")
+    dir.create(fam_dir, recursive = TRUE, showWarnings = FALSE)
+    target_path <- normalizePath(cand_fam, winslash = "/", mustWork = FALSE)
+    target_exists <- FALSE
+  }
+
+  local_sha256 <- if (target_exists) {
+    tolower(trimws(unname(as.character(vpro_sha256_file(target_path)))))
+  } else {
+    tolower(trimws(unname(as.character(vpro_sha256_file(vpro_bundled_db("VLists.db"))))))
+  }
+
+  inm_hdr <- if (target_exists && nzchar(local_sha256)) {
+    c("If-None-Match" = paste0('"', local_sha256, '"'))
+  } else {
+    character(0L)
+  }
+
+  meta <- vpro_cloud_request_auth(
+    pg = pg,
+    method = "GET",
+    path = "/api/cloud/v1/standards/current",
+    headers = inm_hdr,
+    accept_status = c(200L, 304L),
+    action = "Check current cloud standards release"
+  )
+
+  if (isTRUE(meta$.not_modified)) {
+    hdrs <- meta$headers
+    return(list(
+      updated = FALSE,
+      already_current = TRUE,
+      release_id = vpro_cloud_header_val(hdrs, "x-vpro-release-id"),
+      bec_version = vpro_cloud_header_val(hdrs, "x-vpro-bec-version"),
+      taxonomy_version = vpro_cloud_header_val(hdrs, "x-vpro-taxonomy-version"),
+      local_sha256 = local_sha256,
+      cloud_sha256 = local_sha256,
+      vlists_path = target_path,
+      published_at = NA_character_
+    ))
+  }
+
+  release_id <- vpro_auth_scalar_chr(meta$releaseId, NA_character_)
+  bec_version <- vpro_auth_scalar_chr(meta$becVersion, NA_character_)
+  taxonomy_version <- vpro_auth_scalar_chr(meta$taxonomyVersion, NA_character_)
+  cloud_sha256 <- tolower(vpro_auth_scalar_chr(meta$vlistsSha256, ""))
+  published_at <- vpro_auth_scalar_chr(meta$publishedAt, NA_character_)
+
+  if (target_exists && nzchar(cloud_sha256) && vpro_same_hash(local_sha256, cloud_sha256)) {
+    return(list(
+      updated = FALSE,
+      already_current = TRUE,
+      release_id = release_id,
+      bec_version = bec_version,
+      taxonomy_version = taxonomy_version,
+      local_sha256 = local_sha256,
+      cloud_sha256 = cloud_sha256,
+      vlists_path = target_path,
+      published_at = published_at
+    ))
+  }
+
+  wal_path <- paste0(target_path, "-wal")
+  shm_path <- paste0(target_path, "-shm")
+  has_wal_activity <- (file.exists(wal_path) && !is.na(file.info(wal_path)$size)) ||
+    (file.exists(shm_path) && !is.na(file.info(shm_path)$size))
+  if (has_wal_activity) {
+    cli::cli_abort(
+      "Refusing to overwrite {.path {target_path}} while it is open in another VPro or database session.",
+      class = c("vpro_error_cloud", "vpro_error")
+    )
+  }
+
+  dir.create(dirname(target_path), recursive = TRUE, showWarnings = FALSE)
+  tmp_gz <- tempfile(pattern = ".vpro-vlists-sync-", tmpdir = dirname(target_path), fileext = ".db.gz")
+  tmp_vlists <- tempfile(pattern = ".vpro-vlists-sync-", tmpdir = dirname(target_path), fileext = ".db")
+  published <- FALSE
+  on.exit(
+    {
+      unlink(tmp_gz, force = TRUE)
+      if (!published) {
+        unlink(tmp_vlists, force = TRUE)
+      }
+      unlink(c(paste0(tmp_vlists, "-wal"), paste0(tmp_vlists, "-shm")), force = TRUE)
+    },
+    add = TRUE
+  )
+
+  dl <- vpro_cloud_request_auth(
+    pg = pg,
+    method = "GET",
+    path = "/api/cloud/v1/standards/current/vlists.db.gz",
+    headers = c(Accept = "application/gzip", inm_hdr),
+    dest_file = tmp_gz,
+    accept_status = c(200L, 304L),
+    timeout = max(120, if (!is.null(pg$timeout)) pg$timeout else 120),
+    action = "Download cloud VLists.db archive",
+    parse_json = FALSE
+  )
+
+  if (isTRUE(dl$.not_modified)) {
+    return(list(
+      updated = FALSE,
+      already_current = TRUE,
+      release_id = release_id,
+      bec_version = bec_version,
+      taxonomy_version = taxonomy_version,
+      local_sha256 = local_sha256,
+      cloud_sha256 = if (nzchar(cloud_sha256)) cloud_sha256 else local_sha256,
+      vlists_path = target_path,
+      published_at = published_at
+    ))
+  }
+
+  vpro_gunzip_file_to(tmp_gz, tmp_vlists)
+  hdr_sha <- vpro_cloud_header_val(dl$headers, "x-vpro-sha256")
+  exp_sha <- if (nzchar(cloud_sha256)) cloud_sha256 else if (!is.na(hdr_sha)) tolower(hdr_sha) else ""
+  if (nzchar(exp_sha)) {
+    vpro_verify_file_sha256(tmp_vlists, exp_sha, label = "VLists.db")
+  }
+  if (!is.na(hdr_sha) && nzchar(hdr_sha) && nzchar(cloud_sha256) && !vpro_same_hash(hdr_sha, cloud_sha256)) {
+    cli::cli_abort(
+      "Cloud {.file VLists.db} header checksum does not match standards release metadata.",
+      class = c("vpro_error_cloud", "vpro_error")
+    )
+  }
+
+  chk_con <- vpro_sqlite_ro(tmp_vlists)
+  staged_check <- tryCatch(
+    {
+      ic_df <- DBI::dbGetQuery(chk_con, "PRAGMA integrity_check")
+      tbl_df <- DBI::dbGetQuery(chk_con, "SELECT name FROM sqlite_master WHERE type = 'table'")
+      list(ic = ic_df, tables = as.character(tbl_df$name))
+    },
+    finally = if (DBI::dbIsValid(chk_con)) DBI::dbDisconnect(chk_con)
+  )
+  if (nrow(staged_check$ic) == 0L || !identical(tolower(trimws(as.character(staged_check$ic[[1L]][[1L]]))), "ok")) {
+    cli::cli_abort(
+      "Staged {.file VLists.db} failed database integrity verification.",
+      class = c("vpro_error_cloud", "vpro_error")
+    )
+  }
+  req_vlists_tbls <- c("USysAllSpecs", "USysTableOfLists", "MasterSiteUnitList", "USysZoneList")
+  missing_vlists_tbls <- req_vlists_tbls[!(tolower(req_vlists_tbls) %in% tolower(staged_check$tables))]
+  if (length(missing_vlists_tbls) > 0L) {
+    cli::cli_abort(
+      "Staged {.file VLists.db} is missing required catalogue table{?s}: {.val {missing_vlists_tbls}}.",
+      class = c("vpro_error_cloud", "vpro_error")
+    )
+  }
+
+  if (file.exists(wal_path) || file.exists(shm_path)) {
+    cli::cli_abort(
+      "Refusing to overwrite {.path {target_path}} while it is open in another VPro or database session.",
+      class = c("vpro_error_cloud", "vpro_error")
+    )
+  }
+
+  if (!file.rename(tmp_vlists, target_path)) {
+    if (file.exists(target_path)) {
+      unlink(target_path)
+    }
+    if (!file.rename(tmp_vlists, target_path)) {
+      if (!file.copy(tmp_vlists, target_path, overwrite = TRUE)) {
+        cli::cli_abort(
+          "Failed to atomically install updated {.file VLists.db} at {.path {target_path}}.",
+          class = c("vpro_error_cloud", "vpro_error")
+        )
+      }
+      unlink(tmp_vlists, force = TRUE)
+    }
+  }
+  published <- TRUE
+
+  final_path <- normalizePath(target_path, winslash = "/", mustWork = TRUE)
+  final_sha <- tolower(trimws(unname(as.character(vpro_sha256_file(final_path)))))
+  list(
+    updated = TRUE,
+    already_current = FALSE,
+    release_id = release_id,
+    bec_version = bec_version,
+    taxonomy_version = taxonomy_version,
+    local_sha256 = final_sha,
+    cloud_sha256 = if (nzchar(exp_sha)) exp_sha else final_sha,
+    vlists_path = final_path,
+    published_at = published_at
+  )
+}
+
 #' Synchronize local `VLists.db` with the active provincial standards release
 #'
 #' Compares the SHA-256 checksum of the workspace `VLists.db` against the active
@@ -423,6 +782,10 @@ vpro_master_standards_sync <- function(pg, data_dir = vpro_data_dir()) {
       "Refusing to write {.file VLists.db} inside the installed {.pkg vpro} package directory.",
       class = c("vpro_error_cloud", "vpro_error")
     )
+  }
+
+  if (vpro_is_cloud_conn(pg)) {
+    return(.vpro_master_standards_sync_cloud(pg, data_dir))
   }
 
   rel_df <- vpro_pg_query(
