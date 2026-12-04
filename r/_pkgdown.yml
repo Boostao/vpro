@@ -123,8 +123,11 @@ reference:
   - vpro_write_lump
 
 - title: Cloud BECMaster Governance, Staging Merge, and RDS Snapshots
-  desc: Role-based PostgreSQL BECMaster queries, contributor staging, conflict-checked custodian 3-way merges, audit hash-chain verification, and portable RDS snapshots.
+  desc: VPro Account sign-in, HTTPS cloud sync and PostgreSQL BECMaster queries, contributor staging, conflict-checked custodian 3-way merges, audit hash-chain verification, and portable RDS snapshots.
   contents:
+  - vpro_login
+  - vpro_logout
+  - vpro_auth_status
   - vpro_has_pg_credentials
   - vpro_master_connect
   - vpro_master_disconnect
