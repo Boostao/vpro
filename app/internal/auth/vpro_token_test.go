@@ -2,6 +2,7 @@ package auth
 
 import (
 	"context"
+	"net/http"
 	"strings"
 	"sync"
 	"testing"
@@ -140,5 +141,87 @@ func TestVProCloudTokenProviderLifecycleAndSingleFlightRefresh(t *testing.T) {
 	}
 	if provider.SignedIn() {
 		t.Fatalf("expected local session to be cleared after disabled refresh")
+	}
+}
+
+type blockingRefreshRoundTripper struct {
+	base           http.RoundTripper
+	refreshStarted chan struct{}
+	releaseRefresh chan struct{}
+	once           sync.Once
+}
+
+func (b *blockingRefreshRoundTripper) RoundTrip(req *http.Request) (*http.Response, error) {
+	if req.URL.Path == "/api/auth/refresh" {
+		b.once.Do(func() {
+			close(b.refreshStarted)
+			<-b.releaseRefresh
+		})
+	}
+	return b.base.RoundTrip(req)
+}
+
+func TestVProCloudTokenProviderRefreshDoesNotReturnTokenAfterConcurrentSignOut(t *testing.T) {
+	now := time.Date(2026, 12, 4, 12, 0, 0, 0, time.UTC)
+	nowFn := func() time.Time { return now }
+
+	srv := newMockVProAuthServer(t, nowFn)
+	gate := &blockingRefreshRoundTripper{
+		base:           srv.server.Client().Transport,
+		refreshStarted: make(chan struct{}),
+		releaseRefresh: make(chan struct{}),
+	}
+	client := &http.Client{Transport: gate}
+
+	mgr := NewManager(
+		t.TempDir(),
+		func(string) (string, bool) { return "", false },
+		WithClock(nowFn),
+		WithAuthServerURL(srv.server.URL),
+		WithHTTPClient(client),
+	)
+	provider := mgr.CloudTokenProvider()
+
+	if _, err := mgr.RegisterAccount(context.Background(), "race@example.ca", "Race Test", "LongPassword#2026"); err != nil {
+		t.Fatalf("RegisterAccount: %v", err)
+	}
+	if !provider.SignedIn() {
+		t.Fatalf("expected SignedIn() == true after register")
+	}
+
+	type refreshResult struct {
+		token string
+		err   error
+	}
+	done := make(chan refreshResult, 1)
+	go func() {
+		tok, err := provider.AccessToken(context.Background(), true)
+		done <- refreshResult{token: tok, err: err}
+	}()
+
+	select {
+	case <-gate.refreshStarted:
+	case <-time.After(5 * time.Second):
+		t.Fatalf("timed out waiting for /api/auth/refresh to start")
+	}
+
+	if _, err := mgr.SignOut(context.Background()); err != nil {
+		t.Fatalf("SignOut: %v", err)
+	}
+	close(gate.releaseRefresh)
+
+	select {
+	case res := <-done:
+		if res.err == nil {
+			t.Fatalf("expected error when SignOut occurred mid-refresh, got token=%q", res.token)
+		}
+		if res.token != "" {
+			t.Fatalf("expected empty token after concurrent SignOut, got %q", res.token)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatalf("timed out waiting for AccessToken goroutine to finish")
+	}
+	if provider.SignedIn() {
+		t.Fatalf("expected SignedIn() == false after concurrent SignOut")
 	}
 }

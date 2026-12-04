@@ -209,7 +209,23 @@ func (m *Manager) refreshVProAccessTokenSingleFlight(ctx context.Context, baseUR
 		m.sessionGen++
 		m.offlineMode = false
 		m.lastOfflineErrAt = time.Time{}
+		m.mu.Unlock()
+		return verified.AccessToken, nil
 	}
+	// Session changed concurrently (e.g. SignOut or a new SignIn occurred while refresh was in flight).
+	currentSess, loadErr := m.loadStoredSessionLocked()
+	if loadErr != nil {
+		m.mu.Unlock()
+		return "", loadErr
+	}
+	if !currentSess.SignedIn || currentSess.IdentityProvider != IdentityProviderVProAccount || strings.TrimSpace(currentSess.AccessToken) == "" {
+		m.mu.Unlock()
+		return "", errors.New("your sign-in session expired or was revoked; please sign in again")
+	}
+	currentVerified, ok := m.verifyCachedVProSessionLocked(currentSess)
 	m.mu.Unlock()
-	return verified.AccessToken, nil
+	if !ok {
+		return "", errors.New("your sign-in session could not be verified; please sign in again")
+	}
+	return currentVerified.AccessToken, nil
 }

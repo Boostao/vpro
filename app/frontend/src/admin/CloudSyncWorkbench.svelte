@@ -87,8 +87,14 @@
     observedContextKey = key;
   });
 
+  const liveRoleMode = $derived<cloudLib.CloudRoleMode | undefined>(
+    connectionReport?.connected
+      ? (cloudLib.toSelectableCloudRoleMode(connectionReport.activeRoleMode) ??
+          (connectionReport.activeRoleMode === 'viewer' ? 'contributor' : undefined))
+      : undefined
+  );
   const activeRoleMode = $derived<cloudLib.CloudRoleMode>(
-    connectionReport?.activeRoleMode ?? configStatus?.activeRoleMode ?? selectedRoleMode
+    liveRoleMode ?? configStatus?.activeRoleMode ?? selectedRoleMode
   );
   const setBusy = (next: boolean) => {
     busy = next;
@@ -237,7 +243,7 @@
     await runCloudOp('Cloud connection probe', 'probing cloud status', (isCurrent) =>
       cloudLib.executeConnectionProbe(
         port,
-        configStatus?.activeRoleMode ?? connectionReport?.activeRoleMode,
+        configStatus?.activeRoleMode ?? cloudLib.toSelectableCloudRoleMode(connectionReport?.activeRoleMode),
         roleReq,
         isCurrent,
         {
@@ -247,7 +253,8 @@
           },
           onReport: (report) => {
             connectionReport = report?.connected ? report : null;
-            if (report?.activeRoleMode) selectedRoleMode = report.activeRoleMode;
+            const nextSelectable = cloudLib.toSelectableCloudRoleMode(report?.activeRoleMode);
+            if (nextSelectable) selectedRoleMode = nextSelectable;
           },
         },
         useVProAccount

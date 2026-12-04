@@ -273,6 +273,13 @@ export function formatCloudServerLabel(serverUrl: string | null | undefined): st
   }
 }
 
+export function toSelectableCloudRoleMode(role: string | null | undefined): CloudRoleMode | undefined {
+  const normalized = (role ?? '').trim().toLowerCase();
+  if (normalized === 'custodian') return 'custodian';
+  if (normalized === 'contributor') return 'contributor';
+  return undefined;
+}
+
 export function formatCloudRoleLabel(
   activeRoleMode: CloudRoleMode,
   vproAccountRole?: string | null,
@@ -364,7 +371,7 @@ export interface SessionConfigRequest {
 
 export interface CloudConnectionReport {
   connected: boolean;
-  activeRoleMode: CloudRoleMode;
+  activeRoleMode: CloudRoleMode | 'viewer';
   configSource: string;
   latencyMs: number;
   serverVersion: string;

@@ -53,9 +53,10 @@
     onapplysessionconfig: (clearOverrides?: boolean) => void;
   } = $props();
   const vproAccountMode = $derived(isVProAccountCloudMode(configStatus));
-  const stickyRoleLabel = $derived(
-    formatCloudRoleLabel(activeRoleMode, configStatus?.vproAccountRole, vproAccountMode)
+  const liveVProRole = $derived(
+    (connectionReport?.connected ? connectionReport.activeRoleMode : undefined) || configStatus?.vproAccountRole
   );
+  const stickyRoleLabel = $derived(formatCloudRoleLabel(activeRoleMode, liveVProRole, vproAccountMode));
 </script>
 
 <div

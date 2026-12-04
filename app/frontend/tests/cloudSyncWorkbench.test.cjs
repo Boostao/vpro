@@ -1821,6 +1821,10 @@ test('VPro Account HTTPS Cloud Sync helpers, error mappings, JWT redaction, and 
   assert.equal(cloudSync.formatCloudRoleLabel('custodian', 'custodian', true), 'Custodian Admin');
   assert.equal(cloudSync.formatCloudRoleLabel('contributor', 'viewer', false), 'Contributor');
   assert.equal(cloudSync.formatCloudRoleLabel('custodian', 'viewer', false), 'Custodian Admin');
+  assert.equal(cloudSync.toSelectableCloudRoleMode('custodian'), 'custodian');
+  assert.equal(cloudSync.toSelectableCloudRoleMode('contributor'), 'contributor');
+  assert.equal(cloudSync.toSelectableCloudRoleMode('viewer'), undefined);
+  assert.equal(cloudSync.toSelectableCloudRoleMode(''), undefined);
 
   // 3. Legacy PostgreSQL credentials notice stays hidden in VPro Account mode
   assert.equal(
@@ -1931,4 +1935,40 @@ test('VPro Account HTTPS Cloud Sync helpers, error mappings, JWT redaction, and 
   }).body;
   assert.match(barHtml, /Viewer \(Read-Only\)/);
   assert.match(barHtml, /VPro Account/);
+
+  // 7. CloudSyncSessionBar prefers live connected server role over stale cached JWT role
+  const promotedBarHtml = render(SessionBar, {
+    props: {
+      busy: false,
+      operationHeld: false,
+      activeProject: 'Sample',
+      activeRoleMode: 'custodian',
+      configStatus: { ...vproAccountStatus, activeRoleMode: 'contributor', vproAccountRole: 'contributor' },
+      connectionReport: {
+        connected: true,
+        activeRoleMode: 'custodian',
+        configSource: 'vpro_account',
+        latencyMs: 12,
+        serverVersion: 'vpro-sync',
+        database: 'becmaster',
+        sslMode: 'https',
+        schemasBootstrapped: true,
+        canReadMaster: true,
+        canSubmitStaging: true,
+        canMergeMaster: true,
+        canBootstrapSchema: true,
+        becmasterPlotCount: 10,
+        becmasterVegCount: 20,
+        pendingSubmissionCount: 0,
+        snapshotCount: 1,
+        checkedAt: '2026-12-04T18:00:00Z',
+      },
+      pullStandardsResult: null,
+      error: null,
+      onswitchroleandconnect: () => {},
+      onsyncstandards: () => {},
+      onapplysessionconfig: () => {},
+    },
+  }).body;
+  assert.match(promotedBarHtml, /Custodian Admin/);
 });

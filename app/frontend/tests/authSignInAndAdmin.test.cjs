@@ -1314,6 +1314,45 @@ test('CloudSyncAuthPanel renders unified VPro Account HTTPS sync UI and collapse
   assert.match(directOverrideHtml, /id="cloud-role-mode-select"/);
   assert.match(directOverrideHtml, /Session Override \(session\)/);
   assert.match(directOverrideHtml, /return to\s+automatic VPro Account Cloud Sync/);
+
+  // 4. Live connected server role overrides stale cached JWT role in header badge & banner (promotion & demotion)
+  const demotedLiveHtml = render(AuthPanel, {
+    props: {
+      ...baseProps,
+      activeRoleMode: 'contributor',
+      configStatus: {
+        ...baseProps.configStatus,
+        activeRoleMode: 'contributor',
+        vproAccountRole: 'contributor',
+      },
+      connectionReport: {
+        connected: true,
+        activeRoleMode: 'viewer',
+        configSource: 'vpro_account',
+        latencyMs: 15,
+        serverVersion: 'vpro-sync',
+        database: 'becmaster',
+        sslMode: 'https',
+        schemasBootstrapped: true,
+        canReadMaster: true,
+        canSubmitStaging: false,
+        canMergeMaster: false,
+        canBootstrapSchema: false,
+        becmasterPlotCount: 100,
+        becmasterVegCount: 2000,
+        pendingSubmissionCount: 0,
+        snapshotCount: 1,
+        checkedAt: '2026-12-04T18:00:00Z',
+      },
+      authSession: {
+        ...baseProps.authSession,
+        role: 'contributor',
+        canManageUsers: false,
+      },
+    },
+  }).body;
+  assert.match(demotedLiveHtml, /Viewer \(Read-Only\)/);
+  assert.doesNotMatch(demotedLiveHtml, /data-cloud-role-badge="contributor"[^>]*>\s*Contributor\s*</);
 });
 
 test('CloudSyncWorkbench reloads cloud config status and clears stale connection report on vpro:auth-changed', async () => {
@@ -1413,6 +1452,7 @@ test('CloudSyncWorkbench reloads cloud config status and clears stale connection
   ];
   let configureCalls = 0;
   let testCalls = 0;
+  let nextTestRole = 'custodian';
   const mockPort = {
     async getCloudSyncConfigStatus() {
       return statusResponses.shift() ?? statusResponses[0];
@@ -1425,7 +1465,7 @@ test('CloudSyncWorkbench reloads cloud config status and clears stale connection
       testCalls += 1;
       return {
         connected: true,
-        activeRoleMode: 'custodian',
+        activeRoleMode: nextTestRole,
         configSource: 'vpro_account',
         latencyMs: 18,
         serverVersion: 'vpro-sync',
@@ -1433,9 +1473,9 @@ test('CloudSyncWorkbench reloads cloud config status and clears stale connection
         sslMode: 'https',
         schemasBootstrapped: true,
         canReadMaster: true,
-        canSubmitStaging: true,
-        canMergeMaster: true,
-        canBootstrapSchema: true,
+        canSubmitStaging: nextTestRole !== 'viewer',
+        canMergeMaster: nextTestRole === 'custodian',
+        canBootstrapSchema: nextTestRole === 'custodian',
         becmasterPlotCount: 100,
         becmasterVegCount: 2000,
         pendingSubmissionCount: 1,
@@ -1485,6 +1525,15 @@ test('CloudSyncWorkbench reloads cloud config status and clears stale connection
   assert.equal(configureCalls, 0);
   assert.equal(testCalls, 1);
   assert.equal(api.getState().connectionReport?.connected, true);
+
+  // Live "viewer" role from GET /api/cloud/v1/status must NOT write "viewer" into selectedRoleMode (<select> state)
+  nextTestRole = 'viewer';
+  await api.switchRoleAndConnect();
+  client.flush();
+  assert.equal(testCalls, 2);
+  assert.equal(api.getState().connectionReport?.activeRoleMode, 'viewer');
+  assert.equal(api.getState().activeRoleMode, 'contributor');
+  assert.notEqual(api.getState().selectedRoleMode, 'viewer');
 
   for (const fn of mountCleanups) fn();
   for (const fn of destroyCallbacks) fn();

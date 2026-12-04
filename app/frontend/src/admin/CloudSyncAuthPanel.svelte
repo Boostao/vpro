@@ -81,7 +81,12 @@
 
   const vproServerLabel = $derived(formatCloudServerLabel(configStatus?.serverUrl ?? effectiveAuthSession?.authServerUrl));
 
-  const effectiveVProRole = $derived(configStatus?.vproAccountRole || effectiveAuthSession?.role || '');
+  const effectiveVProRole = $derived(
+    (connectionReport?.connected ? connectionReport.activeRoleMode : undefined) ||
+      configStatus?.vproAccountRole ||
+      effectiveAuthSession?.role ||
+      ''
+  );
 
   const headerRoleLabel = $derived(formatCloudRoleLabel(activeRoleMode, effectiveVProRole, isVProAccountMode));
 

@@ -254,7 +254,32 @@ func (t *HTTPGatewayTransport) doRequest(
 	if err != nil {
 		return nil, "", err
 	}
+	baseParsed, err := url.Parse(base)
+	if err != nil {
+		return nil, "", errors.New("invalid VPro cloud sync server URL")
+	}
 	fullURL := base + endpointPath
+
+	// Shallow copy t.client to enforce same-origin + HTTPS redirect rejection so a 307/308
+	// or downgrade redirect can never forward Authorization: Bearer <JWT> off-origin or in plaintext.
+	var client http.Client
+	if t.client != nil {
+		client = *t.client
+	} else {
+		client = *defaultGatewayHTTPClient
+	}
+	client.CheckRedirect = func(nextReq *http.Request, via []*http.Request) error {
+		if len(via) >= 5 {
+			return errors.New("too many redirects")
+		}
+		if _, err := validateGatewayBaseURL(nextReq.URL.String()); err != nil {
+			return err
+		}
+		if !strings.EqualFold(nextReq.URL.Scheme, baseParsed.Scheme) || !strings.EqualFold(nextReq.URL.Host, baseParsed.Host) {
+			return errors.New("refusing cross-origin redirect from VPro cloud sync server")
+		}
+		return nil
+	}
 
 	var lastToken string
 	for attempt := 0; attempt < 2; attempt++ {
@@ -293,7 +318,7 @@ func (t *HTTPGatewayTransport) doRequest(
 			req.Header.Set(k, v)
 		}
 
-		resp, doErr := t.client.Do(req)
+		resp, doErr := client.Do(req)
 		if doErr != nil {
 			return nil, lastToken, fmt.Errorf("reach VPro cloud sync server: %s", RedactSecrets(doErr.Error(), nil, lastToken))
 		}
@@ -1118,6 +1143,11 @@ func (t *HTTPGatewayTransport) CreateBECMasterSnapshot(
 		return SnapshotRecord{}, fmt.Errorf("unsupported snapshot exportFormat %q (expected sqlite, rds, or gpkg)", format)
 	}
 	destPath := strings.TrimSpace(req.DestinationPath)
+	var (
+		resolvedStage string
+		parentInfo    os.FileInfo
+		cleanupTemp   func()
+	)
 	if format != "" {
 		if s == nil || contextID == "" {
 			return SnapshotRecord{}, errors.New("active context is required when exporting a local snapshot file")
@@ -1125,6 +1155,31 @@ func (t *HTTPGatewayTransport) CreateBECMasterSnapshot(
 		if destPath == "" {
 			return SnapshotRecord{}, errors.New("destinationPath is required when exportFormat is specified")
 		}
+		if format != "sqlite" && bundleExporter == nil {
+			return SnapshotRecord{}, fmt.Errorf("snapshot exporter for format %q is not wired", format)
+		}
+		stageSQLitePath := destPath
+		if format == "sqlite" && !strings.EqualFold(filepath.Ext(stageSQLitePath), ".db") {
+			stageSQLitePath += ".db"
+		}
+		if format != "sqlite" {
+			tmpDir, tErr := os.MkdirTemp("", "vpro-snap-bundle-*")
+			if tErr != nil {
+				return SnapshotRecord{}, tErr
+			}
+			cleanupTemp = func() { _ = os.RemoveAll(tmpDir) }
+			stageSQLitePath = filepath.Join(tmpDir, "SnapStage.db")
+		}
+		resolvedStage, parentInfo, err = vprocore.FreshSQLiteDestination(stageSQLitePath, "Snapshot")
+		if err != nil {
+			if cleanupTemp != nil {
+				cleanupTemp()
+			}
+			return SnapshotRecord{}, err
+		}
+	}
+	if cleanupTemp != nil {
+		defer cleanupTemp()
 	}
 
 	payload := map[string]any{
@@ -1146,27 +1201,6 @@ func (t *HTTPGatewayTransport) CreateBECMasterSnapshot(
 	if z := strings.TrimSpace(req.ZoneFilter); z != "" {
 		filter = SubsetFilter{Zones: []string{z}}
 	}
-	stageSQLitePath := destPath
-	if format == "sqlite" && !strings.EqualFold(filepath.Ext(stageSQLitePath), ".db") {
-		stageSQLitePath += ".db"
-	}
-	var cleanupTemp func()
-	if format != "sqlite" {
-		tmpDir, tErr := os.MkdirTemp("", "vpro-snap-bundle-*")
-		if tErr != nil {
-			return SnapshotRecord{}, tErr
-		}
-		cleanupTemp = func() { _ = os.RemoveAll(tmpDir) }
-		stageSQLitePath = filepath.Join(tmpDir, "SnapStage.db")
-	}
-	if cleanupTemp != nil {
-		defer cleanupTemp()
-	}
-
-	resolvedStage, parentInfo, err := vprocore.FreshSQLiteDestination(stageSQLitePath, "Snapshot")
-	if err != nil {
-		return SnapshotRecord{}, err
-	}
 
 	subRes, err := t.pullSubsetToFile(ctx, filter, "SnapExport", resolvedStage, parentInfo, !req.IncludeSensitiveCoordinates, false)
 	if err != nil {
@@ -1180,9 +1214,6 @@ func (t *HTTPGatewayTransport) CreateBECMasterSnapshot(
 			rec.ManifestSHA256 = subRes.DestinationSHA
 		}
 		return rec, nil
-	}
-	if bundleExporter == nil {
-		return SnapshotRecord{}, fmt.Errorf("snapshot exporter for format %q is not wired", format)
 	}
 	expPath, expSHA, err := bundleExporter(ctx, subRes.DestinationPath, "SnapExport", format, destPath)
 	if err != nil {

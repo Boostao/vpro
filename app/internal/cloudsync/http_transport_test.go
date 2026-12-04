@@ -850,3 +850,130 @@ func TestHTTPGatewayAllEndpointsRoundTrip(t *testing.T) {
 		t.Fatalf("expected >= 16 gateway requests, saw %d: %v", len(seenPaths), seenPaths)
 	}
 }
+
+func TestHTTPGatewayTransportCheckRedirectBlocksCrossOriginAndDowngrade(t *testing.T) {
+	const secretJWT = "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJyZWRpcmVjdCJ9.sig1234567890"
+	var crossOriginReceivedAuth atomic.Bool
+	otherSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "" {
+			crossOriginReceivedAuth.Store(true)
+		}
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer otherSrv.Close()
+
+	// 1. Cross-origin 307 redirect must be refused and must NOT forward Authorization header.
+	redirectSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/api/cloud/v1/status":
+			http.Redirect(w, r, otherSrv.URL+"/steal", http.StatusTemporaryRedirect)
+		case "/api/cloud/v1/snapshots":
+			// Same-origin redirect chain exceeding max 5 hops
+			http.Redirect(w, r, "/api/cloud/v1/snapshots", http.StatusTemporaryRedirect)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer redirectSrv.Close()
+
+	tp := &stubCloudTokenProvider{
+		baseURL:  redirectSrv.URL,
+		signedIn: true,
+		role:     RoleModeCustodian,
+		token:    secretJWT,
+	}
+	gw := NewHTTPGatewayTransport(redirectSrv.URL, tp, redirectSrv.Client())
+
+	_, err := gw.TestCloudConnection(context.Background())
+	if err == nil {
+		t.Fatalf("expected cross-origin redirect to fail")
+	}
+	if !strings.Contains(strings.ToLower(err.Error()), "cross-origin redirect") {
+		t.Fatalf("expected cross-origin redirect error, got: %v", err)
+	}
+	if strings.Contains(err.Error(), secretJWT) {
+		t.Fatalf("expected JWT to be redacted from redirect error, got: %v", err)
+	}
+	if crossOriginReceivedAuth.Load() {
+		t.Fatalf("cross-origin server received Authorization header!")
+	}
+
+	// 2. Excess same-origin redirects (>5) must fail cleanly.
+	_, err = gw.ListBECMasterSnapshots(context.Background())
+	if err == nil || !strings.Contains(strings.ToLower(err.Error()), "too many redirects") {
+		t.Fatalf("expected too many redirects error, got: %v", err)
+	}
+
+	// 3. HTTPS -> HTTP scheme downgrade redirect on same host must be refused.
+	tlsSrv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		downgraded := strings.Replace(otherSrv.URL, "https://", "http://", 1)
+		http.Redirect(w, r, downgraded+"/downgraded", http.StatusTemporaryRedirect)
+	}))
+	defer tlsSrv.Close()
+
+	tlsGW := NewHTTPGatewayTransport(tlsSrv.URL, &stubCloudTokenProvider{
+		baseURL:  tlsSrv.URL,
+		signedIn: true,
+		role:     RoleModeCustodian,
+		token:    secretJWT,
+	}, tlsSrv.Client())
+	if _, err := tlsGW.TestCloudConnection(context.Background()); err == nil {
+		t.Fatalf("expected https->http downgrade redirect to fail")
+	}
+	if crossOriginReceivedAuth.Load() {
+		t.Fatalf("downgraded HTTP server received Authorization header!")
+	}
+}
+
+func TestHTTPGatewayTransportCreateSnapshotValidatesLocalExportBeforeMutatingServer(t *testing.T) {
+	ctx := context.Background()
+	svc := &vprocore.ContextService{}
+
+	var snapshotPostHits atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodPost && r.URL.Path == "/api/cloud/v1/snapshots" {
+			snapshotPostHits.Add(1)
+			w.WriteHeader(http.StatusCreated)
+			_ = json.NewEncoder(w).Encode(SnapshotRecord{SnapshotTag: "ShouldNotBurn"})
+			return
+		}
+		http.NotFound(w, r)
+	}))
+	defer srv.Close()
+
+	gw := NewHTTPGatewayTransport(srv.URL, &stubCloudTokenProvider{
+		baseURL:  srv.URL,
+		signedIn: true,
+		role:     RoleModeCustodian,
+		token:    "tok-custodian",
+	}, srv.Client())
+
+	// 1. Existing sqlite target file must fail BEFORE POST /api/cloud/v1/snapshots.
+	existingDest := filepath.Join(t.TempDir(), "already-exists.db")
+	if err := os.WriteFile(existingDest, []byte("occupied"), 0o600); err != nil {
+		t.Fatalf("write occupied file: %v", err)
+	}
+	if _, err := gw.CreateBECMasterSnapshot(ctx, svc, "ctx-1", CreateSnapshotRequest{
+		SnapshotTag:     "BECMaster_2026_NoBurn1",
+		ExportFormat:    "sqlite",
+		DestinationPath: existingDest,
+	}, nil); err == nil {
+		t.Fatalf("expected existing sqlite destination to fail")
+	}
+	if hits := snapshotPostHits.Load(); hits != 0 {
+		t.Fatalf("expected 0 POST /api/cloud/v1/snapshots calls on invalid sqlite destination, got %d", hits)
+	}
+
+	// 2. Nil bundleExporter for rds/gpkg must fail BEFORE POST /api/cloud/v1/snapshots.
+	rdsDest := filepath.Join(t.TempDir(), "snap.rds")
+	if _, err := gw.CreateBECMasterSnapshot(ctx, svc, "ctx-1", CreateSnapshotRequest{
+		SnapshotTag:     "BECMaster_2026_NoBurn2",
+		ExportFormat:    "rds",
+		DestinationPath: rdsDest,
+	}, nil); err == nil || !strings.Contains(err.Error(), "not wired") {
+		t.Fatalf("expected unwired rds exporter error, got: %v", err)
+	}
+	if hits := snapshotPostHits.Load(); hits != 0 {
+		t.Fatalf("expected 0 POST /api/cloud/v1/snapshots calls when bundleExporter is nil, got %d", hits)
+	}
+}
