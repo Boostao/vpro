@@ -86,15 +86,6 @@ def normalize_semver(raw: str) -> str:
     return raw.strip().lstrip("^~=v")
 
 
-def major_minor(raw: str) -> str:
-    """Return 'major.minor' for lockstep family checks."""
-    cleaned = normalize_semver(raw).split("-")[0].split("+")[0]
-    parts = cleaned.split(".")
-    if len(parts) < 2:
-        raise ValueError(f"Expected semantic version with major.minor, got {raw!r}")
-    return f"{parts[0]}.{parts[1]}"
-
-
 def collect_workflow_pins(workflows_dir: Path) -> tuple[list[tuple[str, str]], list[tuple[str, str]]]:
     """Collect (file:line, version) tuples for Go and wails3 pins in workflows."""
     go_pins: list[tuple[str, str]] = []
@@ -111,12 +102,32 @@ def collect_workflow_pins(workflows_dir: Path) -> tuple[list[tuple[str, str]], l
     return go_pins, wails_pins
 
 
+def collect_lockfile_family_versions(lock_packages: dict[str, object], scope_prefix: str) -> dict[str, str]:
+    """Collect resolved versions for every top-level or nested node_modules/<scope_prefix>* entry."""
+    needle = f"node_modules/{scope_prefix}"
+    found: dict[str, str] = {}
+    for pkg_key, entry in sorted(lock_packages.items()):
+        if not isinstance(entry, dict):
+            continue
+        idx = pkg_key.rfind(needle)
+        if idx == -1:
+            continue
+        tail = pkg_key[idx + len("node_modules/"):]
+        if "/" not in tail or tail.count("/") != 1:
+            continue
+        version = entry.get("version")
+        if isinstance(version, str) and version.strip():
+            found[pkg_key] = version.strip()
+    return found
+
+
 def check_lockstep(repo_root: Path, *, strict_brand: bool = False) -> list[str]:
     """Return list of human-readable violation strings; empty means compliant."""
     errors: list[str] = []
 
     go_mod_path = repo_root / "app" / "go.mod"
     pkg_json_path = repo_root / "app" / "frontend" / "package.json"
+    pkg_lock_path = repo_root / "app" / "frontend" / "package-lock.json"
     workflows_dir = repo_root / ".github" / "workflows"
 
     if not go_mod_path.is_file():
@@ -164,22 +175,45 @@ def check_lockstep(repo_root: Path, *, strict_brand: bool = False) -> list[str]:
                     f"Workflow go-version mismatch at .github/workflows/{loc}: app/go.mod toolchain is {expected_go}, found {pin}"
                 )
 
-    # 3. Coupled @deck.gl/* and (optional) @luma.gl/* major.minor families
-    required_deck_pkgs = ("@deck.gl/layers", "@deck.gl/mapbox")
+    # 3. Coupled @deck.gl/* and (optional) @luma.gl/* exact semver families (package.json + package-lock.json)
+    # @deck.gl/core is a required peer dependency of @deck.gl/layers and @deck.gl/mapbox;
+    # patch skew (e.g. core 9.4.1 vs layers 9.4.2) breaks GLSL/WGSL project shaderlib compilation.
+    required_deck_pkgs = ("@deck.gl/core", "@deck.gl/layers", "@deck.gl/mapbox")
     missing_deck = [name for name in required_deck_pkgs if name not in deps]
     if missing_deck:
         errors.append(f"Missing required @deck.gl packages in package.json: {', '.join(missing_deck)}")
     deck_versions = {name: ver for name, ver in sorted(deps.items()) if name.startswith("@deck.gl/")}
     if len(deck_versions) >= 2:
-        deck_mm = {name: major_minor(ver) for name, ver in deck_versions.items()}
-        if len(set(deck_mm.values())) != 1:
-            errors.append(f"@deck.gl/* major.minor lockstep mismatch: {deck_versions}")
+        deck_norm = {name: normalize_semver(ver) for name, ver in deck_versions.items()}
+        if len(set(deck_norm.values())) != 1:
+            errors.append(f"@deck.gl/* lockstep mismatch in package.json: {deck_versions}")
 
     luma_versions = {name: ver for name, ver in sorted(deps.items()) if name.startswith("@luma.gl/")}
     if len(luma_versions) >= 2:
-        luma_mm = {name: major_minor(ver) for name, ver in luma_versions.items()}
-        if len(set(luma_mm.values())) != 1:
-            errors.append(f"@luma.gl/* major.minor lockstep mismatch: {luma_versions}")
+        luma_norm = {name: normalize_semver(ver) for name, ver in luma_versions.items()}
+        if len(set(luma_norm.values())) != 1:
+            errors.append(f"@luma.gl/* lockstep mismatch in package.json: {luma_versions}")
+
+    if pkg_lock_path.is_file():
+        lock_data = json.loads(pkg_lock_path.read_text(encoding="utf-8"))
+        lock_packages = lock_data.get("packages")
+        if isinstance(lock_packages, dict):
+            lock_deck = collect_lockfile_family_versions(lock_packages, "@deck.gl/")
+            missing_lock_deck = [
+                f"node_modules/{name}"
+                for name in required_deck_pkgs
+                if f"node_modules/{name}" not in lock_deck
+            ]
+            if missing_lock_deck:
+                errors.append(
+                    f"Missing required @deck.gl packages in package-lock.json: {', '.join(missing_lock_deck)}"
+                )
+            if len(lock_deck) >= 2 and len(set(lock_deck.values())) != 1:
+                errors.append(f"@deck.gl/* lockstep mismatch in package-lock.json: {lock_deck}")
+
+            lock_luma = collect_lockfile_family_versions(lock_packages, "@luma.gl/")
+            if len(lock_luma) >= 2 and len(set(lock_luma.values())) != 1:
+                errors.append(f"@luma.gl/* lockstep mismatch in package-lock.json: {lock_luma}")
 
     # 4. Optional strict brand guard (Wave 3 readiness)
     if strict_brand:

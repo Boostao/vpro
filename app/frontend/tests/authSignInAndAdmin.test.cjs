@@ -1,8 +1,10 @@
 const assert = require('node:assert/strict');
 const { readFileSync } = require('node:fs');
 const { test } = require('node:test');
+const vm = require('node:vm');
 const { compile } = require('svelte/compiler');
 const { render } = require('svelte/server');
+const ts = require('typescript');
 const { componentFunctions, loadTypeScript, serverComponent, srcPath } = require('./svelteTestHelpers.cjs');
 
 const iconsProxy = new Proxy(
@@ -568,6 +570,202 @@ test('CloudSyncAuthPanel surfaces Users & Roles for Custodians while keeping Con
   assert.match(promptHtml, /data-cloud-users-toggle/);
   assert.match(promptHtml, /data-cloud-users-signin-prompt/);
   assert.match(promptHtml, /data-cloud-open-signin/);
+
+  // Signed-in VPro Account with unconfigured local PostgreSQL credentials sees calm info banner
+  const unconfiguredConfig = {
+    configured: false,
+    configSource: 'unconfigured',
+    envFileDetected: false,
+    activeRoleMode: 'contributor',
+    hasContributorCreds: false,
+    hasCustodianCreds: false,
+    sessionOverride: false,
+    port: 5432,
+    database: 'becmaster',
+    sslMode: 'require',
+  };
+  const signedInUnconfigHtml = render(AuthPanel, {
+    props: {
+      ...baseProps,
+      configStatus: unconfiguredConfig,
+      authSession: {
+        signedIn: true,
+        userId: 'u-kiri',
+        email: 'kiri@example.ca',
+        displayName: 'Kiri Daust',
+        role: 'custodian',
+        canManageUsers: true,
+      },
+    },
+  }).body;
+  assert.match(signedInUnconfigHtml, /data-cloud-pg-credentials-notice/);
+  assert.match(signedInUnconfigHtml, /separate PostgreSQL database credentials/);
+  assert.match(signedInUnconfigHtml, /Session Credential Override/);
+  assert.match(signedInUnconfigHtml, /becmaster\.env/);
+
+  // Banner hides when signed out, when local PostgreSQL config exists, or when already connected
+  const signedOutUnconfigHtml = render(AuthPanel, {
+    props: {
+      ...baseProps,
+      configStatus: unconfiguredConfig,
+      authSession: { signedIn: false },
+    },
+  }).body;
+  assert.doesNotMatch(signedOutUnconfigHtml, /data-cloud-pg-credentials-notice/);
+
+  const signedInConfiguredHtml = render(AuthPanel, {
+    props: {
+      ...baseProps,
+      configStatus: { ...unconfiguredConfig, configured: true, configSource: 'becmaster.env', hasCustodianCreds: true },
+      authSession: { signedIn: true, role: 'custodian', canManageUsers: true },
+    },
+  }).body;
+  assert.doesNotMatch(signedInConfiguredHtml, /data-cloud-pg-credentials-notice/);
+
+  const signedInConnectedHtml = render(AuthPanel, {
+    props: {
+      ...baseProps,
+      configStatus: unconfiguredConfig,
+      connectionReport: {
+        connected: true,
+        activeRoleMode: 'custodian',
+        configSource: 'session',
+        latencyMs: 12,
+        serverVersion: '16.4',
+        database: 'becmaster',
+        sslMode: 'require',
+        schemasBootstrapped: true,
+        canReadMaster: true,
+        canSubmitStaging: true,
+        canMergeMaster: true,
+        canBootstrapSchema: true,
+        becmasterPlotCount: 10,
+        becmasterVegCount: 20,
+        pendingSubmissionCount: 0,
+        snapshotCount: 1,
+        checkedAt: '2026-12-04T12:00:00Z',
+      },
+      authSession: { signedIn: true, role: 'custodian', canManageUsers: true },
+    },
+  }).body;
+  assert.doesNotMatch(signedInConnectedHtml, /data-cloud-pg-credentials-notice/);
+});
+
+test('CloudSyncAuthPanel auto-defaults selectedRoleMode to custodian for signed-in Custodians without overriding explicit dropdown selection', async () => {
+  const client = await import('svelte/internal/client');
+  let script = readFileSync(srcPath('admin/CloudSyncAuthPanel.svelte'), 'utf8').match(/<script lang="ts">([\s\S]*?)<\/script>/)[1];
+  script = script.replace(
+    'onApplySessionConfig: (clearOverrides: boolean) => void;',
+    'onApplySessionConfig: (clearOverrides: boolean) => void; inspect?: (v: any) => void;'
+  );
+  script = script.replace('onApplySessionConfig,', 'onApplySessionConfig, inspect,');
+  script += `\n$effect(() => inspect?.({
+    getSelectedRole: () => selectedRoleMode,
+    getNoticeVisible: () => showSignedInDatabaseNotice,
+    chooseRole(next) { userSelectedRole = true; selectedRoleMode = next; },
+    refreshAuth: refreshVproAuthSession,
+  }));`;
+
+  const compiled = compile(`<script lang="ts">${script}</script>`, { generate: 'client' });
+  assert.equal(compiled.warnings.length, 0);
+
+  let sessionResponse = { signedIn: true, role: 'custodian', canManageUsers: true };
+  const mountCallbacks = [];
+  const cloudMod = loadTypeScript('admin/cloudSyncWorkbench.ts', {
+    '../../bindings/github.com/boostao/vpro/app': { ContextService: {} },
+  });
+  const modObj = { exports: {} };
+  vm.runInNewContext(
+    ts.transpileModule(compiled.js.code, {
+      compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+    }).outputText,
+    {
+      module: modObj,
+      exports: modObj.exports,
+      Promise,
+      queueMicrotask,
+      require: (id) => {
+        if (id === 'svelte') {
+          return {
+            onMount: (fn) => mountCallbacks.push(fn),
+            untrack: client.untrack,
+          };
+        }
+        if (id === 'svelte/internal/client') return client;
+        if (id === 'svelte/internal/init-operations') return {};
+        if (id.startsWith('svelte/')) return require(id);
+        if (id === '@lucide/svelte') return iconsProxy;
+        if (id === './cloudSyncWorkbench') return cloudMod;
+        if (id === './AuthUsersAdminPanel.svelte') return { default: () => {} };
+        if (id === '../../bindings/github.com/boostao/vpro/app') {
+          return { ContextService: { GetAuthSession: async () => sessionResponse } };
+        }
+        throw new Error(`Unexpected require: ${id}`);
+      },
+    }
+  );
+
+  let api = null;
+  let boundRole = 'contributor';
+  const unconfiguredConfig = {
+    configured: false,
+    configSource: 'unconfigured',
+    envFileDetected: false,
+    activeRoleMode: 'contributor',
+    hasContributorCreds: false,
+    hasCustodianCreds: false,
+    sessionOverride: false,
+    port: 5432,
+    database: 'becmaster',
+    sslMode: 'require',
+  };
+
+  const cleanup = client.effect_root(() => {
+    modObj.exports.default({}, {
+      busy: false,
+      operationHeld: false,
+      activeRoleMode: 'contributor',
+      configStatus: unconfiguredConfig,
+      connectionReport: null,
+      pullStandardsResult: null,
+      get selectedRoleMode() { return boundRole; },
+      set selectedRoleMode(v) { boundRole = v; },
+      overrideHost: '',
+      overridePort: '5432',
+      overrideDatabase: '',
+      overrideSslMode: 'require',
+      overrideUser: '',
+      overridePassword: '',
+      overrideAdminUser: '',
+      overrideAdminPassword: '',
+      onSwitchRoleAndConnect: () => {},
+      onSyncProvincialStandards: () => {},
+      onApplySessionConfig: () => {},
+      inspect: (v) => { api = v; },
+    });
+  });
+
+  client.flush();
+  for (const cb of mountCallbacks) cb();
+  await new Promise((r) => setTimeout(r, 0));
+  client.flush();
+
+  assert.equal(boundRole, 'custodian');
+  assert.equal(api.getSelectedRole(), 'custodian');
+  assert.equal(api.getNoticeVisible(), true);
+
+  // Explicit user switch back to Contributor must survive subsequent auth refreshes
+  api.chooseRole('contributor');
+  client.flush();
+  assert.equal(boundRole, 'contributor');
+
+  sessionResponse = { signedIn: true, role: 'custodian', canManageUsers: true, email: 'kiri@example.ca' };
+  await api.refreshAuth();
+  client.flush();
+  assert.equal(boundRole, 'contributor');
+  assert.equal(api.getSelectedRole(), 'contributor');
+
+  cleanup();
 });
 
 test('webAuthClient implements full /api/auth/* contract, localStorage persistence, single-flight 401 refresh, and SignOut cleanup', async () => {

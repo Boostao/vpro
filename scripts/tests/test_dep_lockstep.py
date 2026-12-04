@@ -76,7 +76,51 @@ class DepLockstepTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             root = make_fixture_repo(Path(td), deck_layers="^9.5.0")
             errs = MOD.check_lockstep(root)
-            self.assertTrue(any("@deck.gl/* major.minor lockstep mismatch" in e for e in errs), errs)
+            self.assertTrue(any("@deck.gl/* lockstep mismatch in package.json" in e for e in errs), errs)
+
+    def test_detects_deckgl_patch_drift(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = make_fixture_repo(Path(td), deck_layers="^9.4.2")
+            errs = MOD.check_lockstep(root)
+            self.assertTrue(any("@deck.gl/* lockstep mismatch in package.json" in e for e in errs), errs)
+
+    def test_requires_deckgl_core_in_package_json(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = make_fixture_repo(Path(td))
+            pkg_path = root / "app" / "frontend" / "package.json"
+            pkg_path.write_text(
+                json.dumps({
+                    "dependencies": {
+                        "@wailsio/runtime": "3.1.0",
+                        "@deck.gl/layers": "^9.4.2",
+                        "@deck.gl/mapbox": "^9.4.2",
+                    }
+                }),
+                encoding="utf-8",
+            )
+            errs = MOD.check_lockstep(root)
+            self.assertTrue(any("Missing required @deck.gl packages in package.json: @deck.gl/core" in e for e in errs), errs)
+
+    def test_detects_package_lock_deckgl_and_luma_patch_drift(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = make_fixture_repo(Path(td))
+            lock_path = root / "app" / "frontend" / "package-lock.json"
+            lock_path.write_text(
+                json.dumps({
+                    "lockfileVersion": 3,
+                    "packages": {
+                        "node_modules/@deck.gl/core": {"version": "9.4.1"},
+                        "node_modules/@deck.gl/layers": {"version": "9.4.2"},
+                        "node_modules/@deck.gl/mapbox": {"version": "9.4.2"},
+                        "node_modules/@luma.gl/core": {"version": "9.4.1"},
+                        "node_modules/@luma.gl/shadertools": {"version": "9.4.2"},
+                    },
+                }),
+                encoding="utf-8",
+            )
+            errs = MOD.check_lockstep(root)
+            self.assertTrue(any("@deck.gl/* lockstep mismatch in package-lock.json" in e for e in errs), errs)
+            self.assertTrue(any("@luma.gl/* lockstep mismatch in package-lock.json" in e for e in errs), errs)
 
     def test_pruned_direct_deckgl_without_unused_luma_passes(self):
         with tempfile.TemporaryDirectory() as td:
@@ -86,8 +130,9 @@ class DepLockstepTests(unittest.TestCase):
                 json.dumps({
                     "dependencies": {
                         "@wailsio/runtime": "3.1.0",
-                        "@deck.gl/layers": "^9.4.1",
-                        "@deck.gl/mapbox": "^9.4.1",
+                        "@deck.gl/core": "^9.4.2",
+                        "@deck.gl/layers": "^9.4.2",
+                        "@deck.gl/mapbox": "^9.4.2",
                     }
                 }),
                 encoding="utf-8",

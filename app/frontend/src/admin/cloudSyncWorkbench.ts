@@ -77,15 +77,15 @@ export function formatCloudSyncError(cause: unknown, secrets: readonly string[] 
     return 'An unexpected cloud sync error occurred.';
   }
 
-  // 1. Unconfigured credentials / empty host
+  // 1. Unconfigured PostgreSQL database credentials / empty host
   if (/contributor credentials are not configured/i.test(msg)) {
-    return 'Contributor cloud credentials are not configured. Enter your server and account details under Session Credential Override, or add them to becmaster.env.';
+    return 'Contributor PostgreSQL database credentials are not configured (separate from your VPro Account). Enter your server and database login under Session Credential Override, or save them in becmaster.env.';
   }
   if (/custodian admin credentials are not configured/i.test(msg)) {
-    return 'Custodian Admin cloud credentials are not configured. Enter custodian credentials under Session Credential Override, or add them to becmaster.env.';
+    return 'Custodian Admin PostgreSQL database credentials are not configured (separate from your VPro Account). Enter your custodian database login under Session Credential Override, or save it in becmaster.env.';
   }
   if (/PostgreSQL credentials are not configured|PostgreSQL host is empty/i.test(msg)) {
-    return 'Cloud server settings are incomplete. Enter the Server Host and account credentials under Session Credential Override.';
+    return 'PostgreSQL database connection settings are incomplete (separate from your VPro Account). Enter the Server Host and database credentials under Session Credential Override, or save them in becmaster.env.';
   }
 
   // 2. Remote plaintext TLS guard & SSL / X.509 handshake failures
@@ -232,6 +232,55 @@ export function formatCloudSyncError(cause: unknown, secrets: readonly string[] 
 
 export type CloudRoleMode = 'contributor' | 'custodian';
 export type CloudMergeResolution = 'keep_target' | 'accept_source';
+
+export interface CloudAuthSessionLike {
+  signedIn?: boolean;
+  role?: string;
+  canManageUsers?: boolean;
+}
+
+export function isVproCustodianAccount(authSession: CloudAuthSessionLike | null | undefined): boolean {
+  return Boolean(
+    authSession?.signedIn &&
+      (authSession.canManageUsers || (authSession.role || '').trim().toLowerCase() === 'custodian')
+  );
+}
+
+export function shouldShowSignedInCloudDatabaseNotice(
+  authSession: CloudAuthSessionLike | null | undefined,
+  configStatus: CloudConfigStatus | null | undefined,
+  connectionReport: CloudConnectionReport | null | undefined
+): boolean {
+  if (!authSession?.signedIn) return false;
+  if (connectionReport?.connected) return false;
+  if (!configStatus) return false;
+  return !configStatus.configured;
+}
+
+export function resolveDefaultCloudRoleMode(opts: {
+  authSession?: CloudAuthSessionLike | null;
+  configStatus?: CloudConfigStatus | null;
+  currentRoleMode: CloudRoleMode;
+  userSelectedRole: boolean;
+}): CloudRoleMode {
+  if (opts.userSelectedRole) {
+    return opts.currentRoleMode;
+  }
+  if (opts.configStatus?.sessionOverride || opts.configStatus?.activeRoleMode === 'custodian') {
+    return opts.configStatus.activeRoleMode;
+  }
+  if (
+    opts.configStatus?.configured &&
+    opts.configStatus.hasContributorCreds &&
+    !opts.configStatus.hasCustodianCreds
+  ) {
+    return opts.configStatus.activeRoleMode;
+  }
+  if (isVproCustodianAccount(opts.authSession)) {
+    return 'custodian';
+  }
+  return opts.configStatus?.activeRoleMode ?? 'contributor';
+}
 
 export const CUSTODIAN_PROTECTED_FIELDS = ['BECSiteUnit', 'BEC_Use', 'GIS_BGC'] as const;
 

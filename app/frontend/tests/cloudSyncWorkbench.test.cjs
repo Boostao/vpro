@@ -1436,6 +1436,33 @@ test('UX-CLOUD-006: formatCloudSyncError maps pgx/SQLSTATE, DNS/TLS, and local f
   const secretA = 'SuperSecretPass#2026!';
   const secretB = 'CustodianVaultKey$99';
 
+  // 0. Unconfigured PostgreSQL database credentials (separate from VPro Account)
+  const unconfigContrib = cloudSync.formatCloudSyncError(
+    'RuntimeError: PostgreSQL contributor credentials are not configured (set VPRO_PG_HOST/VPRO_PG_USER/VPRO_PG_PASSWORD or ~/.config/vpro/becmaster.env)'
+  );
+  assert.match(unconfigContrib, /Contributor PostgreSQL database credentials are not configured/);
+  assert.match(unconfigContrib, /separate from your VPro Account/);
+  assert.match(unconfigContrib, /Session Credential Override/);
+  assert.match(unconfigContrib, /becmaster\.env/);
+  assert.doesNotMatch(unconfigContrib, /RuntimeError|VPRO_PG_HOST|VPRO_PG_PASSWORD/);
+
+  const unconfigCustodian = cloudSync.formatCloudSyncError(
+    'RuntimeError: PostgreSQL custodian admin credentials are not configured (set VPRO_PG_ADMIN_USER/VPRO_PG_ADMIN_PASSWORD or ~/.config/vpro/becmaster.env)'
+  );
+  assert.match(unconfigCustodian, /Custodian Admin PostgreSQL database credentials are not configured/);
+  assert.match(unconfigCustodian, /separate from your VPro Account/);
+  assert.match(unconfigCustodian, /Session Credential Override/);
+  assert.match(unconfigCustodian, /becmaster\.env/);
+  assert.doesNotMatch(unconfigCustodian, /RuntimeError|VPRO_PG_ADMIN_PASSWORD/);
+
+  for (const incomplete of ['RuntimeError: PostgreSQL credentials are not configured', 'Error: PostgreSQL host is empty']) {
+    const formatted = cloudSync.formatCloudSyncError(incomplete);
+    assert.match(formatted, /PostgreSQL database connection settings are incomplete/);
+    assert.match(formatted, /separate from your VPro Account/);
+    assert.match(formatted, /Session Credential Override/);
+    assert.doesNotMatch(formatted, /RuntimeError/);
+  }
+
   // 1. Exact wrong-password reproduction (SQLSTATE 28P01) + DSN/password secret scrubbing
   const wrongPwMsg = cloudSync.formatCloudSyncError(
     `RuntimeError: connect to PostgreSQL: failed to connect to \`user=bec_contributor password=${secretA} database=becmaster\`: <pg-host>:5432 (<pg-host>): server error: FATAL: password authentication failed for user "bec_contributor" (SQLSTATE 28P01)`,
@@ -1543,6 +1570,116 @@ test('UX-CLOUD-006: formatCloudSyncError maps pgx/SQLSTATE, DNS/TLS, and local f
   assert.equal(fallbackMsg.includes(secretB), false);
   assert.equal(fallbackMsg.includes(encodeURIComponent(secretB)), false);
   assert.match(fallbackMsg, /postgres:\/\/<redacted>/);
+});
+
+test('Cloud Sync signed-in notice and Custodian role auto-default respect auth role, config status, and explicit user choice', () => {
+  const unconfiguredStatus = {
+    configured: false,
+    configSource: 'unconfigured',
+    envFileDetected: false,
+    activeRoleMode: 'contributor',
+    hasContributorCreds: false,
+    hasCustodianCreds: false,
+    sessionOverride: false,
+    port: 5432,
+    database: 'becmaster',
+    sslMode: 'require',
+  };
+  const configuredBothStatus = {
+    ...unconfiguredStatus,
+    configured: true,
+    configSource: 'becmaster.env',
+    envFileDetected: true,
+    hasContributorCreds: true,
+    hasCustodianCreds: true,
+  };
+  const configuredContribOnlyStatus = {
+    ...configuredBothStatus,
+    hasCustodianCreds: false,
+  };
+  const custodianSession = { signedIn: true, role: 'custodian', canManageUsers: true };
+  const contributorSession = { signedIn: true, role: 'contributor', canManageUsers: false };
+
+  assert.equal(cloudSync.isVproCustodianAccount(custodianSession), true);
+  assert.equal(cloudSync.isVproCustodianAccount({ signedIn: true, role: 'viewer', canManageUsers: true }), true);
+  assert.equal(cloudSync.isVproCustodianAccount(contributorSession), false);
+  assert.equal(cloudSync.isVproCustodianAccount({ signedIn: false, role: 'custodian', canManageUsers: true }), false);
+
+  // Notice appears only when signed into a VPro Account, offline, and local PG creds are unconfigured
+  assert.equal(cloudSync.shouldShowSignedInCloudDatabaseNotice(custodianSession, unconfiguredStatus, null), true);
+  assert.equal(cloudSync.shouldShowSignedInCloudDatabaseNotice(contributorSession, unconfiguredStatus, null), true);
+  assert.equal(cloudSync.shouldShowSignedInCloudDatabaseNotice(custodianSession, null, null), false);
+  assert.equal(cloudSync.shouldShowSignedInCloudDatabaseNotice(custodianSession, configuredBothStatus, null), false);
+  assert.equal(
+    cloudSync.shouldShowSignedInCloudDatabaseNotice(custodianSession, unconfiguredStatus, { connected: true }),
+    false
+  );
+  assert.equal(cloudSync.shouldShowSignedInCloudDatabaseNotice({ signedIn: false }, unconfiguredStatus, null), false);
+
+  // Custodian VPro account defaults to custodian role unless user chose otherwise or only contributor PG creds exist
+  assert.equal(
+    cloudSync.resolveDefaultCloudRoleMode({
+      authSession: custodianSession,
+      configStatus: unconfiguredStatus,
+      currentRoleMode: 'contributor',
+      userSelectedRole: false,
+    }),
+    'custodian'
+  );
+  assert.equal(
+    cloudSync.resolveDefaultCloudRoleMode({
+      authSession: custodianSession,
+      configStatus: configuredBothStatus,
+      currentRoleMode: 'contributor',
+      userSelectedRole: false,
+    }),
+    'custodian'
+  );
+  assert.equal(
+    cloudSync.resolveDefaultCloudRoleMode({
+      authSession: custodianSession,
+      configStatus: unconfiguredStatus,
+      currentRoleMode: 'contributor',
+      userSelectedRole: true,
+    }),
+    'contributor'
+  );
+  assert.equal(
+    cloudSync.resolveDefaultCloudRoleMode({
+      authSession: custodianSession,
+      configStatus: { ...configuredBothStatus, sessionOverride: true, activeRoleMode: 'contributor' },
+      currentRoleMode: 'contributor',
+      userSelectedRole: false,
+    }),
+    'contributor'
+  );
+  assert.equal(
+    cloudSync.resolveDefaultCloudRoleMode({
+      authSession: custodianSession,
+      configStatus: configuredContribOnlyStatus,
+      currentRoleMode: 'contributor',
+      userSelectedRole: false,
+    }),
+    'contributor'
+  );
+  assert.equal(
+    cloudSync.resolveDefaultCloudRoleMode({
+      authSession: contributorSession,
+      configStatus: unconfiguredStatus,
+      currentRoleMode: 'contributor',
+      userSelectedRole: false,
+    }),
+    'contributor'
+  );
+  assert.equal(
+    cloudSync.resolveDefaultCloudRoleMode({
+      authSession: { signedIn: false },
+      configStatus: unconfiguredStatus,
+      currentRoleMode: 'custodian',
+      userSelectedRole: false,
+    }),
+    'contributor'
+  );
 });
 
 test('UX-CLOUD-006: subset Limit requires a regional filter or full checkout, and Snapshot Tag accepts 1..80 characters consistently', () => {

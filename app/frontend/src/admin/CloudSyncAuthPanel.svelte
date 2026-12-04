@@ -4,11 +4,14 @@
   import { ContextService } from '../../bindings/github.com/boostao/vpro/app';
   import type { AuthSessionSummary } from '../shell/AuthSignInModal.svelte';
   import AuthUsersAdminPanel, { type AuthUsersAdminPort } from './AuthUsersAdminPanel.svelte';
-  import type {
-    CloudConfigStatus,
-    CloudConnectionReport,
-    CloudRoleMode,
-    PullStandardsResult,
+  import {
+    isVproCustodianAccount,
+    resolveDefaultCloudRoleMode,
+    shouldShowSignedInCloudDatabaseNotice,
+    type CloudConfigStatus,
+    type CloudConnectionReport,
+    type CloudRoleMode,
+    type PullStandardsResult,
   } from './cloudSyncWorkbench';
 
   interface Props {
@@ -61,6 +64,7 @@
 
   let loadedAuthSession = $state<AuthSessionSummary | null>(null);
   let usersPanelOpen = $state(untrack(() => initialUsersPanelOpen));
+  let userSelectedRole = $state(false);
   let authSeq = 0;
   let destroyed = false;
 
@@ -68,14 +72,26 @@
     authSession !== undefined ? authSession : loadedAuthSession
   );
 
-  const isVproCustodian = $derived(
-    Boolean(
-      effectiveAuthSession?.signedIn &&
-      (effectiveAuthSession.canManageUsers || (effectiveAuthSession.role || '').trim().toLowerCase() === 'custodian')
-    )
-  );
+  const isVproCustodian = $derived(isVproCustodianAccount(effectiveAuthSession));
 
   const showUsersAndRolesControl = $derived(isVproCustodian || activeRoleMode === 'custodian');
+
+  const showSignedInDatabaseNotice = $derived(
+    shouldShowSignedInCloudDatabaseNotice(effectiveAuthSession, configStatus, connectionReport)
+  );
+
+  $effect(() => {
+    const currentRole = untrack(() => selectedRoleMode);
+    const nextRole = resolveDefaultCloudRoleMode({
+      authSession: effectiveAuthSession,
+      configStatus,
+      currentRoleMode: currentRole,
+      userSelectedRole,
+    });
+    if (nextRole !== currentRole) {
+      selectedRoleMode = nextRole;
+    }
+  });
 
   async function refreshVproAuthSession() {
     if (destroyed || authSession !== undefined) return;
@@ -166,6 +182,9 @@
           id="cloud-role-mode-select"
           class="rounded border border-vpro-border-strong bg-white px-2.5 py-1.5 text-xs font-semibold text-vpro-navy"
           bind:value={selectedRoleMode}
+          onchange={() => {
+            userSelectedRole = true;
+          }}
           disabled={busy || operationHeld}
         >
           <option value="contributor">Role: Contributor</option>
@@ -298,6 +317,22 @@
           </button>
         </div>
       {/if}
+    </div>
+  {/if}
+
+  {#if showSignedInDatabaseNotice}
+    <div
+      class="border-b border-vpro-border border-l-4 border-l-vpro-navy bg-vpro-surface-subtle px-4 py-2.5 text-xs text-vpro-ink"
+      role="status"
+      data-cloud-pg-credentials-notice
+    >
+      <p class="m-0">
+        <strong class="text-vpro-navy">Signed in with your VPro Account:</strong>
+        Your VPro Account manages app sign-in, local editing, and Users &amp; Roles. Cloud BECMaster Sync currently
+        requires separate PostgreSQL database credentials — enter your server and database login under
+        <strong class="text-vpro-navy">Session Credential Override</strong> below, or save them in
+        <code class="font-mono text-[11px]">becmaster.env</code>.
+      </p>
     </div>
   {/if}
 

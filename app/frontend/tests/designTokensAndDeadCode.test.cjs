@@ -24,12 +24,13 @@ test('ENG-BASELINE-007: .npmrc uses npm 11 native min-release-age without deprec
 test('ENG-FE-010: package.json has zero unreferenced direct dependencies and zero truly-dead value exports', () => {
   const pkg = JSON.parse(fs.readFileSync(path.join(FE_ROOT, 'package.json'), 'utf8'));
   const deps = Object.keys(pkg.dependencies || {});
+  // Note: @deck.gl/core is a required peer dependency of @deck.gl/layers and @deck.gl/mapbox
+  // whose GLSL/WGSL project shaderlib must stay patch-locked with @deck.gl/layers (see check-dep-lockstep.py).
   for (const unreferenced of [
     '@fontsource/ibm-plex-mono',
     '@fontsource/ibm-plex-sans',
     '@luma.gl/core',
     '@luma.gl/webgpu',
-    '@deck.gl/core',
   ]) {
     assert.equal(deps.includes(unreferenced), false, `Unreferenced dependency ${unreferenced} must not remain in package.json`);
   }
