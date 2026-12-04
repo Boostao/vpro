@@ -42,6 +42,7 @@ class WebAuthDeploySyncTests(unittest.TestCase):
             secret_dsn = "postgres://admin:p$ss+w/d?x=1&y=2@db.example.com:25060/vpro?sslmode=require"
             secret_key = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789+/=="
             secret_smtp_pass = "quote'and$dollar\\slash\"end"
+            secret_trailing_slash = "resend_key_trailing\\"
             from_email = "VPro Accounts <noreply@boostao.ca>"
 
             payload = encode_updates([
@@ -51,6 +52,7 @@ class WebAuthDeploySyncTests(unittest.TestCase):
                 ("VPRO_AUTH_MAILER", "auto"),
                 ("VPRO_AUTH_FROM_EMAIL", from_email),
                 ("VPRO_AUTH_SMTP_PASS", secret_smtp_pass),
+                ("VPRO_AUTH_RESEND_API_KEY", secret_trailing_slash),
             ])
 
             proc = subprocess.run(
@@ -61,7 +63,7 @@ class WebAuthDeploySyncTests(unittest.TestCase):
             )
             self.assertEqual(proc.returncode, 0, proc.stderr.decode("utf-8", "replace"))
             combined_out = proc.stdout.decode("utf-8", "replace") + proc.stderr.decode("utf-8", "replace")
-            for secret in (secret_dsn, secret_key, secret_smtp_pass, "p$ss+w/d"):
+            for secret in (secret_dsn, secret_key, secret_smtp_pass, secret_trailing_slash, "p$ss+w/d"):
                 self.assertNotIn(secret, combined_out)
             self.assertIn("VPRO_AUTH_PG_DSN", combined_out)
             self.assertIn("VPRO_AUTH_SIGNING_KEY", combined_out)
@@ -79,7 +81,8 @@ class WebAuthDeploySyncTests(unittest.TestCase):
             self.assertIn(f"VPRO_AUTH_SIGNING_KEY='{secret_key}'\n", content)
             self.assertIn("VPRO_AUTH_MAILER='auto'\n", content)
             self.assertIn(f"VPRO_AUTH_FROM_EMAIL='{from_email}'\n", content)
-            self.assertIn('VPRO_AUTH_SMTP_PASS="quote\'and\\$dollar\\\\slash\\"end"\n', content)
+            self.assertIn('VPRO_AUTH_SMTP_PASS="quote\'and$$dollar\\\\slash\\"end"\n', content)
+            self.assertIn('VPRO_AUTH_RESEND_API_KEY="resend_key_trailing\\\\"\n', content)
 
     def test_sync_auth_env_rejects_disallowed_key_and_newlines_without_mutating(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -105,10 +108,27 @@ class WebAuthDeploySyncTests(unittest.TestCase):
             self.assertNotEqual(proc_nl.returncode, 0)
             self.assertEqual(env_path.read_text(encoding="utf-8"), original)
 
+            raw_secret_line = b"postgres://secret:topsecret@db.example.com/vpro\n"
+            proc_bad_key = subprocess.run(
+                ["bash", str(SYNC_AUTH_ENV_SH), str(env_path)],
+                input=raw_secret_line,
+                capture_output=True,
+                check=False,
+            )
+            self.assertNotEqual(proc_bad_key.returncode, 0)
+            self.assertNotIn(b"topsecret", proc_bad_key.stderr)
+            self.assertEqual(env_path.read_text(encoding="utf-8"), original)
+
     def test_web_deploy_workflow_and_configure_script_contract(self) -> None:
         raw = WEB_DEPLOY_YML.read_text(encoding="utf-8")
         self.assertNotIn("VPRO_AUTH_MAILER_MODE", raw)
         self.assertNotIn("VPRO_AUTH_MAIL_FROM", raw)
+        self.assertNotIn("cp -p .env .env.prev", raw)
+        self.assertEqual(raw.count("install -m 600 .env .env.prev"), 2)
+        self.assertEqual(
+            raw.count("if docker compose pull vpro-web && docker compose up -d --remove-orphans && verify_ready; then"),
+            2,
+        )
 
         if yaml is not None:
             parsed = yaml.safe_load(raw)

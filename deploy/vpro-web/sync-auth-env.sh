@@ -67,12 +67,12 @@ decode_base64_value() {
 
 format_compose_env_value() {
   local val="$1"
-  if [[ "${val}" != *"'"* ]]; then
+  if [[ "${val}" != *"'"* && "${val}" != *'\' ]]; then
     printf "'%s'" "${val}"
   else
     local esc="${val//\\/\\\\}"
     esc="${esc//\"/\\\"}"
-    esc="${esc//\$/\\\$}"
+    esc="${esc//\$/\$\$}"
     printf '"%s"' "${esc}"
   fi
 }
@@ -80,14 +80,17 @@ format_compose_env_value() {
 umask 077
 ENV_DIR="$(dirname "${ENV_FILE}")"
 WORK_DIR="$(mktemp -d "${ENV_DIR}/.vpro-auth-sync.XXXXXX")"
+FINAL_TMP=""
 cleanup() {
   rm -rf "${WORK_DIR}"
+  if [ -n "${FINAL_TMP}" ]; then
+    rm -f "${FINAL_TMP}"
+  fi
 }
 trap cleanup EXIT
 
 CUR_ENV="${WORK_DIR}/env.current"
-cp -p "${ENV_FILE}" "${CUR_ENV}"
-chmod 600 "${CUR_ENV}"
+install -m 600 "${ENV_FILE}" "${CUR_ENV}"
 
 UPDATED_KEYS=()
 
@@ -100,7 +103,11 @@ while IFS= read -r raw_line || [ -n "${raw_line}" ]; do
   b64="${rest#"${rest%%[![:space:]]*}"}"
 
   if ! is_allowed_key "${key}"; then
-    echo "sync-auth-env: ERROR: disallowed env key '${key}'" >&2
+    if [[ "${key}" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]]; then
+      echo "sync-auth-env: ERROR: disallowed env key '${key}'" >&2
+    else
+      echo "sync-auth-env: ERROR: disallowed or malformed env key" >&2
+    fi
     exit 1
   fi
   if [ -z "${b64}" ]; then
@@ -151,6 +158,7 @@ FINAL_TMP="$(mktemp "${ENV_DIR}/.env.auth.tmp.XXXXXX")"
 chmod 600 "${FINAL_TMP}"
 cat "${CUR_ENV}" > "${FINAL_TMP}"
 mv -f "${FINAL_TMP}" "${ENV_FILE}"
+FINAL_TMP=""
 chmod 600 "${ENV_FILE}"
 
 SORTED_NAMES="$(printf '%s\n' "${UPDATED_KEYS[@]}" | LC_ALL=C sort -u | paste -sd ',' -)"

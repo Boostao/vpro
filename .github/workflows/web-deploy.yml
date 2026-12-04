@@ -303,12 +303,15 @@ jobs:
             "docker login ghcr.io --username '${GHCR_USERNAME}' --password-stdin"
 
           ssh "${SSH_OPTS[@]}" "${REMOTE}" \
-            "set -euo pipefail; cd '${DEPLOY_DIR}'; chmod +x sync-snapshot.sh sync-auth-env.sh; [ -f .env ] || { echo 'ERROR: ${DEPLOY_DIR}/.env is missing (copy deploy/vpro-web/env.example first)' >&2; exit 1; }; umask 077; cp -p .env .env.prev; chmod 600 .env.prev"
+            "set -euo pipefail; cd '${DEPLOY_DIR}'; chmod +x sync-snapshot.sh sync-auth-env.sh; [ -f .env ] || { echo 'ERROR: ${DEPLOY_DIR}/.env is missing (copy deploy/vpro-web/env.example first)' >&2; exit 1; }; umask 077; install -m 600 .env .env.prev"
 
           if [ -s "${AUTH_UPDATES_FILE}" ]; then
-            ssh "${SSH_OPTS[@]}" "${REMOTE}" \
+            if ! ssh "${SSH_OPTS[@]}" "${REMOTE}" \
               "'${DEPLOY_DIR}/sync-auth-env.sh' '${DEPLOY_DIR}/.env'" \
-              < "${AUTH_UPDATES_FILE}"
+              < "${AUTH_UPDATES_FILE}"; then
+              ssh "${SSH_OPTS[@]}" "${REMOTE}" "rm -f '${DEPLOY_DIR}/.env.prev'" || true
+              exit 1
+            fi
           fi
 
           ssh "${SSH_OPTS[@]}" "${REMOTE}" \
@@ -362,17 +365,20 @@ jobs:
 
           echo "Deploying ${TARGET_IMAGE} (previous: ${PREVIOUS_IMAGE:-<none>})..."
           update_env_image "${TARGET_IMAGE}"
-          docker compose pull vpro-web
-          docker compose up -d --remove-orphans
 
-          if ! verify_ready; then
-            echo "ERROR: /readyz check failed for ${TARGET_IMAGE}!" >&2
+          DEPLOY_OK=0
+          if docker compose pull vpro-web && docker compose up -d --remove-orphans && verify_ready; then
+            DEPLOY_OK=1
+          fi
+
+          if [ "${DEPLOY_OK}" -ne 1 ]; then
+            echo "ERROR: deployment failed (pull/up/readyz) for ${TARGET_IMAGE}!" >&2
             if [ -f .env.prev ]; then
               echo "Restoring previous .env (image + auth config) and rolling back..." >&2
               mv -f .env.prev .env
               chmod 600 .env
               docker compose pull vpro-web || true
-              docker compose up -d --remove-orphans
+              docker compose up -d --remove-orphans || true
               if verify_ready; then
                 echo "Rollback succeeded and /readyz is healthy." >&2
               else
@@ -382,7 +388,7 @@ jobs:
               echo "Rolling back to ${PREVIOUS_IMAGE}..." >&2
               update_env_image "${PREVIOUS_IMAGE}"
               docker compose pull vpro-web || true
-              docker compose up -d --remove-orphans
+              docker compose up -d --remove-orphans || true
               if verify_ready; then
                 echo "Rollback to ${PREVIOUS_IMAGE} succeeded and /readyz is healthy." >&2
               else
@@ -513,12 +519,15 @@ jobs:
             "docker login ghcr.io --username '${GHCR_USERNAME}' --password-stdin"
 
           ssh "${SSH_OPTS[@]}" "${REMOTE}" \
-            "set -euo pipefail; cd '${DEPLOY_DIR}'; chmod +x sync-snapshot.sh sync-auth-env.sh; [ -f .env ] || { echo 'ERROR: ${DEPLOY_DIR}/.env is missing (copy deploy/vpro-web/env.example first)' >&2; exit 1; }; umask 077; cp -p .env .env.prev; chmod 600 .env.prev"
+            "set -euo pipefail; cd '${DEPLOY_DIR}'; chmod +x sync-snapshot.sh sync-auth-env.sh; [ -f .env ] || { echo 'ERROR: ${DEPLOY_DIR}/.env is missing (copy deploy/vpro-web/env.example first)' >&2; exit 1; }; umask 077; install -m 600 .env .env.prev"
 
           if [ -s "${AUTH_UPDATES_FILE}" ]; then
-            ssh "${SSH_OPTS[@]}" "${REMOTE}" \
+            if ! ssh "${SSH_OPTS[@]}" "${REMOTE}" \
               "'${DEPLOY_DIR}/sync-auth-env.sh' '${DEPLOY_DIR}/.env'" \
-              < "${AUTH_UPDATES_FILE}"
+              < "${AUTH_UPDATES_FILE}"; then
+              ssh "${SSH_OPTS[@]}" "${REMOTE}" "rm -f '${DEPLOY_DIR}/.env.prev'" || true
+              exit 1
+            fi
           fi
 
           ssh "${SSH_OPTS[@]}" "${REMOTE}" \
@@ -572,17 +581,20 @@ jobs:
 
           echo "Deploying ${TARGET_IMAGE} (previous: ${PREVIOUS_IMAGE:-<none>})..."
           update_env_image "${TARGET_IMAGE}"
-          docker compose pull vpro-web
-          docker compose up -d --remove-orphans
 
-          if ! verify_ready; then
-            echo "ERROR: /readyz check failed for ${TARGET_IMAGE}!" >&2
+          DEPLOY_OK=0
+          if docker compose pull vpro-web && docker compose up -d --remove-orphans && verify_ready; then
+            DEPLOY_OK=1
+          fi
+
+          if [ "${DEPLOY_OK}" -ne 1 ]; then
+            echo "ERROR: deployment failed (pull/up/readyz) for ${TARGET_IMAGE}!" >&2
             if [ -f .env.prev ]; then
               echo "Restoring previous .env (image + auth config) and rolling back..." >&2
               mv -f .env.prev .env
               chmod 600 .env
               docker compose pull vpro-web || true
-              docker compose up -d --remove-orphans
+              docker compose up -d --remove-orphans || true
               if verify_ready; then
                 echo "Rollback succeeded and /readyz is healthy." >&2
               else
@@ -592,7 +604,7 @@ jobs:
               echo "Rolling back to ${PREVIOUS_IMAGE}..." >&2
               update_env_image "${PREVIOUS_IMAGE}"
               docker compose pull vpro-web || true
-              docker compose up -d --remove-orphans
+              docker compose up -d --remove-orphans || true
               if verify_ready; then
                 echo "Rollback to ${PREVIOUS_IMAGE} succeeded and /readyz is healthy." >&2
               else

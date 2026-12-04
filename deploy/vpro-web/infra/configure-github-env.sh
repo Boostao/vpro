@@ -259,16 +259,18 @@ set_gh_var_value() {
   AUTH_VARS_SET+=("${name}")
 }
 
-vpro_infra_log "Ensuring GitHub Environment '${GH_ENV}' exists on '${GH_REPO}'..."
-gh api --method PUT "repos/${GH_REPO}/environments/${GH_ENV}" >/dev/null
-
 if [ "${AUTH_ONLY}" -eq 0 ]; then
   vpro_infra_require_cmd ssh-keyscan
   [ -n "${HOST}" ] || vpro_infra_die "--host is required (or pass --auth-only)"
   [ -n "${SSH_KEY_FILE}" ] || vpro_infra_die "--ssh-key-file is required (or pass --auth-only)"
   [ -f "${SSH_KEY_FILE}" ] && [ -r "${SSH_KEY_FILE}" ] && [ -s "${SSH_KEY_FILE}" ] \
     || vpro_infra_die "SSH private key file is missing, unreadable, or empty: ${SSH_KEY_FILE}"
+fi
 
+vpro_infra_log "Ensuring GitHub Environment '${GH_ENV}' exists on '${GH_REPO}'..."
+gh api --method PUT "repos/${GH_REPO}/environments/${GH_ENV}" >/dev/null
+
+if [ "${AUTH_ONLY}" -eq 0 ]; then
   vpro_infra_log "Scanning ED25519 SSH host key for '${HOST}'..."
   KNOWN_HOSTS="$(ssh-keyscan -t ed25519 -T 10 "${HOST}" 2>/dev/null | grep -E ' ssh-ed25519 ' || true)"
   [ -n "${KNOWN_HOSTS}" ] || vpro_infra_die "ssh-keyscan returned no ED25519 host key for '${HOST}'"
