@@ -304,7 +304,8 @@ jobs:
           done
 
           REMOTE="${DO_USER}@${DO_HOST}"
-          ssh "${SSH_OPTS[@]}" "${REMOTE}" "mkdir -p '${DEPLOY_DIR}'"
+          ssh "${SSH_OPTS[@]}" "${REMOTE}" \
+            "set -euo pipefail; mkdir -p '${DEPLOY_DIR}'; cd '${DEPLOY_DIR}'; if [ -f Caddyfile ]; then cp -f Caddyfile Caddyfile.prev; fi"
           scp "${SSH_OPTS[@]}" \
             deploy/vpro-web/docker-compose.yml \
             deploy/vpro-web/Caddyfile \
@@ -322,7 +323,8 @@ jobs:
             if ! ssh "${SSH_OPTS[@]}" "${REMOTE}" \
               "'${DEPLOY_DIR}/sync-auth-env.sh' '${DEPLOY_DIR}/.env'" \
               < "${AUTH_UPDATES_FILE}"; then
-              ssh "${SSH_OPTS[@]}" "${REMOTE}" "rm -f '${DEPLOY_DIR}/.env.prev'" || true
+              ssh "${SSH_OPTS[@]}" "${REMOTE}" \
+                "cd '${DEPLOY_DIR}' && { [ -f Caddyfile.prev ] && mv -f Caddyfile.prev Caddyfile || true; } && rm -f .env.prev" || true
               exit 1
             fi
           fi
@@ -333,6 +335,10 @@ jobs:
           DEPLOY_DIR="$1"
           TARGET_IMAGE="$2"
           HEALTHCHECK_URL="$3"
+          HEALTHCHECK_ORIGIN=""
+          if [ -n "${HEALTHCHECK_URL}" ]; then
+            HEALTHCHECK_ORIGIN="$(printf '%s' "${HEALTHCHECK_URL}" | sed -E 's#^(https?://[^/]+).*#\1#')"
+          fi
 
           cd "${DEPLOY_DIR}"
           chmod +x sync-snapshot.sh sync-auth-env.sh
@@ -360,7 +366,19 @@ jobs:
             chmod 600 .env
           }
 
+          cloud_sync_configured() {
+            awk -F'=' '$1=="VPRO_CLOUD_PG_CONTRIB_DSN" { val=substr($0, index($0, "=")+1); gsub(/\r$/, "", val); gsub(/^["\047]|["\047]$/, "", val); last=val } END { exit (length(last) > 0 ? 0 : 1) }' .env
+          }
+
           verify_ready() {
+            local check_cloud_route=0
+            local web_ok=0
+            local sync_ok=0
+            local cloud_route_ok=1
+            local cloud_status=""
+            if [ -n "${HEALTHCHECK_ORIGIN}" ] && cloud_sync_configured; then
+              check_cloud_route=1
+            fi
             for _i in $(seq 1 15); do
               web_ok=0
               if [ -n "${HEALTHCHECK_URL}" ]; then
@@ -372,11 +390,25 @@ jobs:
                   web_ok=1
                 fi
               fi
-              if [ "${web_ok}" -eq 1 ] && docker compose exec -T vpro-sync curl -fsS --max-time 10 http://127.0.0.1:8081/readyz >/dev/null 2>&1; then
+              cloud_route_ok=1
+              cloud_status=""
+              if [ "${check_cloud_route}" -eq 1 ]; then
+                cloud_route_ok=0
+                cloud_status="$(curl -sS -o /dev/null -w '%{http_code}' --max-time 10 "${HEALTHCHECK_ORIGIN}/api/cloud/v1/status" 2>/dev/null || true)"
+                if [ "${cloud_status}" = "401" ]; then
+                  cloud_route_ok=1
+                fi
+              fi
+              sync_ok=0
+              if docker compose exec -T vpro-sync curl -fsS --max-time 10 http://127.0.0.1:8081/readyz >/dev/null 2>&1; then
+                sync_ok=1
+              fi
+              if [ "${web_ok}" -eq 1 ] && [ "${cloud_route_ok}" -eq 1 ] && [ "${sync_ok}" -eq 1 ]; then
                 return 0
               fi
               sleep 2
             done
+            echo "ERROR: verify_ready timed out (web_ok=${web_ok}, sync_ok=${sync_ok}, check_cloud_route=${check_cloud_route}, cloud_route_ok=${cloud_route_ok}, cloud_status=${cloud_status:-none})" >&2
             return 1
           }
 
@@ -384,18 +416,23 @@ jobs:
           update_env_image "${TARGET_IMAGE}"
 
           DEPLOY_OK=0
-          if docker compose pull vpro-web && docker compose up -d --remove-orphans && verify_ready; then
+          if docker compose pull vpro-web && docker compose up -d --remove-orphans && docker compose up -d --force-recreate --no-deps caddy && verify_ready; then
             DEPLOY_OK=1
           fi
 
           if [ "${DEPLOY_OK}" -ne 1 ]; then
             echo "ERROR: deployment failed (pull/up/readyz) for ${TARGET_IMAGE}!" >&2
+            if [ -f Caddyfile.prev ]; then
+              echo "Restoring previous Caddyfile..." >&2
+              mv -f Caddyfile.prev Caddyfile
+            fi
             if [ -f .env.prev ]; then
               echo "Restoring previous .env (image + auth config) and rolling back..." >&2
               mv -f .env.prev .env
               chmod 600 .env
               docker compose pull vpro-web || true
               docker compose up -d --remove-orphans || true
+              docker compose up -d --force-recreate --no-deps caddy || true
               if verify_ready; then
                 echo "Rollback succeeded and /readyz is healthy." >&2
               else
@@ -406,6 +443,7 @@ jobs:
               update_env_image "${PREVIOUS_IMAGE}"
               docker compose pull vpro-web || true
               docker compose up -d --remove-orphans || true
+              docker compose up -d --force-recreate --no-deps caddy || true
               if verify_ready; then
                 echo "Rollback to ${PREVIOUS_IMAGE} succeeded and /readyz is healthy." >&2
               else
@@ -414,7 +452,7 @@ jobs:
             fi
             exit 1
           fi
-          rm -f .env.prev
+          rm -f .env.prev Caddyfile.prev
           echo "Deployment verified healthy: ${TARGET_IMAGE}"
           REMOTE_SH
 
@@ -536,7 +574,8 @@ jobs:
           done
 
           REMOTE="${DO_USER}@${DO_HOST}"
-          ssh "${SSH_OPTS[@]}" "${REMOTE}" "mkdir -p '${DEPLOY_DIR}'"
+          ssh "${SSH_OPTS[@]}" "${REMOTE}" \
+            "set -euo pipefail; mkdir -p '${DEPLOY_DIR}'; cd '${DEPLOY_DIR}'; if [ -f Caddyfile ]; then cp -f Caddyfile Caddyfile.prev; fi"
           scp "${SSH_OPTS[@]}" \
             deploy/vpro-web/docker-compose.yml \
             deploy/vpro-web/Caddyfile \
@@ -554,7 +593,8 @@ jobs:
             if ! ssh "${SSH_OPTS[@]}" "${REMOTE}" \
               "'${DEPLOY_DIR}/sync-auth-env.sh' '${DEPLOY_DIR}/.env'" \
               < "${AUTH_UPDATES_FILE}"; then
-              ssh "${SSH_OPTS[@]}" "${REMOTE}" "rm -f '${DEPLOY_DIR}/.env.prev'" || true
+              ssh "${SSH_OPTS[@]}" "${REMOTE}" \
+                "cd '${DEPLOY_DIR}' && { [ -f Caddyfile.prev ] && mv -f Caddyfile.prev Caddyfile || true; } && rm -f .env.prev" || true
               exit 1
             fi
           fi
@@ -565,6 +605,10 @@ jobs:
           DEPLOY_DIR="$1"
           TARGET_IMAGE="$2"
           HEALTHCHECK_URL="$3"
+          HEALTHCHECK_ORIGIN=""
+          if [ -n "${HEALTHCHECK_URL}" ]; then
+            HEALTHCHECK_ORIGIN="$(printf '%s' "${HEALTHCHECK_URL}" | sed -E 's#^(https?://[^/]+).*#\1#')"
+          fi
 
           cd "${DEPLOY_DIR}"
           chmod +x sync-snapshot.sh sync-auth-env.sh
@@ -592,7 +636,19 @@ jobs:
             chmod 600 .env
           }
 
+          cloud_sync_configured() {
+            awk -F'=' '$1=="VPRO_CLOUD_PG_CONTRIB_DSN" { val=substr($0, index($0, "=")+1); gsub(/\r$/, "", val); gsub(/^["\047]|["\047]$/, "", val); last=val } END { exit (length(last) > 0 ? 0 : 1) }' .env
+          }
+
           verify_ready() {
+            local check_cloud_route=0
+            local web_ok=0
+            local sync_ok=0
+            local cloud_route_ok=1
+            local cloud_status=""
+            if [ -n "${HEALTHCHECK_ORIGIN}" ] && cloud_sync_configured; then
+              check_cloud_route=1
+            fi
             for _i in $(seq 1 15); do
               web_ok=0
               if [ -n "${HEALTHCHECK_URL}" ]; then
@@ -604,11 +660,25 @@ jobs:
                   web_ok=1
                 fi
               fi
-              if [ "${web_ok}" -eq 1 ] && docker compose exec -T vpro-sync curl -fsS --max-time 10 http://127.0.0.1:8081/readyz >/dev/null 2>&1; then
+              cloud_route_ok=1
+              cloud_status=""
+              if [ "${check_cloud_route}" -eq 1 ]; then
+                cloud_route_ok=0
+                cloud_status="$(curl -sS -o /dev/null -w '%{http_code}' --max-time 10 "${HEALTHCHECK_ORIGIN}/api/cloud/v1/status" 2>/dev/null || true)"
+                if [ "${cloud_status}" = "401" ]; then
+                  cloud_route_ok=1
+                fi
+              fi
+              sync_ok=0
+              if docker compose exec -T vpro-sync curl -fsS --max-time 10 http://127.0.0.1:8081/readyz >/dev/null 2>&1; then
+                sync_ok=1
+              fi
+              if [ "${web_ok}" -eq 1 ] && [ "${cloud_route_ok}" -eq 1 ] && [ "${sync_ok}" -eq 1 ]; then
                 return 0
               fi
               sleep 2
             done
+            echo "ERROR: verify_ready timed out (web_ok=${web_ok}, sync_ok=${sync_ok}, check_cloud_route=${check_cloud_route}, cloud_route_ok=${cloud_route_ok}, cloud_status=${cloud_status:-none})" >&2
             return 1
           }
 
@@ -616,18 +686,23 @@ jobs:
           update_env_image "${TARGET_IMAGE}"
 
           DEPLOY_OK=0
-          if docker compose pull vpro-web && docker compose up -d --remove-orphans && verify_ready; then
+          if docker compose pull vpro-web && docker compose up -d --remove-orphans && docker compose up -d --force-recreate --no-deps caddy && verify_ready; then
             DEPLOY_OK=1
           fi
 
           if [ "${DEPLOY_OK}" -ne 1 ]; then
             echo "ERROR: deployment failed (pull/up/readyz) for ${TARGET_IMAGE}!" >&2
+            if [ -f Caddyfile.prev ]; then
+              echo "Restoring previous Caddyfile..." >&2
+              mv -f Caddyfile.prev Caddyfile
+            fi
             if [ -f .env.prev ]; then
               echo "Restoring previous .env (image + auth config) and rolling back..." >&2
               mv -f .env.prev .env
               chmod 600 .env
               docker compose pull vpro-web || true
               docker compose up -d --remove-orphans || true
+              docker compose up -d --force-recreate --no-deps caddy || true
               if verify_ready; then
                 echo "Rollback succeeded and /readyz is healthy." >&2
               else
@@ -638,6 +713,7 @@ jobs:
               update_env_image "${PREVIOUS_IMAGE}"
               docker compose pull vpro-web || true
               docker compose up -d --remove-orphans || true
+              docker compose up -d --force-recreate --no-deps caddy || true
               if verify_ready; then
                 echo "Rollback to ${PREVIOUS_IMAGE} succeeded and /readyz is healthy." >&2
               else
@@ -646,6 +722,6 @@ jobs:
             fi
             exit 1
           fi
-          rm -f .env.prev
+          rm -f .env.prev Caddyfile.prev
           echo "Deployment verified healthy: ${TARGET_IMAGE}"
           REMOTE_SH

@@ -128,16 +128,56 @@ class WebAuthDeploySyncTests(unittest.TestCase):
         self.assertNotIn("VPRO_AUTH_MAIL_FROM", raw)
         self.assertNotIn("cp -p .env .env.prev", raw)
         self.assertEqual(raw.count("install -m 600 .env .env.prev"), 2)
+        self.assertEqual(raw.count("cp -f Caddyfile Caddyfile.prev"), 2)
+        self.assertEqual(raw.count("mv -f Caddyfile.prev Caddyfile"), 4)
+        self.assertEqual(raw.count("rm -f .env.prev Caddyfile.prev"), 2)
         self.assertEqual(
-            raw.count("if docker compose pull vpro-web && docker compose up -d --remove-orphans && verify_ready; then"),
+            raw.count(
+                "if docker compose pull vpro-web && docker compose up -d --remove-orphans "
+                "&& docker compose up -d --force-recreate --no-deps caddy && verify_ready; then"
+            ),
             2,
         )
+        # 2 deploy paths + 4 rollback branches (2 per env) must force-recreate caddy so scp'd Caddyfile inodes reload.
+        self.assertEqual(raw.count("docker compose up -d --force-recreate --no-deps caddy"), 6)
+        self.assertEqual(raw.count('if [ "${cloud_status}" = "401" ]; then'), 2)
+        self.assertEqual(raw.count("${HEALTHCHECK_ORIGIN}/api/cloud/v1/status"), 2)
 
         if yaml is not None:
             parsed = yaml.safe_load(raw)
             jobs = parsed["jobs"]
-            dev_env = jobs["deploy-dev"]["steps"][-1]["env"]
-            prod_env = jobs["deploy-prod"]["steps"][-1]["env"]
+            dev_step = jobs["deploy-dev"]["steps"][-1]
+            prod_step = jobs["deploy-prod"]["steps"][-1]
+            dev_env = dev_step["env"]
+            prod_env = prod_step["env"]
+
+            # Syntax-check both deploy shell scripts (including REMOTE_SH heredocs) with bash -n.
+            for job_name, step in (("deploy-dev", dev_step), ("deploy-prod", prod_step)):
+                script_text = step["run"]
+                proc_bash = subprocess.run(
+                    ["bash", "-n"],
+                    input=script_text.encode("utf-8"),
+                    capture_output=True,
+                    check=False,
+                )
+                self.assertEqual(
+                    proc_bash.returncode,
+                    0,
+                    f"{job_name} run script syntax error: {proc_bash.stderr.decode('utf-8', 'replace')}",
+                )
+                self.assertIn("<<'REMOTE_SH'", script_text)
+                remote_body = script_text.split("<<'REMOTE_SH'\n", 1)[1].rsplit("\nREMOTE_SH", 1)[0]
+                proc_remote = subprocess.run(
+                    ["bash", "-n"],
+                    input=remote_body.encode("utf-8"),
+                    capture_output=True,
+                    check=False,
+                )
+                self.assertEqual(
+                    proc_remote.returncode,
+                    0,
+                    f"{job_name} REMOTE_SH syntax error: {proc_remote.stderr.decode('utf-8', 'replace')}",
+                )
 
             expected_common = {
                 "VPRO_AUTH_PG_DSN",
@@ -269,6 +309,62 @@ class WebAuthDeploySyncTests(unittest.TestCase):
             self.assertIn("vpro_sync_tmp", compose.get("volumes", {}))
             for tfs in sync_svc.get("tmpfs", []):
                 self.assertNotIn("/tmp/vpro-sync", str(tfs))
+
+    def test_web_deploy_cloud_sync_configured_and_origin_helpers(self) -> None:
+        raw = WEB_DEPLOY_YML.read_text(encoding="utf-8")
+        # Extract the exact cloud_sync_configured() definition and HEALTHCHECK_ORIGIN sed snippet from web-deploy.yml.
+        start = raw.index("cloud_sync_configured() {")
+        lines = raw[start:].splitlines()
+        fn_lines: list[str] = []
+        for line in lines:
+            fn_lines.append(line)
+            if line.strip() == "}":
+                break
+        fn_def = "\n".join(fn_lines)
+
+        origin_line = next(
+            line.strip()
+            for line in raw.splitlines()
+            if "HEALTHCHECK_ORIGIN=\"$(printf" in line
+        )
+
+        with tempfile.TemporaryDirectory() as tmp:
+            env_file = Path(tmp) / ".env"
+            cases = [
+                ("VPRO_ENV=dev\nVPRO_CLOUD_PG_CONTRIB_DSN=\n", False),
+                ("VPRO_CLOUD_PG_CONTRIB_DSN=''\n", False),
+                ('VPRO_CLOUD_PG_CONTRIB_DSN=""\r\n', False),
+                ("VPRO_CLOUD_PG_CONTRIB_DSN='postgres://u:p@10.0.0.2:5432/becmaster_dev?sslmode=require'\n", True),
+                ('VPRO_CLOUD_PG_CONTRIB_DSN="postgres://u:p@10.0.0.2:5432/becmaster_dev?sslmode=require"\r\n', True),
+                ("VPRO_CLOUD_PG_CONTRIB_DSN=postgres://u:p@10.0.0.2:5432/becmaster_dev?sslmode=require\n", True),
+                ("VPRO_CLOUD_PG_CONTRIB_DSN=postgres://old\nVPRO_CLOUD_PG_CONTRIB_DSN=\n", False),
+            ]
+            for env_text, expected in cases:
+                env_file.write_text(env_text, encoding="utf-8")
+                proc = subprocess.run(
+                    ["bash", "-euo", "pipefail", "-c", f"cd '{tmp}'\n{fn_def}\ncloud_sync_configured"],
+                    capture_output=True,
+                    check=False,
+                )
+                self.assertEqual(
+                    proc.returncode == 0,
+                    expected,
+                    f"cloud_sync_configured mismatch for {env_text!r}: rc={proc.returncode} err={proc.stderr!r}",
+                )
+                self.assertEqual(proc.stdout, b"")
+
+        for url, expected_origin in (
+            ("https://vpro.devl.boostao.ca/readyz", "https://vpro.devl.boostao.ca"),
+            ("https://vpro.boostao.ca:8443/readyz?probe=1", "https://vpro.boostao.ca:8443"),
+            ("https://vpro.boostao.ca", "https://vpro.boostao.ca"),
+        ):
+            proc = subprocess.run(
+                ["bash", "-euo", "pipefail", "-c", f'HEALTHCHECK_URL="{url}"\n{origin_line}\nprintf "%s" "${{HEALTHCHECK_ORIGIN}}"'],
+                capture_output=True,
+                check=False,
+            )
+            self.assertEqual(proc.returncode, 0, proc.stderr.decode("utf-8", "replace"))
+            self.assertEqual(proc.stdout.decode("utf-8"), expected_origin)
 
 
 if __name__ == "__main__":
