@@ -2,7 +2,7 @@
 title: "Decisions, Architecture Drift & Client Sign-Off Register"
 status: active
 type: decision-log
-verified_at: "2026-12-03"
+verified_at: "2026-12-04"
 ---
 
 # Unresolved Domain Ambiguities, Architecture Drift & Client Decisions Needed
@@ -253,3 +253,27 @@ flowchart LR
 * **Consequences:**
   * Evaluators and field ecologists can self-register immediately against `vpro.devl.boostao.ca` (dev) or `vpro.boostao.ca` (prod), work offline in the field for up to 365 days on verified Ed25519 tokens, and cache only the BC overview + fieldwork area BGC tiles they need without downloading monolithic archives.
   * Custodians manage Staging and Direct Edit permissions in-app (Desktop or Web) without DBA intervention, while `vpro-web` remains strictly read-only for `BECMaster` data (`306` allowlisted RO RPCs unchanged; all 11 new desktop-only auth and BGC tile cache RPCs return `403 Forbidden` on `/api/rpc/`).
+
+---
+
+### D-18: Unified VPro Account Auth & Isolated HTTPS Cloud Sync Gateway (`vpro-sync`, `/api/cloud/v1/*`) Across Desktop, Web & R (2026-12-04)
+* **Status:** **Accepted & Implemented (`2026-12-04`)**
+* **Owner / Sign-Off:** Will MacKenzie & Kiri Daust (B.C. Ministry of Forests BEC Program) — feedback from `dev-20261204-r17` highlighted that signing into a VPro Account did not yet authenticate Cloud `BECMaster` Sync; approved unified VPro Account authentication hiding PostgreSQL connection details behind an HTTPS gateway across Desktop, Web, and R.
+* **Context:** Prior to `D-18`, Desktop (`app/internal/cloudsync`) and R (`r/R/cloud_*.R`) connected directly to PostgreSQL over TCP `5432` using manual `becmaster.env` credentials and performed `USysSppAttributes.RedBlueList` rare-plant coordinate truncation client-side. Direct PostgreSQL credentials risked exposing raw SQL access past rare-plant redaction, failed behind government firewalls blocking TCP `5432`, required `RPostgres`/`libpq` for R users, and forced users to manage separate credentials after already signing into their VPro Account.
+* **Evidence & Settled Architecture:**
+  1. **Isolated Headless Cloud Sync Gateway (`app/cmd/vpro-sync/`, `app/internal/cloudgateway/`, `app/internal/cloudsync/server_ops.go`, `deploy/vpro-web/`):**
+     * Runs as a dedicated headless container (`vpro-sync`, `:8081`, UID `10001`, `read_only: true`, disk-backed `vpro_sync_tmp:/tmp/vpro-sync` volume with startup stale-file sweep) behind Caddy (`/api/cloud/* -> vpro-sync:8081` with `flush_interval -1` for streaming `.db.gz` downloads), keeping `vpro-web` strictly read-only with **zero `BECMaster` PostgreSQL credentials**.
+     * **Zero-Private-Key Verification & Live `auth.users` RBAC:** `vpro-sync` never receives `VPRO_AUTH_SIGNING_KEY`; it verifies `Authorization: Bearer <Ed25519 JWT>` via `VPRO_AUTH_PUBLIC_KEY` or cached `VPRO_AUTH_PUBLIC_KEY_URL` (`http://vpro-web:8080/api/auth/public-key` with `kid`-rotation refresh) and checks live `auth.users` (`id`, `email`, `display_name`, `role`, `disabled`) over a dedicated read-only pool (`VPRO_AUTH_RO_PG_DSN`, `MaxConns = 2`, zero DDL). Live `role` (`viewer` | `contributor` | `custodian`) governs every request immediately; disabled accounts return `403 account_disabled`.
+     * **Bounded VPC PostgreSQL Pools & Unbypassable Server-Side Redaction:** Connects over private DigitalOcean VPC (`default-tor1`, TLS required on non-loopback hosts) with `VPRO_CLOUD_PG_CONTRIB_DSN` (`MaxConns <= 4`) and optional `VPRO_CLOUD_PG_CUSTODIAN_DSN` (`MaxConns <= 2`, total `<= 6` protecting shared `cciss-postgres`). Enforces fail-closed `USysSppAttributes.RedBlueList` rare-plant truncation (`0.1°` / `10,000 m`, `503 redaction_metadata_missing` if metadata absent/empty) unconditionally server-side for `viewer` and `contributor` across `/api/cloud/v1/subset/pull` and `/api/cloud/v1/query/env`.
+     * **Frozen `/api/cloud/v1/*` Surface (22 endpoints):** `/status`, `/standards/{current,current/vlists.db.gz,tables/{table},releases}`, `/subset/{preview,pull}`, `/query/{env,veg,soil,audit}`, `/staging/submissions` (`POST`/`GET`/`GET {id}`/`POST {id}/reject` [contributor-own or custodian-any]/`POST {id}/merge-preview`/`POST {id}/merge`), `/snapshots` (`GET`/`POST`), `/audit/verify`, and `/admin/{download-log,bootstrap,seed-baseline}`.
+  2. **Desktop Unified HTTP `CloudTransport` & Simplified Cloud Sync UI (`app/internal/auth/vpro_token.go`, `app/internal/cloudsync/{config.go,http_transport.go}`, `app/domainservices_context_cloud.go`, `app/frontend/src/admin/CloudSync*.svelte`):**
+     * Injects `auth.Manager.CloudTokenProvider()` via the Layer-3 seam into `cloudsync.Manager` (preserving zero Layer-2 sibling imports). Whenever signed into a VPro Account without an explicit Direct PG session override, `CloudConfigStatus` auto-selects `transportMode: "vpro_account"`, routes all Cloud Sync RPCs over HTTPS `443` with single-flight `401` refresh + automatic retry, same-origin redirect guards, SHA-256 verification on streamed `.db.gz` standards/subsets, and multipart `.db.gz` uploads (`TestCloudGatewayAndDesktopClientEndToEnd`).
+     * `CloudSyncAuthPanel.svelte` displays the active VPro Account server and live role, auto-defaults Custodian role mode, and tucks `Session Credential Override` / `becmaster.env` under collapsed **Advanced: Direct PostgreSQL Connection**.
+  3. **Headless R SDK Unified Auth & Cloud HTTP Transport (`r/R/cloud_auth.R`, `r/R/cloud_http_client.R`, `r/R/cloud_*.R`, `r/DESCRIPTION`):**
+     * Added `vpro_login()`, `vpro_logout()`, and `vpro_auth_status()` (bringing `r/NAMESPACE` to `92` exports across `45` `r/R/*.R` modules), storing R sessions in `<vpro_config_dir()>/r_auth_session.json` (`0600`, strictly separate from Desktop's `auth_session.json` so single-use refresh rotation never races Desktop; optional read-only reuse of Desktop's still-valid `"vpro_account"` access token).
+     * Extended `vpro_master_connect(mode = c("auto", "cloud", "pg"))` so all 21 `vpro_master_*()` / `vpro_staging_*()` functions work over HTTPS via optional `curl` in `Suggests` with **zero `RPostgres` / `libpq` dependency** in cloud mode while retaining direct PostgreSQL fallback.
+  4. **Deck.gl Patch Lockstep Guard (`app/frontend/package.json`, `scripts/check-dep-lockstep.py`, `app/frontend/tests/deckGlShaderLockstep.test.cjs`):**
+     * Pinned required peer `@deck.gl/core` directly alongside `@deck.gl/layers` and `@deck.gl/mapbox` (`^9.4.2`) and tightened `check-dep-lockstep.py` to enforce exact semver lockstep across both `package.json` and `package-lock.json` for `@deck.gl/*` and `@luma.gl/*`, preventing WebGL2/WebGPU shaderlib skew (`project_globe_billboard_clipspace` / `project_globe_is_occluded`).
+* **Consequences:**
+  * Ecologists and Custodians sign in once with their VPro Account across Desktop, Web, and R (`vpro_login()`) and use Cloud `BECMaster` Sync over HTTPS `443` with zero `becmaster.env` files, zero exposed PostgreSQL credentials, and unbypassable server-side rare-plant redaction.
+  * Deployments without `VPRO_CLOUD_PG_CONTRIB_DSN` keep `vpro-sync` in healthy idle mode (`503 service_unavailable` on `/api/cloud/*`) with zero impact on `vpro-web` or non-VPro databases on `cciss-postgres`.

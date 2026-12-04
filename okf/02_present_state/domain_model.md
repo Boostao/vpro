@@ -2,7 +2,7 @@
 title: "VPRO Domain Model, Personas & BEC Taxonomy"
 status: active
 type: domain
-verified_at: "2026-12-01"
+verified_at: "2026-12-04"
 ---
 
 # VPRO Domain Model & Ecological User Personas
@@ -82,7 +82,7 @@ Cross-referencing the executed contract `RE26OCF433` (`VproMailExchange/vpro_exp
 * **Representative Actors:** Forest biometricians, climate-change resilience modellers (e.g., **CCISS** — Climate Change Informed Species Selection), academic vegetation scientists, wildlife biologists, and public data consumers (`RE26OCF433` Schedule A Items `1.iii`, `2`, `4.b.iii–iv`, `5`; `VproMailExchange` `0106`, `0031`–`0034`).
 * **Primary Goals:**
   * **Bulk Standardized Extraction:** Querying approved `BECMaster` plot snapshots by attribute or spatial polygon and exporting clean relational or matrix datasets in **R `.rds` (long)**, **CSV (long/wide)**, **TurboVeg** (`.sqlite` / `.dbf`), or **VPro SQLite/Access** formats (`RE26OCF433` Schedule A Item `2.iv`; `VPro2.0_Functions` PDF pp. 8–9).
-  * **Programmatic Headless Pipelines (`vpro` R & `BEC_R`):** Running reproducible R/DuckDB scripts without GUI interaction to compute BEC pairwise similarity, fuzzy noise clustering (`vegclust`), Bray-Curtis NMDS (`vegan::metaMDS`), dendrograms, indicator species correlations, and Mensuration/Site Index metrics (`RE26OCF433` Schedule A Item `5`; `VPro64/R/VPROTestScriptRK.R`; `r/NAMESPACE` `89` exports).
+  * **Programmatic Headless Pipelines (`vpro` R & `BEC_R`):** Running reproducible R/DuckDB scripts without GUI interaction to compute BEC pairwise similarity, fuzzy noise clustering (`vegclust`), Bray-Curtis NMDS (`vegan::metaMDS`), dendrograms, indicator species correlations, and Mensuration/Site Index metrics (`RE26OCF433` Schedule A Item `5`; `VPro64/R/VPROTestScriptRK.R`; `r/NAMESPACE` `92` exports).
   * **Climate & Edatopic Coupling (`climr`):** Joining georeferenced plot coordinates (`Latitude`, `Longitude`, `Elevation`) with downscaled historical/projected climate normals from `climr`, converting climatic moisture deficit (**CMD**) to actual soil moisture regime (**aSMR**), and rendering relative/actual edatopic grids (`RE26OCF433` Schedule A Items `4.b.ii–iv`).
 
 ### 2.4 Persona Comparison Matrix

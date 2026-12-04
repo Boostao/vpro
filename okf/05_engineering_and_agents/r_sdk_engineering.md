@@ -2,7 +2,7 @@
 title: "Headless R Companion SDK Engineering Playbook (r/)"
 status: active
 type: playbook
-verified_at: "2026-12-01"
+verified_at: "2026-12-04"
 ---
 
 # Headless R Companion SDK Engineering Playbook (`r/` — `vpro` Package)
@@ -24,7 +24,7 @@ This playbook preserves every architectural, SQLite WAL concurrency, Access/BEC 
   - `.onLoad()` (`r/R/zzz.R`) must remain fast, 100% offline, non-interactive, and side-effect-free (zero network calls, server launches, global option/state mutations, or automatic DuckDB extension installs).
   - **Retired Historical Baggage:** The 4,130-item Access GUI parity ledger and Access-form-to-Shiny translators remain permanently retired and must never be reintroduced or imitated.
 
-### Core R SDK Scope (`43` `r/R/*.R` Modules, `89` Exports, `6` Vignettes & `4` Quarto Templates)
+### Core R SDK Scope (`45` `r/R/*.R` Modules, `92` Exports, `6` Vignettes & `4` Quarto Templates)
 
 1. **Workspace & `VP08` SQLite Layer (`workspace.R`, `import_access.R`):** Cross-OS `vpro_data_dir()` / `vpro_config_dir()` discovery, WAL-safe `RSQLite` connections, `VP08` family inspection (`vpro_project_inspect()`, preserving `isTRUE(insp$compatible)` expected by `app/internal/rsidecar`), Access `.mdb`/`.accdb` ingestion helpers, and optional explicit in-memory DuckDB (`sqlite_scanner`) cross-project queries.
 2. **Tidy Ecological Extraction & Taxonomy (`read_plots.R`, `plot_soil_hierarchy.R`, `standards.R`, `taxonomy_lump.R`):** Tibble/data-frame readers for `Env`, `Admin`, `Veg`, `Humus`, `Mineral`, `Other`, `Audit`, `Metadata`, `*_SU`, `*_Hierarchy` (`~` breakpoint rollups), `*_Lump`, and harmonized 2026 `VLists.db` (`USysAllSpecs` `BCPlantTaxonomy v19`, `BECdb v13`) + `VUser.db` (`USysUserSpp`) species catalogues.
@@ -34,7 +34,7 @@ This playbook preserves every architectural, SQLite WAL concurrency, Access/BEC 
 6. **BEC Diagnostic Synthesis & Summary Reports (`diagnostics.R`, `pairwise_outliers.R`, `summary_reports.R`):** Presence (`I–V`), Domin-Krajina Significance (`+`, `1–9`), Prominence, Goldstream, BEC Differential/Diagnostic species fidelity (`d`, `dd`, `cd`, `c`, `ic` matching `V7mdlDiagnostic` & `app/internal/diagnostics`), pairwise unit similarity, and LOO misplaced-plot detection.
 7. **Guarded Non-Destructive Write-Back & Sidecar CLI (`writeback.R`, `sidecar_cli.R`):** Opt-in transactional write-back (`*_ClusterCandidate_SU`, working `*_SU`, `*_Lump`, `__VPRO_PlotClimate`, `__VPRO_RSidecarHistory`) with `<Project>_Audit` + `__VPRO_*` provenance, plus CLI entrypoints invoked by `app/internal/rsidecar`.
 8. **Quarto BEC Reporting (`quarto_guides.R`, `r/inst/quarto/{unit_guide,bgc_synopsis,veg_summary_book,qc_audit}.qmd`):** Reproducible BEC Unit, BGC Subzone, Vegetation Summary, and QC Audit HTML/PDF guides (with standalone `rmarkdown`/`knitr` fallback when Quarto CLI is absent) and `_targets`-ready pure functions.
-9. **Wave 6 Cloud `BECMaster` PostgreSQL Governance & Snapshots (`cloud_pg_*.R`, `cloud_master_*.R`, `cloud_sync_helpers.R`, `cloud_staging_submit.R`, `cloud_custodian_*.R`, `cloud_snap_*.R`, `cloud_rds_bundle.R`, `cloud_snapshot_publish.R`, `r/vignettes/cloud-becmaster-governance-and-sync.Rmd`):** Accredited PostgreSQL/PostGIS `BECMaster` readers, regional WAL `.db` checkout, pre-flight validated staging queue submission, Custodian `SERIALIZABLE` 3-way merge, SHA-256 hash-chained audit verification, and dated `.rds`/SQLite snapshot publishing.
+9. **Cloud `BECMaster` Unified Account Auth, HTTPS Gateway & PostgreSQL Governance (`cloud_auth.R`, `cloud_http_client.R`, `cloud_pg_*.R`, `cloud_master_*.R`, `cloud_sync_helpers.R`, `cloud_staging_submit.R`, `cloud_custodian_*.R`, `cloud_snap_*.R`, `cloud_rds_bundle.R`, `cloud_snapshot_publish.R`, `r/vignettes/cloud-becmaster-governance-and-sync.Rmd`):** VPro Account CLI authentication (`vpro_login()`, `vpro_logout()`, `vpro_auth_status()`, storing independent `0600` `<config_dir>/r_auth_session.json` + `r_machine_id`), HTTPS `/api/cloud/v1/*` gateway transport (optional `curl` + `askpass` in `Suggests`, zero `RPostgres` required for end-user cloud workflows, [`D-18`](../04_evidence_and_sources/decisions_and_gaps.md#d-18-unified-vpro-account-auth--isolated-https-cloud-sync-gateway-vpro-sync-apicloudv1-across-desktop-web--r-2026-12-04)), direct PostgreSQL/PostGIS fallback for Custodian/admin seeding, regional WAL `.db` checkout, pre-flight validated staging queue submission, Custodian `SERIALIZABLE` 3-way merge, SHA-256 hash-chained audit verification, and dated `.rds`/SQLite snapshot publishing.
 
 ---
 
@@ -114,14 +114,15 @@ All ecological calculations and validators in `r/` are anchored to the 9 empiric
 
 ---
 
-## 4. Wave 6 Cloud `BECMaster` PostgreSQL Governance, Staging & 3-Way Merge (`r/R/cloud_*.R`)
+## 4. Cloud `BECMaster` Unified Auth, HTTPS Gateway & PostgreSQL Governance (`r/R/cloud_*.R`)
 
-`cloud_pg_*.R`, `cloud_master_*.R`, `cloud_sync_helpers.R` / `cloud_staging_submit.R` / `cloud_custodian_*.R`, and `cloud_snap_*.R` / `cloud_rds_bundle.R` / `cloud_snapshot_publish.R` interoperate directly with Go `app/internal/cloudsync` over the shared 3-schema PostgreSQL/PostGIS contract (`becmaster`, `staging`, `standards`), keeping `RPostgres` optional in `Suggests` so offline users never require PostgreSQL client libraries:
+`cloud_auth.R`, `cloud_http_client.R`, `cloud_pg_*.R`, `cloud_master_*.R`, `cloud_sync_helpers.R` / `cloud_staging_submit.R` / `cloud_custodian_*.R`, and `cloud_snap_*.R` / `cloud_rds_bundle.R` / `cloud_snapshot_publish.R` interoperate directly with Go `app/internal/cloudsync` and `app/internal/cloudgateway` (`vpro-sync`, `/api/cloud/v1/*`, [`D-18`](../04_evidence_and_sources/decisions_and_gaps.md#d-18-unified-vpro-account-auth--isolated-https-cloud-sync-gateway-vpro-sync-apicloudv1-across-desktop-web--r-2026-12-04)) over the shared 3-schema `BECMaster` contract (`becmaster`, `staging`, `standards`). Both `curl` (HTTPS cloud transport) and `RPostgres` (direct PG fallback) remain optional in `Suggests` so offline users require neither and cloud end users never need `RPostgres` or PostgreSQL credentials:
 
-1. **Credentials, Secret Redaction & Transport Security (`cloud_pg_*.R`):**
-   - Resolve credentials strictly via explicit parameters, `VPRO_PG_*` / `BECMASTER_*` environment variables, or local `.env` / `becmaster.env` files (`vpro_has_pg_credentials()`, `vpro_master_connect()`, `vpro_master_disconnect()`, `vpro_master_status()`, `vpro_master_bootstrap()`); `.env*` files must remain excluded in `.gitignore` and `r/.Rbuildignore`.
-   - Never print, log, or serialize raw passwords, tokens, or unredacted DSNs in `vpro_pg_conn` S3 print methods or error conditions.
-   - Enforce TLS (`sslmode = "require"` or `"verify-full"`) for all non-loopback PostgreSQL hosts, and bind accredited session role/actor context (`public`, `contributor`, `ecologist`, `custodian`) for PostgreSQL Row-Level Security (RLS) policies across the 31 tables in `becmaster`, `staging`, and `standards`.
+1. **VPro Account Auth, Independent R Session Store & Dual-Transport Connection (`cloud_auth.R`, `cloud_http_client.R`, `cloud_pg_connect.R`):**
+   - `vpro_login()`, `vpro_logout()`, and `vpro_auth_status()` authenticate against `/api/auth/*` (using `askpass` in interactive sessions or explicit password/env in CI, strictly rejecting plain HTTP for non-loopback hosts) and persist an independent `0600` session file at `file.path(vpro_config_dir(), "r_auth_session.json")` bound to `<config_dir>/r_machine_id` so Desktop and R single-use refresh tokens never invalidate each other.
+   - `vpro_master_connect(mode = c("auto", "cloud", "pg"), server = NULL, ...)` selects the HTTPS `/api/cloud/v1/*` gateway (`mode = "cloud"`) when a VPro Account session is active (or no PG credentials exist), automatically refreshing expired JWTs on `401` and surfacing server-authoritative roles (`viewer`, `contributor`, `custodian`), while falling back cleanly to direct `RPostgres` (`mode = "pg"`) when explicit `VPRO_PG_*` / `BECMASTER_*` / `.env` / `becmaster.env` credentials are provided (`vpro_has_pg_credentials()`, `vpro_master_disconnect()`, `vpro_master_status()`, `vpro_master_bootstrap()`). `.env*` files must remain excluded in `.gitignore` and `r/.Rbuildignore`.
+   - Never print, log, or serialize raw passwords, bearer JWTs, refresh tokens, or unredacted DSNs in `vpro_pg_conn` / `vpro_auth_status` S3 print methods or error conditions.
+   - Enforce HTTPS for non-loopback gateway URLs and TLS (`sslmode = "require"` or `"verify-full"`) for all non-loopback PostgreSQL hosts, binding accredited session role/actor context for PostgreSQL Row-Level Security (RLS) policies across the 31 tables in `becmaster`, `staging`, and `standards`.
 2. **Accredited Read Queries, Rare-Plant Redaction & Regional WAL Checkout (`cloud_master_*.R`):**
    - `vpro_master_env()`, `vpro_master_veg(..., cover_precedence = c("strata_totals", "sublayer_sum"))`, `vpro_master_soil()`, `vpro_master_audit()`, `vpro_master_standards()`, and `vpro_master_workspace()` return tidy `VP08`-typed tibbles preserving literal `character` `PlotNumber` and `-1/0 -> logical` `BOOLEAN` conversion.
    - Non-custodian roles and published snapshots truncate sensitive Red/Blue-listed rare-plant coordinates (`USysSppAttributes.RedBlueList`) to a `0.1°` (~10 km) geographic / `10,000 m` UTM grid, failing closed if conservation metadata is missing or empty.

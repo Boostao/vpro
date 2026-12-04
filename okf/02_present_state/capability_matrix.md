@@ -2,7 +2,7 @@
 title: "VPRO Capability & Parity Audit Matrix"
 status: active
 type: spec
-verified_at: "2026-12-01"
+verified_at: "2026-12-04"
 ---
 
 # VPRO Capability & Parity Audit Matrix
@@ -16,8 +16,8 @@ verified_at: "2026-12-01"
 This matrix cross-audits **every functional surface** across four authoritative ground-truth baselines:
 1. **Legacy Baseline (`VPro64.accdb`):** 108 Forms, 15 Reports, 21 `QueryDefs`, 127 VBA Modules, and companion `VTrees.accdb` / `Diagnostic10.xla` (`VPro64_forAI/`).
 2. **Client Triage & Contract Mandate:** Will MacKenzie's ink-coded disposition document (`VPro2.0_Functions to remove-retain-modify.docx` / `.pdf` pp. 1–19, verified via `VproMailExchange` `0040`: **Red = Remove**, **Orange = Deferred/Lower Priority**, **Green/Unmarked = Priority Retain or Modify**) + Executed Contract **`RE26OCF433` Schedule A** (`0072` Contract PDF pp. 10–13) + Email `0035` (direct datasheet editing).
-3. **R SDK Track — `r/` (`vpro` `v2.0.0` + Wave 6 Cloud `BECMaster` in `Boostao/vpro`):** Clean-slate headless R companion SDK (`43` `r/R/*.R` files, `R >= 4.4.0`, zero-note `R CMD check`, qualified on 71,567-plot `BECMaster`) providing concurrent SQLite WAL reads, community matrices, BEC clustering, `sf` GeoPackage export, `LMH25 (2023)` pedological validation, `climr` & Ministry `aSMR` modelling, dual edatopic grids, BEC diagnostics, guarded candidate `*_SU` write-back, PostgreSQL `BECMaster` sync/staging/snapshots (`r/R/cloud_*.R`), 6 scientist vignettes, and Quarto BEC guides.
-4. **Desktop Workstation & Read-Only Web Track — `app/` (`github.com/boostao/vpro/app`, `v2.1.0-preview` in `Boostao/vpro`):** Go 1.27+ + Wails `v3.1.0` + Svelte 5 desktop workstation (`12` cohesive domain services across a 4-layer `app/internal/*` DAG, streamlined 8-menu shell, Editable 4-Card Classic FS882 + Mensuration Card 4, BC Gov OIDC PKCE + central edit lock, **default-ON** `release_channel: stable` in `config.yml`) paired with headless `-tags vpro_headless` Map-First `vpro-web` (`306` allowlisted RO RPCs + `/api/becmaster/*`).
+3. **R SDK Track — `r/` (`vpro` `v2.0.0` + Unified Cloud `BECMaster` in `Boostao/vpro`):** Clean-slate headless R companion SDK (`45` `r/R/*.R` files, `92` exports, `R >= 4.4.0`, zero-note `R CMD check`, qualified on 71,567-plot `BECMaster`) providing concurrent SQLite WAL reads, community matrices, BEC clustering, `sf` GeoPackage export, `LMH25 (2023)` pedological validation, `climr` & Ministry `aSMR` modelling, dual edatopic grids, BEC diagnostics, guarded candidate `*_SU` write-back, VPro Account HTTPS gateway (`vpro_login()`) + PostgreSQL `BECMaster` sync/staging/snapshots (`r/R/cloud_*.R`, `D-18`), 6 scientist vignettes, and Quarto BEC guides.
+4. **Desktop Workstation, Read-Only Web & Cloud Sync Gateway Track — `app/` (`github.com/boostao/vpro/app`, `v2.1.0-preview` in `Boostao/vpro`):** Go 1.27+ + Wails `v3.1.0` + Svelte 5 desktop workstation (`12` cohesive domain services across a 4-layer `app/internal/*` DAG, streamlined 8-menu shell, Editable 4-Card Classic FS882 + Mensuration Card 4, VPro Account auth + optional BC Gov OIDC PKCE + central edit lock, **default-ON** `release_channel: stable` in `config.yml`) paired with headless `-tags vpro_headless` Map-First `vpro-web` (`306` allowlisted RO RPCs + `/api/becmaster/*` + `/api/auth/*`) and isolated `vpro-sync` (`/api/cloud/v1/*`, `D-18`).
 
 **Status Legend:**
 * `Implemented` — Production code & automated test suites shipped default-ON in `Boostao/vpro` (`app/` `v2.0.0` / `r/` `v2.0.0`).

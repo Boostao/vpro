@@ -26,9 +26,24 @@ export interface CloudConfigStatus {
     "configured": boolean;
 
     /**
-     * "env" | "becmaster.env" | "session" | "unconfigured"
+     * "vpro_account" | "env" | "becmaster.env" | "session" | "unconfigured"
      */
     "configSource": string;
+
+    /**
+     * "vpro_account" | "direct_pg"
+     */
+    "transportMode": string;
+
+    /**
+     * Active VPro Account HTTPS server URL when signed in
+     */
+    "serverUrl"?: string;
+
+    /**
+     * "viewer" | "contributor" | "custodian"
+     */
+    "vproAccountRole"?: string;
     "envFileDetected": boolean;
 
     /**

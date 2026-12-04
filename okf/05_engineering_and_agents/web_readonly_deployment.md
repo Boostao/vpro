@@ -2,12 +2,12 @@
 title: "Read-Only Web Server & Snapshot Deployment Runbook"
 status: active
 type: runbook
-verified_at: "2026-12-03"
+verified_at: "2026-12-04"
 ---
 
-# Read-Only Web Server & Snapshot Deployment Runbook (`vpro-web` & `vpro-snapshot`)
+# Read-Only Web Server, Cloud Sync Gateway & Snapshot Deployment Runbook (`vpro-web`, `vpro-sync` & `vpro-snapshot`)
 
-> **Navigation:** [Master Index](../index.md) | **Engineering & Agents:** [Desktop App Engineering](./desktop_app_engineering.md) · [R SDK Engineering](./r_sdk_engineering.md) · `Web Read-Only Deployment` | **Related:** [System Architecture](../02_present_state/system_architecture.md) · [Decisions & Gaps (`D-14` · `D-15` · `D-17`)](../04_evidence_and_sources/decisions_and_gaps.md)
+> **Navigation:** [Master Index](../index.md) | **Engineering & Agents:** [Desktop App Engineering](./desktop_app_engineering.md) · [R SDK Engineering](./r_sdk_engineering.md) · `Web Read-Only Deployment` | **Related:** [System Architecture](../02_present_state/system_architecture.md) · [Decisions & Gaps (`D-14` · `D-15` · `D-17` · `D-18`)](../04_evidence_and_sources/decisions_and_gaps.md)
 
 ---
 
@@ -29,6 +29,11 @@ flowchart TB
         TMP["tmpfs /tmp/vpro-exports (512 MiB, noexec, nosuid)<br/>Ephemeral Exports, Quarto Artifacts & Ref Read-Models"]
     end
 
+    subgraph Sync["vpro-sync Container (UID 10001:10001 · read_only rootfs · cap_drop ALL · 512 MiB)"]
+        SYNCAPI["Internal HTTP :8081 (/api/cloud/v1/* · /healthz · /readyz)<br/>Ed25519 Verify-Only + Live auth.users Role Check<br/>Split CONTRIB & CUSTODIAN PG Pools (Idle 503 if Unconfigured)"]
+        SYNCTMP["Disk-Backed Scratch Volume (/tmp/vpro-sync)<br/>Streaming VP08 Subset Pulls & Multipart Uploads"]
+    end
+
     subgraph HostRO["Droplet Read-Only Host Volumes (/srv/vpro/)"]
         SNAP["/srv/vpro/data/current -> releases/&lt;snapshotId&gt; (0555/0444)<br/>manifest.json + 5 Core Support DBs + VP08 Project DBs (DELETE mode, 0 Audit rows)"]
         TILES["/srv/vpro/pmtiles (:ro) or CDN Base URL"]
@@ -36,7 +41,9 @@ flowchart TB
     end
 
     User -->|"HTTPS / HTTP3"| Caddy
+    Caddy -->|"reverse_proxy /api/cloud/* -> :8081 (300s)"| SYNCAPI
     Caddy -->|"reverse_proxy :8080 (180s timeout)"| HTTP
+    SYNCAPI --> SYNCTMP
     HTTP --> POOL
     HTTP --> SEM
     SEM --> RSIDE
@@ -50,7 +57,8 @@ flowchart TB
 ```
 
 ### Key Hardening & Build Properties
-- **Headless Go Binaries (`-tags vpro_headless`):** Built in [`deploy/vpro-web/Dockerfile`](../../deploy/vpro-web/Dockerfile) with `CGO_ENABLED=1` (`go-sqlite3` only) and **zero** Wails v3, GTK/WebKit, or `accessreader` (`libmdb`) transitive dependencies (enforced by [`app/cmd/vpro-web/deps_headless_test.go`](../../app/cmd/vpro-web/deps_headless_test.go)). Both `/usr/local/bin/vpro-web` and `/usr/local/bin/vpro-snapshot` ship in the container image.
+- **Headless Go Binaries (`-tags vpro_headless`):** Built in [`deploy/vpro-web/Dockerfile`](../../deploy/vpro-web/Dockerfile) with `CGO_ENABLED=1` (`go-sqlite3` only) and **zero** Wails v3, GTK/WebKit, or `accessreader` (`libmdb`) transitive dependencies (enforced by [`app/cmd/vpro-web/deps_headless_test.go`](../../app/cmd/vpro-web/deps_headless_test.go)). `/usr/local/bin/vpro-web`, `/usr/local/bin/vpro-sync`, and `/usr/local/bin/vpro-snapshot` all ship in the container image.
+- **Isolated Cloud Sync Gateway Container (`vpro-sync`, `app/cmd/vpro-sync` + `app/internal/cloudgateway`, `D-18`):** Runs as a separate hardened container (`UID 10001:10001`, `read_only: true`, `cap_drop: [ALL]`, `mem_limit: 512m`, `cpus: 0.5`, port `:8081` behind Caddy `handle /api/cloud/*` with `flush_interval -1` and 300s timeouts). Holds **only** the `BECMaster` PostgreSQL gateway pools (`VPRO_CLOUD_PG_CONTRIB_DSN`, optional `VPRO_CLOUD_PG_CUSTODIAN_DSN`) plus read-only `auth.users` lookup (`VPRO_AUTH_RO_PG_DSN`) and verify-only Ed25519 public key (`VPRO_AUTH_PUBLIC_KEY` or `VPRO_AUTH_PUBLIC_KEY_URL` defaulting to `http://vpro-web:8080/api/auth/public-key`) — **never** `VPRO_AUTH_SIGNING_KEY`. Uses disk-backed volume `vpro_sync_tmp:/tmp/vpro-sync` so large `VP08` SQLite subset pulls and multipart uploads never consume container RAM. When `VPRO_CLOUD_PG_CONTRIB_DSN` is unset, `vpro-sync` runs in healthy idle mode (`/healthz` `200`, `/api/cloud/*` `503 service_unavailable`).
 - **Map-First `BECMaster` Explorer Endpoints (`app/cmd/vpro-web/becmaster_http.go` & `WebBECMasterExplorer.svelte`):**
   - `GET /api/becmaster/filter-options` — returns distinct BGC Zones/Subzones, Forest Regions, ProjectIDs, publication flags, quality tiers, and survey year bounds for the active snapshot.
   - `POST /api/becmaster/filter` — evaluates Region / Project / Bounding Box / All modes plus BGC, year, successional status, structural stage, publication, Site/Veg/Soil quality, and location accuracy filters, returning live selected plot counts and map markers.
@@ -174,7 +182,7 @@ All DigitalOcean, Cloudflare, Droplet bootstrap, GitHub Environment, and initial
 ### 3.3 Secrets Management Posture
 
 - **No DigitalOcean Droplet Secrets Manager:** DigitalOcean does not provide a standalone Droplet Secrets Manager service. Secrets are never baked into Git, container images, or Droplet user-data.
-- **Zero `BECMaster` PostgreSQL Credentials on `vpro-web`:** The public `vpro-web` container serves ecological plots strictly from pre-built, immutable SQLite snapshot bundles and holds **zero** `BECMaster` PostgreSQL write privileges. When optional VPro Account authentication is enabled (`D-17`), `VPRO_AUTH_PG_DSN` must use a least-privilege role scoped **exclusively** to the isolated PostgreSQL `auth` schema (`VPRO_AUTH_SIGNING_KEY` and Resend/SMTP credentials live only in the host-side `0600`/`0640` `.env` file, never in Git or container images, and are redacted from all logs/errors).
+- **Zero `BECMaster` PostgreSQL Credentials on `vpro-web` (Isolated in `vpro-sync`):** The public `vpro-web` container serves ecological plots strictly from pre-built, immutable SQLite snapshot bundles and holds **zero** `BECMaster` PostgreSQL privileges. When optional VPro Account authentication is enabled (`D-17`), `VPRO_AUTH_PG_DSN` on `vpro-web` uses a least-privilege role scoped **exclusively** to the `auth` schema. Cloud `BECMaster` PostgreSQL credentials (`VPRO_CLOUD_PG_CONTRIB_DSN`, `VPRO_CLOUD_PG_CUSTODIAN_DSN`) live **exclusively** in the isolated `vpro-sync` container (`D-18`), which conversely holds **zero** `VPRO_AUTH_SIGNING_KEY` and only read-only `auth.users` access (`VPRO_AUTH_RO_PG_DSN`). All secrets stay in the host-side `0600`/`0640` `.env` file, never in Git or container images, and are redacted from logs/errors.
 - **CI/CD Deployment Secrets in GitHub Environments (`dev` / `prod`):** `provision-all.sh` generates an ephemeral Ed25519 keypair in a temporary `0700` directory, authorizes only the public key on `deploy`, uploads the private key directly to GitHub Environment secret `DO_SSH_KEY` via stdin, and shreds/deletes the local private key on exit.
 - **Future Scheduled `BECMaster` Snapshot Extraction:** When automated PostgreSQL $\rightarrow$ `vpro-snapshot` builds are added later, store read-only PG extraction credentials either in a dedicated GitHub Actions Environment (for off-box runner builds) or in a root-only host file (`/etc/vpro/snapshot-pg.env`, `root:root`, `0600`, inside `/etc/vpro` `0700`) that is **never** bind-mounted into the `vpro-web` container.
 
@@ -260,6 +268,19 @@ When set on GitHub Environment `dev` or `prod`, [`web-deploy.yml`](../../.github
 | **`VPRO_AUTH_FROM_EMAIL`** | **Variable** *(or Secret)* | Sender address (e.g., `VPro Accounts <noreply@boostao.ca>`) |
 | **`VPRO_AUTH_SMTP_HOST` / `VPRO_AUTH_SMTP_PORT` / `VPRO_AUTH_SMTP_USER`** | **Variable** *(or Secret)* | Optional SMTP relay host, port (`587`/`465`), and username |
 | **`VPRO_AUTH_ALLOW_INSECURE_PG_TLS`** | **Variable** *(dev only)* | Dev-only opt-in; intentionally never synced by `deploy-prod` |
+
+**Optional Isolated Cloud Sync Gateway (`vpro-sync`, `/api/cloud/v1/*`) Secrets & Variables:**
+
+Synced alongside `VPRO_AUTH_*` via [`deploy/vpro-web/sync-auth-env.sh`](../../deploy/vpro-web/sync-auth-env.sh) (leave `VPRO_CLOUD_PG_CONTRIB_DSN` empty to run `vpro-sync` in healthy idle mode):
+
+| Name | Kind | Notes |
+|---|---|---|
+| **`VPRO_CLOUD_PG_CONTRIB_DSN`** | **Secret** | Least-privilege PostgreSQL URI for viewer/contributor reads, `download_log`, and `staging` submissions (`sslmode=require` on remote hosts; never passed to `vpro-web`) |
+| **`VPRO_CLOUD_PG_CUSTODIAN_DSN`** | **Secret** | Optional elevated PostgreSQL URI used **only** after live `auth.users` confirms `role == "custodian"` & `!disabled` (merge, reject, standards publish, snapshot publish) |
+| **`VPRO_AUTH_RO_PG_DSN`** | **Secret** | Optional read-only PostgreSQL URI scoped to `SELECT` on `auth.users` (falls back to `VPRO_AUTH_PG_DSN` in Compose) |
+| **`VPRO_AUTH_PUBLIC_KEY` / `VPRO_AUTH_PUBLIC_KEY_URL`** | **Variable** | Optional pinned base64 Ed25519 public key or URL (Compose defaults to `http://vpro-web:8080/api/auth/public-key`; `vpro-sync` never receives `VPRO_AUTH_SIGNING_KEY`) |
+| **`VPRO_CLOUD_ALLOW_INSECURE_PG_TLS`** | **Variable** *(dev only)* | Dev-only opt-in to relax remote `BECMaster` PG TLS checks; never synced in `prod` |
+| **`VPRO_SYNC_MEM_LIMIT` / `VPRO_SYNC_CPUS` / `VPRO_SYNC_GOMEMLIMIT`** | **Variable** | Container resource bounds (defaults `512m` / `0.5` / `384MiB`; large files stream via disk volume `vpro_sync_tmp:/tmp/vpro-sync`) |
 
 Update auth secrets/variables on an existing environment at any time via:
 ```bash
