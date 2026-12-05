@@ -108,7 +108,7 @@ vpro_infra_log "Verifying local snapshot bundle '${BUNDLE_DIR}' via ${VPRO_SNAPS
 
 SNAPSHOT_ID="$(jq -er '.snapshotId' "${BUNDLE_DIR}/manifest.json")" \
   || vpro_infra_die "could not read snapshotId from ${BUNDLE_DIR}/manifest.json"
-if ! printf '%s' "${SNAPSHOT_ID}" | grep -Eq '^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$'; then
+if [[ ! "${SNAPSHOT_ID}" =~ ^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$ ]]; then
   vpro_infra_die "invalid snapshotId '${SNAPSHOT_ID}'"
 fi
 
@@ -122,6 +122,7 @@ REMOTE="${DEPLOY_USER}@${HOST}"
 
 vpro_infra_log "Checking whether vpro-web container is running on ${REMOTE}..."
 VPRO_RUNNING="false"
+# shellcheck disable=SC2029
 if ssh "${SSH_OPTS[@]}" "${REMOTE}" \
   bash -s -- "${DEPLOY_DIR}" <<'CHECK_RUNNING'
 set -euo pipefail
@@ -134,30 +135,44 @@ then
   VPRO_RUNNING="true"
 fi
 
-LOCAL_TARBALL="$(mktemp /tmp/vpro-seed-XXXXXX.tar.gz)"
-cleanup_local() {
-  rm -f "${LOCAL_TARBALL}" || true
+TMP_BASE="${TMPDIR:-/tmp}"
+LOCAL_TMP_DIR="$(mktemp -d "${TMP_BASE%/}/vpro-seed.XXXXXX")"
+LOCAL_TARBALL="${LOCAL_TMP_DIR}/snapshot.tar.gz"
+REMOTE_TMP_DIR=""
+cleanup_staging() {
+  if [ -n "${LOCAL_TMP_DIR:-}" ] && [ -d "${LOCAL_TMP_DIR}" ]; then
+    rm -rf "${LOCAL_TMP_DIR}" || true
+  fi
+  if [ -n "${REMOTE_TMP_DIR:-}" ]; then
+    # shellcheck disable=SC2029
+    ssh "${SSH_OPTS[@]}" "${REMOTE}" bash -s -- "${REMOTE_TMP_DIR}" >/dev/null 2>&1 <<'REMOTE_CLEANUP' || true
+rm -rf -- "$1"
+REMOTE_CLEANUP
+  fi
 }
-trap cleanup_local EXIT
+trap cleanup_staging EXIT
 
 vpro_infra_log "Packaging verified snapshot '${SNAPSHOT_ID}'..."
 tar -C "${BUNDLE_DIR}" -czf "${LOCAL_TARBALL}" .
 
-REMOTE_TARBALL="/tmp/vpro-seed-${SNAPSHOT_ID}-$$.tar.gz"
+REMOTE_TMP_DIR="$(ssh "${SSH_OPTS[@]}" "${REMOTE}" "mktemp -d /tmp/vpro-seed.XXXXXX")"
+REMOTE_TARBALL="${REMOTE_TMP_DIR}/snapshot.tar.gz"
 vpro_infra_log "Uploading snapshot archive to ${REMOTE}:${REMOTE_TARBALL}..."
 scp "${SSH_OPTS[@]}" "${LOCAL_TARBALL}" "${REMOTE}:${REMOTE_TARBALL}"
 
 if [ "${VPRO_RUNNING}" = "true" ]; then
   vpro_infra_log "vpro-web is running on ${HOST}; activating verified snapshot '${SNAPSHOT_ID}' via sync-snapshot.sh..."
+  # shellcheck disable=SC2029
   ssh "${SSH_OPTS[@]}" "${REMOTE}" \
-    bash -s -- "${REMOTE_TARBALL}" "${DEPLOY_DIR}" "${DATA_ROOT}" <<'REMOTE_LIVE_SYNC'
+    bash -s -- "${REMOTE_TMP_DIR}" "${REMOTE_TARBALL}" "${DEPLOY_DIR}" "${DATA_ROOT}" <<'REMOTE_LIVE_SYNC'
 set -euo pipefail
-REMOTE_TARBALL="$1"
-DEPLOY_DIR="$2"
-DATA_ROOT="$3"
+REMOTE_TMP_DIR="$1"
+REMOTE_TARBALL="$2"
+DEPLOY_DIR="$3"
+DATA_ROOT="$4"
 
 cleanup() {
-  rm -f "${REMOTE_TARBALL}" || true
+  rm -rf -- "${REMOTE_TMP_DIR}" || true
 }
 trap cleanup EXIT
 
@@ -165,27 +180,30 @@ trap cleanup EXIT
   --compose-dir "${DEPLOY_DIR}" \
   --data-root "${DATA_ROOT}"
 REMOTE_LIVE_SYNC
+  REMOTE_TMP_DIR=""
   vpro_infra_log "Live snapshot reload complete for '${SNAPSHOT_ID}' on ${HOST}."
 else
   vpro_infra_log "vpro-web is not running yet on ${HOST}; cold-seeding verified snapshot '${SNAPSHOT_ID}' into ${DATA_ROOT}..."
+  # shellcheck disable=SC2029
   ssh "${SSH_OPTS[@]}" "${REMOTE}" \
-    bash -s -- "${REMOTE_TARBALL}" "${DATA_ROOT}" "${SNAPSHOT_ID}" <<'REMOTE_COLD_SEED'
+    bash -s -- "${REMOTE_TMP_DIR}" "${REMOTE_TARBALL}" "${DATA_ROOT}" "${SNAPSHOT_ID}" <<'REMOTE_COLD_SEED'
 set -euo pipefail
-REMOTE_TARBALL="$1"
-DATA_ROOT="$2"
-SNAPSHOT_ID="$3"
+REMOTE_TMP_DIR="$1"
+REMOTE_TARBALL="$2"
+DATA_ROOT="$3"
+SNAPSHOT_ID="$4"
 RELEASES_DIR="${DATA_ROOT}/releases"
 CURRENT_LINK="${DATA_ROOT}/current"
 TARGET_DIR="${RELEASES_DIR}/${SNAPSHOT_ID}"
 
 mkdir -p "${RELEASES_DIR}"
 STAGE_DIR="$(mktemp -d "${RELEASES_DIR}/.seed-${SNAPSHOT_ID}-XXXXXX")"
-TMP_LINK=""
+TMP_LINK_DIR=""
 
 cleanup() {
-  rm -f "${REMOTE_TARBALL}" || true
-  if [ -n "${TMP_LINK}" ] && [ -L "${TMP_LINK}" ]; then
-    rm -f "${TMP_LINK}" || true
+  rm -rf -- "${REMOTE_TMP_DIR}" || true
+  if [ -n "${TMP_LINK_DIR}" ] && [ -d "${TMP_LINK_DIR}" ]; then
+    rm -rf "${TMP_LINK_DIR}" || true
   fi
   if [ -n "${STAGE_DIR}" ] && [ -d "${STAGE_DIR}" ]; then
     chmod -R u+w "${STAGE_DIR}" 2>/dev/null || true
@@ -194,7 +212,7 @@ cleanup() {
 }
 trap cleanup EXIT
 
-tar -xzf "${REMOTE_TARBALL}" -C "${STAGE_DIR}"
+tar --no-same-owner --no-same-permissions -xzf "${REMOTE_TARBALL}" -C "${STAGE_DIR}"
 [ -f "${STAGE_DIR}/manifest.json" ] || { echo "ERROR: extracted bundle missing manifest.json" >&2; exit 1; }
 
 find "${STAGE_DIR}" -type f -exec chmod 0444 {} +
@@ -208,13 +226,14 @@ fi
 mv "${STAGE_DIR}" "${TARGET_DIR}"
 STAGE_DIR=""
 
-TMP_LINK="${DATA_ROOT}/.current.seed.$$"
-rm -f "${TMP_LINK}"
-ln -s "releases/${SNAPSHOT_ID}" "${TMP_LINK}"
-mv -Tf "${TMP_LINK}" "${CURRENT_LINK}"
-TMP_LINK=""
+TMP_LINK_DIR="$(mktemp -d "${DATA_ROOT}/.current.seed.XXXXXX")"
+ln -s "releases/${SNAPSHOT_ID}" "${TMP_LINK_DIR}/current"
+mv -Tf "${TMP_LINK_DIR}/current" "${CURRENT_LINK}"
+rmdir "${TMP_LINK_DIR}"
+TMP_LINK_DIR=""
 
 echo "Cold-seeded ${CURRENT_LINK} -> releases/${SNAPSHOT_ID} (0444/0555)."
 REMOTE_COLD_SEED
+  REMOTE_TMP_DIR=""
   vpro_infra_log "Cold-start snapshot '${SNAPSHOT_ID}' seeded at ${DATA_ROOT}/current on ${HOST}."
 fi

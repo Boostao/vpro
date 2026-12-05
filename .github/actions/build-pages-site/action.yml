@@ -1,0 +1,111 @@
+name: Build Unified GitHub Pages Site
+description: >-
+  Set up toolchains (Python 3.13, uv, Node 24, R + pkgdown dependencies),
+  optionally hydrate release/dev manifests and R metadata, build the BC Gov
+  portal (/), pkgdown docs (/r/), and Blueprint OKF viewer (/blueprint/) into
+  site/dist, and verify all unified output assets and bidirectional links.
+
+inputs:
+  sync-release-manifest:
+    description: 'Run scripts/release.py sync-release-manifest before building'
+    required: false
+    default: 'false'
+  sync-dev-manifest:
+    description: 'Run scripts/release.py sync-dev-manifest --keep 5 before building'
+    required: false
+    default: 'false'
+  release-manifest-path:
+    description: 'Optional pre-built release-manifest.json path to copy into site/release-manifest.json'
+    required: false
+    default: ''
+  r-metadata-scope:
+    description: 'Optional release scope (full or r-only) for scripts/release.py metadata --target r'
+    required: false
+    default: ''
+
+runs:
+  using: 'composite'
+  steps:
+    - name: Guard against throttled EC2 Ubuntu APT mirrors
+      uses: ./.github/actions/fix-ubuntu-mirror
+
+    - name: Setup Python 3.13
+      uses: actions/setup-python@v7
+      with:
+        python-version: '3.13'
+
+    - name: Setup uv (Boostao Blueprint OKF viewer)
+      uses: astral-sh/setup-uv@v7
+      with:
+        enable-cache: false
+
+    - name: Setup Node.js 24
+      uses: actions/setup-node@v7
+      with:
+        node-version: '24'
+
+    - name: Setup R
+      uses: r-lib/actions/setup-r@v2
+      with:
+        r-version: 'release'
+        use-public-rspm: true
+
+    - name: Install R package and pkgdown dependencies
+      uses: r-lib/actions/setup-r-dependencies@v2
+      with:
+        working-directory: r
+        cache-version: pkgdown-v2
+        dependencies: '"hard"'
+        install-quarto: false
+        extra-packages: any::pkgdown, any::rmarkdown, any::knitr, any::ggplot2, any::vegan, any::cluster, any::vegclust, any::indicspecies, local::.
+
+    - name: Prepare release, dev, and R metadata manifests
+      if: >-
+        inputs.release-manifest-path != '' ||
+        inputs.sync-release-manifest == 'true' ||
+        inputs.sync-dev-manifest == 'true' ||
+        inputs.r-metadata-scope != ''
+      shell: bash
+      env:
+        RELEASE_MANIFEST_PATH: ${{ inputs.release-manifest-path }}
+        SYNC_RELEASE_MANIFEST: ${{ inputs.sync-release-manifest }}
+        SYNC_DEV_MANIFEST: ${{ inputs.sync-dev-manifest }}
+        R_METADATA_SCOPE: ${{ inputs.r-metadata-scope }}
+      run: |
+        set -euo pipefail
+        if [ -n "${RELEASE_MANIFEST_PATH}" ]; then
+          cp "${RELEASE_MANIFEST_PATH}" site/release-manifest.json
+        elif [ "${SYNC_RELEASE_MANIFEST}" = "true" ]; then
+          python3 scripts/release.py sync-release-manifest --base-manifest site/release-manifest.json --output site/release-manifest.json
+        fi
+        if [ -n "${R_METADATA_SCOPE}" ]; then
+          python3 scripts/release.py metadata --target r --scope "${R_METADATA_SCOPE}"
+        fi
+        if [ "${SYNC_DEV_MANIFEST}" = "true" ]; then
+          python3 scripts/release.py sync-dev-manifest --output site/dev-manifest.json --keep 5
+        fi
+
+    - name: Build root portal, pkgdown /r/, and Blueprint /blueprint/ sites
+      shell: bash
+      run: |
+        set -euo pipefail
+        node scripts/build-docs-src.mjs
+        node site/build.mjs
+        (cd r && Rscript -e "pkgdown::build_site()")
+        uvx --from git+https://github.com/Boostao/blueprint blueprint viewer . --output site/dist/blueprint
+
+    - name: Verify unified output assets and bidirectional navigation
+      shell: bash
+      run: |
+        set -euo pipefail
+        test -s site/dist/index.html
+        test -s site/dist/dev/index.html
+        test -s site/dist/dev-manifest.json
+        test -s site/dist/r-logo.svg
+        test -s site/dist/r/index.html
+        test -s site/dist/r/logo.svg
+        test -s site/dist/r/favicon.ico
+        test -s site/dist/blueprint/index.html
+        grep -q 'href="./dev/"' site/dist/index.html
+        grep -q 'href="./r/"' site/dist/index.html
+        grep -q 'VPro Desktop &amp; Downloads' site/dist/r/index.html

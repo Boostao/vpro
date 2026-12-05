@@ -103,7 +103,7 @@ esac
 ENV_FILE="${COMPOSE_DIR}/.env"
 COMPOSE_DATA_ROOT=""
 if [ -f "${ENV_FILE}" ]; then
-  while IFS='=' read -r raw_key raw_val; do
+  while IFS='=' read -r raw_key raw_val || [ -n "${raw_key}" ]; do
     key="$(printf '%s' "${raw_key}" | tr -d '[:space:]')"
     case "${key}" in
       ''|'#'*) continue ;;
@@ -136,11 +136,11 @@ CURRENT_LINK="${DATA_ROOT}/current"
 mkdir -p "${RELEASES_DIR}"
 
 STAGING_DIR="$(mktemp -d "${RELEASES_DIR}/.staging-XXXXXX")"
-TMP_LINK=""
+TMP_LINK_DIR=""
 
 cleanup() {
-  if [ -n "${TMP_LINK}" ] && [ -L "${TMP_LINK}" ]; then
-    rm -f "${TMP_LINK}" || true
+  if [ -n "${TMP_LINK_DIR}" ] && [ -d "${TMP_LINK_DIR}" ]; then
+    rm -rf "${TMP_LINK_DIR}" || true
   fi
   if [ -n "${STAGING_DIR}" ] && [ -d "${STAGING_DIR}" ]; then
     chmod -R u+w "${STAGING_DIR}" 2>/dev/null || true
@@ -182,10 +182,12 @@ elif [ -f "${SOURCE_PATH}" ]; then
   case "${SOURCE_PATH}" in
     *.tar.gz|*.tgz)
       tar_list_flags=(-tzf)
+      tar_verbose_flags=(-tvzf)
       tar_extract_flags=(-xzf)
       ;;
     *.tar)
       tar_list_flags=(-tf)
+      tar_verbose_flags=(-tvf)
       tar_extract_flags=(-xf)
       ;;
     *)
@@ -193,11 +195,16 @@ elif [ -f "${SOURCE_PATH}" ]; then
       ;;
   esac
 
-  # Reject archives with absolute paths or '..' path traversal components before extraction
-  if tar "${tar_list_flags[@]}" "${SOURCE_PATH}" | grep -Eq '(^/|(^|/)\.\.(/|$))'; then
+  # Reject archives with absolute paths, '..' traversal components, or non-regular/non-dir entries (symlinks, hardlinks, special files)
+  tar_entries="$(tar "${tar_list_flags[@]}" "${SOURCE_PATH}")"
+  if [ -n "${tar_entries}" ] && grep -Eq '(^/|(^|/)\.\.(/|$))' <<< "${tar_entries}"; then
     die "archive contains unsafe absolute or parent-traversal path entries: ${SOURCE_PATH}"
   fi
-  tar "${tar_extract_flags[@]}" "${SOURCE_PATH}" -C "${EXTRACT_DIR}"
+  tar_verbose="$(tar "${tar_verbose_flags[@]}" "${SOURCE_PATH}")"
+  if [ -n "${tar_verbose}" ] && grep -Eq '^[^d-]' <<< "${tar_verbose}"; then
+    die "archive contains unsafe symlink, hardlink, or special file entries: ${SOURCE_PATH}"
+  fi
+  tar --no-same-owner --no-same-permissions "${tar_extract_flags[@]}" "${SOURCE_PATH}" -C "${EXTRACT_DIR}"
 
   if [ -f "${EXTRACT_DIR}/manifest.json" ]; then
     rmdir "${BUNDLE_STAGE}"
@@ -223,7 +230,7 @@ if [ -z "${SNAPSHOT_ID}" ]; then
   SNAPSHOT_ID="$(extract_manifest_snapshot_id "${MANIFEST_PATH}")" || die "could not read snapshotId from manifest.json"
 fi
 
-if ! printf '%s' "${SNAPSHOT_ID}" | grep -Eq '^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$'; then
+if [[ ! "${SNAPSHOT_ID}" =~ ^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$ ]]; then
   die "invalid snapshotId '${SNAPSHOT_ID}' (must match ^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$)"
 fi
 
@@ -262,7 +269,9 @@ COMPOSE_CMD=(docker compose --project-directory "${COMPOSE_DIR}" -f "${COMPOSE_D
 CONTAINER_BUNDLE_PATH="/srv/vpro/data/releases/${SNAPSHOT_ID}"
 
 vpro_web_running() {
-  "${COMPOSE_CMD[@]}" ps --status running --services 2>/dev/null | grep -qx 'vpro-web'
+  local running_services
+  running_services="$("${COMPOSE_CMD[@]}" ps --status running --services 2>/dev/null)" || return 1
+  grep -qx 'vpro-web' <<< "${running_services}"
 }
 
 log "Verifying snapshot bundle '${SNAPSHOT_ID}' with vpro-snapshot verify..."
@@ -291,11 +300,11 @@ fi
 # Atomically flip /srv/vpro/data/current -> releases/<snapshotId> (relative symlink works on host + container)
 flip_symlink() {
   local rel_target="$1"
-  TMP_LINK="${DATA_ROOT}/.current.next.$$"
-  rm -f "${TMP_LINK}"
-  ln -s "${rel_target}" "${TMP_LINK}"
-  mv -Tf "${TMP_LINK}" "${CURRENT_LINK}"
-  TMP_LINK=""
+  TMP_LINK_DIR="$(mktemp -d "${DATA_ROOT}/.current.next.XXXXXX")"
+  ln -s "${rel_target}" "${TMP_LINK_DIR}/current"
+  mv -Tf "${TMP_LINK_DIR}/current" "${CURRENT_LINK}"
+  rmdir "${TMP_LINK_DIR}"
+  TMP_LINK_DIR=""
 }
 
 check_readyz() {
@@ -318,7 +327,7 @@ if vpro_web_running; then
   if curl -fsS --max-time 30 -X POST "http://127.0.0.1:${INTERNAL_PORT}/internal/reload"; then
     printf '\n'
     # Poll /readyz briefly to confirm the reloaded pool is serving cleanly
-    for _attempt in 1 2 3 4 5 6 7 8 9 10; do
+    for _ in 1 2 3 4 5 6 7 8 9 10; do
       if check_readyz; then
         reload_ok=1
         break
@@ -343,12 +352,43 @@ else
 fi
 
 # Prune releases older than the last ${KEEP_RELEASES} while always retaining the active release
+list_release_dirs_by_mtime() {
+  local dir="$1"
+  if command -v python3 >/dev/null 2>&1; then
+    python3 - "${dir}" <<'PY'
+import os, sys
+
+root = sys.argv[1]
+entries = []
+for entry in os.scandir(root):
+    if entry.name.startswith("."):
+        continue
+    if entry.is_dir(follow_symlinks=False):
+        entries.append((entry.stat(follow_symlinks=False).st_mtime, entry.name))
+entries.sort(key=lambda item: item[0], reverse=True)
+for _, name in entries:
+    print(name)
+PY
+    return
+  fi
+  local p mtime
+  for p in "${dir}"/*; do
+    if [ ! -d "${p}" ] || [ -L "${p}" ]; then
+      continue
+    fi
+    if mtime="$(stat -c '%Y' "${p}" 2>/dev/null)"; then
+      :
+    elif mtime="$(stat -f '%m' "${p}" 2>/dev/null)"; then
+      :
+    else
+      mtime=0
+    fi
+    printf '%s\t%s\n' "${mtime}" "$(basename "${p}")"
+  done | sort -rn -k1,1 | cut -f2-
+}
+
 CURRENT_ACTIVE_NAME="$(basename "$(readlink "${CURRENT_LINK}")")"
-mapfile -t release_dirs < <(
-  find "${RELEASES_DIR}" -mindepth 1 -maxdepth 1 -type d ! -name '.*' -printf '%T@ %f\n' \
-    | sort -rn \
-    | awk '{print $2}'
-)
+mapfile -t release_dirs < <(list_release_dirs_by_mtime "${RELEASES_DIR}")
 
 kept=0
 for rel_name in "${release_dirs[@]}"; do

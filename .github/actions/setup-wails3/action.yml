@@ -1,0 +1,38 @@
+name: Setup Wails v3 CLI
+description: >-
+  Restore cached Wails v3 CLI binary (or install the lockstep-pinned version
+  with CGO_ENABLED=0) and add GOPATH/bin to GITHUB_PATH.
+
+runs:
+  using: 'composite'
+  steps:
+    - name: Detect active Go toolchain version
+      id: go-ver
+      shell: bash
+      run: |
+        set -euo pipefail
+        go_ver="$(go env GOVERSION | tr -d '\r\n')"
+        echo "version=${go_ver}" >> "$GITHUB_OUTPUT"
+
+    - name: Cache Wails v3 CLI
+      id: cache-wails3
+      uses: actions/cache@v6
+      with:
+        path: ${{ runner.os == 'Windows' && '~/go/bin/wails3.exe' || '~/go/bin/wails3' }}
+        key: wails3-v3.1.0-${{ runner.os }}-${{ runner.arch }}-${{ steps.go-ver.outputs.version }}
+
+    - name: Install Wails v3 CLI
+      env:
+        CGO_ENABLED: '0'
+      shell: bash
+      run: |
+        set -euo pipefail
+        gopath_bin="$(go env GOPATH)/bin"
+        bin_name="wails3"
+        if [ "${RUNNER_OS:-}" = "Windows" ]; then
+          bin_name="wails3.exe"
+        fi
+        if [ "${{ steps.cache-wails3.outputs.cache-hit }}" != "true" ] || [ ! -x "${gopath_bin}/${bin_name}" ]; then
+          go install github.com/wailsapp/wails/v3/cmd/wails3@v3.1.0
+        fi
+        echo "${gopath_bin}" >> "$GITHUB_PATH"

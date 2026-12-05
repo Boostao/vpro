@@ -72,6 +72,43 @@ class DepLockstepTests(unittest.TestCase):
             errs = MOD.check_lockstep(root)
             self.assertTrue(any("Workflow go-version mismatch" in e for e in errs), errs)
 
+    def test_detects_composite_action_wails_and_go_pin_drift(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = make_fixture_repo(Path(td))
+            action_dir = root / ".github" / "actions" / "setup-wails3"
+            action_dir.mkdir(parents=True)
+            action_yml = action_dir / "action.yml"
+            action_yml.write_text(
+                "name: Setup Wails\nruns:\n  using: composite\n  steps:\n"
+                "    - uses: actions/setup-go@v7\n      with:\n        go-version: '1.26.9'\n"
+                "    - shell: bash\n      run: go install github.com/wailsapp/wails/v3/cmd/wails3@v3.0.1\n",
+                encoding="utf-8",
+            )
+            errs = MOD.check_lockstep(root)
+            self.assertTrue(
+                any(
+                    "Workflow wails3 CLI mismatch at .github/actions/setup-wails3/action.yml:" in e
+                    for e in errs
+                ),
+                errs,
+            )
+            self.assertTrue(
+                any(
+                    "Workflow go-version mismatch at .github/actions/setup-wails3/action.yml:" in e
+                    for e in errs
+                ),
+                errs,
+            )
+
+            # Updating the composite action pins to match go.mod clears all violations.
+            action_yml.write_text(
+                "name: Setup Wails\nruns:\n  using: composite\n  steps:\n"
+                "    - uses: actions/setup-go@v7\n      with:\n        go-version: '1.27.4'\n"
+                "    - shell: bash\n      run: go install github.com/wailsapp/wails/v3/cmd/wails3@v3.1.0\n",
+                encoding="utf-8",
+            )
+            self.assertEqual(MOD.check_lockstep(root), [])
+
     def test_detects_deckgl_minor_drift(self):
         with tempfile.TemporaryDirectory() as td:
             root = make_fixture_repo(Path(td), deck_layers="^9.5.0")

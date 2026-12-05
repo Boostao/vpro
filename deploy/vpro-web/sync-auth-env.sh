@@ -44,7 +44,8 @@ is_allowed_key() {
     VPRO_CLOUD_PG_CUSTODIAN_DSN|\
     VPRO_CLOUD_ALLOW_INSECURE_PG_TLS|\
     VPRO_SYNC_MEM_LIMIT|\
-    VPRO_SYNC_CPUS)
+    VPRO_SYNC_CPUS|\
+    VPRO_SYNC_GOMEMLIMIT)
       return 0
       ;;
     *)
@@ -75,7 +76,8 @@ decode_base64_value() {
 
 format_compose_env_value() {
   local val="$1"
-  if [[ "${val}" != *"'"* && "${val}" != *'\' ]]; then
+  local bs="\\"
+  if [[ "${val}" != *"'"* && "${val}" != *"${bs}" ]]; then
     printf "'%s'" "${val}"
   else
     local esc="${val//\\/\\\\}"

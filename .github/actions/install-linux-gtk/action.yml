@@ -1,0 +1,27 @@
+name: Install Linux GTK4 & WebKitGTK 6.0 Build Dependencies
+description: >-
+  Install GTK4, WebKitGTK 6.0, X11, pkg-config, and build-essential headers on
+  Ubuntu 24.04 runners, with optional extra apt packages.
+
+inputs:
+  extra-packages:
+    description: 'Space-separated extra apt packages to install (e.g. packaging tools)'
+    required: false
+    default: ''
+
+runs:
+  using: 'composite'
+  steps:
+    - name: Install GTK4, WebKitGTK 6.0, and requested apt packages
+      shell: bash
+      env:
+        EXTRA_PACKAGES: ${{ inputs.extra-packages }}
+      run: |
+        set -euo pipefail
+        apt_pkgs=(libgtk-4-dev libwebkitgtk-6.0-dev libx11-dev pkg-config build-essential)
+        if [ -n "${EXTRA_PACKAGES}" ]; then
+          read -r -a extra_arr <<< "${EXTRA_PACKAGES}"
+          apt_pkgs+=("${extra_arr[@]}")
+        fi
+        sudo apt-get update
+        sudo apt-get install -y --no-install-recommends "${apt_pkgs[@]}"

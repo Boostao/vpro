@@ -34,11 +34,7 @@ jobs:
           cache-dependency-path: app/frontend/package-lock.json
       - name: Verify Go, Wails v3, WebGPU, and workflow dependency lockstep
         run: python3 scripts/check-dep-lockstep.py
-      - name: Install GTK4 & WebKitGTK headers for CGO govulncheck
-        run: |
-          set -euo pipefail
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends libgtk-4-dev libwebkitgtk-6.0-dev libx11-dev pkg-config build-essential
+      - uses: ./.github/actions/install-linux-gtk
       - name: Run govulncheck on Desktop Go backend
         working-directory: app
         env:
