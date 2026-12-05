@@ -242,7 +242,7 @@ func SearchBECUnitPicker(
 				if qErr != nil {
 					continue
 				}
-				done := func() bool {
+				done, rowsErr := func() (bool, error) {
 					defer rows.Close()
 					for rows.Next() {
 						var code, lname, sci string
@@ -282,11 +282,14 @@ func SearchBECUnitPicker(
 							MaskValid:      BECUnitMaskValid(code),
 						})
 						if len(choices)+len(found) >= limit {
-							return true
+							return true, nil
 						}
 					}
-					return false
+					return false, rows.Err()
 				}()
+				if rowsErr != nil {
+					return nil, rowsErr
+				}
 				if done {
 					_ = tx.Commit()
 					return found, nil

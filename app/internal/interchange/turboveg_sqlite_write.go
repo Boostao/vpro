@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -84,12 +85,20 @@ func writeTurboVeg3SQLite(ctx context.Context, destinationPath string, ds tvData
 	}
 	published = true
 
-	rawBytes, err := os.ReadFile(absDest)
+	f, err := os.Open(absDest)
 	if err != nil {
 		return "", "", err
 	}
-	sum := sha256.Sum256(rawBytes)
-	return absDest, hex.EncodeToString(sum[:]), nil
+	h := sha256.New()
+	_, copyErr := io.Copy(h, f)
+	closeErr := f.Close()
+	if copyErr != nil {
+		return "", "", copyErr
+	}
+	if closeErr != nil {
+		return "", "", closeErr
+	}
+	return absDest, hex.EncodeToString(h.Sum(nil)), nil
 }
 
 func buildTV3SQLiteTx(ctx context.Context, tx *sql.Tx, ds tvDataset) error {
@@ -665,5 +674,5 @@ func verifyTV3ForeignKeys(ctx context.Context, tx *sql.Tx) error {
 	if hasViolation {
 		return errors.New("exported Turboveg 3 SQLite database failed PRAGMA foreign_key_check")
 	}
-	return nil
+	return fkRows.Err()
 }

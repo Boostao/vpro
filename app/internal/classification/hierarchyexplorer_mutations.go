@@ -588,7 +588,7 @@ func DeleteHierarchyNode(ctx context.Context, contexts *vprocore.ContextService,
 							toDelete = append(toDelete, cid)
 						}
 					}
-					return nil
+					return rows.Err()
 				}(); scanErr != nil {
 					return nil, nil, scanErr
 				}

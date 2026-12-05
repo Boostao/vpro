@@ -331,7 +331,11 @@ func discoverBECMasterPublications(ctx context.Context, tx *sql.Tx, project stri
 			tableNames = append(tableNames, name)
 		}
 	}
+	rowsErr := rows.Err()
 	_ = rows.Close()
+	if rowsErr != nil {
+		return idx
+	}
 
 	// Find candidate publication / publication-link tables (gracefully optional).
 	var linkTables []string
@@ -362,6 +366,9 @@ func discoverBECMasterPublications(ctx context.Context, tx *sql.Tx, project stri
 			if sErr := pRows.Scan(&cid, &name, &ctype, &notNull, &dflt, &pk); sErr == nil {
 				colMap[strings.ToLower(name)] = name
 			}
+		}
+		if pRows.Err() != nil {
+			return map[string]string{}
 		}
 		return colMap
 	}
@@ -448,6 +455,9 @@ func discoverBECMasterPublications(ctx context.Context, tx *sql.Tx, project stri
 				idx.allPubProj[uProj] = true
 			}
 		}
+		if qRows.Err() != nil {
+			return
+		}
 	}
 
 	for _, tbl := range pubCatalogTables {
@@ -517,6 +527,9 @@ func queryVListsOptions(ctx context.Context, tx *sql.Tx, listName string, maxLen
 		}
 		out = append(out, BECMasterCodedOption{Code: item, Label: label})
 	}
+	if rows.Err() != nil {
+		return nil
+	}
 	return out
 }
 
@@ -539,7 +552,7 @@ func queryScopedBECMasterPlotRows(ctx context.Context, tx *sql.Tx, owner *vproco
 		COALESCE(CAST("SoilPlotQuality" AS TEXT), ''),
 		COALESCE(CAST("BECSiteUnit" AS TEXT), '')
 	FROM `+qAdmin+` WHERE typeof("Plot")='text'`); aErr == nil {
-		func() {
+		if err := func() error {
 			defer aRows.Close()
 			for aRows.Next() {
 				var plot string
@@ -550,7 +563,10 @@ func queryScopedBECMasterPlotRows(ctx context.Context, tx *sql.Tx, owner *vproco
 					}
 				}
 			}
-		}()
+			return aRows.Err()
+		}(); err != nil {
+			return nil, err
+		}
 	}
 
 	hasActiveSU := owner.Selection.SU != "" && owner.Selection.SU != "None"
@@ -710,7 +726,7 @@ func GetBECMasterFilterOptions(ctx context.Context, contexts *vprocore.ContextSe
 		projMap := make(map[string]*BECMasterProjectOption) // upper(ProjectID) -> option
 		qMeta := `"project".` + vprocore.QuoteHeaderIdentifier(owner.Selection.Project+"_Metadata")
 		if mRows, mErr := tx.QueryContext(ctx, `SELECT COALESCE(CAST("ProjectID" AS TEXT), ''), COALESCE(CAST("ProjectTitle" AS TEXT), '') FROM `+qMeta); mErr == nil {
-			func() {
+			if err := func() error {
 				defer mRows.Close()
 				for mRows.Next() {
 					var pid, title string
@@ -729,7 +745,10 @@ func GetBECMasterFilterOptions(ctx context.Context, contexts *vprocore.ContextSe
 						}
 					}
 				}
-			}()
+				return mRows.Err()
+			}(); err != nil {
+				return nil, err
+			}
 		}
 
 		zoneSet := make(map[string]struct{})

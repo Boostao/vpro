@@ -104,9 +104,15 @@ func (db *DB) NativeColumns(table string) ([]NativeColumnObservation, error) {
 		}
 		return nil, errors.New("incomplete Access native column schema")
 	}
+	if definition.columns == nil || definition.columns.len < C.guint(definition.num_cols) {
+		return nil, errors.New("incomplete Access native column schema")
+	}
 	result := make([]NativeColumnObservation, int(definition.num_cols))
 	for i := range result {
 		col := C.go_mdb_schema_column(definition, C.uint(i))
+		if col == nil {
+			return nil, errors.New("incomplete Access native column schema")
+		}
 		result[i] = NativeColumnObservation{
 			Name: C.GoString(&col.name[0]), SourceColumnNumber: int(col.col_num),
 			TypeCode: uint8(col.col_type), TypeLabel: C.GoString(C.mdb_get_colbacktype_string(col)),
@@ -142,6 +148,9 @@ func (db *DB) TableDescriptions() ([]TableDescriptionObservation, error) {
 	result := make([]TableDescriptionObservation, 0)
 	for i := C.guint(0); i < catalog.len; i++ {
 		entry := C.go_mdb_entry(catalog, C.uint(i))
+		if entry == nil {
+			continue
+		}
 		if entry.object_type != C.MDB_TABLE && entry.object_type != C.MDB_LINKED_TABLE {
 			continue
 		}
@@ -158,20 +167,26 @@ func (db *DB) TableDescriptions() ([]TableDescriptionObservation, error) {
 			observation.MetadataState, observation.PropertyState = "parsed", "missing"
 			for blockIndex := C.guint(0); blockIndex < entry.props.len; blockIndex++ {
 				block := C.go_mdb_property_block(entry, C.uint(blockIndex))
-				if block.name != nil {
+				if block == nil || block.name != nil || block.entries == nil {
 					continue // Named blocks describe columns, not the table object.
 				}
 				for entryIndex := C.guint(0); entryIndex < block.entries.len; entryIndex++ {
 					property := C.go_mdb_property_entry(block, C.uint(entryIndex))
-					if C.GoString(property.name) != "Description" {
+					if property == nil || property.name == nil || C.GoString(property.name) != "Description" {
 						continue
+					}
+					var rawVal []byte
+					if property.size > 0 && property.bytes != nil {
+						rawVal = C.GoBytes(unsafe.Pointer(property.bytes), C.int(property.size))
+					} else {
+						rawVal = []byte{}
 					}
 					observation.Entries = append(observation.Entries, DescriptionEntry{
 						Block: int(blockIndex), Entry: int(entryIndex), RecordType: uint16(block.record_type),
 						NameIndex: uint16(property.name_index),
 						TypeCode:  uint8(property._type), Flags: uint8(property.flags),
 						TypeState: "unknown",
-						RawValue:  C.GoBytes(unsafe.Pointer(property.bytes), C.int(property.size)),
+						RawValue:  rawVal,
 					})
 					observation.PropertyState = "recorded"
 				}
@@ -205,6 +220,9 @@ func (db *DB) Tables() ([]Table, error) {
 	tables := make([]Table, 0)
 	for index := C.guint(0); index < catalog.len; index++ {
 		entry := C.go_mdb_entry(catalog, C.uint(index))
+		if entry == nil {
+			continue
+		}
 		if entry.object_type != C.MDB_TABLE && entry.object_type != C.MDB_LINKED_TABLE {
 			continue
 		}
@@ -262,6 +280,9 @@ func (reader *Reader) EstimatedRowCount() int {
 
 // Scan opens a local table for sequential iteration. Linked tables cannot be scanned.
 func (db *DB) Scan(table string) (*Reader, error) {
+	if !utf8.ValidString(table) || strings.IndexByte(table, 0) >= 0 {
+		return nil, errors.New("invalid Access table name: expected UTF-8 without NUL")
+	}
 	path := C.CString(db.path)
 	name := C.CString(table)
 	defer C.free(unsafe.Pointer(path))
@@ -275,8 +296,16 @@ func (db *DB) Scan(table string) (*Reader, error) {
 		return nil, fmt.Errorf("open local Access table %q: table missing or unreadable", table)
 	}
 	reader := &Reader{native: native}
+	if native.table == nil || native.table.columns == nil || native.table.columns.len < C.guint(native.table.num_cols) {
+		_ = reader.Close()
+		return nil, fmt.Errorf("open local Access table %q: incomplete Access native column schema", table)
+	}
 	for index := C.int(0); index < C.int(native.table.num_cols); index++ {
 		column := C.go_mdb_column(native, index)
+		if column == nil {
+			_ = reader.Close()
+			return nil, fmt.Errorf("open local Access table %q: incomplete Access native column schema", table)
+		}
 		reader.Columns = append(reader.Columns, Column{
 			Name: C.GoString(&column.name[0]), Type: columnType(column.col_type),
 		})
@@ -342,6 +371,10 @@ nextRow:
 				continue
 			}
 			nativeColumn := C.go_mdb_column(reader.native, C.int(index))
+			if nativeColumn == nil {
+				reader.err = fmt.Errorf("missing native column metadata for column %q", column.Name)
+				return false
+			}
 			if C.go_mdb_memo_too_large(reader.native, C.int(index)) != 0 {
 				cellErr := fmt.Errorf("Access memo in column %q exceeds safe bind buffer", column.Name)
 				if reader.quarantineRows {

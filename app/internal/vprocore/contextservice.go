@@ -63,6 +63,10 @@ func WithContextPlot[T any](s *ContextService, expectedID string, operation func
 }
 
 func WithContextPlotRequest[T any](ctx context.Context, s *ContextService, expectedID string, operation func(*PlotService) (T, error)) (T, error) {
+	if s == nil || s.Projects == nil || s.Plots == nil {
+		var result T
+		return result, errors.New("editor context is stale or closed; reload before editing")
+	}
 	if err := sqlutil.AcquireReadLease(ctx, &s.Projects.OperationMu); err != nil {
 		var result T
 		return result, err

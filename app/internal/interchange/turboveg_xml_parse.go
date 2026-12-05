@@ -14,6 +14,12 @@ import (
 	"strings"
 )
 
+var (
+	maxTurboVegXMLFileBytes int64 = 512 << 20
+	maxTurboVegXMLElements        = 25_000_000
+	maxTurboVegXMLDepth           = 64
+)
+
 func cleanTVXMLAttr(val string) string {
 	t := strings.TrimSpace(val)
 	if strings.EqualFold(t, "null") {
@@ -99,7 +105,10 @@ func parseRoundedXMLIntPtr(raw string) *int {
 	return nil
 }
 
-func decodeRawXMLPlot(dec *xml.Decoder, se xml.StartElement, plotSeq int) (rawXMLPlot, error) {
+func decodeRawXMLPlot(ctx context.Context, dec *xml.Decoder, se xml.StartElement, plotSeq int, elemCount *int) (rawXMLPlot, error) {
+	if err := ctx.Err(); err != nil {
+		return rawXMLPlot{}, err
+	}
 	pAttrs := attrMapFromElement(se)
 	releveNR, _ := strconv.Atoi(pAttrs["releve_nr"])
 	if releveNR <= 0 {
@@ -112,10 +121,17 @@ func decodeRawXMLPlot(dec *xml.Decoder, se xml.StartElement, plotSeq int) (rawXM
 	}
 
 	depth := 1
+	tokSeq := 0
 	inHeaderData, inSpeciesData := false, false
 	var curSpp *rawXMLSpeciesObs
 
 	for depth > 0 {
+		tokSeq++
+		if tokSeq%256 == 0 {
+			if err := ctx.Err(); err != nil {
+				return rawXMLPlot{}, err
+			}
+		}
 		tok, err := dec.Token()
 		if err != nil {
 			return rawXMLPlot{}, err
@@ -123,6 +139,13 @@ func decodeRawXMLPlot(dec *xml.Decoder, se xml.StartElement, plotSeq int) (rawXM
 		switch t := tok.(type) {
 		case xml.StartElement:
 			depth++
+			if depth > maxTurboVegXMLDepth {
+				return rawXMLPlot{}, fmt.Errorf("TurboVeg XML nesting depth exceeds maximum allowed (%d)", maxTurboVegXMLDepth)
+			}
+			*elemCount++
+			if *elemCount > maxTurboVegXMLElements {
+				return rawXMLPlot{}, fmt.Errorf("TurboVeg XML element count exceeds maximum allowed (%d)", maxTurboVegXMLElements)
+			}
 			applyPlotStartElement(t, &rp, &inHeaderData, &inSpeciesData, &curSpp)
 		case xml.EndElement:
 			applyPlotEndElement(t, &rp, &inHeaderData, &inSpeciesData, &curSpp)
@@ -358,7 +381,16 @@ func parseTurboVegXMLFile(ctx context.Context, path string, resolver *speciesImp
 	}
 	defer f.Close()
 
-	br := bufio.NewReaderSize(f, 64*1024)
+	info, err := f.Stat()
+	if err != nil {
+		return nil, err
+	}
+	if info.Size() > maxTurboVegXMLFileBytes {
+		return nil, fmt.Errorf("TurboVeg XML file size %d exceeds maximum allowed %d bytes", info.Size(), maxTurboVegXMLFileBytes)
+	}
+
+	limited := &io.LimitedReader{R: f, N: maxTurboVegXMLFileBytes + 1}
+	br := bufio.NewReaderSize(limited, 64*1024)
 	if bom, peekErr := br.Peek(3); peekErr == nil && bom[0] == 0xEF && bom[1] == 0xBB && bom[2] == 0xBF {
 		_, _ = br.Discard(3)
 	}
@@ -367,6 +399,9 @@ func parseTurboVegXMLFile(ctx context.Context, path string, resolver *speciesImp
 	dec.CharsetReader = turboVegXMLCharsetReader
 
 	pkg, err := streamXMLPlotPackage(ctx, dec)
+	if limited.N <= 0 {
+		return nil, fmt.Errorf("TurboVeg XML input exceeds maximum allowed %d bytes", maxTurboVegXMLFileBytes)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -387,8 +422,16 @@ func streamXMLPlotPackage(ctx context.Context, dec *xml.Decoder) (*rawXMLPackage
 	}
 	sawRoot := false
 	plotCounter := 0
+	elemCount := 0
+	tokSeq := 0
 
 	for {
+		tokSeq++
+		if tokSeq%256 == 0 {
+			if err := ctx.Err(); err != nil {
+				return nil, err
+			}
+		}
 		tok, err := dec.Token()
 		if errors.Is(err, io.EOF) {
 			break
@@ -400,6 +443,10 @@ func streamXMLPlotPackage(ctx context.Context, dec *xml.Decoder) (*rawXMLPackage
 		if !ok {
 			continue
 		}
+		elemCount++
+		if elemCount > maxTurboVegXMLElements {
+			return nil, fmt.Errorf("TurboVeg XML element count exceeds maximum allowed (%d)", maxTurboVegXMLElements)
+		}
 		if !sawRoot {
 			sawRoot = true
 			if !strings.EqualFold(se.Name.Local, "Plot_package") {
@@ -407,7 +454,7 @@ func streamXMLPlotPackage(ctx context.Context, dec *xml.Decoder) (*rawXMLPackage
 			}
 			continue
 		}
-		if err := pkg.consumePackageElement(ctx, dec, se, &plotCounter); err != nil {
+		if err := pkg.consumePackageElement(ctx, dec, se, &plotCounter, &elemCount); err != nil {
 			return nil, err
 		}
 	}
@@ -417,25 +464,25 @@ func streamXMLPlotPackage(ctx context.Context, dec *xml.Decoder) (*rawXMLPackage
 	return pkg, nil
 }
 
-func (pkg *rawXMLPackageLookups) consumePackageElement(ctx context.Context, dec *xml.Decoder, se xml.StartElement, plotCounter *int) error {
+func (pkg *rawXMLPackageLookups) consumePackageElement(ctx context.Context, dec *xml.Decoder, se xml.StartElement, plotCounter *int, elemCount *int) error {
 	switch strings.ToLower(se.Name.Local) {
 	case "plot":
 		*plotCounter++
 		if *plotCounter == 1 || *plotCounter%128 == 0 {
 			runtime.Gosched()
-			if err := ctx.Err(); err != nil {
-				return err
-			}
 		}
-		rp, err := decodeRawXMLPlot(dec, se, *plotCounter)
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		rp, err := decodeRawXMLPlot(ctx, dec, se, *plotCounter, elemCount)
 		if err != nil {
 			return fmt.Errorf("decode <Plot> #%d: %w", *plotCounter, err)
 		}
 		pkg.rawPlots = append(pkg.rawPlots, rp)
 	case "coverscale_record":
-		return pkg.decodeCoverscaleElement(dec, se)
+		return pkg.decodeCoverscaleElement(ctx, dec, se, elemCount)
 	case "species_list":
-		return pkg.decodeSpeciesListElement(ctx, dec)
+		return pkg.decodeSpeciesListElement(ctx, dec, elemCount)
 	case "author_record":
 		a := attrMapFromElement(se)
 		if a["code"] != "" && a["description"] != "" {
@@ -457,10 +504,17 @@ func (pkg *rawXMLPackageLookups) consumePackageElement(ctx context.Context, dec 
 	return nil
 }
 
-func (pkg *rawXMLPackageLookups) decodeCoverscaleElement(dec *xml.Decoder, se xml.StartElement) error {
+func (pkg *rawXMLPackageLookups) decodeCoverscaleElement(ctx context.Context, dec *xml.Decoder, se xml.StartElement, elemCount *int) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	var cs xmlCoverscaleRecord
 	if err := dec.DecodeElement(&cs, &se); err != nil {
 		return err
+	}
+	*elemCount += len(cs.DataRecords)
+	if *elemCount > maxTurboVegXMLElements {
+		return fmt.Errorf("TurboVeg XML element count exceeds maximum allowed (%d)", maxTurboVegXMLElements)
 	}
 	scaleCode := strings.TrimSpace(cs.Code)
 	if scaleCode == "" {
@@ -479,7 +533,7 @@ func (pkg *rawXMLPackageLookups) decodeCoverscaleElement(dec *xml.Decoder, se xm
 	return nil
 }
 
-func (pkg *rawXMLPackageLookups) decodeSpeciesListElement(ctx context.Context, dec *xml.Decoder) error {
+func (pkg *rawXMLPackageLookups) decodeSpeciesListElement(ctx context.Context, dec *xml.Decoder, elemCount *int) error {
 	depth := 1
 	sppTokSeq := 0
 	for depth > 0 {
@@ -497,6 +551,13 @@ func (pkg *rawXMLPackageLookups) decodeSpeciesListElement(ctx context.Context, d
 		switch st := sTok.(type) {
 		case xml.StartElement:
 			depth++
+			if depth > maxTurboVegXMLDepth {
+				return fmt.Errorf("TurboVeg XML nesting depth exceeds maximum allowed (%d)", maxTurboVegXMLDepth)
+			}
+			*elemCount++
+			if *elemCount > maxTurboVegXMLElements {
+				return fmt.Errorf("TurboVeg XML element count exceeds maximum allowed (%d)", maxTurboVegXMLElements)
+			}
 			rTag := strings.ToLower(st.Name.Local)
 			if rTag == "species_record" || rTag == "record" {
 				pkg.recordSpeciesLookupAttr(attrMapFromElement(st))
@@ -652,7 +713,7 @@ func lookupXMLObservationCover(rawCov, scale string, scaleMap map[string]float64
 			return v, true
 		}
 	}
-	if f, err := strconv.ParseFloat(rawCov, 64); err == nil {
+	if f, err := strconv.ParseFloat(rawCov, 64); err == nil && !math.IsNaN(f) && !math.IsInf(f, 0) {
 		if scale != "00" {
 			if bb, ok := defaultBraunBlanquetMidpoint(rawCov); ok {
 				return bb, true
@@ -670,11 +731,13 @@ func lookupScaleCodeCI(scaleMap map[string]float64, rawCov string) (float64, boo
 	if scaleMap == nil {
 		return 0, false
 	}
-	if v, ok := scaleMap[rawCov]; ok {
+	if v, ok := scaleMap[rawCov]; ok && !math.IsNaN(v) && !math.IsInf(v, 0) {
 		return v, true
 	}
-	v, ok := scaleMap[strings.ToLower(rawCov)]
-	return v, ok
+	if v, ok := scaleMap[strings.ToLower(rawCov)]; ok && !math.IsNaN(v) && !math.IsInf(v, 0) {
+		return v, true
+	}
+	return 0, false
 }
 
 func lookupXMLObservationTaxon(

@@ -143,7 +143,7 @@ func queryScopedSpatialPlotRows(ctx context.Context, owner *vprocore.SqliteConte
 		COALESCE(CAST("ProvinceStateTerritory" AS TEXT), '')
 	FROM `+qAdmin+` WHERE typeof("Plot")='text'`)
 	if aErr == nil {
-		func() {
+		if err := func() error {
 			defer adminRows.Close()
 
 			for adminRows.Next() {
@@ -155,8 +155,10 @@ func queryScopedSpatialPlotRows(ctx context.Context, owner *vprocore.SqliteConte
 					}
 				}
 			}
-
-		}()
+			return adminRows.Err()
+		}(); err != nil {
+			return nil, err
+		}
 	}
 
 	hasActiveSU := owner.Selection.SU != "" && owner.Selection.SU != "None"

@@ -242,7 +242,7 @@ func GetSUPlotTree(ctx context.Context, contexts *vprocore.ContextService, conte
 				`SELECT COALESCE(CAST("SiteSeries" AS TEXT), ''), COALESCE(CAST("SiteSeriesLongName" AS TEXT), '')
 				 FROM `+vprocore.QuoteHeaderIdentifier(src.role)+`.`+vprocore.QuoteHeaderIdentifier(src.table))
 			if uErr == nil {
-				func() {
+				if err := func() error {
 					defer uRows.Close()
 
 					for uRows.Next() {
@@ -258,8 +258,10 @@ func GetSUPlotTree(ctx context.Context, contexts *vprocore.ContextService, conte
 							}
 						}
 					}
-
-				}()
+					return uRows.Err()
+				}(); err != nil {
+					return nil, err
+				}
 			}
 		}
 
