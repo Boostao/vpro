@@ -97,8 +97,10 @@
       type="button"
       class="rounded border border-vpro-border bg-white px-3 py-1.5 text-xs font-medium text-vpro-ink disabled:opacity-50"
       disabled={busy}
-      onclick={() => load()}>Load saved project metadata</button
+      onclick={() => load()}
     >
+      Load saved project metadata
+    </button>
     {#if onEditMetadata}
       <button
         type="button"
@@ -116,13 +118,17 @@
       <button
         type="button"
         disabled={busy || review.offset === 0}
-        onclick={() => load(Math.max(0, review!.offset - pageSize))}>Previous metadata page</button
+        onclick={() => load(Math.max(0, review!.offset - pageSize))}
       >
+        Previous metadata page
+      </button>
       <button
         type="button"
         disabled={busy || review.offset + review.metadataOriginal.rows.length >= review.totalRows}
-        onclick={() => load(review!.offset + pageSize)}>Next metadata page</button
+        onclick={() => load(review!.offset + pageSize)}
       >
+        Next metadata page
+      </button>
     {/if}
   </div>
   {#if review}

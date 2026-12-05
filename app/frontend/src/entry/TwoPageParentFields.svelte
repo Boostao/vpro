@@ -61,25 +61,33 @@
     <button
       type="button"
       disabled={readDisabled || view.busy || view.blocked || dirty}
-      onclick={() => onoperation('load')}>Load additional fields</button
+      onclick={() => onoperation('load')}
     >
+      Load additional fields
+    </button>
     <button
       type="button"
       disabled={disabled || !canSave || view.busy || view.blocked}
-      onclick={() => onoperation('save')}>Save additional fields</button
+      onclick={() => onoperation('save')}
     >
+      Save additional fields
+    </button>
     <button type="button" disabled={view.busy} onclick={() => onoperation('undo')}>Undo / reload</button>
     {#if view.historyId}
       <button
         type="button"
         disabled={disabled || !canSave || view.busy || view.blocked || dirty}
-        onclick={() => onoperation('retain')}>Restore (retain audits)</button
+        onclick={() => onoperation('retain')}
       >
+        Restore (retain audits)
+      </button>
       <button
         type="button"
         disabled={disabled || !canSave || view.busy || view.blocked || dirty}
-        onclick={() => onoperation('prune')}>Restore (prune audits)</button
+        onclick={() => onoperation('prune')}
       >
+        Restore (prune audits)
+      </button>
     {/if}
     {#if view.busy && view.operation === 'read'}
       <button type="button" onclick={oncancel}>Cancel additional-field read</button>
@@ -137,16 +145,20 @@
         <button
           type="button"
           disabled={disabled || view.busy || view.blocked}
-          onclick={() => onstage(field.column, { kind: 'clear' })}>Clear to NULL</button
+          onclick={() => onstage(field.column, { kind: 'clear' })}
         >
+          Clear to NULL
+        </button>
         <button
           type="button"
           disabled={disabled || view.busy || view.blocked}
-          onclick={() => onstage(field.column, { kind: 'original' })}>Retain original</button
+          onclick={() => onstage(field.column, { kind: 'original' })}
         >
-        <span data-storage={value.storage}
-          >{value.storage === 'text' && value.text === '' ? 'empty text' : value.storage}</span
-        >
+          Retain original
+        </button>
+        <span data-storage={value.storage}>
+          {value.storage === 'text' && value.text === '' ? 'empty text' : value.storage}
+        </span>
       </div>
       {#if draft?.error}
         <p id={`${id}-error`} role="alert" class="text-sm text-red-700">{draft.error}</p>

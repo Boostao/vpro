@@ -19,8 +19,15 @@
   import SiteUnitSummaryWorkbookPanel from './SiteUnitSummaryWorkbookPanel.svelte';
   import SiteUnitSummaryActionBar from './SiteUnitSummaryActionBar.svelte';
   import SiteUnitSummaryResults from './SiteUnitSummaryResults.svelte';
-  import { summarySpeciesCriteria, validateSummarySpecies, type ValidatedSummarySpecies } from './siteUnitSummarySpecies';
-  import { extendedSummaryWorkbookPublicationSession, type ExtendedSummaryWorkbookOptions } from './siteUnitSummaryExtendedWorkbook';
+  import {
+    summarySpeciesCriteria,
+    validateSummarySpecies,
+    type ValidatedSummarySpecies,
+  } from './siteUnitSummarySpecies';
+  import {
+    extendedSummaryWorkbookPublicationSession,
+    type ExtendedSummaryWorkbookOptions,
+  } from './siteUnitSummaryExtendedWorkbook';
   import { notifications } from '../shell/notificationService.svelte';
   import * as ops from './siteUnitSummaryOps';
   import type { QuickExportSummary } from './compactReport';
@@ -117,12 +124,8 @@
       method = preferenceView.draft?.method ?? null;
       siteUnitType = preferenceView.draft?.siteUnitType ?? null;
     }
-    ready = ops.isSiteUnitSummaryReady(
-      method,
-      siteUnitType ?? preferenceView.draft?.siteUnitType ?? 0,
-      su,
-      preferenceView.authorityUnknown
-    );
+    const st = siteUnitType ?? preferenceView.draft?.siteUnitType ?? 0;
+    ready = ops.isSiteUnitSummaryReady(method, st, su, preferenceView.authorityUnknown);
     preview = null;
     speciesPreview = null;
     syncPreferenceNotifications();
@@ -144,13 +147,8 @@
 
   function syncFullDraftFromUI() {
     if (!fullPreferences || !fullPreferenceView?.draft || fullPreferenceView.busy || fullPreferenceView.blocked) return;
-    const patch = ops.buildSiteUnitFullDraftPatch({
-      method,
-      siteUnitType,
-      fallbackSiteUnitType: fullPreferenceView.draft.siteUnitType,
-      mode,
-      speciesView,
-    });
+    const fallbackSiteUnitType = fullPreferenceView.draft.siteUnitType;
+    const patch = ops.buildSiteUnitFullDraftPatch({ method, siteUnitType, fallbackSiteUnitType, mode, speciesView });
     if (patch) fullPreferences.edit(patch);
   }
   function applyFullPreferencesToUI(values: SummaryFullPreferenceValues) {
@@ -194,6 +192,8 @@
     const [request, requestedMethod, requestedMode] = [generation, method, mode];
     const allowConfigured = activeType !== 1 || requestedMode === 'strata';
     const speciesRequest = speciesView?.enabled ? (criteria?.request(requestedMethod, requestedMode) ?? null) : null;
+    const pPath = typeof projectPath === 'string' ? projectPath : '';
+    const sPath = typeof suPath === 'string' ? suPath : '';
     [error, preview, speciesPreview, busy] = ['', null, null, true];
     reportBusy();
     await ops.runSiteUnitShowReport({
@@ -208,13 +208,7 @@
       validate: (value) =>
         ops.validateSiteUnitPreviewResponse({
           value,
-          owner: {
-            contextId,
-            project,
-            projectPath: typeof projectPath === 'string' ? projectPath : '',
-            su,
-            suPath: typeof suPath === 'string' ? suPath : '',
-          },
+          owner: { contextId, project, projectPath: pPath, su, suPath: sPath },
           requestedMethod,
           requestedMode,
           allowConfigured,
@@ -234,25 +228,22 @@
     if (workbookBusy || !preferences || preferenceView?.busy || preferenceView?.blocked) return;
     cancel();
     const [request, token] = [generation, preferences.beginLoad()];
-    const canFull =
-      typeof fullPreferences !== 'undefined' &&
-      !!fullPreferences &&
-      typeof fullPreferenceView !== 'undefined' &&
-      !fullPreferenceView?.busy &&
-      !fullPreferenceView?.blocked;
-    const fullToken = canFull ? fullPreferences!.beginLoad() : null;
+    const fp = typeof fullPreferences !== 'undefined' ? fullPreferences : null;
+    const fv = typeof fullPreferenceView !== 'undefined' ? fullPreferenceView : null;
+    const fullToken = fp && !fv?.busy && !fv?.blocked ? fp.beginLoad() : null;
     [error, busy] = ['', true];
     reportBusy();
     const hasFullRpc =
       Boolean(su && su !== 'None') &&
       typeof EnvironmentReportService.GetFullSiteUnitSummaryPreferences === 'function' &&
-      !!fullPreferences &&
+      !!fp &&
       fullToken !== null;
     await ops.runSiteUnitCombinedPrefLoad({
       reads,
       su,
       fetchFull: hasFullRpc ? () => EnvironmentReportService.GetFullSiteUnitSummaryPreferences(contextId) : null,
-      applyFull: (fv) => fullPreferences?.applyLoaded(fv, fullToken as number) && applyFullPreferencesToUI(fv.values),
+      applyFull: (val) =>
+        fullPreferences?.applyLoaded(val, fullToken as number) && applyFullPreferencesToUI(val.values),
       fetchShort: () => EnvironmentReportService.GetSiteUnitSummaryPreferences(contextId),
       applyShort: (val) => preferences.applyLoaded(val, token),
       applyFallbackDraft: () =>
@@ -269,9 +260,11 @@
     });
   }
   async function loadFullPreferences() {
-    if (!su || su === 'None' || workbookBusy || !fullPreferences || fullPreferenceView?.busy || fullPreferenceView?.blocked) return;
+    const blocked = !fullPreferences || fullPreferenceView?.busy || fullPreferenceView?.blocked;
+    if (!su || su === 'None' || workbookBusy || blocked) return;
     cancel();
     const [request, token] = [generation, fullPreferences.beginLoad()];
+    const errTitle = 'Summary Environment full preferences load failed';
     [error, busy] = ['', true];
     reportBusy();
     await ops.runSiteUnitFullPreferencesLoad({
@@ -280,13 +273,7 @@
       isCurrent: () => !(request !== generation),
       applyLoaded: (v) => fullPreferences.applyLoaded(v, token),
       onApplied: applyFullPreferencesToUI,
-      onError: (msg) =>
-        (error = ops.emitSiteUnitToastError(
-          notifications,
-          project,
-          'Summary Environment full preferences load failed',
-          msg
-        )),
+      onError: (msg) => (error = ops.emitSiteUnitToastError(notifications, project, errTitle, msg)),
       onDone: () => (([busy] = [false]), reportBusy()),
     });
   }
@@ -306,31 +293,19 @@
     );
   }
   async function saveFullPreferences() {
-    if (
-      workbookBusy ||
-      !fullPreferences ||
-      busy ||
-      speciesBarrier ||
-      fullPreferenceView?.busy ||
-      fullPreferenceView?.blocked
-    )
-      return;
+    const blocked = !fullPreferences || fullPreferenceView?.busy || fullPreferenceView?.blocked;
+    if (workbookBusy || busy || speciesBarrier || blocked) return;
     cancel();
     error = '';
     syncFullDraftFromUI();
+    const errTitle = 'Summary Environment full preferences save failed';
     await ops.runSiteUnitPrefSave(
       () =>
         fullPreferences.save((req) =>
           EnvironmentReportService.SaveFullSiteUnitSummaryPreferences(contextId, JSON.stringify(req))
         ),
       () => typeof syncFullPreferenceNotifications === 'function' && syncFullPreferenceNotifications(),
-      (msg) =>
-        (error = ops.emitSiteUnitToastError(
-          notifications,
-          project,
-          'Summary Environment full preferences save failed',
-          msg
-        ))
+      (msg) => (error = ops.emitSiteUnitToastError(notifications, project, errTitle, msg))
     );
   }
   function editMethod(value: number) {
@@ -339,11 +314,10 @@
     [error, preview, speciesPreview] = ['', null, null];
     if (
       typeof fullPreferences !== 'undefined' &&
-      fullPreferences &&
       typeof fullPreferenceView !== 'undefined' &&
       fullPreferenceView?.draft
     ) {
-      fullPreferences.edit({ method: value });
+      fullPreferences?.edit({ method: value });
     }
     if (preferences) preferences.editMethod(value);
     else method = value;
@@ -392,16 +366,25 @@
     ops.packFieldsetsModel(su, mode, siteUnitType, method, barFlags, preferenceView, speciesView)
   );
   const fieldsetsHandlers = {
-    editMode, editSiteUnitType, editMethod, editSpeciesEnabled, editSpeciesChoice, editSpeciesText, resetSpeciesCriteria,
+    editMode,
+    editSiteUnitType,
+    editMethod,
+    editSpeciesEnabled,
+    editSpeciesChoice,
+    editSpeciesText,
+    resetSpeciesCriteria,
   };
   const prefsPair = $derived([preferences, fullPreferences, preferenceView, fullPreferenceView] as const);
   const actionBarModel = $derived(ops.packActionBarModel(su, siteUnitType, barFlags, prefsPair));
   const undoShortPrefs = () => !workbookBusy && (cancel(), preferences?.undo());
   const selectNormalShortPrefs = () => !workbookBusy && (cancel(), preferences?.selectNormalSU(), editSiteUnitType(1));
   const actionBarHandlers = {
-    onSavePreferences: savePreferences, onUndoPreferences: undoShortPrefs, onSelectNormalSU: selectNormalShortPrefs,
+    onSavePreferences: savePreferences,
+    onUndoPreferences: undoShortPrefs,
+    onSelectNormalSU: selectNormalShortPrefs,
     onAcknowledgePreferences: () => !workbookBusy && preferences?.acknowledge(),
-    onLoadFullPreferences: loadFullPreferences, onSaveFullPreferences: saveFullPreferences,
+    onLoadFullPreferences: loadFullPreferences,
+    onSaveFullPreferences: saveFullPreferences,
     onAcknowledgeFullPreferences: () => !workbookBusy && fullPreferences?.acknowledge(),
   };
 
@@ -420,7 +403,8 @@
     quick.persistQuickDraft('summary_env', snap);
     const req = quick.buildSummaryEnvQuickRequest(snap, project, false);
     const out = await quick.runQuickHTMLDisplay({
-      source: 'Summary Environment', project,
+      source: 'Summary Environment',
+      project,
       invoke: () => EnvironmentReportService.RenderSummaryEnvironmentHTMLReport(contextId, req),
     });
     [quickHtmlReport, quickError, quickRendering] = [out.report, out.error, false];
@@ -430,7 +414,9 @@
     if (!preferences) void options();
     else if (!preferenceView?.draft && !preferenceBarrier && su && su !== 'None') void loadPreferences();
     if (su && su !== 'None') {
-      void quick.hydrateSummaryEnvQuickDraft(contextId, $state.snapshot(quickDraft), su).then((next) => (quickDraft = next));
+      void quick
+        .hydrateSummaryEnvQuickDraft(contextId, $state.snapshot(quickDraft), su)
+        .then((next) => (quickDraft = next));
     }
   });
   onDestroy(() => {
@@ -464,8 +450,10 @@
         class="btn-secondary"
         data-source-control="btnCreateReport"
         disabled={busy || workbookBusy || preferenceBarrier || speciesBarrier || !ready || !scopeAllowed}
-        onclick={show}>Inline Preview</button
+        onclick={show}
       >
+        Inline Preview
+      </button>
       {#if busy}<button type="button" class="btn-secondary" data-summary-cancel onclick={cancel}>Cancel</button>{/if}
     {/snippet}
     {#snippet quickOptions()}
@@ -482,27 +470,42 @@
           <button
             data-summary-preferences-load
             disabled={workbookBusy || !!preferenceView?.busy || !!preferenceView?.blocked}
-            onclick={loadPreferences}>Load saved summary options</button
+            onclick={loadPreferences}
           >
+            Load saved summary options
+          </button>
         {:else}
-          <button data-summary-options-reload disabled={busy || workbookBusy} onclick={options}
-            >Reload summary options</button
-          >
+          <button data-summary-options-reload disabled={busy || workbookBusy} onclick={options}>
+            Reload summary options
+          </button>
         {/if}
       </div>
       <SiteUnitSummaryFieldsets model={fieldsetsModel} handlers={fieldsetsHandlers} />
       <SiteUnitSummaryActionBar model={actionBarModel} handlers={actionBarHandlers} />
       {#if mode === 'layer' && !speciesView?.enabled}
         <SiteUnitSummaryWorkbookPanel
-          owner={{ contextId, project, projectPath, su, suPath }} {method} {siteUnitType} allowConfiguredScope={true}
+          owner={{ contextId, project, projectPath, su, suPath }}
+          {method}
+          {siteUnitType}
+          allowConfiguredScope={true}
           disabled={busy || preferenceBarrier || speciesBarrier || !ready || !scopeAllowed}
-          onBusyChange={(held) => { workbookBusy = held; reportBusy(); }}
+          onBusyChange={(held) => {
+            workbookBusy = held;
+            reportBusy();
+          }}
         />
       {:else if mode === 'lifeform' || mode === 'strata' || speciesView?.enabled}
         <SiteUnitSummaryWorkbookPanel
-          owner={{ contextId, project, projectPath, su, suPath }} {method} {siteUnitType} allowConfiguredScope={true}
-          {extendedOptions} disabled={busy || preferenceBarrier || speciesBarrier || !ready || !scopeAllowed}
-          onBusyChange={(held) => { workbookBusy = held; reportBusy(); }}
+          owner={{ contextId, project, projectPath, su, suPath }}
+          {method}
+          {siteUnitType}
+          allowConfiguredScope={true}
+          {extendedOptions}
+          disabled={busy || preferenceBarrier || speciesBarrier || !ready || !scopeAllowed}
+          onBusyChange={(held) => {
+            workbookBusy = held;
+            reportBusy();
+          }}
         />
       {/if}
     {/snippet}

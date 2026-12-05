@@ -32,8 +32,9 @@
   </p>
   {#each tables as entry (entry.role)}
     <details class="min-w-0 rounded border p-2" data-species-reference-source={entry.role}>
-      <summary class="break-words">{entry.label} Species definitions: {entry.table.rows.length} physical row(s)</summary
-      >
+      <summary class="break-words">
+        {entry.label} Species definitions: {entry.table.rows.length} physical row(s)
+      </summary>
       <p class="break-words text-xs">
         {entry.role === 'master'
           ? 'VLists.USysAllSpecs; Lifeform: nullable signed32 LONG.'
@@ -45,19 +46,23 @@
           type="button"
           disabled={entry.page === 0}
           onclick={() => page(entry.role, entry.page - 1)}
-          aria-label={`Previous ${entry.label} Species page`}>Previous</button
+          aria-label={`Previous ${entry.label} Species page`}
         >
-        <span
-          >{entry.table.rows.length
+          Previous
+        </button>
+        <span>
+          {entry.table.rows.length
             ? `Page ${entry.page + 1} of ${Math.ceil(entry.table.rows.length / pageSize)}`
-            : 'No physical definitions'}</span
-        >
+            : 'No physical definitions'}
+        </span>
         <button
           type="button"
           disabled={(entry.page + 1) * pageSize >= entry.table.rows.length}
           onclick={() => page(entry.role, entry.page + 1)}
-          aria-label={`Next ${entry.label} Species page`}>Next</button
+          aria-label={`Next ${entry.label} Species page`}
         >
+          Next
+        </button>
       </div>
       {#each entry.table.rows.slice(entry.page * pageSize, (entry.page + 1) * pageSize) as row (row.rowId)}
         <section

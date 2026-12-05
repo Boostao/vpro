@@ -140,38 +140,40 @@
 <section class="creation" data-picture-creation aria-label="Add a Picture">
   <h2>Add a Picture</h2>
   <div class="actions">
-    <button data-picture-add disabled={disabled || view.busy || view.blocked} onclick={() => operate('add')}
-      >Add a Picture</button
-    >
+    <button data-picture-add disabled={disabled || view.busy || view.blocked} onclick={() => operate('add')}>
+      Add a Picture
+    </button>
     {#if view.blocked}
-      <button data-picture-recover-selection disabled={view.busy} onclick={() => operate('selection')}
-        >Recover selection (read-only)</button
-      >
+      <button data-picture-recover-selection disabled={view.busy} onclick={() => operate('selection')}>
+        Recover selection (read-only)
+      </button>
       {#if view.request && view.attempted}
-        <button data-picture-recover-receipt disabled={view.busy} onclick={() => operate('receipt')}
-          >Resolve creation history (read-only)</button
-        >
+        <button data-picture-recover-receipt disabled={view.busy} onclick={() => operate('receipt')}>
+          Resolve creation history (read-only)
+        </button>
       {/if}
       {#if view.selection && view.request && !view.receipt && !view.attempted}
-        <button data-picture-create-recovered disabled={view.busy} onclick={() => operate('create')}
-          >Create recovered selection once</button
-        >
+        <button data-picture-create-recovered disabled={view.busy} onclick={() => operate('create')}>
+          Create recovered selection once
+        </button>
       {/if}
       {#if !view.receipt}
         <button
           data-picture-release
           disabled={view.busy || (view.attempted && !view.noCommitVerified)}
-          onclick={() => operate('release')}>Release verified uncommitted selection</button
+          onclick={() => operate('release')}
         >
+          Release verified uncommitted selection
+        </button>
       {/if}
     {/if}
     {#if view.receipt && !view.acknowledged}
-      <button data-picture-selected-preview disabled={view.busy || !view.selection} onclick={() => operate('preview')}
-        >Preview this selected file</button
-      >
-      <button data-picture-acknowledge disabled={view.busy} onclick={() => operate('acknowledge')}
-        >Acknowledge retained creation receipt</button
-      >
+      <button data-picture-selected-preview disabled={view.busy || !view.selection} onclick={() => operate('preview')}>
+        Preview this selected file
+      </button>
+      <button data-picture-acknowledge disabled={view.busy} onclick={() => operate('acknowledge')}>
+        Acknowledge retained creation receipt
+      </button>
     {/if}
     {#if view.busy && !['choosing', 'releasing', 'acknowledging'].includes(view.phase)}
       <button data-picture-cancel onclick={() => operate('cancel')}>Cancel operation acknowledgement</button>

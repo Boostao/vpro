@@ -69,8 +69,10 @@
       <button
         type="button"
         disabled={busy || attributeReferenceBusy || headerWorkflowBusy}
-        onclick={() => void loadAttributeSuggestions()}>Retry attribute references</button
+        onclick={() => void loadAttributeSuggestions()}
       >
+        Retry attribute references
+      </button>
     {/if}
     <SourcePage name="Veg Other" values={sourceHeaderValues}>
       {#snippet embedded(control)}
@@ -95,15 +97,17 @@
         type="button"
         class="mt-2 px-2 py-1 border rounded"
         disabled={busy || attributeReferenceBusy || headerWorkflowBusy}
-        onclick={() => void loadAttributeSuggestions()}>Reload attribute references</button
+        onclick={() => void loadAttributeSuggestions()}
       >
+        Reload attribute references
+      </button>
     </div>
   {/if}
 {:else}
   {#if !IS_WEB_READONLY}
-    <button class="mb-3 text-xs" disabled={otherEditingDisabled || otherUnsaved} onclick={() => openNewChild('other')}
-      >Add Other Data</button
-    >
+    <button class="mb-3 text-xs" disabled={otherEditingDisabled || otherUnsaved} onclick={() => openNewChild('other')}>
+      Add Other Data
+    </button>
   {/if}
   <SourcePage name="Other" values={sourceHeaderValues}>
     {#snippet embedded(control)}

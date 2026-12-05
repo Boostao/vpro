@@ -89,9 +89,7 @@
   });
 
   const googleResolved = $derived(resolveGoogleHybridBasemap(googleHybridConfig));
-  const draftValidation = $derived(
-    resolveGoogleHybridBasemap({ tileUrlTemplate: draftTileUrl, apiKey: draftApiKey })
-  );
+  const draftValidation = $derived(resolveGoogleHybridBasemap({ tileUrlTemplate: draftTileUrl, apiKey: draftApiKey }));
   const effectiveSyncUrl = $derived((bgcSyncUrl || bgcSyncStatus?.defaultSourceUrl || '').trim());
   const effectiveTileCacheStatus = $derived(localTileCacheStatus ?? bgcTileCacheStatus ?? null);
   const tileCacheBusy = $derived(tileCacheBusyAction !== '');
@@ -99,10 +97,7 @@
   function getTileCachePort(): BGCTileCachePort {
     return (
       bgcTileCachePort ??
-      createSpatialServiceBGCTileCachePort(
-        SpatialService as unknown as Record<string, unknown>,
-        WailsCall
-      )
+      createSpatialServiceBGCTileCachePort(SpatialService as unknown as Record<string, unknown>, WailsCall)
     );
   }
 
@@ -491,7 +486,8 @@
           type="button"
           class="wb-btn"
           data-bgc-clear-cache-btn
-          disabled={tileCacheBusy || ((effectiveTileCacheStatus?.tileCount ?? 0) === 0 && (effectiveTileCacheStatus?.emptyTileCount ?? 0) === 0)}
+          disabled={tileCacheBusy ||
+            ((effectiveTileCacheStatus?.tileCount ?? 0) === 0 && (effectiveTileCacheStatus?.emptyTileCount ?? 0) === 0)}
           onclick={() => void clearCachedTiles()}
         >
           {tileCacheBusyAction === 'clear' ? 'Clearing Cache...' : 'Clear Cached Tiles'}
@@ -503,7 +499,8 @@
           <strong>{tileCacheNote}</strong>
           {#if tileCacheLastOp}
             <span>
-              {formatMapByteSize(tileCacheLastOp.totalBytes)} downloaded across {tileCacheLastOp.totalTiles.toLocaleString()} map tiles
+              {formatMapByteSize(tileCacheLastOp.totalBytes)} downloaded across {tileCacheLastOp.totalTiles.toLocaleString()}
+              map tiles
               {#if tileCacheLastOp.failed > 0}
                 ({tileCacheLastOp.failed.toLocaleString()} could not be reached)
               {/if}
@@ -539,7 +536,8 @@
           <div>
             <dt>Detail Level</dt>
             <dd>
-              {bgcSyncStatus.fullResolution ? 'Full Resolution' : 'Overview'} (z{bgcSyncStatus.minZoom || 3}..{bgcSyncStatus.maxZoom || 6})
+              {bgcSyncStatus.fullResolution ? 'Full Resolution' : 'Overview'} (z{bgcSyncStatus.minZoom ||
+                3}..{bgcSyncStatus.maxZoom || 6})
             </dd>
           </div>
           <div>

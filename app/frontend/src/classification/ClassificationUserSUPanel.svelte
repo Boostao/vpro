@@ -186,45 +186,26 @@
     />
     <button type="button" class="vpro-btn-secondary" disabled={userSULoading} onclick={refreshList}>Refresh</button>
     {#if port.exportUserSiteUnitListCSV}
-      <button type="button" class="vpro-btn-secondary" disabled={mutating} onclick={exportUserSiteUnitsCSV}
-        >{IS_WEB_READONLY ? 'Download CSV' : 'Export CSV'}</button
-      >
+      <button type="button" class="vpro-btn-secondary" disabled={mutating} onclick={exportUserSiteUnitsCSV}>
+        {IS_WEB_READONLY ? 'Download CSV' : 'Export CSV'}
+      </button>
     {/if}
   </div>
 
   {#if !IS_WEB_READONLY}
     <div class="vpro-cls-dialog-row">
-      <label
-        ><span>SiteSeries</span><input
-          type="text"
-          class="mono"
-          bind:value={userSUSeries}
-          placeholder="e.g. CWHvm1/01"
-        /></label
-      >
-      <label
-        ><span>Long Name</span><input
-          type="text"
-          bind:value={userSULongName}
-          placeholder="Descriptive unit name"
-        /></label
-      >
-      <label
-        ><span>Scientific Name</span><input
-          type="text"
-          bind:value={userSUSciName}
-          placeholder="Plant association"
-        /></label
-      >
-      <label
-        ><span>Level</span><input
-          type="number"
-          class="vpro-cls-sep-input"
-          bind:value={userSULevel}
-          min={1}
-          max={11}
-        /></label
-      >
+      <label>
+        <span>SiteSeries</span><input type="text" class="mono" bind:value={userSUSeries} placeholder="e.g. CWHvm1/01" />
+      </label>
+      <label>
+        <span>Long Name</span><input type="text" bind:value={userSULongName} placeholder="Descriptive unit name" />
+      </label>
+      <label>
+        <span>Scientific Name</span><input type="text" bind:value={userSUSciName} placeholder="Plant association" />
+      </label>
+      <label>
+        <span>Level</span><input type="number" class="vpro-cls-sep-input" bind:value={userSULevel} min={1} max={11} />
+      </label>
       <button
         type="button"
         class="vpro-btn-primary"
@@ -274,8 +255,10 @@
                       type="button"
                       class="vpro-btn-mini"
                       disabled={mutating}
-                      onclick={() => removeUserSiteUnitEntry(entry)}>Delete</button
+                      onclick={() => removeUserSiteUnitEntry(entry)}
                     >
+                      Delete
+                    </button>
                   {/if}
                 </td>
               {/if}
@@ -296,9 +279,9 @@
   {#if !IS_WEB_READONLY && port.importUserSiteUnitListCSV}
     <div class="vpro-cls-csv-import">
       <div class="vpro-cls-subtoolbar">
-        <label class="vpro-cls-check"
-          ><input type="checkbox" bind:checked={userSUOverwrite} /><span>Overwrite matching SiteSeries</span></label
-        >
+        <label class="vpro-cls-check">
+          <input type="checkbox" bind:checked={userSUOverwrite} /><span>Overwrite matching SiteSeries</span>
+        </label>
         <input
           type="file"
           aria-label="Choose personal site unit CSV file"
@@ -309,8 +292,10 @@
           type="button"
           class="vpro-btn-secondary"
           disabled={mutating || !userSUCSVText.trim()}
-          onclick={importUserSiteUnitsCSV}>Import CSV</button
+          onclick={importUserSiteUnitsCSV}
         >
+          Import CSV
+        </button>
       </div>
       <textarea
         rows="3"

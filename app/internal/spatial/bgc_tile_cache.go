@@ -900,13 +900,13 @@ func (c *BGCTileCache) PreCacheBounds(ctx context.Context, bbox [4]float64, minZ
 	tileCount := countTilesInBBox(clippedBBox, minZ, maxZ)
 	if maxTiles > 0 && tileCount > int64(maxTiles) {
 		return BGCTileCacheOpResult{
-				TotalTiles: int(tileCount),
-				Status:     c.Status(),
-			}, fmt.Errorf(
-				"This map area covers %d tiles, which is above the %d-tile limit for one download. Zoom in closer to your fieldwork area and try again.",
-				tileCount,
-				maxTiles,
-			)
+			TotalTiles: int(tileCount),
+			Status:     c.Status(),
+		}, fmt.Errorf(
+			"This map area covers %d tiles, which is above the %d-tile limit for one download. Zoom in closer to your fieldwork area and try again.",
+			tileCount,
+			maxTiles,
+		)
 	}
 	tiles := enumerateTilesInBBox(clippedBBox, minZ, maxZ, int(tileCount))
 

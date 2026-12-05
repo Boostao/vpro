@@ -48,14 +48,11 @@ const WEB_BEC_ZONES_4 = ['BAFA', 'BWBS', 'ESSF', 'SBPS'] as const;
 const WEB_BEC_ZONES_3 = ['CDF', 'CMA', 'CWH', 'ICH', 'IDF', 'IMA', 'SBS', 'SWB'] as const;
 const WEB_BEC_ZONES_2 = ['BG', 'MH', 'MS', 'PP'] as const;
 
-export const WEB_LIVE_BGC_TILE_URL =
-  'https://tileserver.thebeczone.ca/data/BC_BGC_v13_26/{z}/{x}/{y}.pbf';
+export const WEB_LIVE_BGC_TILE_URL = 'https://tileserver.thebeczone.ca/data/BC_BGC_v13_26/{z}/{x}/{y}.pbf';
 
 export const WEB_LIVE_BGC_VECTOR_LAYER = 'BC_BGC_v13_26';
 
-export const WEB_BC_TILE_BOUNDS: [number, number, number, number] = [
-  -139.061302, 48.296809, -114.054151, 60.001928,
-];
+export const WEB_BC_TILE_BOUNDS: [number, number, number, number] = [-139.061302, 48.296809, -114.054151, 60.001928];
 
 export interface WebBGCFeatureSummary {
   bgcUnit: string;
@@ -532,7 +529,9 @@ function parseYearInt(raw: string): number | undefined {
   return intVal >= 1900 && intVal <= 2100 ? intVal : undefined;
 }
 
-export function parseBoundingBoxFromState(state: Pick<BECMasterFilterState, 'nwLat' | 'nwLon' | 'seLat' | 'seLon'>): BECMasterBoundingBox | null {
+export function parseBoundingBoxFromState(
+  state: Pick<BECMasterFilterState, 'nwLat' | 'nwLon' | 'seLat' | 'seLon'>
+): BECMasterBoundingBox | null {
   const nwLat = parseFiniteNumber(state.nwLat);
   const nwLon = parseFiniteNumber(state.nwLon);
   const seLat = parseFiniteNumber(state.seLat);
@@ -832,9 +831,7 @@ export const WEB_MAP_BASEMAPS: readonly WebMapBasemapOption[] = Object.freeze([
     online: true,
     darkTheme: true,
     attribution: 'Esri, Maxar, Earthstar Geographics, GIS User Community',
-    baseTiles: [
-      'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
-    ],
+    baseTiles: ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'],
     referenceTiles: [
       'https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}',
     ],
@@ -846,9 +843,7 @@ export const WEB_MAP_BASEMAPS: readonly WebMapBasemapOption[] = Object.freeze([
     online: true,
     darkTheme: true,
     attribution: 'Esri, Maxar, Earthstar Geographics, GIS User Community',
-    baseTiles: [
-      'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
-    ],
+    baseTiles: ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'],
     maxZoom: 18,
   }),
   Object.freeze({
@@ -903,13 +898,7 @@ export function buildBECZoneFillMatch(): ExpressionSpecification {
         ['slice', bgcProp, 0, 3],
         [...WEB_BEC_ZONES_3],
         ['slice', bgcProp, 0, 3],
-        [
-          'match',
-          ['slice', bgcProp, 0, 2],
-          [...WEB_BEC_ZONES_2],
-          ['slice', bgcProp, 0, 2],
-          '',
-        ],
+        ['match', ['slice', bgcProp, 0, 2], [...WEB_BEC_ZONES_2], ['slice', bgcProp, 0, 2], ''],
       ],
     ],
   ];
@@ -972,9 +961,7 @@ export const BC_DEFAULT_BOUNDS: [[number, number], [number, number]] = [
   [-114.03, 60.0],
 ];
 
-export function computePointsBounds(
-  points: readonly BECMasterMapPoint[]
-): [[number, number], [number, number]] | null {
+export function computePointsBounds(points: readonly BECMasterMapPoint[]): [[number, number], [number, number]] | null {
   let minLon = Infinity;
   let maxLon = -Infinity;
   let minLat = Infinity;
@@ -1019,8 +1006,7 @@ export function buildWebExplorerMapStyle(opts: {
   const bgcArchive = opts.manifest?.archives?.['bc-bgc-v13.pmtiles'];
   const usePmtiles =
     !opts.forceNoPmtiles &&
-    (opts.preferLocalPmtiles === true ||
-      (opts.forceLiveBgcFallback === true && bgcArchive?.available !== false));
+    (opts.preferLocalPmtiles === true || (opts.forceLiveBgcFallback === true && bgcArchive?.available !== false));
   const useLiveBgc = !usePmtiles && !opts.forceLiveBgcFallback;
   const bgcAvailable = usePmtiles || useLiveBgc;
   const bgcMaxZoom = bgcArchive?.maxZoom && bgcArchive.maxZoom > 0 ? bgcArchive.maxZoom : 8;

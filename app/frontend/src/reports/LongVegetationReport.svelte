@@ -93,7 +93,7 @@
   let useHierarchyBreakpoints = $state(false);
   let breakpointOptions = $state<HierarchyBreakpointOptions>(createDefaultBreakpointOptions());
   let exclusionSummary = $state.raw<SiteUnitExclusionSummary | null>(null);
-  let quickDraft = $state<quick.LongVegQuickDraft>(quick.loadInitialQuickDraft('long_veg', quick.DEFAULT_LONG_VEG_QUICK));
+  let quickDraft = $state(quick.loadInitialQuickDraft('long_veg', quick.DEFAULT_LONG_VEG_QUICK));
   let quickExporting = $state(false);
   let quickRendering = $state(false);
   let quickError = $state('');
@@ -280,16 +280,8 @@
   }
   async function reviewWorkbook() {
     if (bridge.projectActive && projectWorkspace) return readProject(() => projectWorkspace.reviewWorkbook());
-    if (
-      busy ||
-      operationHeld ||
-      bridge.workbookBarrier ||
-      bridge.preferenceBarrier ||
-      !settings ||
-      su === 'None' ||
-      su === 'USysSuTableDynamic'
-    )
-      return;
+    const held = busy || operationHeld || bridge.workbookBarrier || bridge.preferenceBarrier;
+    if (held || !settings || su === 'None' || su === 'USysSuTableDynamic') return;
     await runGuardedRead(
       'Long Vegetation workbook review failed',
       'Workbook review unavailable; no file published',
@@ -311,6 +303,10 @@
   }
   async function publishWorkbook() {
     const webReadOnly = typeof IS_WEB_READONLY !== 'undefined' && IS_WEB_READONLY;
+    const fmtErr = (c: unknown) =>
+      webReadOnly && typeof formatWebDownloadFeedback === 'function'
+        ? formatWebDownloadFeedback(c, 'Long Vegetation workbook download')
+        : formatError(c);
     const targetDestination =
       webReadOnly && !destination.trim()
         ? typeof defaultWebExportFilename === 'function'
@@ -318,23 +314,14 @@
           : `${project || 'vpro'}_long_vegetation.xlsx`
         : destination;
     if (bridge.projectActive && projectWorkspace) {
-      if (
-        busy ||
-        operationHeld ||
-        bridge.workbookBarrier ||
-        bridge.sharedPreferenceBarrier ||
-        !projectView?.workbookReview
-      )
-        return;
+      const held = busy || operationHeld || bridge.workbookBarrier || bridge.sharedPreferenceBarrier;
+      if (held || !projectView?.workbookReview) return;
       error = '';
       try {
         await projectWorkspace.publishWorkbook(targetDestination);
         bridge.syncProject();
       } catch (c) {
-        error =
-          webReadOnly && typeof formatWebDownloadFeedback === 'function'
-            ? formatWebDownloadFeedback(c, 'Long Vegetation workbook download')
-            : formatError(c);
+        error = fmtErr(c);
         toastErr('Long Vegetation workbook export failed', error);
       }
       return;
@@ -349,10 +336,7 @@
       );
       bridge.syncWorkbook();
     } catch (c) {
-      error =
-        webReadOnly && typeof formatWebDownloadFeedback === 'function'
-          ? formatWebDownloadFeedback(c, 'Long Vegetation workbook download')
-          : formatError(c);
+      error = fmtErr(c);
       toastErr('Long Vegetation workbook export failed', error);
     }
   }
@@ -365,11 +349,20 @@
     settings?.grouping === 'lifeform' ? 'Lifeform' : settings?.grouping === 'strata' ? 'Strata' : 'Layer'
   );
   const registries = {
-    groupingSession, namingSession, selectedFieldSession, enforcementSession, unitSession, selectedUnitSession,
+    groupingSession,
+    namingSession,
+    selectedFieldSession,
+    enforcementSession,
+    unitSession,
+    selectedUnitSession,
   };
   const headerActions = {
-    onShow: show, onOptions: options, onReviewWorkbook: reviewWorkbook,
-    onCancel: cancel, onAcknowledgeWorkbook: acknowledgeWorkbook, onProjectChanged: projectChanged,
+    onShow: show,
+    onOptions: options,
+    onReviewWorkbook: reviewWorkbook,
+    onCancel: cancel,
+    onAcknowledgeWorkbook: acknowledgeWorkbook,
+    onProjectChanged: projectChanged,
   };
   const controlsOwner = $derived({ contextId, project, projectPath, su, suPath, effectiveHierarchy });
   const controlsActions = {
@@ -379,10 +372,7 @@
     },
     onRefreshLumpTables: loadLumpTables,
     onToggleUseSppCodesOnly: (c: boolean) => ([useSppCodesOnlyOverridden, useSppCodesOnly] = [true, c]),
-    onToggleApplyExclusions: (c: boolean) => {
-      applyExclusionsToReport = c;
-      invalidateReports();
-    },
+    onToggleApplyExclusions: (c: boolean) => ((applyExclusionsToReport = c), invalidateReports()),
     onRulesChange: (r: SiteUnitExclusionRule[], bp: boolean, o: HierarchyBreakpointOptions) => {
       [exclusionRules, useHierarchyBreakpoints, breakpointOptions] = [r.map((x) => ({ ...x })), bp, { ...o }];
       if (bp || applyExclusionsToReport) invalidateReports();
@@ -414,10 +404,8 @@
     const snap = $state.snapshot(quickDraft);
     quick.persistQuickDraft('long_veg', snap);
     const req = quick.buildLongVegQuickRequest(snap, project, false);
-    const out = await quick.runQuickHTMLDisplay({
-      source: 'Long Vegetation', project,
-      invoke: () => VegetationReportService.RenderLongVegetationHTMLReport(contextId, req),
-    });
+    const invoke = () => VegetationReportService.RenderLongVegetationHTMLReport(contextId, req);
+    const out = await quick.runQuickHTMLDisplay({ source: 'Long Vegetation', project, invoke });
     [quickHtmlReport, quickError, quickRendering] = [out.report, out.error, false];
   }
 
@@ -479,7 +467,9 @@
           bridge.preferenceBarrier ||
           (bridge.projectActive ? !projectView?.outputReady : !settings || su === 'None')}
         onclick={show}
-      >View Report</button>
+      >
+        View Report
+      </button>
     {/snippet}
     {#snippet quickOptions()}
       <LongVegetationQuickOptions
@@ -541,9 +531,18 @@
           <LongVegetationOptionsAndControls
             owner={controlsOwner}
             state={{
-              projectActive: ctx.projectActive, settings, groupLabel, busy, operationHeld,
-              workbookBarrier: ctx.workbookBarrier, preferenceBarrier: ctx.preferenceBarrier,
-              selectedWorkbookScope, lumpTables, useSppCodesOnly, applyExclusionsToReport, exclusionSummary,
+              projectActive: ctx.projectActive,
+              settings,
+              groupLabel,
+              busy,
+              operationHeld,
+              workbookBarrier: ctx.workbookBarrier,
+              preferenceBarrier: ctx.preferenceBarrier,
+              selectedWorkbookScope,
+              lumpTables,
+              useSppCodesOnly,
+              applyExclusionsToReport,
+              exclusionSummary,
               activeWorkbookReview: ctx.projectActive ? (projectView?.workbookReview ?? null) : workbookReview,
             }}
             bind:destination
@@ -556,7 +555,9 @@
       <LongVegetationPreviewBody {settings} {preview} {groupLabel} {useSppCodesOnly} />
     {/snippet}
   </CompactReportShell>
-  <p class="guidance">Report options load from saved configuration; NULL, empty text, zero, and absent statistics remain distinct.</p>
+  <p class="guidance">
+    Report options load from saved configuration; NULL, empty text, zero, and absent statistics remain distinct.
+  </p>
 </section>
 
 <style>

@@ -641,7 +641,7 @@ func (p *ReadOnlyContextPool) acquire(ctx context.Context, expectedGeneration st
 	}
 
 	var (
-		kp          *keySlotPool
+		kp           *keySlotPool
 		evictedClose []*SqliteContext
 	)
 

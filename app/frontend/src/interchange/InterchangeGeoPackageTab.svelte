@@ -148,7 +148,8 @@
   {#if gpkgOutcome}
     <div class="receipt-box success">
       <strong>
-        {IS_WEB_READONLY ? 'Downloaded' : 'Exported'} {gpkgOutcome.featureCount} plot features ({gpkgOutcome.crs}, SRS
+        {IS_WEB_READONLY ? 'Downloaded' : 'Exported'}
+        {gpkgOutcome.featureCount} plot features ({gpkgOutcome.crs}, SRS
         {gpkgOutcome.srsId})
       </strong>
       <span>

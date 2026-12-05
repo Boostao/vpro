@@ -153,11 +153,11 @@ type WebServer struct {
 	spaHdl     http.Handler
 	auth       *authserver.Server
 
-	exportSem       chan struct{}
-	rSem            chan struct{}
-	exportInFlight  atomic.Int64
-	rInFlight       atomic.Int64
-	reloadCount     atomic.Int64
+	exportSem      chan struct{}
+	rSem           chan struct{}
+	exportInFlight atomic.Int64
+	rInFlight      atomic.Int64
+	reloadCount    atomic.Int64
 
 	snapMu        sync.RWMutex
 	snapshot      *LoadedSnapshot

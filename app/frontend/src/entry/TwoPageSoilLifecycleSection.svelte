@@ -79,13 +79,13 @@
     class="min-w-0 space-y-2 rounded border border-red-300 border-t-[3px] border-t-vpro-gold bg-red-50/40 p-3"
     data-soil-delete-confirm
   >
-    <legend class="text-sm font-semibold text-vpro-navy"
-      >Confirm guarded {twoPageSoilKind(s.form)} horizon deletion</legend
-    >
+    <legend class="text-sm font-semibold text-vpro-navy">
+      Confirm guarded {twoPageSoilKind(s.form)} horizon deletion
+    </legend>
     <p class="text-xs text-vpro-ink">
-      Delete Horizon <span class="font-mono font-semibold"
-        >{twoPageSoilStoredText(s.original, s.currentRowId, 'Horizon')}</span
-      >
+      Delete Horizon <span class="font-mono font-semibold">
+        {twoPageSoilStoredText(s.original, s.currentRowId, 'Horizon')}
+      </span>
       (ID <span class="font-mono font-semibold">{twoPageSoilStoredText(s.original, s.currentRowId, 'ID')}</span>) from
       plot <span class="font-mono">{s.plot}</span>? Its child ID remains permanently reserved and full history is
       recorded in <span class="font-mono">{s.project}_Audit</span>.
@@ -96,14 +96,18 @@
         data-soil-confirm-delete-btn
         disabled={s.deleteRestoreBusy || s.view.busy}
         class="rounded bg-vpro-navy px-3 py-1.5 text-xs font-semibold text-white hover:bg-vpro-navy-dark"
-        onclick={h.onconfirmdelete}>Confirm delete horizon</button
+        onclick={h.onconfirmdelete}
       >
+        Confirm delete horizon
+      </button>
       <button
         type="button"
         disabled={s.deleteRestoreBusy}
         class="rounded border border-vpro-border bg-white px-3 py-1.5 text-xs"
-        onclick={h.oncanceldelete}>Cancel</button
+        onclick={h.oncanceldelete}
       >
+        Cancel
+      </button>
     </div>
   </fieldset>
 {/if}
@@ -122,11 +126,11 @@
       <div class="space-y-1">
         {#each s.deletedHorizons as entry (entry.deleteRequestId)}
           <div class="flex flex-wrap items-center justify-between gap-2 rounded border border-vpro-border p-2 text-xs">
-            <span
-              >Horizon <span class="font-mono font-semibold">{entry.horizon || '(NULL)'}</span> | ID
+            <span>
+              Horizon <span class="font-mono font-semibold">{entry.horizon || '(NULL)'}</span> | ID
               <span class="font-mono">{entry.deletedId}</span>
-              | {entry.deletedAt} by {entry.deletedBy}</span
-            >
+              | {entry.deletedAt} by {entry.deletedBy}
+            </span>
             {#if entry.restored}
               <span class="text-vpro-ink-muted">Restored</span>
             {:else}
@@ -135,8 +139,10 @@
                 data-soil-restore-btn={entry.deleteRequestId}
                 disabled={s.parentBlocked || s.view.busy || s.deleteRestoreBusy || s.unsaved || s.closeBlocked}
                 class="rounded border border-vpro-navy bg-white px-2.5 py-1 font-semibold text-vpro-navy hover:bg-vpro-surface-subtle"
-                onclick={() => h.onrestore(entry.deleteRequestId)}>Restore horizon</button
+                onclick={() => h.onrestore(entry.deleteRequestId)}
               >
+                Restore horizon
+              </button>
             {/if}
           </div>
         {/each}
@@ -173,8 +179,10 @@
         s.view.blocked ||
         s.view.acknowledgementRequired ||
         !!s.view.creation.error}
-      onclick={h.oncreate}>Create {twoPageSoilKind(s.form)} horizon</button
+      onclick={h.oncreate}
     >
+      Create {twoPageSoilKind(s.form)} horizon
+    </button>
     <p class="break-words text-sm">
       Explicit creation only: the server allocates a reserved ID, Flag starts False, and other fields start NULL.
       Ordinary Save and Enter do not create a record. After creation, acknowledge its retained receipt before editing

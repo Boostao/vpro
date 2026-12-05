@@ -153,8 +153,9 @@
                   aria-label={`Cycle Collected, row ${row.id}`}
                   title="Click to cycle NULL -> C -> V -> NULL. Other stored values are unchanged."
                   onclick={() => oncollectedstage?.(row.id, name)}
-                  >{(collected ? collected.value : value) ?? 'NULL'}</button
                 >
+                  {(collected ? collected.value : value) ?? 'NULL'}
+                </button>
               {:else if mapped && onattributestage && attribute && control.column}
                 {@const listId = `veg-attribute-${row.id}-${attribute.key}`}
                 <input
@@ -232,8 +233,10 @@
                     type="button"
                     disabled={disabled || control.locked || !control.enabled || flagValue == null}
                     aria-label={`Clear ${controlLabel(control)} to NULL, row ${row.id}`}
-                    onclick={() => onotherstage?.(row.id, control.column ?? '', null)}>Clear to NULL</button
+                    onclick={() => onotherstage?.(row.id, control.column ?? '', null)}
                   >
+                    Clear to NULL
+                  </button>
                 {:else}
                   <input
                     class="source-cell"
@@ -323,15 +326,17 @@
             </td>
           {/each}
           {#if ondelete}
-            <td
-              ><button
+            <td>
+              <button
                 class="delete"
                 type="button"
                 disabled={disabled || deleteDisabled}
                 aria-label={`Delete ${name} row ${row.id}`}
-                onclick={() => void ondelete?.(name, row.id)}>Delete</button
-              ></td
-            >
+                onclick={() => void ondelete?.(name, row.id)}
+              >
+                Delete
+              </button>
+            </td>
           {/if}
         </tr>
       {:else}
@@ -343,10 +348,10 @@
     <datalist id={`species-${name}`}>
       {#each speciesLists[name] ?? [] as option, index (index)}
         {#if option.code !== null}
-          <option value={option.code}
-            >{option.scientificName ?? 'NULL'} | {option.englishName ?? 'NULL'} | Lifeform {option.lifeform ?? 'NULL'} | {option.codeType ??
-              'NULL'}</option
-          >
+          <option value={option.code}>
+            {option.scientificName ?? 'NULL'} | {option.englishName ?? 'NULL'} | Lifeform {option.lifeform ?? 'NULL'} | {option.codeType ??
+              'NULL'}
+          </option>
         {/if}
       {/each}
     </datalist>

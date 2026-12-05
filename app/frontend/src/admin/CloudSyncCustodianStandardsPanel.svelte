@@ -110,9 +110,9 @@
         />
       </div>
       <div class="space-y-1">
-        <label class="block text-[11px] font-semibold text-vpro-ink-secondary" for="pub-taxa-ver"
-          >Taxonomy Version</label
-        >
+        <label class="block text-[11px] font-semibold text-vpro-ink-secondary" for="pub-taxa-ver">
+          Taxonomy Version
+        </label>
         <input
           id="pub-taxa-ver"
           type="text"
@@ -124,9 +124,9 @@
     </div>
     <div class="grid grid-cols-1 gap-2 sm:grid-cols-3">
       <div class="space-y-1">
-        <label class="block text-[11px] font-semibold text-vpro-ink-secondary" for="pub-vlists-path"
-          >VLists.db Path (opt)</label
-        >
+        <label class="block text-[11px] font-semibold text-vpro-ink-secondary" for="pub-vlists-path">
+          VLists.db Path (opt)
+        </label>
         <input
           id="pub-vlists-path"
           type="text"
@@ -136,9 +136,9 @@
         />
       </div>
       <div class="space-y-1">
-        <label class="block text-[11px] font-semibold text-vpro-ink-secondary" for="pub-becdb-path"
-          >BECdb Path (opt)</label
-        >
+        <label class="block text-[11px] font-semibold text-vpro-ink-secondary" for="pub-becdb-path">
+          BECdb Path (opt)
+        </label>
         <input
           id="pub-becdb-path"
           type="text"
@@ -148,9 +148,9 @@
         />
       </div>
       <div class="space-y-1">
-        <label class="block text-[11px] font-semibold text-vpro-ink-secondary" for="pub-vmeta-path"
-          >VMetaData.db Path (opt)</label
-        >
+        <label class="block text-[11px] font-semibold text-vpro-ink-secondary" for="pub-vmeta-path">
+          VMetaData.db Path (opt)
+        </label>
         <input
           id="pub-vmeta-path"
           type="text"
@@ -202,9 +202,9 @@
     <div class="mt-3 space-y-2">
       <div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
         <div class="space-y-1">
-          <label class="block text-[11px] font-semibold text-vpro-ink-secondary" for="seed-db-path"
-            >Source VPro Project (.db) Path (required)</label
-          >
+          <label class="block text-[11px] font-semibold text-vpro-ink-secondary" for="seed-db-path">
+            Source VPro Project (.db) Path (required)
+          </label>
           <input
             id="seed-db-path"
             type="text"
@@ -214,9 +214,9 @@
           />
         </div>
         <div class="space-y-1">
-          <label class="block text-[11px] font-semibold text-vpro-ink-secondary" for="seed-source-proj"
-            >Source Project Prefix (opt)</label
-          >
+          <label class="block text-[11px] font-semibold text-vpro-ink-secondary" for="seed-source-proj">
+            Source Project Prefix (opt)
+          </label>
           <input
             id="seed-source-proj"
             type="text"
@@ -228,9 +228,9 @@
       </div>
       <div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
         <div class="space-y-1">
-          <label class="block text-[11px] font-semibold text-vpro-ink-secondary" for="seed-snap-tag"
-            >Initial Snapshot Tag (opt)</label
-          >
+          <label class="block text-[11px] font-semibold text-vpro-ink-secondary" for="seed-snap-tag">
+            Initial Snapshot Tag (opt)
+          </label>
           <input
             id="seed-snap-tag"
             type="text"

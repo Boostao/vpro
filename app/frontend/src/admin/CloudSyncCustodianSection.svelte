@@ -273,7 +273,8 @@
 {:else}
   <div class="rounded border border-vpro-border bg-vpro-surface-subtle px-4 py-3 text-xs text-vpro-ink-secondary">
     Custodian Admin tools (Schema Bootstrap, 2026 Standards Publishing, Staging Inbox 3-Way Merge, and Dated Snapshots)
-    appear when the active session role is switched to <span class="font-semibold text-vpro-navy">Custodian Admin</span
-    >.
+    appear when the active session role is switched to <span class="font-semibold text-vpro-navy">
+      Custodian Admin
+    </span>.
   </div>
 {/if}

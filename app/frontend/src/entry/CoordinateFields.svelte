@@ -222,8 +222,8 @@
   {#if view.mode !== 'dd'}
     <span>Safety addition: explicit numeric signs; no hemisphere assumptions.</span>
     {#each axes as axis}
-      <label
-        >{axis === 'latitude' ? 'Latitude' : 'Longitude'} sign
+      <label>
+        {axis === 'latitude' ? 'Latitude' : 'Longitude'} sign
         <select
           aria-label={`${axis} numeric sign`}
           value={view.axes[axis].buffers.negative ? '-' : '+'}
@@ -254,13 +254,17 @@
       role="status"
       class="auto1-summary"
       class:auto1-warning={auto1OutOfBounds}
-      data-auto1-out-of-bc={auto1OutOfBounds ? 'true' : undefined}>{auto1Summary}</span
-    >{/if}
+      data-auto1-out-of-bc={auto1OutOfBounds ? 'true' : undefined}
+    >
+      {auto1Summary}
+    </span>{/if}
   {#if (!view.ready || !view.axes.latitude.ready || !view.axes.longitude.ready) && !view.busy}<button
       type="button"
       {disabled}
-      onclick={() => void editor.initialize()}>Retry coordinate display</button
-    >{/if}
+      onclick={() => void editor.initialize()}
+    >
+      Retry coordinate display
+    </button>{/if}
   {#each axes as axis}
     {#if view.axes[axis].error}<span id={`coordinate-error-${axis}`} role="alert">{view.axes[axis].error}</span>{/if}
   {/each}

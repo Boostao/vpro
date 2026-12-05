@@ -189,22 +189,28 @@
           data-field-card-side="front"
           aria-pressed={side === 'front'}
           class:active={side === 'front'}
-          onclick={() => (side = 'front')}>Front (Site &amp; Soil)</button
+          onclick={() => (side = 'front')}
         >
+          Front (Site &amp; Soil)
+        </button>
         <button
           type="button"
           data-field-card-side="back"
           aria-pressed={side === 'back'}
           class:active={side === 'back'}
-          onclick={() => (side = 'back')}>Back (Veg &amp; Notes)</button
+          onclick={() => (side = 'back')}
         >
+          Back (Veg &amp; Notes)
+        </button>
         <button
           type="button"
           data-field-card-side="both"
           aria-pressed={side === 'both'}
           class:active={side === 'both'}
-          onclick={() => (side = 'both')}>Both Sides</button
+          onclick={() => (side = 'both')}
         >
+          Both Sides
+        </button>
       </div>
 
       <div class="fc-segmented" role="group" aria-label="Paper appearance">
@@ -213,15 +219,19 @@
           data-field-card-theme="bw"
           aria-pressed={theme === 'bw'}
           class:active={theme === 'bw'}
-          onclick={() => (theme = 'bw')}>Crisp B&amp;W Print</button
+          onclick={() => (theme = 'bw')}
         >
+          Crisp B&amp;W Print
+        </button>
         <button
           type="button"
           data-field-card-theme="classic"
           aria-pressed={theme === 'classic'}
           class:active={theme === 'classic'}
-          onclick={() => (theme = 'classic')}>LMH25 Field Card Classic</button
+          onclick={() => (theme = 'classic')}
         >
+          LMH25 Field Card Classic
+        </button>
       </div>
 
       {#if onmodechange}

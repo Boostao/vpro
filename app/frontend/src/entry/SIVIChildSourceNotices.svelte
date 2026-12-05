@@ -41,8 +41,10 @@
           class="rounded border px-3 py-1 text-sm"
           data-sivi-source-species-focus
           aria-controls={id}
-          onclick={() => focusSpecies(id)}>Focus read-only Species</button
+          onclick={() => focusSpecies(id)}
         >
+          Focus read-only Species
+        </button>
       </div>
     {/each}
     <p class="text-xs text-vpro-ink-secondary">

@@ -150,9 +150,9 @@
         </option>
       {/each}
       {#if view.saved?.mode === 4}
-        <option value="4" disabled
-          >Saved selected-field mode ({selectedFieldEnabled ? 'read-only here' : 'unavailable'})</option
-        >
+        <option value="4" disabled>
+          Saved selected-field mode ({selectedFieldEnabled ? 'read-only here' : 'unavailable'})
+        </option>
       {/if}
     </select>
   </label>

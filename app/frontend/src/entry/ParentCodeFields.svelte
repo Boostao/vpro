@@ -114,9 +114,9 @@
     {#if views[list]?.busy}<p role="status">Refreshing {list} choices...</p>{/if}
     {#if views[list]?.error}
       <p role="alert">{views[list]?.error}</p>
-      <button type="button" disabled={disabled || views[list]?.busy} onclick={() => void lookups[index].refresh(true)}
-        >Retry {list} choices</button
-      >
+      <button type="button" disabled={disabled || views[list]?.busy} onclick={() => void lookups[index].refresh(true)}>
+        Retry {list} choices
+      </button>
     {/if}
   {/each}
   {#if validation}<p role="alert">{validation}</p>{/if}
@@ -125,8 +125,8 @@
       {#each warnings as warning}<li>{warning}</li>{/each}
     </ul>
     {#if !editor.busy(draft, original, views) && editor.fields.every(({ key }) => editor.valueError(key, draft[key], original?.[key] ?? null) === null)}
-      <label
-        ><input
+      <label>
+        <input
           type="checkbox"
           checked={acknowledged}
           {disabled}
@@ -152,22 +152,24 @@
           disabled={disabled || views[field.list]?.busy || capabilities[field.key] !== true}
           data-choice-for={field.key}
           data-choice-code={group.code}
-          onclick={() => setCode(field.key, group.code)}>{group.code}: {group.records[0].description ?? 'NULL'}</button
+          onclick={() => setCode(field.key, group.code)}
         >
+          {group.code}: {group.records[0].description ?? 'NULL'}
+        </button>
       {/each}
     </details>
   {/each}
   {#each editor.lists as list}
     <details>
-      <summary
-        >All frozen {list} reference rows ({views[list]?.choices.length ?? 0}); NULL and empty Items are metadata</summary
-      >
+      <summary>
+        All frozen {list} reference rows ({views[list]?.choices.length ?? 0}); NULL and empty Items are metadata
+      </summary>
       {#each views[list]?.choices ?? [] as definition (definition.rowId)}
         <details data-reference-row={definition.rowId} data-reference-list={definition.listName}>
-          <summary
-            >{definition.code === null ? 'NULL' : definition.code === '' ? '""' : definition.code}: {definition.description ??
-              'NULL'}</summary
-          >
+          <summary>
+            {definition.code === null ? 'NULL' : definition.code === '' ? '""' : definition.code}: {definition.description ??
+              'NULL'}
+          </summary>
           <dl>
             {#each Object.entries(definition) as [name, value]}
               <dt>{name}</dt>

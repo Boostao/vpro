@@ -1,4 +1,8 @@
-import type { FS882Header, TreePlotRecord, TreeRowRecord } from '../../bindings/github.com/boostao/vpro/app/internal/vprocore/models';
+import type {
+  FS882Header,
+  TreePlotRecord,
+  TreeRowRecord,
+} from '../../bindings/github.com/boostao/vpro/app/internal/vprocore/models';
 
 const TREE_PLOT_TEXT_MAX: Readonly<Record<string, number>> = {
   plotNumber: 7,
@@ -249,12 +253,7 @@ export function parseOptionalFloat(
   return { value: parsed === 0 ? 0 : parsed, error: null };
 }
 
-function checkTextField(
-  errors: string[],
-  label: string,
-  value: string | null | undefined,
-  maxLen: number
-): void {
+function checkTextField(errors: string[], label: string, value: string | null | undefined, maxLen: number): void {
   if (value === null || value === undefined) return;
   if (value.includes('\u0000')) {
     errors.push(`${label} cannot contain NUL characters.`);

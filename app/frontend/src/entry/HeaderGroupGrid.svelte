@@ -370,13 +370,13 @@
         {#if group.title === 'Substrate (%)'}
           <div class="group-meta-bar">
             {#if headerSubstrateSummary.sumWarning}
-              <span role="status" class="substrate-sum-warning" data-substrate-sum-warning
-                >{headerSubstrateSummary.sumWarning}</span
-              >
+              <span role="status" class="substrate-sum-warning" data-substrate-sum-warning>
+                {headerSubstrateSummary.sumWarning}
+              </span>
             {/if}
-            <span class="group-total-badge tabular-nums" data-substrate-total data-header-substrate-total
-              >{headerSubstrateSummary.totalText}</span
-            >
+            <span class="group-total-badge tabular-nums" data-substrate-total data-header-substrate-total>
+              {headerSubstrateSummary.totalText}
+            </span>
           </div>
           {#if substrateBoundsError}
             <p role="alert" class="field-validation-alert mb-2">{substrateBoundsError}</p>
@@ -396,9 +396,9 @@
                   onchange();
                 }}
               />
-              <label for="stand-code-acknowledgement"
-                >Keep unlisted stand code(s) exactly as entered; I have reviewed these warnings.</label
-              >
+              <label for="stand-code-acknowledgement">
+                Keep unlisted stand code(s) exactly as entered; I have reviewed these warnings.
+              </label>
             </div>
           </div>
         {/if}

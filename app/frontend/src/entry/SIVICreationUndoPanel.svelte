@@ -42,24 +42,30 @@
       data-sivi-creation-undo-resolve
       class="rounded border px-3 py-2 disabled:opacity-50"
       disabled={recoveryDisabled || view.busy}
-      onclick={() => onoperation('resolve')}>Resolve Undo receipt (read-only)</button
+      onclick={() => onoperation('resolve')}
     >
+      Resolve Undo receipt (read-only)
+    </button>
   {/if}
   {#if view.busy}
     <button
       type="button"
       data-sivi-creation-undo-cancel
       class="rounded border px-3 py-2"
-      onclick={() => onoperation('cancel')}>Cancel operation acknowledgement</button
+      onclick={() => onoperation('cancel')}
     >
+      Cancel operation acknowledgement
+    </button>
   {/if}
   <button
     type="button"
     data-sivi-creation-undo-history
     class="rounded border px-3 py-2 disabled:opacity-50"
     disabled={unavailable || view.review !== null}
-    onclick={() => onoperation('history')}>Load owned creation history (read-only)</button
+    onclick={() => onoperation('history')}
   >
+    Load owned creation history (read-only)
+  </button>
   {#if view.history === null}
     <p class="text-sm" data-sivi-creation-undo-history-status>
       Creation history has not been loaded. Select no creation by inference.
@@ -83,16 +89,16 @@
           class="min-w-0 break-words rounded border px-3 py-2 text-left disabled:opacity-50"
           disabled={unavailable || view.review !== null || target.consumed || !target.reviewAvailable}
           onclick={() => onreview(target.historyId)}
-          >{target.consumed
+        >
+          {target.consumed
             ? 'Already consumed:'
             : !target.reviewAvailable
               ? 'Unavailable creation:'
               : 'Review creation:'}
           {target.species}; {target.form}; application ID {target.id}; physical row {target.rowId};
           {target.actor}; {target.editWhen}; history {target.historyId}{target.undone ? ' (undone)' : ''}
-          {#if target.unavailableReason !== null}<span class="block text-sm">{target.unavailableReason}</span
-            >{/if}</button
-        >
+          {#if target.unavailableReason !== null}<span class="block text-sm">{target.unavailableReason}</span>{/if}
+        </button>
       {/each}
     </div>
   {/if}
@@ -147,15 +153,19 @@
         data-sivi-creation-undo-submit
         class="rounded border px-3 py-2 disabled:opacity-50"
         disabled={unavailable || !close.canSave}
-        onclick={() => onoperation('undo')}>Undo reviewed historical creation</button
+        onclick={() => onoperation('undo')}
       >
+        Undo reviewed historical creation
+      </button>
       <button
         type="button"
         data-sivi-creation-undo-discard
         class="rounded border px-3 py-2 disabled:opacity-50"
         disabled={view.busy || view.blocked || recoveryDisabled}
-        onclick={() => onoperation('discard')}>Discard unsubmitted creation Undo review</button
+        onclick={() => onoperation('discard')}
       >
+        Discard unsubmitted creation Undo review
+      </button>
     </div>
   {/if}
   {#if view.receipt}

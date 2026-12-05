@@ -30,8 +30,8 @@
 </p>
 <TwoPageEntryLayout {form} {values} editors={[{ ...editor, scope }]}>
   {#snippet identity(field)}
-    <label class="form-field"
-      ><span class="field-label">Plot number</span>
+    <label class="form-field">
+      <span class="field-label">Plot number</span>
       <input
         data-column={field.column}
         value={plot}

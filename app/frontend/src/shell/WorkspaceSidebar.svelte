@@ -140,7 +140,13 @@
   const isSignedIn = $derived(Boolean(authSession?.signedIn || editLockStatus?.signedIn));
   const isDataLocked = $derived(editLockStatus ? editLockStatus.locked : !isSignedIn);
   const authUserLabel = $derived(
-    (authSession?.displayName || editLockStatus?.displayName || authSession?.userId || editLockStatus?.userId || '').trim()
+    (
+      authSession?.displayName ||
+      editLockStatus?.displayName ||
+      authSession?.userId ||
+      editLockStatus?.userId ||
+      ''
+    ).trim()
   );
   const authRoleLabel = $derived((authSession?.role || editLockStatus?.role || '').trim());
 
@@ -391,19 +397,13 @@
     }
   }
 
-  async function executeAttach(
-    kind: WorkspaceResourceKind,
-    path: string,
-    name: string,
-    isAccessConvert: boolean
-  ) {
+  async function executeAttach(kind: WorkspaceResourceKind, path: string, name: string, isAccessConvert: boolean) {
     sidebarError = '';
     sidebarNotice = '';
     const expectedRows = isAccessConvert
-      ? (pendingAttach?.inspection.accessInspection?.projects?.find((p) => p.sourceProject === name)?.tables ?? []).reduce(
-          (sum, tbl) => sum + (tbl.present ? (tbl.rowCount ?? 0) : 0),
-          0
-        )
+      ? (
+          pendingAttach?.inspection.accessInspection?.projects?.find((p) => p.sourceProject === name)?.tables ?? []
+        ).reduce((sum, tbl) => sum + (tbl.present ? (tbl.rowCount ?? 0) : 0), 0)
       : 0;
     await requestTransition(async (contextId) => {
       attachRequests.cancelAll();
@@ -633,13 +633,21 @@
   {/if}
 
   {#if sidebarError}
-    <div role="alert" data-workspace-error class="mx-2.5 mb-2 rounded border border-vpro-error bg-red-50 px-2.5 py-2 text-[11px] text-vpro-error">
+    <div
+      role="alert"
+      data-workspace-error
+      class="mx-2.5 mb-2 rounded border border-vpro-error bg-red-50 px-2.5 py-2 text-[11px] text-vpro-error"
+    >
       {sidebarError}
     </div>
   {/if}
 
   {#if sidebarNotice}
-    <div role="status" data-workspace-notice class="mx-2.5 mb-2 rounded border border-vpro-navy/25 bg-white px-2.5 py-1.5 text-[11px] text-vpro-navy">
+    <div
+      role="status"
+      data-workspace-notice
+      class="mx-2.5 mb-2 rounded border border-vpro-navy/25 bg-white px-2.5 py-1.5 text-[11px] text-vpro-navy"
+    >
       {sidebarNotice}
     </div>
   {/if}
@@ -865,7 +873,11 @@
       {/if}
 
       {#if workspaceWorking && attachProgressMessage}
-        <div role="status" class="space-y-1 rounded bg-vpro-canvas px-2 py-1.5 text-[10px] text-vpro-navy" data-ws-attach-progress>
+        <div
+          role="status"
+          class="space-y-1 rounded bg-vpro-canvas px-2 py-1.5 text-[10px] text-vpro-navy"
+          data-ws-attach-progress
+        >
           <div>{attachProgressMessage}{attachElapsedSeconds > 0 ? ` (${attachElapsedSeconds}s)` : ''}</div>
           {#if attachProgressPercent !== null}
             <progress max="100" value={attachProgressPercent} class="h-1.5 w-full"></progress>
@@ -883,11 +895,7 @@
           class="flex-1 rounded bg-vpro-navy px-2 py-1 text-[11px] font-semibold text-white hover:bg-vpro-navy-dark disabled:opacity-50"
           onclick={() => void confirmPendingAttach()}
         >
-          {workspaceWorking
-            ? 'Working…'
-            : pendingAttach.requiresConvert
-              ? 'Convert & Attach'
-              : 'Attach'}
+          {workspaceWorking ? 'Working…' : pendingAttach.requiresConvert ? 'Convert & Attach' : 'Attach'}
         </button>
         <button
           type="button"
@@ -1144,7 +1152,8 @@
   {/if}
 
   <div class="sidebar-footer">
-    {$projectState?.projects?.length ?? 0} {IS_WEB_READONLY ? 'dataset' : 'project'}{($projectState?.projects?.length ?? 0) === 1 ? '' : 's'}
+    {$projectState?.projects?.length ?? 0}
+    {IS_WEB_READONLY ? 'dataset' : 'project'}{($projectState?.projects?.length ?? 0) === 1 ? '' : 's'}
   </div>
 </aside>
 

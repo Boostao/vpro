@@ -17,12 +17,12 @@
 </script>
 
 <div class="mb-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
-  <label class="flex flex-col gap-1" for="personal-code"
-    >Code
+  <label class="flex flex-col gap-1" for="personal-code">
+    Code
     <input id="personal-code" class="rounded border bg-white px-2 py-2" readonly value={draft.entered.toUpperCase()} />
   </label>
-  <label class="flex flex-col gap-1" for="personal-lifeform"
-    >Lifeform
+  <label class="flex flex-col gap-1" for="personal-lifeform">
+    Lifeform
     <select
       id="personal-lifeform"
       class="rounded border bg-white px-2 py-2"
@@ -38,8 +38,8 @@
 </div>
 {#each personalTextFields as { field, label } (field)}
   <div class="mb-3">
-    <label class="flex flex-col gap-1" for={`personal-${field}`}
-      >{label}
+    <label class="flex flex-col gap-1" for={`personal-${field}`}>
+      {label}
       <input
         id={`personal-${field}`}
         class="rounded border bg-white px-2 py-2"

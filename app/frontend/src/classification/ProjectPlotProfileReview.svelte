@@ -371,16 +371,13 @@
   />
 
   {#if profileSelection}
-    <PlotProfileSelectionSection
-      selection={profileSelection}
-      openByDefault={noProfileSelected || profileUnavailable}
-    />
+    <PlotProfileSelectionSection selection={profileSelection} openByDefault={noProfileSelected || profileUnavailable} />
   {/if}
 
   {#if noProfileSelected && !review}
     <p role="status" class="mt-3 text-sm text-vpro-ink-secondary" data-profile-none-notice>
-      No plot profile is currently selected. Inspect and select a saved plot profile or create a new blank profile
-      above to review rules and filter plots.
+      No plot profile is currently selected. Inspect and select a saved plot profile or create a new blank profile above
+      to review rules and filter plots.
     </p>
   {/if}
 

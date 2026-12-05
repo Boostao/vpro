@@ -86,16 +86,20 @@
         data-source-control="btnEnvIntoSu"
         class="px-2.5 py-1 rounded text-xs border border-vpro-border bg-white disabled:opacity-50"
         disabled={reviewDisabled || activeSUNone}
-        onclick={() => ctrl.openEnvironmentSU()}>Env Into SU</button
+        onclick={() => ctrl.openEnvironmentSU()}
       >
+        Env Into SU
+      </button>
       {#if !ctrl.separateSUSelected}
         <button
           type="button"
           data-source-control="btnSuIntoEnv"
           class="px-2.5 py-1 rounded text-xs border border-vpro-border bg-white disabled:opacity-50"
           disabled={reviewDisabled || activeSUNone}
-          onclick={() => ctrl.openEnvironmentSU('reverse')}>SU Into Env</button
+          onclick={() => ctrl.openEnvironmentSU('reverse')}
         >
+          SU Into Env
+        </button>
       {:else if !ctrl.twoPageOpen}
         <button
           type="button"
@@ -103,8 +107,10 @@
           data-external-su-environment-open
           class="px-2.5 py-1 rounded text-xs border border-vpro-border bg-white disabled:opacity-50"
           disabled={reviewDisabled}
-          onclick={ctrl.openExternalSUEnvironment}>SU Into Env: separate file</button
+          onclick={ctrl.openExternalSUEnvironment}
         >
+          SU Into Env: separate file
+        </button>
       {/if}
     {/if}
     {#if onFindPlot}
@@ -112,8 +118,10 @@
         type="button"
         class="px-2.5 py-1 rounded text-xs border border-vpro-border bg-white disabled:opacity-50"
         disabled={ctrl.busy || ctrl.headerWorkflowBusy || !ctrl.capabilitiesReady}
-        onclick={onFindPlot}>Find Plot</button
+        onclick={onFindPlot}
       >
+        Find Plot
+      </button>
     {/if}
     {#if !IS_WEB_READONLY && ctrl.original !== null && !siviStandalone && canManagePlot}
       <button
@@ -129,8 +137,10 @@
           !ctrl.capabilitiesReady}
         onclick={() => {
           ctrl.managePlotOpen = !ctrl.managePlotOpen;
-        }}>Manage Plot #</button
+        }}
       >
+        Manage Plot #
+      </button>
     {/if}
     <button
       type="button"
@@ -177,7 +187,11 @@
       <button
         type="button"
         onclick={onToggleLock}
-        disabled={ctrl.busy || ctrl.headerWorkflowBusy || ctrl.authEditLocked || !ctrl.capabilitiesReady || siviLockBlocked}
+        disabled={ctrl.busy ||
+          ctrl.headerWorkflowBusy ||
+          ctrl.authEditLocked ||
+          !ctrl.capabilitiesReady ||
+          siviLockBlocked}
         class="px-2.5 py-1 rounded text-xs font-medium border flex items-center gap-1 {locked
           ? 'bg-vpro-rail hover:bg-vpro-border border-vpro-border'
           : 'bg-vpro-canvas hover:bg-vpro-rail border-vpro-border'} disabled:opacity-50"
@@ -221,8 +235,10 @@
         aria-label={siviStandalone ? 'Close SIVI form' : 'Close FS882 form'}
         disabled={ctrl.busy || ctrl.headerWorkflowBusy}
         onclick={onClosed}
-        class="px-2 py-1 text-vpro-ink-muted hover:text-vpro-ink font-bold ml-1">✕</button
+        class="px-2 py-1 text-vpro-ink-muted hover:text-vpro-ink font-bold ml-1"
       >
+        ✕
+      </button>
     {/if}
   </div>
 </header>

@@ -248,7 +248,8 @@
     if (!contextId || !available || quickExporting || quickRendering) return;
     [quickRendering, quickError] = [true, ''];
     const out = await quick.runQuickHTMLDisplay({
-      source: 'Subzone Matrix', project: hierarchy,
+      source: 'Subzone Matrix',
+      project: hierarchy,
       invoke: () => EnvironmentReportService.RenderSubzoneMatrixHTMLReport(contextId),
     });
     [quickHtmlReport, quickError, quickRendering] = [out.report, out.error, false];
@@ -279,7 +280,13 @@
     onCloseHtmlReport={() => (quickHtmlReport = null)}
   >
     {#snippet headerExtra()}
-      <button type="button" class="btn-secondary" data-matrix-read disabled={busy || barrier || !available} onclick={() => show()}>
+      <button
+        type="button"
+        class="btn-secondary"
+        data-matrix-read
+        disabled={busy || barrier || !available}
+        onclick={() => show()}
+      >
         Review matrix
       </button>
       {#if busy}
@@ -288,9 +295,18 @@
     {/snippet}
     {#snippet quickOptions()}
       <dl class="provenance-inline" data-subzone-matrix-quick-options>
-        <div><dt>Selected hierarchy</dt><dd>{hierarchy}</dd></div>
-        <div><dt>Hierarchy file</dt><dd>{hierarchyPath || 'None'}</dd></div>
-        {#if preview}<div><dt>Reference labels file</dt><dd>{preview.labelsPath}</dd></div>{/if}
+        <div>
+          <dt>Selected hierarchy</dt>
+          <dd>{hierarchy}</dd>
+        </div>
+        <div>
+          <dt>Hierarchy file</dt>
+          <dd>{hierarchyPath || 'None'}</dd>
+        </div>
+        {#if preview}<div>
+            <dt>Reference labels file</dt>
+            <dd>{preview.labelsPath}</dd>
+          </div>{/if}
       </dl>
     {/snippet}
     {#snippet advanced()}
@@ -309,13 +325,24 @@
           <h2>Excel workbook preview</h2>
           <p>Estimated size: {workbook.bytes} bytes (1 worksheet).</p>
           <dl>
-            <div><dt>Workbook checksum (SHA-256)</dt><dd>{workbook.workbookSHA256}</dd></div>
-            <div><dt>Review snapshot ID</dt><dd>{workbook.approvalHash}</dd></div>
+            <div>
+              <dt>Workbook checksum (SHA-256)</dt>
+              <dd>{workbook.workbookSHA256}</dd>
+            </div>
+            <div>
+              <dt>Review snapshot ID</dt>
+              <dd>{workbook.approvalHash}</dd>
+            </div>
           </dl>
           {#if !IS_WEB_READONLY}
             <label for="matrix-destination">
               New XLSX destination
-              <input id="matrix-destination" data-matrix-destination bind:value={destination} disabled={busy || barrier} />
+              <input
+                id="matrix-destination"
+                data-matrix-destination
+                bind:value={destination}
+                disabled={busy || barrier}
+              />
             </label>
           {/if}
           <button
@@ -330,8 +357,8 @@
       {/if}
       {#if !publication.outcome && publication.blocked && !publication.busy}
         <p data-matrix-unknown role="alert">
-          Workbook export status is unknown. Inspect {publication.requestedDestination || 'the destination file'} before
-          exporting again.
+          Workbook export status is unknown. Inspect {publication.requestedDestination || 'the destination file'} before exporting
+          again.
         </p>
       {/if}
       {#if publication.blocked && !publication.busy}

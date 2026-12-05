@@ -133,11 +133,7 @@ export function invalidateGlobalCatalogue(key?: string): void {
   globalCataloguePending.delete(key);
 }
 
-export function getCachedGlobalCatalogue<T>(
-  key: string,
-  fetcher: () => Promise<T[]>,
-  force = false
-): Promise<T[]> {
+export function getCachedGlobalCatalogue<T>(key: string, fetcher: () => Promise<T[]>, force = false): Promise<T[]> {
   if (!force) {
     const cached = globalCatalogues.get(key);
     if (cached !== undefined) return Promise.resolve(cached as T[]);
@@ -148,23 +144,23 @@ export function getCachedGlobalCatalogue<T>(
     globalCataloguePending.delete(key);
   }
   const request: Promise<T[]> = invokeFetcher(fetcher).then(
-      (rows) => {
-        if (!Array.isArray(rows)) {
-          if (globalCataloguePending.get(key) === request) globalCataloguePending.delete(key);
-          return rows;
-        }
-        const frozen = freezeArray(rows);
-        if (globalCataloguePending.get(key) === request) {
-          globalCataloguePending.delete(key);
-          globalCatalogues.set(key, frozen);
-        }
-        return frozen;
-      },
-      (cause) => {
+    (rows) => {
+      if (!Array.isArray(rows)) {
         if (globalCataloguePending.get(key) === request) globalCataloguePending.delete(key);
-        throw cause;
+        return rows;
       }
-    );
+      const frozen = freezeArray(rows);
+      if (globalCataloguePending.get(key) === request) {
+        globalCataloguePending.delete(key);
+        globalCatalogues.set(key, frozen);
+      }
+      return frozen;
+    },
+    (cause) => {
+      if (globalCataloguePending.get(key) === request) globalCataloguePending.delete(key);
+      throw cause;
+    }
+  );
   globalCataloguePending.set(key, request);
   return request;
 }
@@ -186,23 +182,23 @@ export function getCachedBECZones(fetcher: () => Promise<BECZone[]>, force = fal
     becZonesPending = null;
   }
   const request: Promise<BECZone[]> = invokeFetcher(fetcher).then(
-      (rows) => {
-        if (!Array.isArray(rows)) {
-          if (becZonesPending === request) becZonesPending = null;
-          return rows;
-        }
-        const frozen = freezeArray(rows);
-        if (becZonesPending === request) {
-          becZonesPending = null;
-          becZonesCache = frozen;
-        }
-        return frozen;
-      },
-      (cause) => {
+    (rows) => {
+      if (!Array.isArray(rows)) {
         if (becZonesPending === request) becZonesPending = null;
-        throw cause;
+        return rows;
       }
-    );
+      const frozen = freezeArray(rows);
+      if (becZonesPending === request) {
+        becZonesPending = null;
+        becZonesCache = frozen;
+      }
+      return frozen;
+    },
+    (cause) => {
+      if (becZonesPending === request) becZonesPending = null;
+      throw cause;
+    }
+  );
   becZonesPending = request;
   return request;
 }
@@ -227,23 +223,23 @@ export function getCachedBECSubZones(
     becSubZonesPending.delete(key);
   }
   const request: Promise<BECSubZone[]> = invokeFetcher(fetcher).then(
-      (rows) => {
-        if (!Array.isArray(rows)) {
-          if (becSubZonesPending.get(key) === request) becSubZonesPending.delete(key);
-          return rows;
-        }
-        const frozen = freezeArray(rows);
-        if (becSubZonesPending.get(key) === request) {
-          becSubZonesPending.delete(key);
-          lruSet(becSubZonesCache, key, frozen, BEC_LRU_LIMIT);
-        }
-        return frozen;
-      },
-      (cause) => {
+    (rows) => {
+      if (!Array.isArray(rows)) {
         if (becSubZonesPending.get(key) === request) becSubZonesPending.delete(key);
-        throw cause;
+        return rows;
       }
-    );
+      const frozen = freezeArray(rows);
+      if (becSubZonesPending.get(key) === request) {
+        becSubZonesPending.delete(key);
+        lruSet(becSubZonesCache, key, frozen, BEC_LRU_LIMIT);
+      }
+      return frozen;
+    },
+    (cause) => {
+      if (becSubZonesPending.get(key) === request) becSubZonesPending.delete(key);
+      throw cause;
+    }
+  );
   becSubZonesPending.set(key, request);
   return request;
 }
@@ -269,23 +265,23 @@ export function getCachedBECSiteSeries(
     becSiteSeriesPending.delete(key);
   }
   const request: Promise<BECSiteSeries[]> = invokeFetcher(fetcher).then(
-      (rows) => {
-        if (!Array.isArray(rows)) {
-          if (becSiteSeriesPending.get(key) === request) becSiteSeriesPending.delete(key);
-          return rows;
-        }
-        const frozen = freezeArray(rows);
-        if (becSiteSeriesPending.get(key) === request) {
-          becSiteSeriesPending.delete(key);
-          lruSet(becSiteSeriesCache, key, frozen, BEC_LRU_LIMIT);
-        }
-        return frozen;
-      },
-      (cause) => {
+    (rows) => {
+      if (!Array.isArray(rows)) {
         if (becSiteSeriesPending.get(key) === request) becSiteSeriesPending.delete(key);
-        throw cause;
+        return rows;
       }
-    );
+      const frozen = freezeArray(rows);
+      if (becSiteSeriesPending.get(key) === request) {
+        becSiteSeriesPending.delete(key);
+        lruSet(becSiteSeriesCache, key, frozen, BEC_LRU_LIMIT);
+      }
+      return frozen;
+    },
+    (cause) => {
+      if (becSiteSeriesPending.get(key) === request) becSiteSeriesPending.delete(key);
+      throw cause;
+    }
+  );
   becSiteSeriesPending.set(key, request);
   return request;
 }
@@ -321,18 +317,18 @@ export function getCachedCoordinateMode(fetcher: () => Promise<string>, force = 
     coordinateModePending = null;
   }
   const request: Promise<string> = invokeFetcher(fetcher).then(
-      (mode) => {
-        if (coordinateModePending === request) {
-          coordinateModePending = null;
-          coordinateModeCache = mode;
-        }
-        return mode;
-      },
-      (cause) => {
-        if (coordinateModePending === request) coordinateModePending = null;
-        throw cause;
+    (mode) => {
+      if (coordinateModePending === request) {
+        coordinateModePending = null;
+        coordinateModeCache = mode;
       }
-    );
+      return mode;
+    },
+    (cause) => {
+      if (coordinateModePending === request) coordinateModePending = null;
+      throw cause;
+    }
+  );
   coordinateModePending = request;
   return request;
 }
@@ -358,19 +354,19 @@ export function getCachedWorkingUnitMode(
     workingUnitModePending = null;
   }
   const request: Promise<WorkingUnitModeState> = invokeFetcher(fetcher).then(
-      (state) => {
-        const frozen = Object.freeze({ mode: state.mode, warning: state.warning });
-        if (workingUnitModePending === request) {
-          workingUnitModePending = null;
-          workingUnitModeCache = frozen;
-        }
-        return frozen;
-      },
-      (cause) => {
-        if (workingUnitModePending === request) workingUnitModePending = null;
-        throw cause;
+    (state) => {
+      const frozen = Object.freeze({ mode: state.mode, warning: state.warning });
+      if (workingUnitModePending === request) {
+        workingUnitModePending = null;
+        workingUnitModeCache = frozen;
       }
-    );
+      return frozen;
+    },
+    (cause) => {
+      if (workingUnitModePending === request) workingUnitModePending = null;
+      throw cause;
+    }
+  );
   workingUnitModePending = request;
   return request;
 }
@@ -428,23 +424,23 @@ export function getCachedWorkingUnitChoices(
     workingUnitChoicesPending.delete(key);
   }
   const request: Promise<WorkingUnitChoice[]> = invokeFetcher(fetcher).then(
-      (rows) => {
-        if (!Array.isArray(rows)) {
-          if (workingUnitChoicesPending.get(key) === request) workingUnitChoicesPending.delete(key);
-          return rows;
-        }
-        const frozen = freezeArray(rows);
-        if (workingUnitChoicesPending.get(key) === request) {
-          workingUnitChoicesPending.delete(key);
-          workingUnitChoicesCache.set(key, frozen);
-        }
-        return frozen;
-      },
-      (cause) => {
+    (rows) => {
+      if (!Array.isArray(rows)) {
         if (workingUnitChoicesPending.get(key) === request) workingUnitChoicesPending.delete(key);
-        throw cause;
+        return rows;
       }
-    );
+      const frozen = freezeArray(rows);
+      if (workingUnitChoicesPending.get(key) === request) {
+        workingUnitChoicesPending.delete(key);
+        workingUnitChoicesCache.set(key, frozen);
+      }
+      return frozen;
+    },
+    (cause) => {
+      if (workingUnitChoicesPending.get(key) === request) workingUnitChoicesPending.delete(key);
+      throw cause;
+    }
+  );
   workingUnitChoicesPending.set(key, request);
   return request;
 }
@@ -515,19 +511,19 @@ export function getCachedContextValue<T>(
     contextValuesPending.delete(composite);
   }
   const request: Promise<T> = invokeFetcher(fetcher).then(
-      (value) => {
-        const stored = freezeIfArray(value);
-        if (contextValuesPending.get(composite) === request) {
-          contextValuesPending.delete(composite);
-          contextValuesCache.set(composite, stored);
-        }
-        return stored;
-      },
-      (cause) => {
-        if (contextValuesPending.get(composite) === request) contextValuesPending.delete(composite);
-        throw cause;
+    (value) => {
+      const stored = freezeIfArray(value);
+      if (contextValuesPending.get(composite) === request) {
+        contextValuesPending.delete(composite);
+        contextValuesCache.set(composite, stored);
       }
-    );
+      return stored;
+    },
+    (cause) => {
+      if (contextValuesPending.get(composite) === request) contextValuesPending.delete(composite);
+      throw cause;
+    }
+  );
   contextValuesPending.set(composite, request);
   return request;
 }
@@ -554,9 +550,7 @@ export function invalidateSpeciesLists(contextId?: string): void {
 async function fetchCanonicalSpeciesLists(
   fetchForm: (form: string) => Promise<VegetationSpeciesOption[] | null>
 ): Promise<SpeciesLists> {
-  const results = await Promise.all(
-    SPECIES_CANONICAL_FORM_GROUPS.map(({ canonicalForm }) => fetchForm(canonicalForm))
-  );
+  const results = await Promise.all(SPECIES_CANONICAL_FORM_GROUPS.map(({ canonicalForm }) => fetchForm(canonicalForm)));
   const lists: SpeciesLists = {};
   SPECIES_CANONICAL_FORM_GROUPS.forEach((group, index) => {
     const options = results[index];
@@ -631,11 +625,7 @@ export function invalidatePlotBundle(contextId: string, plotNumber?: string): vo
   evictMapEntriesByContext(plotBundlesPending, contextId);
 }
 
-export function getCachedPlotBundle<T>(
-  contextId: string,
-  plotNumber: string,
-  fetcher: () => Promise<T>
-): Promise<T> {
+export function getCachedPlotBundle<T>(contextId: string, plotNumber: string, fetcher: () => Promise<T>): Promise<T> {
   if (!contextId || !plotNumber) {
     return invokeFetcher(fetcher);
   }
@@ -645,23 +635,23 @@ export function getCachedPlotBundle<T>(
   const pending = plotBundlesPending.get(pendingKey);
   if (pending !== undefined) return pending as Promise<T>;
   const request: Promise<T> = invokeFetcher(fetcher).then(
-      (bundle) => {
-        if (plotBundlesPending.get(pendingKey) === request) {
-          plotBundlesPending.delete(pendingKey);
-          let ctxMap = plotBundlesCache.get(contextId);
-          if (!ctxMap) {
-            ctxMap = new Map<string, unknown>();
-            plotBundlesCache.set(contextId, ctxMap);
-          }
-          lruSet(ctxMap, plotNumber, bundle, PLOT_BUNDLE_LRU_LIMIT);
+    (bundle) => {
+      if (plotBundlesPending.get(pendingKey) === request) {
+        plotBundlesPending.delete(pendingKey);
+        let ctxMap = plotBundlesCache.get(contextId);
+        if (!ctxMap) {
+          ctxMap = new Map<string, unknown>();
+          plotBundlesCache.set(contextId, ctxMap);
         }
-        return bundle;
-      },
-      (cause) => {
-        if (plotBundlesPending.get(pendingKey) === request) plotBundlesPending.delete(pendingKey);
-        throw cause;
+        lruSet(ctxMap, plotNumber, bundle, PLOT_BUNDLE_LRU_LIMIT);
       }
-    );
+      return bundle;
+    },
+    (cause) => {
+      if (plotBundlesPending.get(pendingKey) === request) plotBundlesPending.delete(pendingKey);
+      throw cause;
+    }
+  );
   plotBundlesPending.set(pendingKey, request);
   return request;
 }

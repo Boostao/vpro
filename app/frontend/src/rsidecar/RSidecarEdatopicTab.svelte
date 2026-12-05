@@ -68,11 +68,9 @@
         {#if activeEdatopicView.meanShift !== null}
           <div class="kpi">
             <span>Mean Moisture Shift (aSMR - rSMR)</span>
-            <strong
-              >{activeEdatopicView.meanShift > 0
-                ? `+${activeEdatopicView.meanShift}`
-                : activeEdatopicView.meanShift}</strong
-            >
+            <strong>
+              {activeEdatopicView.meanShift > 0 ? `+${activeEdatopicView.meanShift}` : activeEdatopicView.meanShift}
+            </strong>
           </div>
         {/if}
       </div>

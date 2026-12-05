@@ -46,15 +46,17 @@
   <legend class="px-1 text-sm font-semibold text-vpro-navy">Checkout Regional Subset from BECMaster</legend>
   <p class="text-xs text-vpro-ink-secondary">
     Filter BECMaster plots by BGC Zone, Subzone, Project ID, literal PlotNumber (preserving leading zeros such as <span
-      class="font-mono">'00337'</span
-    >), or WGS84 bounding box into a local VPro project (<span class="font-mono">.db</span>).
+      class="font-mono"
+    >
+      '00337'
+    </span>), or WGS84 bounding box into a local VPro project (<span class="font-mono">.db</span>).
   </p>
 
   <div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
     <div class="space-y-1">
-      <label class="block text-xs font-semibold text-vpro-ink-secondary" for="subset-zones"
-        >BGC Zones (comma-separated)</label
-      >
+      <label class="block text-xs font-semibold text-vpro-ink-secondary" for="subset-zones">
+        BGC Zones (comma-separated)
+      </label>
       <input
         id="subset-zones"
         type="text"
@@ -65,9 +67,9 @@
       />
     </div>
     <div class="space-y-1">
-      <label class="block text-xs font-semibold text-vpro-ink-secondary" for="subset-subzones"
-        >Subzones / Variants (comma-separated)</label
-      >
+      <label class="block text-xs font-semibold text-vpro-ink-secondary" for="subset-subzones">
+        Subzones / Variants (comma-separated)
+      </label>
       <input
         id="subset-subzones"
         type="text"
@@ -78,9 +80,9 @@
       />
     </div>
     <div class="space-y-1">
-      <label class="block text-xs font-semibold text-vpro-ink-secondary" for="subset-project-ids"
-        >Project IDs (comma-separated)</label
-      >
+      <label class="block text-xs font-semibold text-vpro-ink-secondary" for="subset-project-ids">
+        Project IDs (comma-separated)
+      </label>
       <input
         id="subset-project-ids"
         type="text"
@@ -91,9 +93,9 @@
       />
     </div>
     <div class="space-y-1">
-      <label class="block text-xs font-semibold text-vpro-ink-secondary" for="subset-plot-numbers"
-        >Literal Plot Numbers (max 7 characters)</label
-      >
+      <label class="block text-xs font-semibold text-vpro-ink-secondary" for="subset-plot-numbers">
+        Literal Plot Numbers (max 7 characters)
+      </label>
       <input
         id="subset-plot-numbers"
         type="text"
@@ -107,9 +109,9 @@
 
   <div class="grid grid-cols-1 gap-2 sm:grid-cols-3">
     <div class="space-y-1 sm:col-span-2">
-      <label class="block text-xs font-semibold text-vpro-ink-secondary" for="subset-bbox"
-        >Spatial BBox (minLon, minLat, maxLon, maxLat)</label
-      >
+      <label class="block text-xs font-semibold text-vpro-ink-secondary" for="subset-bbox">
+        Spatial BBox (minLon, minLat, maxLon, maxLat)
+      </label>
       <input
         id="subset-bbox"
         type="text"
@@ -120,8 +122,9 @@
       />
     </div>
     <div class="space-y-1">
-      <label class="block text-xs font-semibold text-vpro-ink-secondary" for="subset-limit">Plot Limit (optional)</label
-      >
+      <label class="block text-xs font-semibold text-vpro-ink-secondary" for="subset-limit">
+        Plot Limit (optional)
+      </label>
       <input
         id="subset-limit"
         type="number"
@@ -178,9 +181,9 @@
   <div class="space-y-2 border-t border-vpro-border pt-3">
     <div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
       <div class="space-y-1">
-        <label class="block text-xs font-semibold text-vpro-ink-secondary" for="subset-target-project"
-          >Target Project Name</label
-        >
+        <label class="block text-xs font-semibold text-vpro-ink-secondary" for="subset-target-project">
+          Target Project Name
+        </label>
         <input
           id="subset-target-project"
           type="text"
@@ -192,9 +195,9 @@
         />
       </div>
       <div class="space-y-1">
-        <label class="block text-xs font-semibold text-vpro-ink-secondary" for="subset-dest-path"
-          >Destination .db Path (optional)</label
-        >
+        <label class="block text-xs font-semibold text-vpro-ink-secondary" for="subset-dest-path">
+          Destination .db Path (optional)
+        </label>
         <input
           id="subset-dest-path"
           type="text"

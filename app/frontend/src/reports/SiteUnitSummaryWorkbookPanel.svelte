@@ -259,8 +259,10 @@
     <button
       data-site-unit-workbook-review
       disabled={held || !normalOwner || !validMethod || (extended && !extendedOptions)}
-      onclick={getReview}>Review summary workbook</button
+      onclick={getReview}
     >
+      Review summary workbook
+    </button>
     <button data-site-unit-workbook-cancel disabled={!busy || barrier} onclick={cancel}>Cancel review</button>
   </div>
   {#if review && currentReview && reviewedPreview}
@@ -309,22 +311,23 @@
               {#if group.rows.some((row) => row.included)}
                 <div class="species-table">
                   <table>
-                    <thead
-                      ><tr
-                        ><th scope="col">Scientific Name</th><th scope="col">Common Name</th><th scope="col">%Cover</th
-                        ><th scope="col">%Presence</th></tr
-                      ></thead
-                    >
-                    <tbody
-                      >{#each group.rows.filter((row) => row.included) as row}
-                        <tr
-                          ><th scope="row" aria-label={`${reportCellText(row.scientificName)} (${row.species})`}
-                            >{reportCellText(row.scientificName)}</th
-                          >
-                          <td>{reportCellText(row.englishName)}</td><td>{row.cover}</td><td>{row.presence}</td></tr
-                        >
-                      {/each}</tbody
-                    >
+                    <thead>
+                      <tr>
+                        <th scope="col">Scientific Name</th><th scope="col">Common Name</th><th scope="col">
+                          %Cover
+                        </th><th scope="col">%Presence</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {#each group.rows.filter((row) => row.included) as row}
+                        <tr>
+                          <th scope="row" aria-label={`${reportCellText(row.scientificName)} (${row.species})`}>
+                            {reportCellText(row.scientificName)}
+                          </th>
+                          <td>{reportCellText(row.englishName)}</td><td>{row.cover}</td><td>{row.presence}</td>
+                        </tr>
+                      {/each}
+                    </tbody>
                   </table>
                 </div>
               {:else}<p>No species pass the strict formatted criteria.</p>{/if}
@@ -338,11 +341,11 @@
                 <tbody>
                   {#each reviewedPreview.report.fields as field, index}
                     {#if field.section === section}
-                      <tr
-                        ><th scope="row">{field.label}</th><td
-                          >{unit.values[index] === '' ? '(empty)' : unit.values[index]}</td
-                        ></tr
-                      >
+                      <tr>
+                        <th scope="row">{field.label}</th><td>
+                          {unit.values[index] === '' ? '(empty)' : unit.values[index]}
+                        </td>
+                      </tr>
                     {/if}
                   {/each}
                 </tbody>
@@ -354,8 +357,8 @@
     </div>
   {/if}
   {#if !IS_WEB_READONLY}
-    <label class="destination"
-      >Workbook destination (.xlsx)
+    <label class="destination">
+      Workbook destination (.xlsx)
       <input
         data-site-unit-workbook-destination
         type="text"
@@ -369,8 +372,10 @@
   <button
     data-site-unit-workbook-export
     disabled={held || !currentReview || !validMethod || (!IS_WEB_READONLY && !destination)}
-    onclick={publish}>{IS_WEB_READONLY ? 'Download reviewed workbook (.xlsx)' : 'Publish reviewed workbook'}</button
+    onclick={publish}
   >
+    {IS_WEB_READONLY ? 'Download reviewed workbook (.xlsx)' : 'Publish reviewed workbook'}
+  </button>
   <p class="guidance">
     Review is read-only and can be cancelled at any time. Selecting a summary method here previews and exports without
     changing your saved preferences.

@@ -58,37 +58,47 @@
       class="rounded border px-3 py-1 disabled:opacity-50"
       data-sivi-collected-save
       disabled={unavailable || !dirty || errors.length > 0 || !canSave}
-      onclick={onsave}>Save SIVI Collected</button
+      onclick={onsave}
     >
+      Save SIVI Collected
+    </button>
     <button
       type="button"
       class="rounded border px-3 py-1 disabled:opacity-50"
       data-sivi-collected-undo
       disabled={view.busy || (!dirty && !view.blocked)}
-      onclick={onundo}>Undo / reload Collected</button
+      onclick={onundo}
     >
+      Undo / reload Collected
+    </button>
     <button
       type="button"
       class="rounded border px-3 py-1 disabled:opacity-50"
       data-sivi-collected-reload
       disabled={unavailable || dirty}
-      onclick={onreload}>Reload Collected source rows</button
+      onclick={onreload}
     >
+      Reload Collected source rows
+    </button>
     {#if view.historyId}
       <button
         type="button"
         class="rounded border px-3 py-1 disabled:opacity-50"
         data-sivi-collected-restore="retain"
         disabled={unavailable || dirty}
-        onclick={() => onrestore(AuditRestoreAction.AuditRestoreRetain)}>Restore Collected, retain audit</button
+        onclick={() => onrestore(AuditRestoreAction.AuditRestoreRetain)}
       >
+        Restore Collected, retain audit
+      </button>
       <button
         type="button"
         class="rounded border px-3 py-1 disabled:opacity-50"
         data-sivi-collected-restore="prune"
         disabled={unavailable || dirty}
-        onclick={() => onrestore(AuditRestoreAction.AuditRestorePrune)}>Restore Collected, prune selected audit</button
+        onclick={() => onrestore(AuditRestoreAction.AuditRestorePrune)}
       >
+        Restore Collected, prune selected audit
+      </button>
     {/if}
   </div>
   {#if view.review}
@@ -117,8 +127,10 @@
                   data-sivi-collected-identity={row.rowId}
                   aria-label={`Cycle Collected (?) for ${text(group, row, 'Species')}, physical row ${row.rowId}`}
                   disabled={unavailable || (original.storage !== 'null' && original.storage !== 'text')}
-                  onclick={() => oncycle(row.rowId)}>{valueText}</button
+                  onclick={() => oncycle(row.rowId)}
                 >
+                  {valueText}
+                </button>
                 {#if original.storage !== 'null' && original.storage !== 'text'}
                   <p class="text-sm text-amber-800">Historical non-text Collected is read-only; no value is coerced.</p>
                 {/if}

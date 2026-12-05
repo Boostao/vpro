@@ -45,7 +45,9 @@
   let breakpointPolicy = $state<'lowest' | 'highest'>('lowest');
   let preview = $state<LifeformSummaryPreview | null>(null);
   let attributePreview = $state<SpeciesAttributeSummaryPreview | null>(null);
-  let quickDraft = $state<quick.LifeformQuickDraft>(quick.loadInitialQuickDraft('lifeform', quick.DEFAULT_LIFEFORM_QUICK));
+  let quickDraft = $state<quick.LifeformQuickDraft>(
+    quick.loadInitialQuickDraft('lifeform', quick.DEFAULT_LIFEFORM_QUICK)
+  );
   let quickExporting = $state(false);
   let quickRendering = $state(false);
   let quickError = $state('');
@@ -145,7 +147,8 @@
     quick.persistQuickDraft('lifeform', snap);
     const req = quick.buildLifeformQuickRequest(snap, project, false);
     const out = await quick.runQuickHTMLDisplay({
-      source: 'Lifeform Summary', project,
+      source: 'Lifeform Summary',
+      project,
       invoke: () => VegetationReportService.RenderLifeformHTMLReport(contextId, req),
     });
     [quickHtmlReport, quickError, quickRendering] = [out.report, out.error, false];
@@ -299,9 +302,18 @@
           <article>
             <h2>Unit: {lifeformCellText(unit.code)}</h2>
             <dl>
-              <div><dt>Plots (nPlots)</dt><dd>{unit.nPlots}</dd></div>
-              <div><dt>Number of unique species</dt><dd>{unit.uniqueSpecies}</dd></div>
-              <div><dt>Total species occurrences</dt><dd>{unit.occurrences}</dd></div>
+              <div>
+                <dt>Plots (nPlots)</dt>
+                <dd>{unit.nPlots}</dd>
+              </div>
+              <div>
+                <dt>Number of unique species</dt>
+                <dd>{unit.uniqueSpecies}</dd>
+              </div>
+              <div>
+                <dt>Total species occurrences</dt>
+                <dd>{unit.occurrences}</dd>
+              </div>
             </dl>
             <div class="table-scroll">
               <table>
@@ -342,7 +354,9 @@
                 <caption>Attribute counts for {lifeformCellText(unit.code)}</caption>
                 <thead>
                   <tr>
-                    <th scope="col">Attribute</th><th scope="col">Count</th><th scope="col">Number of plot occurrences</th>
+                    <th scope="col">Attribute</th><th scope="col">Count</th><th scope="col">
+                      Number of plot occurrences
+                    </th>
                   </tr>
                 </thead>
                 <tbody>
@@ -359,9 +373,21 @@
             {#each unit.rows as row, i}
               <div class="table-scroll">
                 <table>
-                  <caption>{currentAttributes.report.definitions[i].label} details for {lifeformCellText(unit.code)}</caption>
-                  <thead><tr>{#each currentAttributes.report.definitions[i].categories as category}<th scope="col">{category}</th>{/each}</tr></thead>
-                  <tbody><tr>{#each row.categories as count}<td>{speciesAttributeCountText(count)}</td>{/each}</tr></tbody>
+                  <caption>
+                    {currentAttributes.report.definitions[i].label} details for {lifeformCellText(unit.code)}
+                  </caption>
+                  <thead>
+                    <tr>
+                      {#each currentAttributes.report.definitions[i].categories as category}<th scope="col">
+                          {category}
+                        </th>{/each}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      {#each row.categories as count}<td>{speciesAttributeCountText(count)}</td>{/each}
+                    </tr>
+                  </tbody>
                 </table>
               </div>
             {/each}

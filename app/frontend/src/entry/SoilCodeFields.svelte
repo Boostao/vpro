@@ -162,8 +162,8 @@
       {#each warnings as warning}<li>{warning}</li>{/each}
     </ul>
     {#if !lookupBusy && !invalid}
-      <label
-        ><input
+      <label>
+        <input
           type="checkbox"
           checked={acknowledged}
           {disabled}
@@ -191,8 +191,10 @@
           <button
             type="button"
             disabled={disabled || views[list].busy || capabilities[key] !== true}
-            onclick={() => setCode(key, suggestion.code)}>Use {suggestion.code} for {soilCodeLabels[key]}</button
+            onclick={() => setCode(key, suggestion.code)}
           >
+            Use {suggestion.code} for {soilCodeLabels[key]}
+          </button>
         {/each}
       </details>
     {/if}
@@ -201,9 +203,9 @@
         <summary>{soilCodeLabels[key]}: {definitions.length} reference definitions</summary>
         {#each definitions as definition (definition.rowId)}
           <details>
-            <summary
-              >{definition.description ?? '(description unavailable)'} | Note: {definition.note ?? 'NULL'}</summary
-            >
+            <summary>
+              {definition.description ?? '(description unavailable)'} | Note: {definition.note ?? 'NULL'}
+            </summary>
             {@render metadata(definition)}
           </details>
         {/each}
@@ -211,30 +213,27 @@
     {/if}
   {/each}
   <details>
-    <summary
-      >All frozen reference rows ({group.choices.length + subgroup.choices.length}); NULL and empty Items are not
-      choices</summary
-    >
+    <summary>
+      All frozen reference rows ({group.choices.length + subgroup.choices.length}); NULL and empty Items are not choices
+    </summary>
     {#each [group, subgroup] as view, index}
       {@const list = index === 0 ? 'SoilClassGroup' : 'SoilClassSubgroup'}
       {#each view.choices as definition (definition.rowId)}
         <details data-reference-row={definition.rowId} data-reference-list={definition.listName}>
-          <summary
-            >{definition.listName}: {definition.code === null
-              ? 'NULL'
-              : definition.code === ''
-                ? '""'
-                : definition.code}
-            {definition.selectable ? '' : ` - ${definition.diagnostic}`}</summary
-          >
+          <summary>
+            {definition.listName}: {definition.code === null ? 'NULL' : definition.code === '' ? '""' : definition.code}
+            {definition.selectable ? '' : ` - ${definition.diagnostic}`}
+          </summary>
           {@render metadata(definition)}
           {#if soilCodeSelectable(definition, list)}
             {@const key = index === 0 ? 'soilClassGroup' : 'soilClassSubGroup'}
             <button
               type="button"
               disabled={disabled || view.busy || capabilities[key] !== true}
-              onclick={() => setCode(key, definition.code!)}>Use {definition.code} for {soilCodeLabels[key]}</button
+              onclick={() => setCode(key, definition.code!)}
             >
+              Use {definition.code} for {soilCodeLabels[key]}
+            </button>
           {/if}
         </details>
       {/each}

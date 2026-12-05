@@ -152,19 +152,22 @@
     {:else}
       The exported <code>.db</code> file uses standard single-file formatting with Access-compatible checkboxes and
       exact plot numbers. When the VBA importer option is checked, VPro also saves <code>V7mdlImportSQLite.bas</code>
-      and <code>VPro64-Import-README.txt</code> beside your export so you can import directly into VPro64 Microsoft
-      Access offline.
+      and <code>VPro64-Import-README.txt</code> beside your export so you can import directly into VPro64 Microsoft Access
+      offline.
     {/if}
   </p>
 
   {#if vpro64Outcome}
     <div class="receipt-box success" data-vpro64-export-receipt>
       <strong>
-        {IS_WEB_READONLY ? 'Downloaded' : 'Exported'} {vpro64Outcome.plotCount} plots for {vpro64Outcome.targetProject}
+        {IS_WEB_READONLY ? 'Downloaded' : 'Exported'}
+        {vpro64Outcome.plotCount} plots for {vpro64Outcome.targetProject}
       </strong>
       <span>
-        {#if vpro64Outcome.includedSU}Active SU: <code>{vpro64Outcome.includedSU}</code> | {/if}
-        {#if vpro64Outcome.includedHierarchy}Hierarchy: <code>{vpro64Outcome.includedHierarchy}</code> | {/if}
+        {#if vpro64Outcome.includedSU}Active SU: <code>{vpro64Outcome.includedSU}</code> |
+        {/if}
+        {#if vpro64Outcome.includedHierarchy}Hierarchy: <code>{vpro64Outcome.includedHierarchy}</code> |
+        {/if}
         Mensuration: {vpro64Outcome.includedMensuration ? 'Included' : 'Not included'} | Size:
         {(vpro64Outcome.bytes / 1024).toFixed(1)} KB
       </span>

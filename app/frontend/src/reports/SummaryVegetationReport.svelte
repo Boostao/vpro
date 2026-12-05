@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount, onDestroy, untrack } from 'svelte';
-  import { ImportExportService, VegetationReportService, type HTMLReportResult } from '../../bindings/github.com/boostao/vpro/app';
+  import { ImportExportService, VegetationReportService } from '../../bindings/github.com/boostao/vpro/app';
+  import type { HTMLReportResult } from '../../bindings/github.com/boostao/vpro/app';
   import { ReadRequests, formatError } from '../shared/readRequests';
   import { projectState } from '../shared/state';
   import { notifications } from '../shell/notificationService.svelte';
@@ -60,9 +61,7 @@
   const quality = summaryVegetationQualityPreferenceSession?.(ownedContext()) ?? null;
   const presentation = summaryVegetationPresentationPreferenceSession?.(ownedContext()) ?? null;
   const fieldList = summaryVegetationFieldListDesktop;
-  const fieldListScopeAvailable = Boolean(
-    fieldList?.enabled && typeof fieldList.contextAvailable === 'function' && fieldList.contextAvailable(ownedContext())
-  );
+  const fieldListScopeAvailable = Boolean(fieldList?.enabled && fieldList.contextAvailable?.(ownedContext()));
   let fieldListState = $state.raw(fieldListScopeAvailable ? fieldList.state(ownedContext()) : null);
   let fieldListHeld = $state(false);
   let fieldListBusy = $state(false);
@@ -88,7 +87,7 @@
   let includeGoldstreamMetadata = $state(false);
   let exclusionSummaryText = $state('');
   let viewState = $state.raw(session.view());
-  let quickDraft = $state<quick.SummaryVegQuickDraft>(quick.loadInitialQuickDraft('summary_veg', quick.DEFAULT_SUMMARY_VEG_QUICK));
+  let quickDraft = $state(quick.loadInitialQuickDraft('summary_veg', quick.DEFAULT_SUMMARY_VEG_QUICK));
   let quickExporting = $state(false);
   let quickRendering = $state(false);
   let quickError = $state('');
@@ -110,26 +109,15 @@
       contextTag: reportContextTag(),
     });
   function reportBusy() {
-    const peerBusy = ops.anySummaryVegPeerBusy(
-      preferenceView,
-      qualityReadBusy,
-      qualityView,
-      presentationReadBusy,
-      presentationView,
-      fieldListHeld,
-      environmentalHeld,
-      workbookHeld
-    );
+    const p = [preferenceView, qualityReadBusy, qualityView, presentationReadBusy, presentationView] as const;
+    const peerBusy = ops.anySummaryVegPeerBusy(...p, fieldListHeld, environmentalHeld, workbookHeld);
     onBusyChange(viewState.busy || (!preferences && !!viewState.draftError) || preferenceReadBusy || peerBusy);
   }
 
-  const unsubscribe = session.subscribe(
-    () => (([viewState] = [session.view()]), syncReportNotifications(), reportBusy())
-  );
+  const unsubscribe = session.subscribe(() => ((viewState = session.view()), syncReportNotifications(), reportBusy()));
+  const setEnvBusy = () => ((environmentalHeld = envDesk.summaryEnvironmentalDesktop.activity().busy), reportBusy());
   const unsubscribeEnvironment = canInspectEnvironmental
-    ? envDesk.summaryEnvironmentalDesktop.subscribe(
-        () => (([environmentalHeld] = [envDesk.summaryEnvironmentalDesktop.activity().busy]), reportBusy())
-      )
+    ? envDesk.summaryEnvironmentalDesktop.subscribe(setEnvBusy)
     : undefined;
   const unsubscribePreferences = preferences?.subscribe(() => {
     preferenceView = preferences.view();
@@ -189,24 +177,46 @@
   const fieldListEnabledFromPresentation = $derived(
     !!presentationView?.saved && !presentationInvalid && presentationView.draft?.includeEnv === true
   );
-  const editHeld = $derived(
-    viewState.busy ||
-      operationHeld ||
-      fieldListBusy ||
-      preferenceHeld ||
-      qualityMutationHeld ||
-      presentationMutationHeld ||
-      (!!preferences && !preferenceView?.saved)
-  );
+  const editHeld = $derived(fieldListPeerDisabled || fieldListBusy || (!!preferences && !preferenceView?.saved));
   const vm = $derived(
     ops.deriveSummaryVegVm({
-      owner: ownedContext(), editHeld, unitScope, unitField, breakpointPolicy, combineVariants, lumpTable, lumpTables,
-      includeGoldstreamMetadata, viewState, operationHeldProp, operationHeld, workbookHeld, environmentalHeld,
-      fieldListHeld, fieldListBusy, preferences, preferenceView, preferenceReadBusy, preferenceHeld, preferenceInvalid,
-      quality, qualityView, qualityMutationHeld, qualityInvalid, presentation, presentationView,
-      presentationMutationHeld, presentationInvalid, fieldListEnabled: Boolean(fieldList?.enabled),
-      fieldListScopeAvailable, fieldListState, fieldListPeerDisabled, fieldListPeerValidation,
-      fieldListEnabledFromPresentation, environmentalSession, envDesk,
+      owner: ownedContext(),
+      editHeld,
+      unitScope,
+      unitField,
+      breakpointPolicy,
+      combineVariants,
+      lumpTable,
+      lumpTables,
+      includeGoldstreamMetadata,
+      viewState,
+      operationHeldProp,
+      operationHeld,
+      workbookHeld,
+      environmentalHeld,
+      fieldListHeld,
+      fieldListBusy,
+      preferences,
+      preferenceView,
+      preferenceReadBusy,
+      preferenceHeld,
+      preferenceInvalid,
+      quality,
+      qualityView,
+      qualityMutationHeld,
+      qualityInvalid,
+      presentation,
+      presentationView,
+      presentationMutationHeld,
+      presentationInvalid,
+      fieldListEnabled: Boolean(fieldList?.enabled),
+      fieldListScopeAvailable,
+      fieldListState,
+      fieldListPeerDisabled,
+      fieldListPeerValidation,
+      fieldListEnabledFromPresentation,
+      environmentalSession,
+      envDesk,
     })
   );
   function cancelPreferenceRead() {
@@ -217,20 +227,9 @@
     reportBusy();
   }
   async function loadPreferences() {
-    if (
-      ops.isSummaryVegPrefBlocked(
-        preferences,
-        viewState.busy,
-        operationHeld,
-        fieldListHeld,
-        preferenceHeld,
-        qualityMutationHeld,
-        qualityInvalid,
-        presentationMutationHeld,
-        presentationInvalid
-      )
-    )
-      return;
+    const p1 = [preferences, viewState.busy, operationHeld, fieldListHeld, preferenceHeld] as const;
+    const p2 = [qualityMutationHeld, qualityInvalid, presentationMutationHeld, presentationInvalid] as const;
+    if (ops.isSummaryVegPrefBlocked(...p1, ...p2)) return;
     cancelPreferenceRead();
     const [request, token] = [preferenceGeneration, preferences!.beginLoad()];
     [preferenceReadError, preferenceReadBusy] = ['', true];
@@ -242,28 +241,13 @@
       applyLoaded: (val) => preferences!.applyLoaded(val, token),
       rejectRead: (cause) => preferences!.rejectRead(cause),
       onSyncNotifications: () => typeof syncReportNotifications === 'function' && syncReportNotifications(),
-      onDone: () => {
-        preferenceReadBusy = false;
-        reportBusy();
-      },
+      onDone: () => (([preferenceReadBusy] = [false]), reportBusy()),
     });
   }
   async function savePreferences() {
-    if (
-      preferenceInvalid ||
-      ops.isSummaryVegPrefBlocked(
-        preferences,
-        viewState.busy,
-        operationHeld,
-        fieldListHeld,
-        preferenceHeld,
-        qualityMutationHeld,
-        qualityInvalid,
-        presentationMutationHeld,
-        presentationInvalid
-      )
-    )
-      return;
+    const p1 = [preferences, viewState.busy, operationHeld, fieldListHeld, preferenceHeld] as const;
+    const p2 = [qualityMutationHeld, qualityInvalid, presentationMutationHeld, presentationInvalid] as const;
+    if (preferenceInvalid || ops.isSummaryVegPrefBlocked(...p1, ...p2)) return;
     cancelPreferenceRead();
     preferenceReadError = '';
     try {
@@ -348,12 +332,8 @@
   }
   async function previewWithPreferences() {
     exclusionSummaryText = '';
-    await ops.runSummaryVegPreviewAction(
-      notifications,
-      reportContextTag(),
-      () => session.showWithPreferences(port),
-      () => session.view().error
-    );
+    const run = () => session.showWithPreferences(port);
+    await ops.runSummaryVegPreviewAction(notifications, reportContextTag(), run, () => session.view().error);
   }
   function applyWorkbookLoadedScope(opts: ops.LoadedWorkbookScopeOptions) {
     if (opts.unitScope) unitScope = opts.unitScope;
@@ -365,24 +345,37 @@
   }
 
   const optionsHandlers: ops.SummaryVegOptionsHandlers = {
-    onUnitScopeChange: (n) => (unitScope = n), onUnitFieldInput: (n) => (unitField = n),
-    onBreakpointPolicyChange: (n) => (breakpointPolicy = n), onLumpTableChange: (n) => (lumpTable = n),
-    onRefreshLumpTables: refreshLumpTables, onGroupChange: changeGroup, onDisplayChange: changeDisplay,
-    onShowClassChange: changeShowClass, onAverageChange: changeAverage,
-    onCombineVariantsChange: (c) => (combineVariants = c), onIncludeGoldstreamChange: (c) => (includeGoldstreamMetadata = c),
+    onUnitScopeChange: (n) => (unitScope = n),
+    onUnitFieldInput: (n) => (unitField = n),
+    onBreakpointPolicyChange: (n) => (breakpointPolicy = n),
+    onLumpTableChange: (n) => (lumpTable = n),
+    onRefreshLumpTables: refreshLumpTables,
+    onGroupChange: changeGroup,
+    onDisplayChange: changeDisplay,
+    onShowClassChange: changeShowClass,
+    onAverageChange: changeAverage,
+    onCombineVariantsChange: (c) => (combineVariants = c),
+    onIncludeGoldstreamChange: (c) => (includeGoldstreamMetadata = c),
   };
   const setQualBusy = (v: boolean) => (([qualityReadBusy] = [v]), reportBusy());
   const setPresBusy = (v: boolean) => (([presentationReadBusy] = [v]), reportBusy());
-  const setEnvBusy = () => (([environmentalHeld] = [envDesk.summaryEnvironmentalDesktop.activity().busy]), reportBusy());
   const setWbBusy = (h: boolean) => (([workbookHeld] = [h]), reportBusy());
   const undoSummaryPref = () => (cancelPreferenceRead(), preferences?.undo());
   const peerHandlers: ops.SummaryVegPeerHandlers = {
-    onLoadPreferences: loadPreferences, onSavePreferences: savePreferences, onUndoPreferences: undoSummaryPref,
-    onAcknowledgePreferences: () => preferences?.acknowledge(), onCancelPreferenceRead: cancelPreferenceRead,
-    onQualityReadBusyChange: setQualBusy, onPresentationReadBusyChange: setPresBusy,
-    onDismissInitialFieldListReadError: dismissInitialFieldListReadError, onLoadFieldList: loadFieldList,
-    onCancelFieldListRead: () => fieldList.cancel(ownedContext()), onFieldListStateChange: reportBusy,
-    onEnvironmentalBusyChange: setEnvBusy, onWorkbookPreferencesLoaded: applyWorkbookLoadedScope, onWorkbookBusyChange: setWbBusy,
+    onLoadPreferences: loadPreferences,
+    onSavePreferences: savePreferences,
+    onUndoPreferences: undoSummaryPref,
+    onAcknowledgePreferences: () => preferences?.acknowledge(),
+    onCancelPreferenceRead: cancelPreferenceRead,
+    onQualityReadBusyChange: setQualBusy,
+    onPresentationReadBusyChange: setPresBusy,
+    onDismissInitialFieldListReadError: dismissInitialFieldListReadError,
+    onLoadFieldList: loadFieldList,
+    onCancelFieldListRead: () => fieldList.cancel(ownedContext()),
+    onFieldListStateChange: reportBusy,
+    onEnvironmentalBusyChange: setEnvBusy,
+    onWorkbookPreferencesLoaded: applyWorkbookLoadedScope,
+    onWorkbookBusyChange: setWbBusy,
   };
 
   async function quickExportSpreadsheet() {
@@ -399,10 +392,8 @@
     const snap = $state.snapshot(quickDraft);
     quick.persistQuickDraft('summary_veg', snap);
     const req = quick.buildSummaryVegQuickRequest(snap, project, false);
-    const out = await quick.runQuickHTMLDisplay({
-      source: 'Summary Vegetation', project,
-      invoke: () => VegetationReportService.RenderSummaryVegetationHTMLReport(contextId, req),
-    });
+    const invoke = () => VegetationReportService.RenderSummaryVegetationHTMLReport(contextId, req);
+    const out = await quick.runQuickHTMLDisplay({ source: 'Summary Vegetation', project, invoke });
     [quickHtmlReport, quickError, quickRendering] = [out.report, out.error, false];
   }
 
@@ -444,10 +435,23 @@
     onCloseHtmlReport={() => (quickHtmlReport = null)}
   >
     {#snippet headerExtra()}
-      <button type="button" class="btn-secondary" onclick={previewReport} disabled={vm.previewDisabled} data-summary-preview>
+      <button
+        type="button"
+        class="btn-secondary"
+        onclick={previewReport}
+        disabled={vm.previewDisabled}
+        data-summary-preview
+      >
         Inline Preview
       </button>
-      {#if viewState.busy}<button type="button" class="btn-secondary" onclick={() => session.cancel(port)} data-summary-cancel>Cancel</button>{/if}
+      {#if viewState.busy}<button
+          type="button"
+          class="btn-secondary"
+          onclick={() => session.cancel(port)}
+          data-summary-cancel
+        >
+          Cancel
+        </button>{/if}
     {/snippet}
     {#snippet quickOptions()}
       <SummaryVegetationQuickOptions
@@ -463,8 +467,10 @@
           type="button"
           onclick={previewWithPreferences}
           disabled={vm.savedPreviewDisabled}
-          data-summary-preview-preferences>Preview with Saved Preferences</button
+          data-summary-preview-preferences
         >
+          Preview with Saved Preferences
+        </button>
       </div>
       <SummaryVegetationOptionsBar model={vm.optionsModel} handlers={optionsHandlers} />
       <SummaryVegetationPeerPanels model={vm.peerModel} handlers={peerHandlers} />

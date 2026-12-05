@@ -141,13 +141,9 @@
   <section class="vpro-cls-card">
     <h3>Add Classification Node</h3>
     <div class="vpro-cls-stack">
-      <label
-        ><span>Node Name</span><input
-          type="text"
-          bind:value={addNodeName}
-          placeholder="e.g. Tsugion or CWHvm1/01"
-        /></label
-      >
+      <label>
+        <span>Node Name</span><input type="text" bind:value={addNodeName} placeholder="e.g. Tsugion or CWHvm1/01" />
+      </label>
       <label>
         <span>Phytosociological Level (1..11)</span>
         <select bind:value={addNodeLevel}>
@@ -164,19 +160,20 @@
           <option value={11}>11 — SiteSeries</option>
         </select>
       </label>
-      <label class="vpro-cls-check"
-        ><input type="checkbox" bind:checked={addNodeBreak} /><span>Mark as '~' Report Breakpoint</span></label
-      >
-      <label class="vpro-cls-check"
-        ><input type="checkbox" bind:checked={addAsRoot} /><span>Insert at Root (otherwise child of selected node)</span
-        ></label
-      >
+      <label class="vpro-cls-check">
+        <input type="checkbox" bind:checked={addNodeBreak} /><span>Mark as '~' Report Breakpoint</span>
+      </label>
+      <label class="vpro-cls-check">
+        <input type="checkbox" bind:checked={addAsRoot} /><span>Insert at Root (otherwise child of selected node)</span>
+      </label>
       <button
         type="button"
         class="vpro-btn-primary"
         disabled={!addNodeName.trim() || mutating}
-        onclick={submitAddHierarchyNode}>Add Node</button
+        onclick={submitAddHierarchyNode}
       >
+        Add Node
+      </button>
     </div>
   </section>
 {/if}
@@ -210,8 +207,10 @@
           type="button"
           class="vpro-btn-secondary"
           disabled={mutating || !renameDraft.trim()}
-          onclick={submitRenameNode}>Apply Rename</button
+          onclick={submitRenameNode}
         >
+          Apply Rename
+        </button>
 
         <label>
           <span>Reparent Under (Cycle-Checked)</span>
@@ -222,17 +221,17 @@
             {/each}
           </select>
         </label>
-        <button type="button" class="vpro-btn-secondary" disabled={mutating} onclick={submitReparentNode}
-          >Move Branch</button
-        >
+        <button type="button" class="vpro-btn-secondary" disabled={mutating} onclick={submitReparentNode}>
+          Move Branch
+        </button>
 
         <div class="vpro-cls-dialog-row">
-          <button type="button" class="vpro-btn-secondary" disabled={mutating} onclick={() => submitDeleteNode(false)}
-            >Delete &amp; Promote Kids</button
-          >
-          <button type="button" class="vpro-btn-danger" disabled={mutating} onclick={() => submitDeleteNode(true)}
-            >Delete Subtree</button
-          >
+          <button type="button" class="vpro-btn-secondary" disabled={mutating} onclick={() => submitDeleteNode(false)}>
+            Delete &amp; Promote Kids
+          </button>
+          <button type="button" class="vpro-btn-danger" disabled={mutating} onclick={() => submitDeleteNode(true)}>
+            Delete Subtree
+          </button>
         </div>
       </div>
     {/if}
@@ -240,6 +239,8 @@
 {:else if IS_WEB_READONLY}
   <section class="vpro-cls-card">
     <h3>Hierarchy Node Inspector</h3>
-    <p class="vpro-cls-muted">Select any node in the hierarchy tree to inspect its rank, parent, and breakpoint status.</p>
+    <p class="vpro-cls-muted">
+      Select any node in the hierarchy tree to inspect its rank, parent, and breakpoint status.
+    </p>
   </section>
 {/if}

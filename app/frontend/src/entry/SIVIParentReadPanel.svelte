@@ -144,8 +144,10 @@
         class="rounded border px-3 py-1 disabled:opacity-50"
         data-sivi-parent-reload
         disabled={reloadDisabled || view.busy}
-        onclick={onreload}>Reload parent originals</button
+        onclick={onreload}
       >
+        Reload parent originals
+      </button>
       {#if onMetadata}
         <button
           type="button"
@@ -161,8 +163,10 @@
               actionUnsaved ||
               assignmentUnsaved
             )}
-          onclick={onMetadata}>{IS_WEB_READONLY ? 'View metadata' : 'Edit metadata'}</button
+          onclick={onMetadata}
         >
+          {IS_WEB_READONLY ? 'View metadata' : 'Edit metadata'}
+        </button>
       {/if}
       {#if view.busy}
         <button
@@ -170,8 +174,10 @@
           class="rounded border px-3 py-1"
           data-sivi-parent-cancel
           disabled={Boolean(writeView?.busy || actionView?.busy || assignmentView?.busy)}
-          onclick={oncancel}>Cancel parent read</button
+          onclick={oncancel}
         >
+          Cancel parent read
+        </button>
       {/if}
       {#if !IS_WEB_READONLY && actionView}
         <div class="flex flex-wrap gap-2" data-sivi-action-toolbar>
@@ -180,37 +186,47 @@
             data-sivi-action-load
             disabled={actionDisabled || actionView.busy || Boolean(actionUnsaved)}
             class="rounded border px-3 py-1 disabled:opacity-50"
-            onclick={() => onActionOperation('load')}>Load source-action editor</button
+            onclick={() => onActionOperation('load')}
           >
+            Load source-action editor
+          </button>
           <button
             type="button"
             data-sivi-action-save
             disabled={actionDisabled || !actionCanSave}
             class="rounded border px-3 py-1 disabled:opacity-50"
-            onclick={() => onActionOperation('save')}>Save SIVI source actions</button
+            onclick={() => onActionOperation('save')}
           >
+            Save SIVI source actions
+          </button>
           <button
             type="button"
             data-sivi-action-undo
             disabled={actionView.busy || Boolean(writeUnsaved || assignmentUnsaved)}
             class="rounded border px-3 py-1 disabled:opacity-50"
-            onclick={() => onActionOperation('undo')}>Undo / reload source actions</button
+            onclick={() => onActionOperation('undo')}
           >
+            Undo / reload source actions
+          </button>
           {#if actionView.historyId}
             <button
               type="button"
               data-sivi-action-retain
               disabled={actionDisabled || !actionCanSave || Boolean(actionUnsaved)}
               class="rounded border px-3 py-1 disabled:opacity-50"
-              onclick={() => onActionOperation('retain')}>Restore actions (retain audits)</button
+              onclick={() => onActionOperation('retain')}
             >
+              Restore actions (retain audits)
+            </button>
             <button
               type="button"
               data-sivi-action-prune
               disabled={actionDisabled || !actionCanSave || Boolean(actionUnsaved)}
               class="rounded border px-3 py-1 disabled:opacity-50"
-              onclick={() => onActionOperation('prune')}>Restore actions (prune audits)</button
+              onclick={() => onActionOperation('prune')}
             >
+              Restore actions (prune audits)
+            </button>
           {/if}
           {#if actionView.busy && actionView.operation === 'read'}
             <button
@@ -218,8 +234,10 @@
               data-sivi-action-cancel
               disabled={Boolean(writeView?.busy || assignmentView?.busy)}
               class="rounded border px-3 py-1"
-              onclick={onActionCancel}>Cancel action editor read</button
+              onclick={onActionCancel}
             >
+              Cancel action editor read
+            </button>
           {/if}
         </div>
         {#if actionView.busy}<p role="status">SIVI source-action operation: {actionView.operation}...</p>{/if}
@@ -232,37 +250,47 @@
           data-sivi-direct-load
           disabled={writeDisabled || writeView.busy || Boolean(writeUnsaved)}
           class="rounded border px-3 py-1 disabled:opacity-50"
-          onclick={() => onWriteOperation('load')}>Load directly bound editor</button
+          onclick={() => onWriteOperation('load')}
         >
+          Load directly bound editor
+        </button>
         <button
           type="button"
           data-sivi-direct-save
           disabled={writeDisabled || !writeCanSave}
           class="rounded border px-3 py-1 disabled:opacity-50"
-          onclick={() => onWriteOperation('save')}>Save SIVI parent drafts</button
+          onclick={() => onWriteOperation('save')}
         >
+          Save SIVI parent drafts
+        </button>
         <button
           type="button"
           data-sivi-direct-undo
           disabled={writeView.busy || Boolean(actionUnsaved || assignmentUnsaved)}
           class="rounded border px-3 py-1 disabled:opacity-50"
-          onclick={() => onWriteOperation('undo')}>Undo / reload parent</button
+          onclick={() => onWriteOperation('undo')}
         >
+          Undo / reload parent
+        </button>
         {#if writeView.historyId}
           <button
             type="button"
             data-sivi-direct-retain
             disabled={writeDisabled || !writeCanSave || Boolean(writeUnsaved)}
             class="rounded border px-3 py-1 disabled:opacity-50"
-            onclick={() => onWriteOperation('retain')}>Restore parent (retain audits)</button
+            onclick={() => onWriteOperation('retain')}
           >
+            Restore parent (retain audits)
+          </button>
           <button
             type="button"
             data-sivi-direct-prune
             disabled={writeDisabled || !writeCanSave || Boolean(writeUnsaved)}
             class="rounded border px-3 py-1 disabled:opacity-50"
-            onclick={() => onWriteOperation('prune')}>Restore parent (prune audits)</button
+            onclick={() => onWriteOperation('prune')}
           >
+            Restore parent (prune audits)
+          </button>
         {/if}
         {#if writeView.busy && writeView.operation === 'read'}
           <button
@@ -270,8 +298,10 @@
             data-sivi-direct-cancel
             disabled={Boolean(actionView?.busy || assignmentView?.busy)}
             class="rounded border px-3 py-1"
-            onclick={onWriteCancel}>Cancel editor read</button
+            onclick={onWriteCancel}
           >
+            Cancel editor read
+          </button>
         {/if}
       </div>
       {#if writeView.busy}<p role="status">SIVI parent operation: {writeView.operation}...</p>{/if}
@@ -283,37 +313,47 @@
           data-sivi-assignment-load
           disabled={assignmentDisabled || assignmentView.busy || assignmentUnsaved}
           class="rounded border px-3 py-1 disabled:opacity-50"
-          onclick={() => onAssignmentOperation('load')}>Load existing ProjectID editor</button
+          onclick={() => onAssignmentOperation('load')}
         >
+          Load existing ProjectID editor
+        </button>
         <button
           type="button"
           data-sivi-assignment-save
           disabled={assignmentDisabled || !assignmentCanSave}
           class="rounded border px-3 py-1 disabled:opacity-50"
-          onclick={() => onAssignmentOperation('save')}>Save ProjectID selection</button
+          onclick={() => onAssignmentOperation('save')}
         >
+          Save ProjectID selection
+        </button>
         <button
           type="button"
           data-sivi-assignment-undo
           disabled={assignmentView.busy || Boolean(writeUnsaved || actionUnsaved)}
           class="rounded border px-3 py-1 disabled:opacity-50"
-          onclick={() => onAssignmentOperation('undo')}>Undo / reload ProjectID selection</button
+          onclick={() => onAssignmentOperation('undo')}
         >
+          Undo / reload ProjectID selection
+        </button>
         {#if assignmentView.historyId}
           <button
             type="button"
             data-sivi-assignment-retain
             disabled={assignmentDisabled || assignmentView.busy || assignmentUnsaved || !assignmentView.original}
             class="rounded border px-3 py-1 disabled:opacity-50"
-            onclick={() => onAssignmentOperation('retain')}>Restore ProjectID (retain audits)</button
+            onclick={() => onAssignmentOperation('retain')}
           >
+            Restore ProjectID (retain audits)
+          </button>
           <button
             type="button"
             data-sivi-assignment-prune
             disabled={assignmentDisabled || assignmentView.busy || assignmentUnsaved || !assignmentView.original}
             class="rounded border px-3 py-1 disabled:opacity-50"
-            onclick={() => onAssignmentOperation('prune')}>Restore ProjectID (prune audits)</button
+            onclick={() => onAssignmentOperation('prune')}
           >
+            Restore ProjectID (prune audits)
+          </button>
         {/if}
         {#if assignmentView.busy && assignmentView.operation === 'read'}
           <button
@@ -321,8 +361,10 @@
             data-sivi-assignment-cancel
             disabled={Boolean(writeView?.busy || actionView?.busy)}
             class="rounded border px-3 py-1"
-            onclick={onAssignmentCancel}>Cancel ProjectID editor read</button
+            onclick={onAssignmentCancel}
           >
+            Cancel ProjectID editor read
+          </button>
         {/if}
       </div>
       {#if assignmentView.busy}<p role="status">ProjectID assignment operation: {assignmentView.operation}...</p>{/if}
@@ -345,15 +387,15 @@
                 <div class="min-w-0 rounded border border-vpro-rail p-2" data-sivi-parent-field={binding.Binding}>
                   <dt class="text-sm font-medium">
                     {#if !IS_WEB_READONLY && assignmentView?.original && assignmentView.choices && binding.Binding === 'ProjectID'}
-                      <label for="sivi-project-assignment"
-                        >{field.caption || field.controlName || binding.Binding}</label
-                      >
+                      <label for="sivi-project-assignment">
+                        {field.caption || field.controlName || binding.Binding}
+                      </label>
                     {:else if !IS_WEB_READONLY && actionView?.original && binding.Binding === 'PlotType'}
                       <label for="sivi-action-PlotType">Plot Type</label>
                     {:else if !IS_WEB_READONLY && writeView?.original && isSIVIParentDirectColumn(binding.Binding)}
-                      <label for={`sivi-direct-${binding.Binding}`}
-                        >{field.caption || field.controlName || binding.Binding}</label
-                      >
+                      <label for={`sivi-direct-${binding.Binding}`}>
+                        {field.caption || field.controlName || binding.Binding}
+                      </label>
                     {:else}{field.caption || field.controlName}{/if}
                   </dt>
                   {#if !IS_WEB_READONLY && assignmentView?.original && assignmentView.choices && binding.Binding === 'ProjectID'}
@@ -444,9 +486,9 @@
                 : 'Reading owned source and metadata choices...'}
             </p>
             {#if !sourceView.saving}
-              <button type="button" class="rounded border px-3 py-1" data-sivi-source-cancel onclick={onSourceCancel}
-                >Cancel source read</button
-              >
+              <button type="button" class="rounded border px-3 py-1" data-sivi-source-cancel onclick={onSourceCancel}>
+                Cancel source read
+              </button>
             {/if}
           {/if}
           <div class="flex flex-wrap gap-2">
@@ -456,23 +498,29 @@
               data-sivi-source-env
               aria-pressed={sourceView.choices?.SourceOption === 1}
               disabled={reloadDisabled || sourceView.busy || !sourceView.choices}
-              onclick={() => onSourceChange(1)}>Env</button
+              onclick={() => onSourceChange(1)}
             >
+              Env
+            </button>
             <button
               type="button"
               class="rounded border px-3 py-1 disabled:opacity-50"
               data-sivi-source-master
               aria-pressed={sourceView.choices?.SourceOption === 2}
               disabled={reloadDisabled || sourceView.busy || !sourceView.choices}
-              onclick={() => onSourceChange(2)}>Master</button
+              onclick={() => onSourceChange(2)}
             >
+              Master
+            </button>
             <button
               type="button"
               class="rounded border px-3 py-1 disabled:opacity-50"
               data-sivi-source-reload
               disabled={reloadDisabled || sourceView.busy}
-              onclick={onSourceReload}>Read ProjectID choices</button
+              onclick={onSourceReload}
             >
+              Read ProjectID choices
+            </button>
           </div>
           {#if sourceView.choices}
             <p class="text-sm" data-sivi-source-owner>

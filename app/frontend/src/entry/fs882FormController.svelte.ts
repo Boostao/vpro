@@ -6,11 +6,7 @@ import {
 } from '../../bindings/github.com/boostao/vpro/app';
 import type { EditLockState, PlotBundle } from '../../bindings/github.com/boostao/vpro/app/internal/vprocore/models';
 import type { projectState } from '../shared/state';
-import {
-  resolveVisibleCards,
-  type ClassicCardId,
-  type ClassicLayoutMode,
-} from './classicFS882Helpers';
+import { resolveVisibleCards, type ClassicCardId, type ClassicLayoutMode } from './classicFS882Helpers';
 
 type ProjectStateValue = Parameters<Parameters<typeof projectState.subscribe>[0]>[0];
 import { onDestroy, tick, untrack } from 'svelte';
@@ -513,12 +509,12 @@ export function createFS882Controller(deps: FS882ControllerDeps) {
     busy || headerWorkflowBusy || !capabilitiesReady
       ? 'Wait for the plot to finish loading or header workflow.'
       : authEditLocked
-        ? (editLock?.reason || 'Data is locked (read-only). Sign in from Work Space to edit.')
+        ? editLock?.reason || 'Data is locked (read-only). Sign in from Work Space to edit.'
         : draft.locked
           ? 'Unlock the plot before restoring fields.'
-        : dirty || Object.keys(headerValidation).length > 0
-          ? 'Save valid header changes or Undo before restoring fields.'
-          : 'Save the plot before restoring fields.'
+          : dirty || Object.keys(headerValidation).length > 0
+            ? 'Save valid header changes or Undo before restoring fields.'
+            : 'Save the plot before restoring fields.'
   );
   const validationSummaryItems = $derived(
     buildFormValidationItems({
@@ -648,8 +644,7 @@ export function createFS882Controller(deps: FS882ControllerDeps) {
       contextId: siviContextId,
       fetchChoices:
         typeof ContextService?.GetSIVIProjectIDChoices === 'function'
-          ? (cid) =>
-              getCachedContextValue(cid, 'projectIdChoices', () => ContextService.GetSIVIProjectIDChoices(cid))
+          ? (cid) => getCachedContextValue(cid, 'projectIdChoices', () => ContextService.GetSIVIProjectIDChoices(cid))
           : undefined,
       onChoices: (next) => {
         projectIdDatalist = next;
@@ -715,7 +710,11 @@ export function createFS882Controller(deps: FS882ControllerDeps) {
   }
 
   function requestSignIn() {
-    if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function' && typeof CustomEvent === 'function') {
+    if (
+      typeof window !== 'undefined' &&
+      typeof window.dispatchEvent === 'function' &&
+      typeof CustomEvent === 'function'
+    ) {
       window.dispatchEvent(new CustomEvent('vpro:open-signin'));
     }
   }
@@ -804,7 +803,15 @@ export function createFS882Controller(deps: FS882ControllerDeps) {
     if ((event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey && event.key.toLowerCase() === 's') {
       if (metadataOpen) return;
       event.preventDefault();
-      if (!authEditLocked && !draft.locked && !busy && !headerWorkflowBusy && capabilitiesReady && (dirty || childUnsaved)) void save();
+      if (
+        !authEditLocked &&
+        !draft.locked &&
+        !busy &&
+        !headerWorkflowBusy &&
+        capabilitiesReady &&
+        (dirty || childUnsaved)
+      )
+        void save();
       return;
     }
     if (event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey && event.key.toLowerCase() === 'p') {
@@ -1139,9 +1146,7 @@ export function createFS882Controller(deps: FS882ControllerDeps) {
     const resolvedHeaderCaps = bundle.headerCapabilities ?? cachedCaps?.headerCapabilities ?? null;
     if (resolvedHeaderCaps === null) throw new Error('Header capabilities were not returned.');
     const resolvedMaster =
-      typeof bundle.canEditMasterBEC === 'boolean'
-        ? bundle.canEditMasterBEC
-        : (cachedCaps?.masterAllowed ?? false);
+      typeof bundle.canEditMasterBEC === 'boolean' ? bundle.canEditMasterBEC : (cachedCaps?.masterAllowed ?? false);
     const resolvedChildCaps = children.applyBundleChildren(bundle, cachedCaps?.childCapabilities);
     const nextCaps: CachedContextCapabilities = {
       headerCapabilities: resolvedHeaderCaps,
@@ -1473,8 +1478,7 @@ export function createFS882Controller(deps: FS882ControllerDeps) {
       plotNumber: draft.plotNumber,
     });
     const saveReason =
-      baseSaveReason ||
-      (mensurationDirty ? 'Save or discard unsaved Card 4 mensuration edits before closing.' : '');
+      baseSaveReason || (mensurationDirty ? 'Save or discard unsaved Card 4 mensuration edits before closing.' : '');
     return {
       unsaved: dirty || childUnsaved || invalid || children.newChild !== null || invalidChild,
       busy: busy || headerWorkflowBusy,

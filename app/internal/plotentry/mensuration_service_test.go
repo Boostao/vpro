@@ -11,8 +11,8 @@ import (
 	"github.com/boostao/vpro/app/internal/vprocore/vprotest"
 )
 
-func strPtrM(s string) *string    { return &s }
-func intPtrM(n int) *int          { return &n }
+func strPtrM(s string) *string     { return &s }
+func intPtrM(n int) *int           { return &n }
 func floatPtrM(f float64) *float64 { return &f }
 
 func TestMensurationServiceEndToEndAndReadOnlyGuard(t *testing.T) {

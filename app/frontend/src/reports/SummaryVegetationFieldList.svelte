@@ -252,8 +252,8 @@
       <tbody>
         {#each visibleRows() as row (row.rowId)}
           <tr aria-label={rowName(row)} data-physical-row={row.rowId}>
-            <td
-              ><input
+            <td>
+              <input
                 type="checkbox"
                 data-source-binding="Report"
                 aria-label={'Report — ' + rowName(row)}
@@ -264,16 +264,16 @@
                   edit(row.rowId, raw);
                 }}
               />
-              {#if !editable(row.rowId)}<small
-                  >Individual Report unavailable: original {view.review!.physical.rows.find(
+              {#if !editable(row.rowId)}<small>
+                  Individual Report unavailable: original {view.review!.physical.rows.find(
                     (r) => r.rowId === row.rowId
-                  )!.cells[4].storage} value.</small
-                >{/if}
+                  )!.cells[4].storage} value.
+                </small>{/if}
             </td>
-            <th scope="row" data-source-binding="Label"
-              ><span class="literal">{label(row.cells[2])}</span>
-              <small>Physical row {row.rowId}</small></th
-            >
+            <!-- prettier-ignore -->
+            <th scope="row" data-source-binding="Label"><span class="literal">{label(row.cells[2])}</span>
+              <small>Physical row {row.rowId}</small>
+            </th>
           </tr>
         {/each}
       </tbody>
@@ -293,15 +293,19 @@
       <button
         data-field-list-save
         disabled={held() || !enabledFromPresentationDraft || !retained.closeState().canSave}
-        onclick={save}>Save field-list draft</button
+        onclick={save}
       >
+        Save field-list draft
+      </button>
     {/if}
     <button data-field-list-undo disabled={held() || !view.review} onclick={undo}>Undo field-list draft</button>
     <button
       data-field-list-correct
       disabled={held() || !outstanding() || !view.reconciliationReview || !!view.readError}
-      onclick={correct}>Adopt loaded field list</button
+      onclick={correct}
     >
+      Adopt loaded field list
+    </button>
     <button data-field-list-acknowledge disabled={!canAcknowledge()} onclick={acknowledge}>Acknowledge outcome</button>
     {#if view.busy}<button data-field-list-cancel onclick={cancel}>Cancel operation</button>{/if}
   </div>

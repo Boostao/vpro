@@ -38,21 +38,24 @@
       <div class="mt-1 flex flex-wrap items-center gap-1.5" data-suggested-code={row.suggestedCode}>
         <span
           class="rounded bg-vpro-gold-surface px-1.5 py-0.5 text-xs font-medium text-vpro-ink border border-vpro-gold"
-          >Suggested: {row.suggestedCode}</span
         >
+          Suggested: {row.suggestedCode}
+        </span>
         <button
           type="button"
           class="text-xs"
           data-use-suggested-id={row.id}
           {disabled}
-          onclick={() => onApplySuggested(row)}>Use suggested ({row.suggestedCode})</button
+          onclick={() => onApplySuggested(row)}
         >
+          Use suggested ({row.suggestedCode})
+        </button>
       </div>
     {/if}
   </td>
   <td>
-    <label for={`check-replacement-${row.id}`}
-      >Replacement, plot {row.plotNumber}, row {row.id}
+    <label for={`check-replacement-${row.id}`}>
+      Replacement, plot {row.plotNumber}, row {row.id}
       <input
         id={`check-replacement-${row.id}`}
         type="text"
@@ -67,9 +70,9 @@
         Reviewed replacement ready to save: {JSON.stringify(cell.reviewed)}
       </p>
     {/if}
-    <button type="button" class="mt-1" disabled={disabled || !cell} onclick={() => onReviewTarget(row.id)}
-      >Review literal target</button
-    >
+    <button type="button" class="mt-1" disabled={disabled || !cell} onclick={() => onReviewTarget(row.id)}>
+      Review literal target
+    </button>
     {#if target && target.entered === cell?.raw}
       <div
         class="mt-2 rounded border border-vpro-border bg-vpro-canvas p-2 text-xs"
@@ -93,9 +96,9 @@
         </p>
         <div class="mt-1.5 flex flex-wrap gap-1.5">
           <button type="button" {disabled} onclick={() => onAccept(row.id, false)}>Use for this physical row</button>
-          <button type="button" {disabled} onclick={() => onAccept(row.id, true)}
-            >Use for matching originals in this scope</button
-          >
+          <button type="button" {disabled} onclick={() => onAccept(row.id, true)}>
+            Use for matching originals in this scope
+          </button>
         </div>
       </div>
     {/if}

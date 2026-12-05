@@ -96,13 +96,17 @@
       <button
         type="button"
         disabled={busy || review.offset === 0}
-        onclick={() => load(Math.max(0, review!.offset - pageSize))}>Previous environment page</button
+        onclick={() => load(Math.max(0, review!.offset - pageSize))}
       >
+        Previous environment page
+      </button>
       <button
         type="button"
         disabled={busy || review.offset + review.rows.length >= review.totalRows}
-        onclick={() => load(review!.offset + pageSize)}>Next environment page</button
+        onclick={() => load(review!.offset + pageSize)}
       >
+        Next environment page
+      </button>
     {/if}
   </div>
   {#if review}
@@ -129,9 +133,9 @@
         }}
         data-environment-table-row={index}
       >
-        <summary
-          >Joined row {review.offset + index + 1}; Env physical row {row.envRowId}; Admin physical row {row.adminRowId}</summary
-        >
+        <summary>
+          Joined row {review.offset + index + 1}; Env physical row {row.envRowId}; Admin physical row {row.adminRowId}
+        </summary>
         {#if disclosed === pair}
           {#each twoPageEnvironmentGroups(review, row) as group (group.controlId)}
             <section class="min-w-0 space-y-2" aria-label={group.caption}>

@@ -207,8 +207,8 @@
           }}
           class="flex flex-wrap items-end gap-2"
         >
-          <label for="find-scoped-plot" class="flex flex-col gap-1 flex-1 min-w-0"
-            >Exact plot number
+          <label for="find-scoped-plot" class="flex flex-col gap-1 flex-1 min-w-0">
+            Exact plot number
             <input
               id="find-scoped-plot"
               class="px-2 py-1 border rounded min-w-0"
@@ -224,8 +224,9 @@
             type="submit"
             class="px-3 py-1 border rounded disabled:opacity-50"
             disabled={busy || editorBusy || transitionWorking || pendingTransition !== null}
-            >Find in current scope</button
           >
+            Find in current scope
+          </button>
           <button
             type="button"
             class="px-3 py-1 border rounded disabled:opacity-50"
@@ -234,8 +235,10 @@
               plotFindOpen = false;
               plotFindResult = null;
               plotFindError = '';
-            }}>Dismiss find</button
+            }}
           >
+            Dismiss find
+          </button>
         </form>
         {#if plotFindError}<p role="alert" class="mt-2 text-vpro-error">{plotFindError}</p>{/if}
         {#if plotFindResult}
@@ -251,8 +254,10 @@
               pendingTransition !== null ||
               plotFindResult.contextId !== $projectState?.contextId ||
               plotFindResult.plot.plotNumber === editorPlotNumber}
-            onclick={() => void openFoundPlot()}>Open found plot</button
+            onclick={() => void openFoundPlot()}
           >
+            Open found plot
+          </button>
         {/if}
         <p class="mt-2 text-sm">
           Find is read-only. Exact spaces and case are preserved, including historical long identifiers. Current SU and
@@ -344,7 +349,8 @@
             />
           {:catch loadErr}
             <p class="error" role="alert" data-entry-load-error="fs882">
-              {editorLabel} {IS_WEB_READONLY ? 'viewer' : 'editor'} could not load: {formatError(loadErr)}
+              {editorLabel}
+              {IS_WEB_READONLY ? 'viewer' : 'editor'} could not load: {formatError(loadErr)}
             </p>
           {/await}
         {/key}

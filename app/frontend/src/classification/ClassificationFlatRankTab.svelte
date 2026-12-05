@@ -37,7 +37,7 @@
       <span class="vpro-cls-muted">
         {IS_WEB_READONLY
           ? "Rows prefixed with '~' mark Summary Vegetation report breakpoints."
-          : "Prefix any branch/unit name with ~ to mark a Summary Vegetation breakpoint."}
+          : 'Prefix any branch/unit name with ~ to mark a Summary Vegetation breakpoint.'}
       </span>
     </div>
     {#if !IS_WEB_READONLY}

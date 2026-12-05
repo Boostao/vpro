@@ -100,9 +100,9 @@
             <th scope="row">{row.species.text ?? '(NULL Spp)'}</th>
             <td>{row.order.storage === 'real' ? row.order.real : (row.order.text ?? '')}</td>
             {#each row.covers as cover, i}
-              <td aria-label={`${row.species.text ?? 'NULL Spp'} — ${preview.columns[i] || 'empty unit'}`}
-                >{cover.text ?? ''}</td
-              >
+              <td aria-label={`${row.species.text ?? 'NULL Spp'} — ${preview.columns[i] || 'empty unit'}`}>
+                {cover.text ?? ''}
+              </td>
             {/each}
           </tr>
         {/each}

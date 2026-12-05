@@ -1,10 +1,6 @@
 import { QualityLookup, type PlotQualityChoice, type QualityView } from './qualityEditor';
 import { ReadRequests } from '../shared/readRequests';
-import {
-  getCachedGlobalCatalogue,
-  invalidateGlobalCatalogue,
-  peekGlobalCatalogue,
-} from './entryReferenceCache';
+import { getCachedGlobalCatalogue, invalidateGlobalCatalogue, peekGlobalCatalogue } from './entryReferenceCache';
 
 export class CatalogueLookup extends QualityLookup {
   constructor(
@@ -16,9 +12,7 @@ export class CatalogueLookup extends QualityLookup {
     const requests = new ReadRequests();
     super(
       (force) =>
-        cacheKey
-          ? getCachedGlobalCatalogue(cacheKey, () => fetch(force, requests), force)
-          : fetch(force, requests),
+        cacheKey ? getCachedGlobalCatalogue(cacheKey, () => fetch(force, requests), force) : fetch(force, requests),
       state,
       label,
       cacheKey ? undefined : () => requests.cancelAll(),

@@ -249,7 +249,11 @@
   ]);
 
   const menus: Menu[] = $derived(
-    IS_WEB_READONLY ? ($webShellRuntime ? $webShellRuntime.filterMenus(rawMenus, true, picturesAvailable) : []) : rawMenus
+    IS_WEB_READONLY
+      ? $webShellRuntime
+        ? $webShellRuntime.filterMenus(rawMenus, true, picturesAvailable)
+        : []
+      : rawMenus
   );
 
   const menusBeforeMap = $derived(
@@ -357,8 +361,10 @@
       {#if menu.label === 'Help' && whatsNewUnreadCount > 0}
         <span
           class="rounded bg-vpro-gold px-1.5 py-0.5 font-mono text-[10px] font-bold text-vpro-navy"
-          data-nav-whats-new-badge>{whatsNewUnreadCount}</span
+          data-nav-whats-new-badge
         >
+          {whatsNewUnreadCount}
+        </span>
       {/if}
       <ChevronDown size={14} aria-hidden="true" />
     </summary>
@@ -405,11 +411,11 @@
               {:else if item.action === 'metadata' && !itemEnabled(item)}
                 <span class="nav-item-hint">Open clean plot</span>
               {/if}
-              <span
-                >{item.name}{item.helpAction === 'whats-new' && whatsNewUnreadCount > 0
+              <span>
+                {item.name}{item.helpAction === 'whats-new' && whatsNewUnreadCount > 0
                   ? ` (${whatsNewUnreadCount} new)`
-                  : ''}</span
-              >
+                  : ''}
+              </span>
             </button>
           {/each}
         </section>

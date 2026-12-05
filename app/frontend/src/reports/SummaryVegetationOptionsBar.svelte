@@ -15,8 +15,8 @@
   </p>
 {/if}
 <div class="options">
-  <label
-    >Summary Report Units
+  <label>
+    Summary Report Units
     <select
       aria-label="Summary Report Units"
       value={model.unitScope}
@@ -36,8 +36,8 @@
     </select>
   </label>
   {#if model.unitScope === 'hierarchy'}
-    <label
-      >Hierarchy Breakpoint Policy
+    <label>
+      Hierarchy Breakpoint Policy
       <select
         value={model.breakpointPolicy}
         onchange={(event) => {
@@ -50,8 +50,8 @@
       </select>
     </label>
   {:else if model.unitScope === 'field'}
-    <label
-      >Environment Unit Field
+    <label>
+      Environment Unit Field
       <input
         type="text"
         value={model.unitField}
@@ -62,8 +62,8 @@
       />
     </label>
   {/if}
-  <label
-    >Species Lumping Table
+  <label>
+    Species Lumping Table
     <div class="lump-picker">
       <select
         value={model.lumpTable}
@@ -78,12 +78,14 @@
         type="button"
         onclick={handlers.onRefreshLumpTables}
         disabled={model.editHeld || !model.contextId}
-        data-summary-lump-refresh>Discover</button
+        data-summary-lump-refresh
       >
+        Discover
+      </button>
     </div>
   </label>
-  <label
-    >Group by
+  <label>
+    Group by
     <select
       value={model.groupAndOrder}
       onchange={handlers.onGroupChange}
@@ -95,8 +97,8 @@
       <option value={13} disabled={model.display === 2}>Lifeform</option><option value={14}>None</option>
     </select>
   </label>
-  <label
-    >Display Values
+  <label>
+    Display Values
     <select
       value={model.display}
       onchange={handlers.onDisplayChange}
@@ -105,17 +107,17 @@
       data-source-control="rptSvValueEq"
     >
       <option value={1}>% Presence and % Cover</option>
-      <option value={2} disabled={model.groupAndOrder === 12 || model.groupAndOrder === 13}
-        >Presence Class and Significance Class</option
-      >
+      <option value={2} disabled={model.groupAndOrder === 12 || model.groupAndOrder === 13}>
+        Presence Class and Significance Class
+      </option>
       <option value={3}>Presence Class and % Cover</option>
-      <option value={6}>% Cover</option><option value={4}>Prominence Class</option><option value={5}
-        >Goldstream Class</option
-      >
+      <option value={6}>% Cover</option>
+      <option value={4}>Prominence Class</option>
+      <option value={5}>Goldstream Class</option>
     </select>
   </label>
-  <label
-    >Show
+  <label>
+    Show
     <select
       value={model.showClass}
       onchange={handlers.onShowClassChange}
@@ -123,13 +125,13 @@
       data-summary-show
       data-source-control="OptShowClassValue"
     >
-      <option value={1}>Class (historical default 1)</option><option value={10}>Class</option><option value={20}
-        >Value</option
-      >
+      <option value={1}>Class (historical default 1)</option><option value={10}>Class</option><option value={20}>
+        Value
+      </option>
     </select>
   </label>
-  <label
-    >Calculate
+  <label>
+    Calculate
     <select
       value={model.average}
       onchange={handlers.onAverageChange}

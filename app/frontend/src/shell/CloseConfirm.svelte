@@ -54,12 +54,12 @@
     {#if !canSave}<p role="status">{saveReason}</p>{/if}
     <div class="actions">
       <button type="button" class="btn-secondary" disabled={working} onclick={() => onrespond('cancel')}>Cancel</button>
-      <button type="button" class="btn-primary" disabled={working || !canSave} onclick={() => onrespond('save')}
-        >{purpose === 'close' ? 'Save and close' : 'Save and continue'}</button
-      >
-      <button type="button" class="btn-danger" disabled={working} onclick={() => onrespond('discard')}
-        >{purpose === 'close' ? 'Discard draft and close' : 'Discard draft and continue'}</button
-      >
+      <button type="button" class="btn-primary" disabled={working || !canSave} onclick={() => onrespond('save')}>
+        {purpose === 'close' ? 'Save and close' : 'Save and continue'}
+      </button>
+      <button type="button" class="btn-danger" disabled={working} onclick={() => onrespond('discard')}>
+        {purpose === 'close' ? 'Discard draft and close' : 'Discard draft and continue'}
+      </button>
     </div>
   </div>
 </dialog>

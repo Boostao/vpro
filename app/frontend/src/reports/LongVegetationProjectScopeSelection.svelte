@@ -174,8 +174,10 @@
                   view.busy ||
                   !field.available ||
                   view.fields.some((name) => name.toLowerCase() === field.name.toLowerCase())}
-                onclick={() => edit([...view.fields, field.name])}>Add</button
+                onclick={() => edit([...view.fields, field.name])}
               >
+                Add
+              </button>
               {#if !field.available}<small>{field.reason}</small>{/if}
             </li>
           {/each}
@@ -192,20 +194,26 @@
                   data-project-field-up={index}
                   aria-label={`Move ${name} up`}
                   disabled={mutationHeld || view.busy || index === 0}
-                  onclick={() => move(index, -1)}>Up</button
+                  onclick={() => move(index, -1)}
                 >
+                  Up
+                </button>
                 <button
                   data-project-field-down={index}
                   aria-label={`Move ${name} down`}
                   disabled={mutationHeld || view.busy || index === view.fields.length - 1}
-                  onclick={() => move(index, 1)}>Down</button
+                  onclick={() => move(index, 1)}
                 >
+                  Down
+                </button>
                 <button
                   data-project-field-remove={index}
                   aria-label={`Remove ${name}`}
                   disabled={mutationHeld || view.busy}
-                  onclick={() => edit(view.fields.filter((_, i) => i !== index))}>Remove</button
+                  onclick={() => edit(view.fields.filter((_, i) => i !== index))}
                 >
+                  Remove
+                </button>
               </div>
             </li>
           {/each}
@@ -225,9 +233,9 @@
     </details>
   {/if}
   <div class="actions">
-    <button data-project-scope-load disabled={operationHeld || view.busy} onclick={load}
-      >Load owned scope and Field List</button
-    >
+    <button data-project-scope-load disabled={operationHeld || view.busy} onclick={load}>
+      Load owned scope and Field List
+    </button>
     <button
       data-project-scope-build
       disabled={operationHeld ||
@@ -237,11 +245,13 @@
         !view.scope ||
         view.scope.sourceKind === 'selected-list' ||
         (view.scope.sourceKind === 'project-selected-fields' && !!view.draftError)}
-      onclick={build}>Build project unit list</button
+      onclick={build}
     >
-    <button data-project-field-undo disabled={mutationHeld || view.busy || !view.scope} onclick={undo}
-      >Undo field draft</button
-    >
+      Build project unit list
+    </button>
+    <button data-project-field-undo disabled={mutationHeld || view.busy || !view.scope} onclick={undo}>
+      Undo field draft
+    </button>
     {#if view.busy}
       <button data-project-scope-cancel onclick={cancel}>Cancel scope observation</button>
     {/if}

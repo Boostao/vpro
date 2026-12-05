@@ -137,33 +137,40 @@
     </p>{/if}
   {#if view.busy}<p role="status">Shared-field operation: {view.operation}...</p>{/if}
   <div class="flex flex-wrap gap-2">
-    <button type="button" disabled={disabled || view.busy || view.blocked || dirty} onclick={() => onoperation('load')}
-      >Load shared fields</button
-    >
+    <button type="button" disabled={disabled || view.busy || view.blocked || dirty} onclick={() => onoperation('load')}>
+      Load shared fields
+    </button>
     <button
       type="button"
       disabled={disabled || !canSave || view.busy || view.blocked}
-      onclick={() => onoperation('save')}>Save shared fields</button
+      onclick={() => onoperation('save')}
     >
+      Save shared fields
+    </button>
     <button type="button" disabled={view.busy} onclick={() => onoperation('undo')}>Undo / reload</button>
     {#if view.historyId}
       <button
         type="button"
         disabled={disabled || !canSave || view.busy || view.blocked || dirty}
-        onclick={() => onoperation('retain')}>Restore (retain audits)</button
+        onclick={() => onoperation('retain')}
       >
+        Restore (retain audits)
+      </button>
       <button
         type="button"
         disabled={disabled || !canSave || view.busy || view.blocked || dirty}
-        onclick={() => onoperation('prune')}>Restore (prune audits)</button
+        onclick={() => onoperation('prune')}
       >
+        Restore (prune audits)
+      </button>
     {/if}
-    {#if view.busy && view.operation === 'read'}<button type="button" onclick={oncancel}>Cancel shared read</button
-      >{/if}
+    {#if view.busy && view.operation === 'read'}<button type="button" onclick={oncancel}>
+        Cancel shared read
+      </button>{/if}
     {#if fields.length > 32 && onreferences}
-      <button type="button" disabled={disabled || view.busy || view.blocked || !view.original} onclick={onreferences}
-        >Reload reference choices</button
-      >
+      <button type="button" disabled={disabled || view.busy || view.blocked || !view.original} onclick={onreferences}>
+        Reload reference choices
+      </button>
     {/if}
   </div>
   {#if view.original}
@@ -207,9 +214,9 @@
               {#if field.policy.kind === 'reference'}
                 <datalist id={`${id}-options`}>
                   {#each reference?.available ? reference.choices.filter((row) => row.selectable && row.code !== null) : [] as choice}
-                    <option value={choice.code ?? ''} data-reference-row={choice.rowId}
-                      >{choice.description ?? '(NULL description)'}</option
-                    >
+                    <option value={choice.code ?? ''} data-reference-row={choice.rowId}>
+                      {choice.description ?? '(NULL description)'}
+                    </option>
                   {/each}
                 </datalist>
                 {#if reference && !reference.available}
@@ -223,13 +230,17 @@
                 <button
                   type="button"
                   disabled={disabled || view.busy || view.blocked}
-                  onclick={() => onstage(field.column, { kind: 'clear' })}>Clear to NULL</button
+                  onclick={() => onstage(field.column, { kind: 'clear' })}
                 >
+                  Clear to NULL
+                </button>
                 <button
                   type="button"
                   disabled={disabled || view.busy || view.blocked}
-                  onclick={() => onstage(field.column, { kind: 'original' })}>Retain original</button
+                  onclick={() => onstage(field.column, { kind: 'original' })}
                 >
+                  Retain original
+                </button>
                 {#if field.column === 'Latitude'}
                   <button
                     type="button"
@@ -241,9 +252,9 @@
                     {coordHelperOpen ? 'Close DD/DM/DMS/UTM' : 'Coordinate Modes (DM/DMS/UTM)'}
                   </button>
                 {/if}
-                <span data-storage={value.storage}
-                  >{value.storage === 'text' && value.text === '' ? 'empty text' : value.storage}</span
-                >
+                <span data-storage={value.storage}>
+                  {value.storage === 'text' && value.text === '' ? 'empty text' : value.storage}
+                </span>
               </div>
               {#if field.column === 'Latitude' && coordHelperOpen}
                 <CoordinateHelper

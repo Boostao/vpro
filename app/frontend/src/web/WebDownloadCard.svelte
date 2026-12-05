@@ -100,12 +100,7 @@
     <div class="web-dl-controls">
       <label class="web-dl-format-field">
         <span class="web-dl-format-label">Format</span>
-        <select
-          class="web-dl-select"
-          bind:value={selectedFormat}
-          disabled={downloading}
-          data-web-download-format
-        >
+        <select class="web-dl-select" bind:value={selectedFormat} disabled={downloading} data-web-download-format>
           {#each BECMASTER_DOWNLOAD_FORMATS as fmt (fmt.id)}
             <option value={fmt.id}>{fmt.label}</option>
           {/each}
@@ -143,7 +138,15 @@
   <div class="web-dl-licence" data-web-licence-block>
     <div class="web-dl-licence-row">
       <div class="web-dl-licence-title">
-        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+        <svg
+          width="13"
+          height="13"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          aria-hidden="true"
+        >
           <path d="M12 3v18" />
           <path d="M5 7h14" />
           <path d="M3 14h4l-2-7-2 7z" />
@@ -174,7 +177,15 @@
           <Check size={12} aria-hidden="true" />
           <span>Copied</span>
         {:else}
-          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+          <svg
+            width="12"
+            height="12"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            aria-hidden="true"
+          >
             <rect x="9" y="9" width="13" height="13" rx="2" ry="2" />
             <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
           </svg>

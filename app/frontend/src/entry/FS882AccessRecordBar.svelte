@@ -192,7 +192,12 @@
       </button>
     {/if}
 
-    <form class="inline-flex items-center gap-1 ml-1" onsubmit={submitSearch} role="search" aria-label="Search PlotNumber">
+    <form
+      class="inline-flex items-center gap-1 ml-1"
+      onsubmit={submitSearch}
+      role="search"
+      aria-label="Search PlotNumber"
+    >
       <div class="relative inline-flex items-center">
         <Search size={12} class="absolute left-1.5 text-vpro-ink-muted pointer-events-none" aria-hidden="true" />
         <input
@@ -220,7 +225,11 @@
     </form>
 
     {#if localError || searchFeedback}
-      <span class="px-2 py-0.5 rounded bg-red-100 text-red-900 text-[11px] font-medium" role="status" data-record-feedback>
+      <span
+        class="px-2 py-0.5 rounded bg-red-100 text-red-900 text-[11px] font-medium"
+        role="status"
+        data-record-feedback
+      >
         {localError ?? searchFeedback}
       </span>
     {/if}

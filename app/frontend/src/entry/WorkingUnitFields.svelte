@@ -99,9 +99,7 @@
         );
       },
       master: () =>
-        getCachedMasterWorkingUnitChoices(async () =>
-          rows(await ClassificationService.GetMasterWorkingUnitChoices())
-        ),
+        getCachedMasterWorkingUnitChoices(async () => rows(await ClassificationService.GetMasterWorkingUnitChoices())),
     },
     (next) => {
       view = next;
@@ -289,8 +287,8 @@
     <ul aria-label="BEC Master classification warnings">
       {#each masterWarnings as warning}<li>{warning}</li>{/each}
     </ul>
-    <label
-      ><input
+    <label>
+      <input
         id="master-bec-acknowledgement"
         type="checkbox"
         checked={masterAcknowledged}
@@ -305,11 +303,11 @@
   {/if}
   <datalist id={`${componentId}-master-bec`}>
     {#each masterGroups as group (group.code)}
-      <option value={group.code}
-        >{group.records.length === 1
+      <option value={group.code}>
+        {group.records.length === 1
           ? (group.records[0].description ?? group.code)
-          : `${group.records.length} Master definitions`}</option
-      >
+          : `${group.records.length} Master definitions`}
+      </option>
     {/each}
   </datalist>
 {/if}
@@ -320,17 +318,17 @@
   {#if view.error}<span role="alert">{view.error}</span>{/if}
   {#if view.masterError}<span role="alert">{view.masterError}</span>{/if}
   {#if view.error || view.masterError}
-    <button type="button" disabled={disabled || view.busy} onclick={() => void lookup.refresh(undefined, true)}
-      >Retry Working Unit choices</button
-    >
+    <button type="button" disabled={disabled || view.busy} onclick={() => void lookup.refresh(undefined, true)}>
+      Retry Working Unit choices
+    </button>
   {/if}
   {#if notice}<span role="status">{notice}</span>{/if}
   {#if proposal}
     <div class="copy-confirmation" role="group" aria-label="Confirm Working Unit replacement">
       <span>{proposal.copy.message}</span>
-      <button id="working-unit-confirm-copy" type="button" disabled={unavailable()} onclick={confirmCopy}
-        >Confirm draft replacement</button
-      >
+      <button id="working-unit-confirm-copy" type="button" disabled={unavailable()} onclick={confirmCopy}>
+        Confirm draft replacement
+      </button>
       <button type="button" {disabled} onclick={() => (proposal = null)}>Cancel copy</button>
     </div>
   {/if}
@@ -339,8 +337,8 @@
       {#each warnings as warning}<li>{warning}</li>{/each}
     </ul>
     {#if changed && !view.busy}
-      <label
-        ><input
+      <label>
+        <input
           id="working-unit-acknowledgement"
           type="checkbox"
           checked={acknowledged}
@@ -359,20 +357,20 @@
     or project.
   </p>
   {#if view.choices.some((row) => !row.selectable || (row.code !== null && row.code.length > 100))}
-    <span
-      >Definitions without a valid selectable code are retained as reference metadata, not offered as blank or overlong
-      values.</span
-    >
+    <span>
+      Definitions without a valid selectable code are retained as reference metadata, not offered as blank or overlong
+      values.
+    </span>
   {/if}
   {#each [{ name: 'Working Unit', records: definitions }, { name: 'BEC Master (read-only)', records: masterDefinitions }] as group (group.name)}
     {#if group.records.length}
       <details>
-        <summary
-          >{group.name}: {group.records.length} definition{group.records.length === 1 ? '' : 's'}{group.records.length >
+        <summary>
+          {group.name}: {group.records.length} definition{group.records.length === 1 ? '' : 's'}{group.records.length >
           1
             ? ' - code does not select one description'
-            : ''}</summary
-        >
+            : ''}
+        </summary>
         <ul>
           {#each group.records as definition (definition.rowId)}
             <li>
@@ -397,11 +395,11 @@
 </FieldGuidance>
 <datalist id={listId}>
   {#each groups as group (group.code)}
-    <option value={group.code}
-      >{group.records.length === 1
+    <option value={group.code}>
+      {group.records.length === 1
         ? (group.records[0].description ?? group.code)
-        : `${group.records.length} definitions; see details after choosing this code`}</option
-    >
+        : `${group.records.length} definitions; see details after choosing this code`}
+    </option>
   {/each}
 </datalist>
 
@@ -448,8 +446,10 @@
         data-source-control={control.controlName}
         style={position(control)}
         disabled={unavailable() || capabilities.becSiteUnit !== true || !control.enabled}
-        onclick={copy}>{control.caption.replaceAll('&', '')}</button
+        onclick={copy}
       >
+        {control.caption.replaceAll('&', '')}
+      </button>
     {:else if control.controlName && modeControls[control.controlName]}
       <input
         class="working-unit-control"

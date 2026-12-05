@@ -111,9 +111,9 @@
   {#if view.busy}<p role="status">Refreshing bedrock choices...</p>{/if}
   {#if view.error}
     <p role="alert">{view.error}</p>
-    <button type="button" disabled={disabled || view.busy} onclick={() => void lookup.refresh(true)}
-      >Retry bedrock choices</button
-    >
+    <button type="button" disabled={disabled || view.busy} onclick={() => void lookup.refresh(true)}>
+      Retry bedrock choices
+    </button>
   {/if}
   {#if validation}<p role="alert">{validation}</p>{/if}
   {#if warnings.length}
@@ -121,8 +121,8 @@
       {#each warnings as warning}<li>{warning}</li>{/each}
     </ul>
     {#if !view.busy && geologyCodeKeys.every((key) => geologyCodeValueError(key, draft[key], original?.[key] ?? null) === null)}
-      <label
-        ><input
+      <label>
+        <input
           type="checkbox"
           checked={acknowledged}
           {disabled}
@@ -143,10 +143,10 @@
     <summary>All frozen bedrock reference rows ({view.choices.length}); NULL and empty Items are metadata</summary>
     {#each view.choices as definition (definition.rowId)}
       <details data-reference-row={definition.rowId} data-reference-list={definition.listName}>
-        <summary
-          >{definition.code === null ? 'NULL' : definition.code === '' ? '""' : definition.code}: {definition.description ??
-            'NULL'}</summary
-        >
+        <summary>
+          {definition.code === null ? 'NULL' : definition.code === '' ? '""' : definition.code}: {definition.description ??
+            'NULL'}
+        </summary>
         <dl>
           {#each Object.entries(definition) as [name, value]}
             <dt>{name}</dt>
@@ -166,8 +166,10 @@
             <button
               type="button"
               disabled={disabled || view.busy || capabilities[key] !== true}
-              onclick={() => setCode(key, definition.code!)}>Use {definition.code} for {geologyCodeLabels[key]}</button
+              onclick={() => setCode(key, definition.code!)}
             >
+              Use {definition.code} for {geologyCodeLabels[key]}
+            </button>
           {/each}
         {/if}
       </details>
@@ -180,8 +182,10 @@
         <button
           type="button"
           disabled={disabled || view.busy || capabilities[key] !== true}
-          onclick={() => setCode(key, group.code)}>{group.code}: {group.records[0].description ?? 'NULL'}</button
+          onclick={() => setCode(key, group.code)}
         >
+          {group.code}: {group.records[0].description ?? 'NULL'}
+        </button>
       {/each}
     </details>
   {/each}

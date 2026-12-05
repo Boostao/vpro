@@ -261,7 +261,8 @@
     {#if rdsOutcome}
       <div class="receipt-box success">
         <strong>
-          {IS_WEB_READONLY ? 'Downloaded' : 'Exported'} {rdsOutcome.plotCount} plots ({rdsOutcome.byteSize} bytes){#if !IS_WEB_READONLY}
+          {IS_WEB_READONLY ? 'Downloaded' : 'Exported'}
+          {rdsOutcome.plotCount} plots ({rdsOutcome.byteSize} bytes){#if !IS_WEB_READONLY}
             to <code>{rdsOutcome.path}</code>
           {/if}
         </strong>

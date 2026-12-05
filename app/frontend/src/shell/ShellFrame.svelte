@@ -132,10 +132,7 @@
       ui.authSignInOpen = true;
     }}
   />
-  <div
-    class="workspace inspector-collapsed"
-    class:context-collapsed={!ui.contextExpanded || startupFailure !== null}
-  >
+  <div class="workspace inspector-collapsed" class:context-collapsed={!ui.contextExpanded || startupFailure !== null}>
     {#if !startupFailure && ui.isNarrowViewport && ui.contextExpanded}
       <button
         type="button"

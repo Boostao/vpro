@@ -229,7 +229,12 @@
       </div>
     </div>
     <div class="classic-grid">
-      <div class="classic-cell" class:is-draft={isFieldDraft('plotNumber')} class:is-error={Boolean(ctrl.headerValidation.plotNumber)} style="grid-column: span 3;">
+      <div
+        class="classic-cell"
+        class:is-draft={isFieldDraft('plotNumber')}
+        class:is-error={Boolean(ctrl.headerValidation.plotNumber)}
+        style="grid-column: span 3;"
+      >
         <label class="classic-label" for="classic-plotNumber">Plot No.</label>
         <input
           id="classic-plotNumber"
@@ -242,7 +247,9 @@
           aria-invalid={ctrl.headerValidation.plotNumber ? 'true' : undefined}
           oninput={(e) => setPlotNumber(e.currentTarget.value)}
         />
-        {#if ctrl.headerValidation.plotNumber}<p class="classic-field-error" role="alert">{ctrl.headerValidation.plotNumber}</p>{/if}
+        {#if ctrl.headerValidation.plotNumber}<p class="classic-field-error" role="alert">
+            {ctrl.headerValidation.plotNumber}
+          </p>{/if}
       </div>
       <div class="classic-cell" class:is-draft={isFieldDraft('projectId')} style="grid-column: span 3;">
         <label class="classic-label" for="classic-projectId">Project ID</label>
@@ -343,7 +350,12 @@
       <span>2. Location &amp; Coordinates (WGS84 / NAD83 UTM)</span>
     </div>
     <div class="classic-grid">
-      <div class="classic-cell" class:is-draft={isFieldDraft('generalLocation')} style="grid-column: span 6;" data-full-row>
+      <div
+        class="classic-cell"
+        class:is-draft={isFieldDraft('generalLocation')}
+        style="grid-column: span 6;"
+        data-full-row
+      >
         <label class="classic-label" for="classic-generalLocation">Location Description</label>
         <input
           id="classic-generalLocation"
@@ -391,7 +403,12 @@
           oninput={(e) => setText('mapSheet', e.currentTarget.value, 15, 'NTS Map Sheet')}
         />
       </div>
-      <div class="classic-cell" class:is-draft={isFieldDraft('latitude')} class:is-error={Boolean(ctrl.headerValidation.latitude)} style="grid-column: span 3;">
+      <div
+        class="classic-cell"
+        class:is-draft={isFieldDraft('latitude')}
+        class:is-error={Boolean(ctrl.headerValidation.latitude)}
+        style="grid-column: span 3;"
+      >
         <label class="classic-label" for="classic-latitude">Latitude (DD)</label>
         <input
           id="classic-latitude"
@@ -404,9 +421,16 @@
           aria-invalid={ctrl.headerValidation.latitude ? 'true' : undefined}
           oninput={(e) => setNumber('latitude', e.currentTarget.value, 'Latitude', { min: -90, max: 90 })}
         />
-        {#if ctrl.headerValidation.latitude}<p class="classic-field-error" role="alert">{ctrl.headerValidation.latitude}</p>{/if}
+        {#if ctrl.headerValidation.latitude}<p class="classic-field-error" role="alert">
+            {ctrl.headerValidation.latitude}
+          </p>{/if}
       </div>
-      <div class="classic-cell" class:is-draft={isFieldDraft('longitude')} class:is-error={Boolean(ctrl.headerValidation.longitude)} style="grid-column: span 3;">
+      <div
+        class="classic-cell"
+        class:is-draft={isFieldDraft('longitude')}
+        class:is-error={Boolean(ctrl.headerValidation.longitude)}
+        style="grid-column: span 3;"
+      >
         <label class="classic-label" for="classic-longitude">Longitude (DD)</label>
         <input
           id="classic-longitude"
@@ -419,7 +443,9 @@
           aria-invalid={ctrl.headerValidation.longitude ? 'true' : undefined}
           oninput={(e) => setNumber('longitude', e.currentTarget.value, 'Longitude', { min: -180, max: 180 })}
         />
-        {#if ctrl.headerValidation.longitude}<p class="classic-field-error" role="alert">{ctrl.headerValidation.longitude}</p>{/if}
+        {#if ctrl.headerValidation.longitude}<p class="classic-field-error" role="alert">
+            {ctrl.headerValidation.longitude}
+          </p>{/if}
       </div>
       <div class="classic-cell" class:is-draft={isFieldDraft('utmZone')} style="grid-column: span 2;">
         <label class="classic-label" for="classic-utmZone">UTM Zone</label>
@@ -433,7 +459,12 @@
           oninput={(e) => setText('utmZone', e.currentTarget.value, 4, 'UTM Zone')}
         />
       </div>
-      <div class="classic-cell" class:is-draft={isFieldDraft('easting')} class:is-error={Boolean(ctrl.headerValidation.easting)} style="grid-column: span 2;">
+      <div
+        class="classic-cell"
+        class:is-draft={isFieldDraft('easting')}
+        class:is-error={Boolean(ctrl.headerValidation.easting)}
+        style="grid-column: span 2;"
+      >
         <label class="classic-label" for="classic-easting">UTM Easting</label>
         <input
           id="classic-easting"
@@ -446,7 +477,12 @@
           oninput={(e) => setNumber('easting', e.currentTarget.value, 'UTM Easting')}
         />
       </div>
-      <div class="classic-cell" class:is-draft={isFieldDraft('northing')} class:is-error={Boolean(ctrl.headerValidation.northing)} style="grid-column: span 2;">
+      <div
+        class="classic-cell"
+        class:is-draft={isFieldDraft('northing')}
+        class:is-error={Boolean(ctrl.headerValidation.northing)}
+        style="grid-column: span 2;"
+      >
         <label class="classic-label" for="classic-northing">UTM Northing</label>
         <input
           id="classic-northing"
@@ -568,7 +604,12 @@
           oninput={(e) => setText('transition', e.currentTarget.value, 10, 'Transitional')}
         />
       </div>
-      <div class="classic-cell" class:is-draft={isFieldDraft('moistureRegime')} style="grid-column: span 2;" data-help-id="site.moisture_regime">
+      <div
+        class="classic-cell"
+        class:is-draft={isFieldDraft('moistureRegime')}
+        style="grid-column: span 2;"
+        data-help-id="site.moisture_regime"
+      >
         <label class="classic-label" for="classic-moistureRegime">Moisture (rSMR)</label>
         {#if ctrl.children.lists.moistureRegime.length > 0}
           <select
@@ -684,7 +725,12 @@
           oninput={(e) => setText('mapUnit', e.currentTarget.value, 50, 'Map Unit')}
         />
       </div>
-      <div class="classic-cell" class:is-draft={isFieldDraft('plotRepresenting')} style="grid-column: span 12;" data-full-row>
+      <div
+        class="classic-cell"
+        class:is-draft={isFieldDraft('plotRepresenting')}
+        style="grid-column: span 12;"
+        data-full-row
+      >
         <label class="classic-label" for="classic-plotRepresenting">Plot Representing</label>
         <input
           id="classic-plotRepresenting"
@@ -705,7 +751,12 @@
       <span>4. Topography, Stand Structure, Disturbance &amp; Plot Quality</span>
     </div>
     <div class="classic-grid">
-      <div class="classic-cell" class:is-draft={isFieldDraft('elevation')} class:is-error={Boolean(ctrl.headerValidation.elevation)} style="grid-column: span 2;">
+      <div
+        class="classic-cell"
+        class:is-draft={isFieldDraft('elevation')}
+        class:is-error={Boolean(ctrl.headerValidation.elevation)}
+        style="grid-column: span 2;"
+      >
         <label class="classic-label" for="classic-elevation">Elevation (m)</label>
         <input
           id="classic-elevation"
@@ -718,7 +769,12 @@
           oninput={(e) => setNumber('elevation', e.currentTarget.value, 'Elevation')}
         />
       </div>
-      <div class="classic-cell" class:is-draft={isFieldDraft('slope')} class:is-error={Boolean(ctrl.headerValidation.slope)} style="grid-column: span 2;">
+      <div
+        class="classic-cell"
+        class:is-draft={isFieldDraft('slope')}
+        class:is-error={Boolean(ctrl.headerValidation.slope)}
+        style="grid-column: span 2;"
+      >
         <label class="classic-label" for="classic-slope">Slope (%)</label>
         <input
           id="classic-slope"
@@ -731,7 +787,12 @@
           oninput={(e) => setNumber('slope', e.currentTarget.value, 'Slope', { min: 0 })}
         />
       </div>
-      <div class="classic-cell" class:is-draft={isFieldDraft('aspect')} class:is-error={Boolean(ctrl.headerValidation.aspect)} style="grid-column: span 2;">
+      <div
+        class="classic-cell"
+        class:is-draft={isFieldDraft('aspect')}
+        class:is-error={Boolean(ctrl.headerValidation.aspect)}
+        style="grid-column: span 2;"
+      >
         <label class="classic-label" for="classic-aspect">Aspect (deg)</label>
         <input
           id="classic-aspect"
@@ -871,7 +932,11 @@
           />
         </div>
       </div>
-      <div class="classic-cell" class:is-draft={isFieldDraft('exposure1') || isFieldDraft('exposure2')} style="grid-column: span 3;">
+      <div
+        class="classic-cell"
+        class:is-draft={isFieldDraft('exposure1') || isFieldDraft('exposure2')}
+        style="grid-column: span 3;"
+      >
         <label class="classic-label" for="classic-exposure1">Exposure (1 / 2)</label>
         <div class="flex gap-1">
           <input
@@ -895,7 +960,13 @@
           />
         </div>
       </div>
-      <div class="classic-cell" class:is-draft={isFieldDraft('siteDisturbance1') || isFieldDraft('siteDisturbance2') || isFieldDraft('siteDisturbance3')} style="grid-column: span 4;">
+      <div
+        class="classic-cell"
+        class:is-draft={isFieldDraft('siteDisturbance1') ||
+          isFieldDraft('siteDisturbance2') ||
+          isFieldDraft('siteDisturbance3')}
+        style="grid-column: span 4;"
+      >
         <label class="classic-label" for="classic-siteDisturbance1">Site Disturbance (1 / 2 / 3)</label>
         <div class="flex gap-1">
           <input
@@ -929,7 +1000,13 @@
           />
         </div>
       </div>
-      <div class="classic-cell" class:is-draft={isFieldDraft('sitePlotQuality') || isFieldDraft('vegPlotQuality') || isFieldDraft('soilPlotQuality')} style="grid-column: span 5;">
+      <div
+        class="classic-cell"
+        class:is-draft={isFieldDraft('sitePlotQuality') ||
+          isFieldDraft('vegPlotQuality') ||
+          isFieldDraft('soilPlotQuality')}
+        style="grid-column: span 5;"
+      >
         <label class="classic-label" for="classic-sitePlotQuality">Plot Quality (Site / Veg / Soil)</label>
         <div class="flex gap-1">
           <input
@@ -968,7 +1045,12 @@
       </div>
 
       {#if ctrl.extendedShrubs}
-        <div class="classic-cell" class:is-error={Boolean(ctrl.headerValidation.snowCoverRegime)} style="grid-column: span 6;" data-extended-arctic-fields>
+        <div
+          class="classic-cell"
+          class:is-error={Boolean(ctrl.headerValidation.snowCoverRegime)}
+          style="grid-column: span 6;"
+          data-extended-arctic-fields
+        >
           <label class="classic-label" for="header-snowCoverregime">Snow Cover Regime (Extended)</label>
           <input
             id="header-snowCoverregime"
@@ -980,9 +1062,15 @@
             aria-invalid={ctrl.headerValidation.snowCoverRegime ? 'true' : undefined}
             oninput={(e) => ctrl.stageSnowCoverRegime(e.currentTarget.value)}
           />
-          {#if ctrl.headerValidation.snowCoverRegime}<p class="classic-field-error" role="alert">{ctrl.headerValidation.snowCoverRegime}</p>{/if}
+          {#if ctrl.headerValidation.snowCoverRegime}<p class="classic-field-error" role="alert">
+              {ctrl.headerValidation.snowCoverRegime}
+            </p>{/if}
         </div>
-        <div class="classic-cell" class:is-error={Boolean(ctrl.headerValidation.activeLayerDepth)} style="grid-column: span 6;">
+        <div
+          class="classic-cell"
+          class:is-error={Boolean(ctrl.headerValidation.activeLayerDepth)}
+          style="grid-column: span 6;"
+        >
           <label class="classic-label" for="header-activeLayerDepth">Active Layer Depth (cm)</label>
           <input
             id="header-activeLayerDepth"
@@ -995,7 +1083,9 @@
             aria-invalid={ctrl.headerValidation.activeLayerDepth ? 'true' : undefined}
             oninput={(e) => ctrl.stageActiveLayerDepth(e.currentTarget.value)}
           />
-          {#if ctrl.headerValidation.activeLayerDepth}<p class="classic-field-error" role="alert">{ctrl.headerValidation.activeLayerDepth}</p>{/if}
+          {#if ctrl.headerValidation.activeLayerDepth}<p class="classic-field-error" role="alert">
+              {ctrl.headerValidation.activeLayerDepth}
+            </p>{/if}
         </div>
       {/if}
     </div>
@@ -1008,15 +1098,13 @@
       <span class="classic-mono">TOTAL: {substrateTotal !== null ? `${substrateTotal}%` : '—'} / 100%</span>
     </div>
     <div class="classic-grid">
-      {#each [
-        ['substrateOrganicMatter', 'SubstrateOrganicMatter', 'Organic Matter'],
-        ['substrateDecWood', 'SubstrateDecWood', 'Decaying Wood'],
-        ['substrateBedRock', 'SubstrateBedRock', 'Bedrock'],
-        ['substrateRocks', 'SubstrateRocks', 'Rocks'],
-        ['substrateMineralSoil', 'SubstrateMineralSoil', 'Mineral Soil'],
-        ['substrateWater', 'SubstrateWater', 'Water'],
-      ] as const as [key, col, label] (key)}
-        <div class="classic-cell" class:is-draft={isFieldDraft(key)} class:is-error={Boolean(ctrl.headerValidation[key])} style="grid-column: span 2;">
+      {#each [['substrateOrganicMatter', 'SubstrateOrganicMatter', 'Organic Matter'], ['substrateDecWood', 'SubstrateDecWood', 'Decaying Wood'], ['substrateBedRock', 'SubstrateBedRock', 'Bedrock'], ['substrateRocks', 'SubstrateRocks', 'Rocks'], ['substrateMineralSoil', 'SubstrateMineralSoil', 'Mineral Soil'], ['substrateWater', 'SubstrateWater', 'Water']] as const as [key, col, label] (key)}
+        <div
+          class="classic-cell"
+          class:is-draft={isFieldDraft(key)}
+          class:is-error={Boolean(ctrl.headerValidation[key])}
+          style="grid-column: span 2;"
+        >
           <label class="classic-label" for={`classic-${key}`}>{label}</label>
           <input
             id={`classic-${key}`}
@@ -1059,8 +1147,7 @@
           class="classic-textarea"
           value={ctrl.draft.fieldNotes ?? ''}
           disabled={fieldDisabled('fieldNotes')}
-          oninput={(e) => setText('fieldNotes', e.currentTarget.value, 0, 'Site Notes')}
-        ></textarea>
+          oninput={(e) => setText('fieldNotes', e.currentTarget.value, 0, 'Site Notes')}></textarea>
       </div>
       <div class="classic-cell" class:is-draft={isFieldDraft('officeNotes')} style="grid-column: span 6;" data-full-row>
         <label class="classic-label" for="classic-officeNotes">Office Notes</label>
@@ -1071,8 +1158,7 @@
           class="classic-textarea"
           value={ctrl.draft.officeNotes ?? ''}
           disabled={fieldDisabled('officeNotes')}
-          oninput={(e) => setText('officeNotes', e.currentTarget.value, 0, 'Office Notes')}
-        ></textarea>
+          oninput={(e) => setText('officeNotes', e.currentTarget.value, 0, 'Office Notes')}></textarea>
       </div>
     </div>
     {#if ctrl.children.otherList.length > 0}

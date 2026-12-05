@@ -79,9 +79,9 @@
 <section class="environmental" data-summary-environment aria-label="Combined Summary environmental inspection">
   <h2>Environmental rows — current Site Unit Table</h2>
   <div class="actions">
-    <button data-summary-environment-preview disabled={operationHeld || view.busy || view.settling} onclick={preview}
-      >Preview environmental rows</button
-    >
+    <button data-summary-environment-preview disabled={operationHeld || view.busy || view.settling} onclick={preview}>
+      Preview environmental rows
+    </button>
     {#if view.busy}<button data-summary-environment-cancel onclick={cancel}>Cancel environmental preview</button>{/if}
   </div>
   {#if view.settling && !view.busy}<p role="status">
@@ -110,32 +110,32 @@
       <div class="table-scroll">
         <table>
           <caption>Environmental inspection — {retained.owner.project}, {retained.owner.su}</caption>
-          <thead
-            ><tr
-              ><th scope="col">Source</th><th scope="col">Label</th>
-              {#each view.result.vegetation.units as unit}<th scope="col"
-                  >{unit.code === '' ? '"" (empty unit)' : unit.code}</th
-                >{/each}
-            </tr></thead
-          >
+          <thead>
+            <tr>
+              <th scope="col">Source</th><th scope="col">Label</th>
+              {#each view.result.vegetation.units as unit}<th scope="col">
+                  {unit.code === '' ? '"" (empty unit)' : unit.code}
+                </th>{/each}
+            </tr>
+          </thead>
           <tbody>
             {#each view.result.rows as row}
               <tr data-environment-field-row={row.field.rowId}>
-                <td
-                  >{row.field.cells[1].text === null
+                <td>
+                  {row.field.cells[1].text === null
                     ? 'NULL'
                     : row.field.cells[1].text === ''
                       ? '""'
-                      : row.field.cells[1].text}</td
-                >
-                <th scope="row"
-                  >{row.field.cells[2].text === null
+                      : row.field.cells[1].text}
+                </td>
+                <th scope="row">
+                  {row.field.cells[2].text === null
                     ? 'NULL label'
                     : row.field.cells[2].text === ''
                       ? '""'
                       : row.field.cells[2].text}
-                  <small>Physical row {row.field.rowId}</small></th
-                >
+                  <small>Physical row {row.field.rowId}</small>
+                </th>
                 {#each row.values as value}<td>{environmentalText(value)}</td>{/each}
               </tr>
             {/each}

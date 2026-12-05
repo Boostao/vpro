@@ -834,11 +834,11 @@ func exportFilteredCSVZip(
 	projectIDSet := make(map[string]bool)
 
 	type csvTableSpec struct {
-		suffix    string
-		keyCol    string
-		orderBy   string
-		mode      string // "plot" | "metadata"
-		optional  bool
+		suffix   string
+		keyCol   string
+		orderBy  string
+		mode     string // "plot" | "metadata"
+		optional bool
 	}
 	tables := []csvTableSpec{
 		{suffix: "Env", keyCol: "PlotNumber", orderBy: `"PlotNumber" COLLATE NOCASE ASC`, mode: "plot"},

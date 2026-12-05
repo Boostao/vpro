@@ -73,7 +73,8 @@
       {@const previewNums = aoiPreview.plotNumbers ?? []}
       <div class="wb-suggestion-box" role="status">
         <strong>
-          {IS_WEB_READONLY ? 'Polygon Match' : 'AOI Selection'}: {aoiPreview.matchedCount} of {aoiPreview.totalEvaluated} plots
+          {IS_WEB_READONLY ? 'Polygon Match' : 'AOI Selection'}: {aoiPreview.matchedCount} of {aoiPreview.totalEvaluated}
+          plots
         </strong>
         <div>Approx. Area: {aoiPreview.approxAreaKm2.toFixed(1)} km^2</div>
         <div class="wb-chip-wrap">

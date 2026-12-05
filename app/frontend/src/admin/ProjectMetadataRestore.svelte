@@ -183,9 +183,9 @@
   <div class="toolbar">
     <button type="button" disabled={busy || proposal !== null} onclick={reload}>Reload typed metadata history</button>
     <button type="button" disabled={busy || committedFailure} onclick={undo}>Dismiss restoration proposal</button>
-    <button type="button" disabled={busy || proposal !== null || committedFailure || error !== null} onclick={close}
-      >Return to metadata editor</button
-    >
+    <button type="button" disabled={busy || proposal !== null || committedFailure || error !== null} onclick={close}>
+      Return to metadata editor
+    </button>
   </div>
   {#if proposal}
     <p>
@@ -196,36 +196,40 @@
     <div class="table-scroll">
       <table>
         <thead><tr><th>Audited field</th><th>Current typed value</th><th>Reviewed restoration</th></tr></thead>
-        <tbody
-          >{#each proposal.audits ?? [] as audit (audit.rowId)}
+        <tbody>
+          {#each proposal.audits ?? [] as audit (audit.rowId)}
             {@const index = proposal.columns?.findIndex((column) => column.name === audit.editField) ?? -1}
-            <tr
-              ><th scope="row">{metadataLabel(audit.editField)}</th>
-              <td
-                >{proposal.current.cells?.[index]?.storage}: {proposal.current.cells?.[index]
+            <tr>
+              <th scope="row">{metadataLabel(audit.editField)}</th>
+              <td>
+                {proposal.current.cells?.[index]?.storage}: {proposal.current.cells?.[index]
                   ? metadataCellText(proposal.current.cells[index]) || 'Empty/NULL'
-                  : 'Unavailable'}</td
-              >
-              <td
-                >{proposal.restored.cells?.[index]?.storage}: {proposal.restored.cells?.[index]
+                  : 'Unavailable'}
+              </td>
+              <td>
+                {proposal.restored.cells?.[index]?.storage}: {proposal.restored.cells?.[index]
                   ? metadataCellText(proposal.restored.cells[index]) || 'Empty/NULL'
-                  : 'Unavailable'}</td
-              ></tr
-            >
-          {/each}</tbody
-        >
+                  : 'Unavailable'}
+              </td>
+            </tr>
+          {/each}
+        </tbody>
       </table>
     </div>
     <button
       type="button"
       disabled={busy || committedFailure}
-      onclick={() => restore(AuditRestoreAction.AuditRestoreRetain)}>Restore metadata and retain proven audits</button
+      onclick={() => restore(AuditRestoreAction.AuditRestoreRetain)}
     >
+      Restore metadata and retain proven audits
+    </button>
     <button
       type="button"
       disabled={busy || committedFailure}
-      onclick={() => restore(AuditRestoreAction.AuditRestorePrune)}>Restore metadata and prune proven audits</button
+      onclick={() => restore(AuditRestoreAction.AuditRestorePrune)}
     >
+      Restore metadata and prune proven audits
+    </button>
   {:else}
     <fieldset disabled={busy || committedFailure || history === null}>
       <legend>Select one typed edit explicitly</legend>
@@ -235,10 +239,11 @@
           data-metadata-history={event.historyId}
           disabled={event.restored}
           onclick={() => review(event.historyId)}
-          >Edit {event.historyId}, physical row {event.rowId}: {event.fields?.join(', ')}{event.restored
-            ? ' (already restored)'
-            : ''}</button
         >
+          Edit {event.historyId}, physical row {event.rowId}: {event.fields?.join(', ')}{event.restored
+            ? ' (already restored)'
+            : ''}
+        </button>
       {:else}<p>
           No typed edits for this parent. Older plaintext audit rows remain visible in Audit, but cannot safely prove
           historical storage classes.

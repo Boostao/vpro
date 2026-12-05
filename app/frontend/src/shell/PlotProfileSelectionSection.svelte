@@ -12,22 +12,20 @@
     openByDefault?: boolean;
   } = $props();
 
-  const inputDisabled = $derived(
-    selection.busy || selection.transitionWorking || selection.pendingTransition !== null
-  );
+  const inputDisabled = $derived(selection.busy || selection.transitionWorking || selection.pendingTransition !== null);
   const actionDisabled = $derived(inputDisabled || selection.editorBusy);
   const hasActiveDetails = $derived(
     selection.profileSources.length > 0 ||
       Boolean(
         selection.profileWriteReview ||
-          selection.profileFileReview ||
-          selection.profileTableReview ||
-          selection.profileSourceError ||
-          selection.profileWriteError ||
-          selection.profileFileError ||
-          selection.profileTableError ||
-          selection.profileFileSuccess ||
-          selection.profileTableSuccess
+        selection.profileFileReview ||
+        selection.profileTableReview ||
+        selection.profileSourceError ||
+        selection.profileWriteError ||
+        selection.profileFileError ||
+        selection.profileTableError ||
+        selection.profileFileSuccess ||
+        selection.profileTableSuccess
       )
   );
   let expanded = $state(untrack(() => openByDefault));
@@ -146,11 +144,13 @@
           </button>
         </section>
       {/if}
-      {#if selection.profileWriteError}<p role="alert" class="mt-2 text-vpro-error">{selection.profileWriteError}</p>{/if}
+      {#if selection.profileWriteError}<p role="alert" class="mt-2 text-vpro-error">
+          {selection.profileWriteError}
+        </p>{/if}
     {/if}
     <p class="mt-2 text-sm">
-      Plot profile rules are independent of your project and Site Unit selection. External and other-table profiles
-      stay read-only unless you explicitly authorize editing for this session.
+      Plot profile rules are independent of your project and Site Unit selection. External and other-table profiles stay
+      read-only unless you explicitly authorize editing for this session.
     </p>
     <PlotProfileBlankReviews
       profileFileReview={selection.profileFileReview}

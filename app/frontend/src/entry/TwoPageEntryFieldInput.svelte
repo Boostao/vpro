@@ -131,9 +131,9 @@
               : { kind: 'boolean', value: event.currentTarget.value === 'true' }
           )}
       >
-        <option value="" disabled={nullBlocked}
-          >{column === 'SV_FloodPlain' || column === 'SpeciesListComplete' ? 'Retain historical NULL' : 'NULL'}</option
-        >
+        <option value="" disabled={nullBlocked}>
+          {column === 'SV_FloodPlain' || column === 'SpeciesListComplete' ? 'Retain historical NULL' : 'NULL'}
+        </option>
         <option value="true">Yes</option>
         <option value="false">No</option>
         {#if selected === 'historical'}<option value="historical" disabled>Historical {raw}</option>{/if}
@@ -182,21 +182,21 @@
       {#if reference?.available}
         <datalist id={`${id}-choices`}>
           {#each referenceChoices(reference).filter((choice) => choice.selectable && choice.code !== null) as choice (JSON.stringify( [choice.rowId, choice.code, choice.description] ))}
-            <option value={choice.code ?? ''}
-              >{choice.description === null ? '(NULL description)' : choice.description}</option
-            >
+            <option value={choice.code ?? ''}>
+              {choice.description === null ? '(NULL description)' : choice.description}
+            </option>
           {/each}
         </datalist>
       {/if}
     {/if}
     {#if !IS_WEB_READONLY && column !== 'ProjectID'}
       <div class="flex flex-wrap gap-2 text-xs">
-        <button type="button" disabled={unavailable || nullBlocked} onclick={() => onstage(column, { kind: 'clear' })}
-          >Clear to NULL</button
-        >
-        <button type="button" disabled={unavailable} onclick={() => onstage(column, { kind: 'original' })}
-          >Keep original</button
-        >
+        <button type="button" disabled={unavailable || nullBlocked} onclick={() => onstage(column, { kind: 'clear' })}>
+          Clear to NULL
+        </button>
+        <button type="button" disabled={unavailable} onclick={() => onstage(column, { kind: 'original' })}>
+          Keep original
+        </button>
         {#if column === 'Latitude'}
           <button
             type="button"
@@ -243,9 +243,9 @@
     {/if}
     {#if view.advisories[column]}
       <p class="text-xs">{view.advisories[column]}</p>
-      <button type="button" disabled={unavailable} onclick={() => onacknowledge(column)}
-        >Acknowledge literal {column}</button
-      >
+      <button type="button" disabled={unavailable} onclick={() => onacknowledge(column)}>
+        Acknowledge literal {column}
+      </button>
     {/if}
   </div>
 {/if}

@@ -165,7 +165,10 @@
   </header>
 
   {#if ctrl.extendedShrubs}
-    <p class="mb-2 px-2 py-1 text-[11px] rounded bg-amber-50 border border-amber-200 text-amber-900" data-extended-shrub-notice>
+    <p
+      class="mb-2 px-2 py-1 text-[11px] rounded bg-amber-50 border border-amber-200 text-amber-900"
+      data-extended-shrub-notice
+    >
       {extendedShrubsNotice}
     </p>
   {/if}
@@ -175,7 +178,9 @@
     <div class="classic-block-header">
       <span>1. Vegetation Survey &amp; Strata Covers (%)</span>
       <span class="classic-mono">
-        Calc (99% cap): A {formatCalcCover(ctrl.children.totalTreeCover)} · B {formatCalcCover(ctrl.children.totalShrubCover)} · C {formatCalcCover(ctrl.children.totalHerbCover)} · D {formatCalcCover(ctrl.children.totalMossCover)}
+        Calc (99% cap): A {formatCalcCover(ctrl.children.totalTreeCover)} · B {formatCalcCover(
+          ctrl.children.totalShrubCover
+        )} · C {formatCalcCover(ctrl.children.totalHerbCover)} · D {formatCalcCover(ctrl.children.totalMossCover)}
       </span>
     </div>
     <div class="classic-grid">
@@ -210,12 +215,7 @@
           Species list complete
         </label>
       </div>
-      {#each [
-        ['strataCoverTree', 'StrataCoverTree', 'Strata A (Tree %)'],
-        ['strataCoverShrub', 'StrataCoverShrub', 'Strata B (Shrub %)'],
-        ['strataCoverHerb', 'StrataCoverHerb', 'Strata C (Herb %)'],
-        ['strataCoverMoss', 'StrataCoverMoss', 'Strata D (Moss %)'],
-      ] as const as [key, col, label] (key)}
+      {#each [['strataCoverTree', 'StrataCoverTree', 'Strata A (Tree %)'], ['strataCoverShrub', 'StrataCoverShrub', 'Strata B (Shrub %)'], ['strataCoverHerb', 'StrataCoverHerb', 'Strata C (Herb %)'], ['strataCoverMoss', 'StrataCoverMoss', 'Strata D (Moss %)']] as const as [key, col, label] (key)}
         <div
           class="classic-cell"
           class:is-draft={isHeaderDraft(key)}
@@ -234,14 +234,20 @@
             aria-invalid={ctrl.headerValidation[key] ? 'true' : undefined}
             oninput={(e) => setStrataNumber(key, e.currentTarget.value, label)}
           />
-          {#if ctrl.headerValidation[key]}<p class="classic-field-error" role="alert">{ctrl.headerValidation[key]}</p>{/if}
+          {#if ctrl.headerValidation[key]}<p class="classic-field-error" role="alert">
+              {ctrl.headerValidation[key]}
+            </p>{/if}
         </div>
       {/each}
     </div>
   </section>
 
   {#if ctrl.children.vegetationReadUnavailable}
-    <p role="alert" class="p-2 mb-2 bg-amber-50 border border-amber-200 text-amber-900 text-xs" data-classic-veg-unavailable>
+    <p
+      role="alert"
+      class="p-2 mb-2 bg-amber-50 border border-amber-200 text-amber-900 text-xs"
+      data-classic-veg-unavailable
+    >
       Ordinary ID-keyed vegetation is unavailable: {ctrl.children.vegetationReadUnavailable}
     </p>
   {:else}
@@ -325,29 +331,7 @@
                     {vegCollectedVal(row)}
                   </button>
                 </td>
-                {#each (
-                  [
-                    ['cover1', 'Cover1'],
-                    ...(showHeights ? ([['height1', 'Height1']] as const) : []),
-                    ['cover2', 'Cover2'],
-                    ...(showHeights ? ([['height2', 'Height2']] as const) : []),
-                    ['cover3', 'Cover3'],
-                    ...(showHeights ? ([['height3', 'Height3']] as const) : []),
-                    ['totalA', 'TotalA'],
-                    ['cover4', 'Cover4'],
-                    ...(showHeights ? ([['height4', 'Height4']] as const) : []),
-                    ['cover5', 'Cover5'],
-                    ...(showHeights ? ([['height5', 'Height5']] as const) : []),
-                    ...(ctrl.extendedShrubs
-                      ? ([
-                          ['cover5a', 'Cover5a'],
-                          ['cover5b', 'Cover5b'],
-                          ['cover5c', 'Cover5c'],
-                        ] as const)
-                      : []),
-                    ['totalB', 'TotalB'],
-                  ] as const
-                ) as [field, col] (field)}
+                {#each [['cover1', 'Cover1'], ...(showHeights ? ([['height1', 'Height1']] as const) : []), ['cover2', 'Cover2'], ...(showHeights ? ([['height2', 'Height2']] as const) : []), ['cover3', 'Cover3'], ...(showHeights ? ([['height3', 'Height3']] as const) : []), ['totalA', 'TotalA'], ['cover4', 'Cover4'], ...(showHeights ? ([['height4', 'Height4']] as const) : []), ['cover5', 'Cover5'], ...(showHeights ? ([['height5', 'Height5']] as const) : []), ...(ctrl.extendedShrubs ? ([['cover5a', 'Cover5a'], ['cover5b', 'Cover5b'], ['cover5c', 'Cover5c']] as const) : []), ['totalB', 'TotalB']] as const as [field, col] (field)}
                   <td style="width: 48px;">
                     <input
                       type="text"
@@ -379,7 +363,9 @@
               </tr>
             {:else}
               <tr>
-                <td colspan={20} class="text-center italic py-2 text-vpro-ink-muted">No tree or shrub species recorded.</td>
+                <td colspan={20} class="text-center italic py-2 text-vpro-ink-muted">
+                  No tree or shrub species recorded.
+                </td>
               </tr>
             {/each}
           </tbody>
@@ -451,7 +437,8 @@
                       disabled={heightDisabled}
                       aria-invalid={vegNumErr(row, 'cover6') ? 'true' : undefined}
                       title={vegNumErr(row, 'cover6') ?? 'Cover6'}
-                      oninput={(e) => ctrl.children.stageHeightCell(row.id, 'Cover6', e.currentTarget.value, 'SubVegCXL')}
+                      oninput={(e) =>
+                        ctrl.children.stageHeightCell(row.id, 'Cover6', e.currentTarget.value, 'SubVegCXL')}
                     />
                   </td>
                   <td style="width: 56px;">
@@ -464,7 +451,8 @@
                       disabled={heightDisabled}
                       aria-invalid={vegNumErr(row, 'height6') ? 'true' : undefined}
                       title={vegNumErr(row, 'height6') ?? 'Height6'}
-                      oninput={(e) => ctrl.children.stageHeightCell(row.id, 'Height6', e.currentTarget.value, 'SubVegCXL')}
+                      oninput={(e) =>
+                        ctrl.children.stageHeightCell(row.id, 'Height6', e.currentTarget.value, 'SubVegCXL')}
                     />
                   </td>
                   {#if !IS_WEB_READONLY}
@@ -484,7 +472,9 @@
                 </tr>
               {:else}
                 <tr>
-                  <td colspan={IS_WEB_READONLY ? 4 : 5} class="text-center italic py-2 text-vpro-ink-muted">No herb species recorded.</td>
+                  <td colspan={IS_WEB_READONLY ? 4 : 5} class="text-center italic py-2 text-vpro-ink-muted">
+                    No herb species recorded.
+                  </td>
                 </tr>
               {/each}
             </tbody>
@@ -545,11 +535,7 @@
                       {vegCollectedVal(row)}
                     </button>
                   </td>
-                  {#each [
-                    ['cover7', 'Cover7'],
-                    ['cover8', 'Cover8'],
-                    ['cover9', 'Cover9'],
-                  ] as const as [field, col] (field)}
+                  {#each [['cover7', 'Cover7'], ['cover8', 'Cover8'], ['cover9', 'Cover9']] as const as [field, col] (field)}
                     <td style="width: 50px;">
                       <input
                         type="text"
@@ -611,8 +597,7 @@
           oninput={(e) => {
             ctrl.draft.vegNotes = e.currentTarget.value === '' ? null : e.currentTarget.value;
             ctrl.markDirty();
-          }}
-        ></textarea>
+          }}></textarea>
       </div>
     </div>
   </section>

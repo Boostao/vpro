@@ -60,17 +60,19 @@
       <button
         type="button"
         disabled={disabled || busy}
-        onclick={() => void (index === 0 ? groupLookup : subgroupLookup).refresh(true)}>Retry {label} reference</button
+        onclick={() => void (index === 0 ? groupLookup : subgroupLookup).refresh(true)}
       >
+        Retry {label} reference
+      </button>
     {/if}
     <details>
       <summary>{label}: {view.ready ? view.choices.length : 'Pending'} reference rows</summary>
       {#each view.choices as row (row.rowId)}
         <details data-reference-row={row.rowId} data-reference-list={row.listName}>
-          <summary
-            >{row.code === null ? 'NULL' : row.code === '' ? '""' : row.code}
-            {row.selectable ? '' : ` - ${row.diagnostic}`}</summary
-          >
+          <summary>
+            {row.code === null ? 'NULL' : row.code === '' ? '""' : row.code}
+            {row.selectable ? '' : ` - ${row.diagnostic}`}
+          </summary>
           <dl>
             {#each Object.entries(row) as [name, value]}
               <dt>{name}</dt>

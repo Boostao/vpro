@@ -49,37 +49,47 @@
       class="rounded border px-3 py-1 disabled:opacity-50"
       data-sivi-identity-save
       disabled={unavailable || !dirty || errors.length > 0 || !canSave}
-      onclick={onsave}>Save SIVI IDs</button
+      onclick={onsave}
     >
+      Save SIVI IDs
+    </button>
     <button
       type="button"
       class="rounded border px-3 py-1 disabled:opacity-50"
       data-sivi-identity-undo
       disabled={view.busy || (!dirty && !view.blocked)}
-      onclick={onundo}>Undo / reload IDs</button
+      onclick={onundo}
     >
+      Undo / reload IDs
+    </button>
     <button
       type="button"
       class="rounded border px-3 py-1 disabled:opacity-50"
       data-sivi-identity-reload
       disabled={unavailable || dirty}
-      onclick={onreload}>Reload ID source rows</button
+      onclick={onreload}
     >
+      Reload ID source rows
+    </button>
     {#if view.historyId}
       <button
         type="button"
         class="rounded border px-3 py-1 disabled:opacity-50"
         data-sivi-identity-restore="retain"
         disabled={unavailable || dirty}
-        onclick={() => onrestore(AuditRestoreAction.AuditRestoreRetain)}>Restore original IDs</button
+        onclick={() => onrestore(AuditRestoreAction.AuditRestoreRetain)}
       >
+        Restore original IDs
+      </button>
       <button
         type="button"
         class="rounded border px-3 py-1 disabled:opacity-50"
         data-sivi-identity-restore="prune"
         disabled={unavailable || dirty}
-        onclick={() => onrestore(AuditRestoreAction.AuditRestorePrune)}>Restore IDs (no source audits to prune)</button
+        onclick={() => onrestore(AuditRestoreAction.AuditRestorePrune)}
       >
+        Restore IDs (no source audits to prune)
+      </button>
     {/if}
   </div>
   {#if view.review}

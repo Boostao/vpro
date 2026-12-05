@@ -61,8 +61,8 @@
     >
       <option value="original">Retain original storage</option>
       <option value="null" disabled={boolean && original.storage !== 'null'}>
-        {boolean ? 'Retain historical NULL' : 'NULL'}</option
-      >
+        {boolean ? 'Retain historical NULL' : 'NULL'}
+      </option>
       {#if boolean}<option value="true">Yes (-1)</option><option value="false">No (0)</option>
       {:else}<option value="1">Est.</option><option value="2">Meas.</option>{/if}
     </select>
@@ -85,24 +85,30 @@
       disabled={disabled || (boolean && original.storage !== 'null')}
       class="rounded border px-2 py-1"
       aria-label={`Set NULL ${caption}`}
-      onclick={() => onstage({ kind: 'clear' })}>Set NULL</button
+      onclick={() => onstage({ kind: 'clear' })}
     >
+      Set NULL
+    </button>
     {#if categorical}
       <button
         type="button"
         {disabled}
         class="rounded border px-2 py-1"
         aria-label={`Set empty TEXT ${caption}`}
-        onclick={() => onstage({ kind: 'empty' })}>Set empty TEXT</button
+        onclick={() => onstage({ kind: 'empty' })}
       >
+        Set empty TEXT
+      </button>
     {/if}
     <button
       type="button"
       {disabled}
       class="rounded border px-2 py-1"
       aria-label={`Retain original ${caption}`}
-      onclick={() => onstage({ kind: 'original' })}>Retain original</button
+      onclick={() => onstage({ kind: 'original' })}
     >
+      Retain original
+    </button>
   </div>
   {#if boolean}<p class="text-xs">
       Source Yes/No converts NULL to No; choose No explicitly. Unchanged historical NULL is retained.

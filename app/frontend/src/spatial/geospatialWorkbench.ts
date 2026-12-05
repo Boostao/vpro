@@ -258,8 +258,7 @@ export function validateCustomTileTemplate(rawTemplate: string): { valid: boolea
   if (!trimmed) {
     return { valid: false, error: null };
   }
-  const hasPlaceholders =
-    trimmed.includes('{z}') && trimmed.includes('{x}') && trimmed.includes('{y}');
+  const hasPlaceholders = trimmed.includes('{z}') && trimmed.includes('{x}') && trimmed.includes('{y}');
   if (!hasPlaceholders) {
     return {
       valid: false,
@@ -379,19 +378,13 @@ export function resolveGoogleHybridBasemap(config?: GoogleHybridConfig | null): 
   };
 }
 
-export function loadGoogleHybridConfig(
-  storage?: Pick<Storage, 'getItem'> | null
-): GoogleHybridConfig {
+export function loadGoogleHybridConfig(storage?: Pick<Storage, 'getItem'> | null): GoogleHybridConfig {
   const hostCfg =
     typeof globalThis !== 'undefined'
       ? (globalThis as { __vproMapConfig?: { googleHybrid?: GoogleHybridConfig } }).__vproMapConfig?.googleHybrid
       : undefined;
   const store =
-    storage !== undefined
-      ? storage
-      : typeof window !== 'undefined' && window.localStorage
-        ? window.localStorage
-        : null;
+    storage !== undefined ? storage : typeof window !== 'undefined' && window.localStorage ? window.localStorage : null;
   if (store) {
     try {
       const raw = store.getItem(GOOGLE_HYBRID_STORAGE_KEY);
@@ -417,11 +410,7 @@ export function saveGoogleHybridConfig(
   storage?: Pick<Storage, 'setItem' | 'removeItem'> | null
 ): void {
   const store =
-    storage !== undefined
-      ? storage
-      : typeof window !== 'undefined' && window.localStorage
-        ? window.localStorage
-        : null;
+    storage !== undefined ? storage : typeof window !== 'undefined' && window.localStorage ? window.localStorage : null;
   if (!store) return;
   const normalized: GoogleHybridConfig = {
     tileUrlTemplate: (config.tileUrlTemplate ?? '').trim(),
@@ -573,16 +562,13 @@ export const BEC_ZONE_NAMES: Readonly<Record<string, string>> = Object.freeze({
   SWB: 'Spruce - Willow - Birch',
 });
 
-export const DEFAULT_LIVE_BGC_TILE_URL =
-  'https://tileserver.thebeczone.ca/data/BC_BGC_v13_26/{z}/{x}/{y}.pbf';
+export const DEFAULT_LIVE_BGC_TILE_URL = 'https://tileserver.thebeczone.ca/data/BC_BGC_v13_26/{z}/{x}/{y}.pbf';
 
 export const DESKTOP_BGC_TILE_URL = '/bgc-tiles/{z}/{x}/{y}.pbf';
 
 export const LIVE_BGC_VECTOR_LAYER = 'BC_BGC_v13_26';
 
-export const BC_BGC_TILE_BOUNDS: [number, number, number, number] = [
-  -139.061302, 48.296809, -114.054151, 60.001928,
-];
+export const BC_BGC_TILE_BOUNDS: [number, number, number, number] = [-139.061302, 48.296809, -114.054151, 60.001928];
 
 export const BGC_FEATURE_INSPECT_EVENT = 'vpro:bgc-feature-inspect';
 
@@ -824,13 +810,7 @@ export function buildBECZoneMatchExpression(): ExpressionSpecification {
         ['slice', bgcProp, 0, 3],
         [...BEC_ZONES_3],
         ['slice', bgcProp, 0, 3],
-        [
-          'match',
-          ['slice', bgcProp, 0, 2],
-          [...BEC_ZONES_2],
-          ['slice', bgcProp, 0, 2],
-          '',
-        ],
+        ['match', ['slice', bgcProp, 0, 2], [...BEC_ZONES_2], ['slice', bgcProp, 0, 2], ''],
       ],
     ],
   ];
@@ -896,11 +876,7 @@ function buildOfflineGraticuleGeoJSON(): {
  * (from `/api/meta`'s `pmtilesBaseUrl`, e.g. `/pmtiles` or a CDN origin).
  * Desktop builds omit `pmtilesBaseUrl` and keep the local `/maps/<archive>` path.
  */
-export function resolvePMTilesArchiveUrl(
-  archiveName: string,
-  pmtilesBaseUrl?: string,
-  cacheVersion?: string
-): string {
+export function resolvePMTilesArchiveUrl(archiveName: string, pmtilesBaseUrl?: string, cacheVersion?: string): string {
   const cleanArchive = archiveName.replace(/^\/+/, '');
   const trimmedBase = (pmtilesBaseUrl ?? '').trim().replace(/\/+$/, '');
   const trimmedVer = (cacheVersion ?? '').trim();
@@ -974,7 +950,10 @@ export function buildMapLibreGeospatialStyle(
   const basemapOpt = resolveActiveBasemap(options?.basemap, options?.googleHybrid);
   const wmsOpt = getBCOpenMapsWMSOption(options?.wmsLayer);
   const darkSurface = visibility.hillshade3D || basemapOpt.darkTheme;
-  const bgcOpacity = clampLayerOpacity(options?.opacity?.bgc, visibility.hillshade3D ? 0.62 : INITIAL_LAYER_OPACITY.bgc);
+  const bgcOpacity = clampLayerOpacity(
+    options?.opacity?.bgc,
+    visibility.hillshade3D ? 0.62 : INITIAL_LAYER_OPACITY.bgc
+  );
   const bgcOutlineOpacity = computeBgcOutlineOpacity(bgcOpacity);
   const adminOpacity = clampLayerOpacity(options?.opacity?.admin, INITIAL_LAYER_OPACITY.admin);
   const forestRegionFillOpacity = computeForestRegionFillOpacity(adminOpacity);
@@ -1022,7 +1001,7 @@ export function buildMapLibreGeospatialStyle(
     const trimmedVer = (options?.bgcCacheVersion ?? '').trim();
     const verSuffix = trimmedVer ? `?v=${encodeURIComponent(trimmedVer)}` : '';
     const liveTileTemplate = isWeb
-      ? (options?.liveBgcTileUrl?.trim() || DEFAULT_LIVE_BGC_TILE_URL)
+      ? options?.liveBgcTileUrl?.trim() || DEFAULT_LIVE_BGC_TILE_URL
       : `${DESKTOP_BGC_TILE_URL}${verSuffix}`;
     sources.bc_bgc_live = {
       type: 'vector',
@@ -1273,11 +1252,7 @@ export function classifyPMTilesMapError(event: unknown): string | null {
   return null;
 }
 
-export function classifyBasemapError(
-  event: unknown,
-  basemapId: MapBasemapId,
-  online?: boolean
-): string | null {
+export function classifyBasemapError(event: unknown, basemapId: MapBasemapId, online?: boolean): string | null {
   const basemapOpt = getMapBasemapOption(basemapId);
   if (!basemapOpt.online) return null;
   if (online === false) {
@@ -1295,12 +1270,7 @@ export function classifyBasemapError(
         : typeof rec.message === 'string'
           ? rec.message
           : '';
-  const errUrl =
-    typeof errObj?.url === 'string'
-      ? errObj.url
-      : typeof rec.url === 'string'
-        ? rec.url
-        : '';
+  const errUrl = typeof errObj?.url === 'string' ? errObj.url : typeof rec.url === 'string' ? rec.url : '';
   const lowerUrl = errUrl.toLowerCase();
   const lowerMsg = errMsg.toLowerCase();
   if (
@@ -1992,13 +1962,9 @@ export function describeBGCMapSource(status: BGCMapSyncStatus | null | undefined
   }
   switch (status.activeSource) {
     case 'dataDir':
-      return status.fullResolution
-        ? 'Local synced provincial map'
-        : 'Local synced map';
+      return status.fullResolution ? 'Local synced provincial map' : 'Local synced map';
     case 'extraDir':
-      return status.fullResolution
-        ? 'Shared local provincial map'
-        : 'Shared local map folder';
+      return status.fullResolution ? 'Shared local provincial map' : 'Shared local map folder';
     case 'embedded-overview':
       return 'Built-in BC overview map';
     default:

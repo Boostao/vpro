@@ -102,36 +102,46 @@
                   data-source-control={control.controlName}
                   disabled={heightToggleDisabled}
                   aria-pressed={vegetationMode === 'height'}
-                  onclick={onHeightToggle}>{accessCaption(control.caption)}</button
+                  onclick={onHeightToggle}
                 >
+                  {accessCaption(control.caption)}
+                </button>
               {:else if control.controlName === 'btnCheckSppCodes' && onSpeciesCheck}
                 <button
                   type="button"
                   data-source-control={control.controlName}
                   disabled={speciesCheckDisabled}
-                  onclick={onSpeciesCheck}>{label}</button
+                  onclick={onSpeciesCheck}
                 >
+                  {label}
+                </button>
               {:else if control.controlName === 'btnFindPlot' && onFindPlot}
                 <button
                   type="button"
                   data-source-control={control.controlName}
                   disabled={findPlotDisabled}
-                  onclick={onFindPlot}>{label}</button
+                  onclick={onFindPlot}
                 >
+                  {label}
+                </button>
               {:else if control.controlName === 'btnAllowSmallEntry'}
                 <button
                   type="button"
                   disabled
                   title="Small-entry cover precision (<1%) is always enabled in VPro 2.0"
-                  data-source-control={control.controlName}>{label}</button
+                  data-source-control={control.controlName}
                 >
+                  {label}
+                </button>
               {:else}
                 <button
                   type="button"
                   disabled
                   title="Legacy Access paper-form action; use the corresponding VPro 2.0 toolbar workflow"
-                  data-source-control={control.controlName}>{label}</button
+                  data-source-control={control.controlName}
                 >
+                  {label}
+                </button>
               {/if}
             </div>
           {:else if fieldEditor?.labelled}

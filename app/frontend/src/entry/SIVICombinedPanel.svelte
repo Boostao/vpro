@@ -71,38 +71,47 @@
       class="rounded border px-3 py-1 disabled:opacity-50"
       data-sivi-combined-save
       disabled={unavailable || !dirty || hidden || errors.length > 0 || !canSave}
-      onclick={onsave}>Save SIVI covers &amp; heights</button
+      onclick={onsave}
     >
+      Save SIVI covers &amp; heights
+    </button>
     <button
       type="button"
       class="rounded border px-3 py-1 disabled:opacity-50"
       data-sivi-combined-undo
       disabled={view.busy || (!dirty && !view.blocked)}
-      onclick={onundo}>Undo / reload combined rows</button
+      onclick={onundo}
     >
+      Undo / reload combined rows
+    </button>
     <button
       type="button"
       class="rounded border px-3 py-1 disabled:opacity-50"
       data-sivi-combined-reload
       disabled={unavailable || dirty}
-      onclick={onreload}>Reload combined source rows</button
+      onclick={onreload}
     >
+      Reload combined source rows
+    </button>
     {#if view.historyId}
       <button
         type="button"
         class="rounded border px-3 py-1 disabled:opacity-50"
         data-sivi-combined-restore="retain"
         disabled={unavailable || dirty}
-        onclick={() => onrestore(AuditRestoreAction.AuditRestoreRetain)}>Restore combined rows, retain audit</button
+        onclick={() => onrestore(AuditRestoreAction.AuditRestoreRetain)}
       >
+        Restore combined rows, retain audit
+      </button>
       <button
         type="button"
         class="rounded border px-3 py-1 disabled:opacity-50"
         data-sivi-combined-restore="prune"
         disabled={unavailable || dirty}
         onclick={() => onrestore(AuditRestoreAction.AuditRestorePrune)}
-        >Restore combined rows, prune selected audit</button
       >
+        Restore combined rows, prune selected audit
+      </button>
     {/if}
   </div>
   {#if view.review}
@@ -131,9 +140,9 @@
                   {@const nullValue = draft?.nullValue ?? original.storage === 'null'}
                   {@const id = `sivi-combined-${row.rowId}-${column}`}
                   <div class="min-w-0" data-sivi-combined-field={column}>
-                    <label for={id} class="mb-1 block text-sm font-medium"
-                      >{label(column)}{column === 'HeightB' ? ' (literal text)' : ''}</label
-                    >
+                    <label for={id} class="mb-1 block text-sm font-medium">
+                      {label(column)}{column === 'HeightB' ? ' (literal text)' : ''}
+                    </label>
                     {#if column === 'HeightB'}
                       <textarea
                         {id}

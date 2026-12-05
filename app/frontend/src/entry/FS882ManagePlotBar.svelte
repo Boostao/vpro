@@ -90,8 +90,10 @@
             data-fs882-copy-plot-btn
             class="rounded bg-vpro-navy px-2.5 py-1 font-semibold text-white hover:bg-vpro-navy-dark disabled:opacity-50"
             disabled={managePlotBusy || busy || !copyPlotTarget.trim()}
-            onclick={() => void runCopyPlot()}>Copy Plot</button
+            onclick={() => void runCopyPlot()}
           >
+            Copy Plot
+          </button>
         </span>
       </label>
     {/if}
@@ -132,7 +134,9 @@
       class="ml-auto rounded border border-vpro-border bg-white px-2.5 py-1 text-vpro-ink-secondary hover:bg-vpro-canvas"
       onclick={() => {
         open = false;
-      }}>Close</button
+      }}
     >
+      Close
+    </button>
   </section>
 {/if}

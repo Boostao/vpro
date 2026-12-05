@@ -413,26 +413,30 @@
   >
     <h4 class="font-semibold">{form === 'SoilHumusXL' ? 'Humus' : 'Mineral soil'}</h4>
     <div class="flex flex-wrap gap-2">
-      <button type="button" disabled={!soilCleanIdle} onclick={() => operation('load')}
-        >Load {twoPageSoilKind(form)}</button
-      >
+      <button type="button" disabled={!soilCleanIdle} onclick={() => operation('load')}>
+        Load {twoPageSoilKind(form)}
+      </button>
       <button
         type="button"
         disabled={parentBlocked || referenceView.busy || !close.canSave}
-        onclick={() => operation('save')}>Save {twoPageSoilKind(form)}</button
+        onclick={() => operation('save')}
       >
+        Save {twoPageSoilKind(form)}
+      </button>
       <button
         type="button"
         disabled={parentBlocked || view.busy || referenceView.busy || view.blocked || view.acknowledgementRequired}
-        onclick={loadReferences}>{referenceView.error ? 'Retry' : 'Load'} source soil choices</button
+        onclick={loadReferences}
       >
-      {#if referenceView.busy}<button type="button" onclick={() => referenceLookup?.cancel()}
-          >Cancel source soil choices</button
-        >{/if}
+        {referenceView.error ? 'Retry' : 'Load'} source soil choices
+      </button>
+      {#if referenceView.busy}<button type="button" onclick={() => referenceLookup?.cancel()}>
+          Cancel source soil choices
+        </button>{/if}
       {#if twoPageSoilCreationEnabled}
-        <button type="button" disabled={!soilCleanIdle || !view.original} onclick={beginCreation}
-          >New {twoPageSoilKind(form)} horizon</button
-        >
+        <button type="button" disabled={!soilCleanIdle || !view.original} onclick={beginCreation}>
+          New {twoPageSoilKind(form)} horizon
+        </button>
       {/if}
       {#if twoPageSoilCreationEnabled || soilDeleteRestorePort}
         <button
@@ -442,14 +446,18 @@
           onclick={() => {
             deleteConfirmRowId = row?.rowId ?? null;
             error = null;
-          }}>Delete selected {twoPageSoilKind(form)} horizon</button
+          }}
         >
+          Delete selected {twoPageSoilKind(form)} horizon
+        </button>
         <button
           type="button"
           data-soil-deleted-history-trigger
           disabled={parentBlocked || view.busy || deleteRestoreBusy || close.unsaved || close.blocked}
-          onclick={refreshDeletedHorizons}>Deleted {twoPageSoilKind(form)} horizons</button
+          onclick={refreshDeletedHorizons}
         >
+          Deleted {twoPageSoilKind(form)} horizons
+        </button>
       {/if}
       <button
         type="button"
@@ -457,17 +465,21 @@
           view.blocked ||
           view.acknowledgementRequired ||
           (!Object.keys(view.drafts).length && !view.creation)}
-        onclick={() => operation('undo')}>Undo soil drafts</button
+        onclick={() => operation('undo')}
       >
+        Undo soil drafts
+      </button>
       {#if view.busy}<button type="button" onclick={() => operation('cancel')}>Cancel soil operation</button>{/if}
-      {#if view.blocked}<button type="button" disabled={view.busy} onclick={() => operation('recover')}
-          >Recover soil outcome (read only)</button
-        >{/if}
+      {#if view.blocked}<button type="button" disabled={view.busy} onclick={() => operation('recover')}>
+          Recover soil outcome (read only)
+        </button>{/if}
       {#if view.acknowledgementRequired}<button
           type="button"
           disabled={view.busy}
-          onclick={() => operation('acknowledge')}>Acknowledge committed soil receipt</button
-        >{/if}
+          onclick={() => operation('acknowledge')}
+        >
+          Acknowledge committed soil receipt
+        </button>{/if}
     </div>
   </div>
   <TwoPageSoilLifecycleSection

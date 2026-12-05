@@ -108,13 +108,17 @@
       <button
         type="button"
         disabled={busy || review.offset === 0}
-        onclick={() => load(Math.max(0, review!.offset - pageSize))}>Previous profile page</button
+        onclick={() => load(Math.max(0, review!.offset - pageSize))}
       >
+        Previous profile page
+      </button>
       <button
         type="button"
         disabled={busy || review.offset + review.profileOriginal.rows.length >= review.totalRows}
-        onclick={() => load(review!.offset + pageSize)}>Next profile page</button
+        onclick={() => load(review!.offset + pageSize)}
       >
+        Next profile page
+      </button>
     {/if}
   </div>
   {#if review}
@@ -166,13 +170,16 @@
                 type="button"
                 disabled={descriptionOffset === 0}
                 onclick={() => (descriptionOffset = Math.max(0, descriptionOffset - pageSize))}
-                >Previous Description originals</button
               >
+                Previous Description originals
+              </button>
               <button
                 type="button"
                 disabled={descriptionOffset + pageSize >= source.table.rows.length}
-                onclick={() => (descriptionOffset += pageSize)}>Next Description originals</button
+                onclick={() => (descriptionOffset += pageSize)}
               >
+                Next Description originals
+              </button>
             </div>
           {/if}
           {#each source.name === 'Description' ? source.table.rows.slice(descriptionOffset, descriptionOffset + pageSize) : source.table.rows as row (row.rowId)}

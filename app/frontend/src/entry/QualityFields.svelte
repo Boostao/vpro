@@ -101,9 +101,9 @@
   {#if view.busy}<span role="status">Refreshing quality choices...</span>{/if}
   {#if view.error}
     <span role="alert">{view.error}</span>
-    <button type="button" disabled={disabled || view.busy} onclick={() => void lookup.refresh(true)}
-      >Retry quality choices</button
-    >
+    <button type="button" disabled={disabled || view.busy} onclick={() => void lookup.refresh(true)}>
+      Retry quality choices
+    </button>
   {/if}
   {#if invalid}<span role="alert">{invalid}</span>{/if}
   {#if warnings.length}
@@ -111,8 +111,8 @@
       {#each warnings as warning}<li>{warning}</li>{/each}
     </ul>
     {#if changed && !view.busy && !invalid}
-      <label
-        ><input
+      <label>
+        <input
           id="quality-acknowledgement"
           type="checkbox"
           checked={acknowledged}
@@ -134,9 +134,9 @@
     {@const definitions = qualityDefinitions(view.choices, draft[key])}
     {#if definitions.length}
       <details>
-        <summary
-          >{qualityLabels[key]}: {definitions.length} reference definition{definitions.length === 1 ? '' : 's'}</summary
-        >
+        <summary>
+          {qualityLabels[key]}: {definitions.length} reference definition{definitions.length === 1 ? '' : 's'}
+        </summary>
         <ul>
           {#each definitions as definition (definition.rowId)}
             <li>
@@ -159,11 +159,11 @@
 </FieldGuidance>
 <datalist id={listId}>
   {#each groups as group (group.code)}
-    <option value={group.code}
-      >{group.records.length === 1
+    <option value={group.code}>
+      {group.records.length === 1
         ? (group.records[0].description ?? group.code)
-        : `${group.records.length} source definitions`}</option
-    >
+        : `${group.records.length} source definitions`}
+    </option>
   {/each}
 </datalist>
 {#snippet qualityInputs(only?: PaperControl)}

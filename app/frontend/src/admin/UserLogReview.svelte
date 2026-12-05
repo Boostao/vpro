@@ -75,8 +75,8 @@
     Read-only: no login/logout recording, editing or deletion.
   </p>
   <div class="actions">
-    <label for="user-log-mode"
-      >Show
+    <label for="user-log-mode">
+      Show
       <select
         id="user-log-mode"
         value={String(mode)}
@@ -91,8 +91,10 @@
       type="button"
       data-user-log-read
       disabled={busy || operationHeld || !contextId || (mode !== 1 && mode !== 2)}
-      onclick={() => show()}>Review saved user log</button
+      onclick={() => show()}
     >
+      Review saved user log
+    </button>
     {#if busy}
       <button type="button" data-user-log-cancel onclick={cancel}>Cancel user log read</button>
       <p role="status">Reading the owned saved log...</p>
@@ -112,20 +114,18 @@
     <div class="table-scroll">
       <table data-user-log-table>
         <caption>Saved sessions: {review.mode === 1 ? 'Show All' : 'Show Current'}</caption>
-        <thead
-          ><tr
-            >{#each userLogFields as field}<th scope="col">{field.caption}</th>{/each}</tr
-          ></thead
-        >
+        <thead>
+          <tr>
+            {#each userLogFields as field}<th scope="col">{field.caption}</th>{/each}
+          </tr>
+        </thead>
         <tbody>
           {#each review.table.rows as row (row.rowId)}
             <tr aria-label={`Saved session row ${row.rowId}`}>
               {#each userLogFields as field}
-                <td
-                  >{userLogCellLabel(
-                    row.cells[review.table.columns.findIndex((column) => column.name === field.name)]
-                  )}</td
-                >
+                <td>
+                  {userLogCellLabel(row.cells[review.table.columns.findIndex((column) => column.name === field.name)])}
+                </td>
               {/each}
             </tr>
           {/each}
@@ -137,14 +137,18 @@
         type="button"
         data-user-log-previous
         disabled={busy || operationHeld || review.offset === 0}
-        onclick={() => show(Math.max(0, review!.offset - limit))}>Previous saved rows</button
+        onclick={() => show(Math.max(0, review!.offset - limit))}
       >
+        Previous saved rows
+      </button>
       <button
         type="button"
         data-user-log-next
         disabled={busy || operationHeld || review.offset + limit >= review.total}
-        onclick={() => show(review!.offset + limit)}>Next saved rows</button
+        onclick={() => show(review!.offset + limit)}
       >
+        Next saved rows
+      </button>
     </div>
   {/if}
   <p class="guidance">

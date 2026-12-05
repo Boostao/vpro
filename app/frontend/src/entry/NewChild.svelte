@@ -32,12 +32,12 @@
   <h3>New {kind} record</h3>
   <p>Only currently mapped fields are saved. No values are guessed.</p>
   {#if error}<p role="alert">{error}</p>{/if}
-  <label
-    >{kind === 'other' ? 'Data name' : 'Horizon'}
+  <label>
+    {kind === 'other' ? 'Data name' : 'Horizon'}
     <input bind:value={first} disabled={busy} aria-label={kind === 'other' ? 'Data name' : 'Horizon'} />
   </label>
-  <label
-    >{kind === 'other' ? 'Data item' : 'Comment'}
+  <label>
+    {kind === 'other' ? 'Data item' : 'Comment'}
     <input bind:value={second} disabled={busy} aria-label={kind === 'other' ? 'Data item' : 'Comment'} />
   </label>
   <div class="actions">

@@ -456,33 +456,44 @@
             restorationOpen = true;
             error = null;
             success = null;
-          }}>Review typed metadata restoration</button
+          }}
         >
+          Review typed metadata restoration
+        </button>
       {/if}
-      <button type="button" class={BTN_CLS} onclick={reload} disabled={busy || dirty}
-        >Reload metadata and references</button
-      >
+      <button type="button" class={BTN_CLS} onclick={reload} disabled={busy || dirty}>
+        Reload metadata and references
+      </button>
       {#if !IS_WEB_READONLY}
         {#if draft}<button
             type="button"
             class={BTN_CLS}
             data-metadata-populate-standard
             disabled={!ready || busy || committedFailure}
-            onclick={() => (standardPreview = true)}>Populate Standard (LMH25 NAD83)</button
-          >{/if}
-        <button type="button" class={BTN_CLS} onclick={undo} disabled={busy || committedFailure}
-          >Undo metadata drafts</button
+            onclick={() => (standardPreview = true)}
+          >
+            Populate Standard (LMH25 NAD83)
+          </button>{/if}
+        <button type="button" class={BTN_CLS} onclick={undo} disabled={busy || committedFailure}>
+          Undo metadata drafts
+        </button>
+        <button
+          type="button"
+          class={BTN_CLS}
+          onclick={save}
+          disabled={!ready || busy || !draft || !dirty || saveBlocked}
         >
-        <button type="button" class={BTN_CLS} onclick={save} disabled={!ready || busy || !draft || !dirty || saveBlocked}
-          >Save metadata</button
-        >
+          Save metadata
+        </button>
       {/if}
       <button
         type="button"
         class={BTN_CLS}
         onclick={close}
-        disabled={busy || dirty || errors.length > 0 || committedFailure}>Close metadata review</button
+        disabled={busy || dirty || errors.length > 0 || committedFailure}
       >
+        Close metadata review
+      </button>
     </div>
 
     <fieldset
@@ -496,8 +507,10 @@
           class={BTN_CLS}
           data-metadata-row={row.rowId}
           aria-pressed={draft?.original.rowId === row.rowId}
-          onclick={() => select(row.rowId)}>Record {row.rowId}: {metaEd.metadataRowSummary(review, row)}</button
+          onclick={() => select(row.rowId)}
         >
+          Record {row.rowId}: {metaEd.metadataRowSummary(review, row)}
+        </button>
       {:else}
         <p>
           No matching existing metadata records. {allowCreation || allowTemplateCreation

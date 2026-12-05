@@ -96,8 +96,10 @@
                   !field.available ||
                   view.fields.some((name) => name.toLowerCase() === field.name.toLowerCase())}
                 onclick={() => edit([...view.fields, field.name])}
-                aria-label={`Add ${field.table}.${field.name}`}>Add</button
+                aria-label={`Add ${field.table}.${field.name}`}
               >
+                Add
+              </button>
               {#if !field.available}<small>{field.reason}</small>{/if}
             </li>
           {/each}
@@ -115,20 +117,26 @@
                 data-selected-unit-up={index}
                 disabled={mutationHeld || view.busy || index === 0}
                 aria-label={`Move ${name} up`}
-                onclick={() => move(index, -1)}>Up</button
+                onclick={() => move(index, -1)}
               >
+                Up
+              </button>
               <button
                 data-selected-unit-down={index}
                 disabled={mutationHeld || view.busy || index === view.fields.length - 1}
                 aria-label={`Move ${name} down`}
-                onclick={() => move(index, 1)}>Down</button
+                onclick={() => move(index, 1)}
               >
+                Down
+              </button>
               <button
                 data-selected-unit-remove={index}
                 disabled={mutationHeld || view.busy}
                 aria-label={`Remove ${name}`}
-                onclick={() => edit(view.fields.filter((_, i) => i !== index))}>Remove</button
+                onclick={() => edit(view.fields.filter((_, i) => i !== index))}
               >
+                Remove
+              </button>
             </div>
           </li>
         {/each}
@@ -140,13 +148,17 @@
     <button
       data-selected-unit-build
       disabled={operationHeld || view.busy || view.authorityUnknown || !!view.draftError || !view.review}
-      onclick={build}>Build SU List</button
+      onclick={build}
     >
+      Build SU List
+    </button>
     <button
       data-selected-unit-undo
       disabled={mutationHeld || view.busy || !view.review}
-      onclick={() => selection.undo()}>Undo field draft</button
+      onclick={() => selection.undo()}
     >
+      Undo field draft
+    </button>
     {#if view.busy}<button data-selected-unit-cancel onclick={cancel}>Cancel field read/Build</button>{/if}
   </div>
   {#if view.review?.build}

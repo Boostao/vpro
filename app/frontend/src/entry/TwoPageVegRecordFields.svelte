@@ -95,12 +95,12 @@
         >
           <option value="">Select an exact existing list code</option>
           {#each s.speciesOptions as option (`${option.role}:${option.rowId}`)}
-            <option value={option.code}
-              >{option.code} | {option.cells[1].storage === 'null' ? 'NULL' : JSON.stringify(option.cells[1].text)} | {option
+            <option value={option.code}>
+              {option.code} | {option.cells[1].storage === 'null' ? 'NULL' : JSON.stringify(option.cells[1].text)} | {option
                 .cells[4].text} | {option.cells[2].integer} | {option.cells[3].storage === 'null'
                 ? 'NULL'
-                : JSON.stringify(option.cells[3].text)} | {option.role} row {option.rowId}</option
-            >
+                : JSON.stringify(option.cells[3].text)} | {option.role} row {option.rowId}
+            </option>
           {/each}
         </select>
         {#if speciesDraft?.error}<p id={`${speciesId}-error`} role="alert" class="text-sm text-red-700">
@@ -163,8 +163,10 @@
                     disabled={s.fieldsDisabled ||
                       !!draft?.error ||
                       ((draft?.value ?? source).storage !== 'null' && (draft?.value ?? source).storage !== 'text')}
-                    onclick={(event) => h.oncyclecollected(plannedRow, event)}>Cycle Collected: NULL / C / V</button
+                    onclick={(event) => h.oncyclecollected(plannedRow, event)}
                   >
+                    Cycle Collected: NULL / C / V
+                  </button>
                   <p class="text-xs text-vpro-ink-muted">C = Collected; V = Verified. Manual values remain distinct.</p>
                 {/if}
               </div>

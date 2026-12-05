@@ -447,8 +447,10 @@
         onclick={() => {
           activeTab = id as WorkbenchTab;
           error = null;
-        }}>{label}</button
+        }}
       >
+        {label}
+      </button>
     {/each}
   </nav>
 

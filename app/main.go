@@ -330,7 +330,7 @@ func main() {
 		Description: "VENUS (Vegetation and Environment NexUS) Professional — B.C. Ministry of Forests, Research Branch (BEC Program)",
 		Services:    services,
 		Windows:     windows,
-		ShouldQuit: closeService.ShouldQuit,
+		ShouldQuit:  closeService.ShouldQuit,
 		OnShutdown: func() {
 			runtimeTracker.shutdown(refs, cloudSyncManager)
 			if wailsGraph.bgcTileCache != nil {

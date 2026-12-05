@@ -35,9 +35,9 @@
     </div>
     <div class="flex flex-wrap items-end gap-3">
       <div class="min-w-0 flex-1 space-y-1">
-        <label class="block text-xs font-semibold text-vpro-ink" for="opt-plot-filter"
-          >Plot Subset Filter (comma-separated, blank = all plots)</label
-        >
+        <label class="block text-xs font-semibold text-vpro-ink" for="opt-plot-filter">
+          Plot Subset Filter (comma-separated, blank = all plots)
+        </label>
         <input
           id="opt-plot-filter"
           type="text"
@@ -96,11 +96,11 @@
         <div class="overflow-x-auto rounded border border-vpro-border bg-white">
           <table class="w-full text-left text-xs">
             <thead class="bg-vpro-canvas text-vpro-ink">
-              <tr
-                ><th class="p-2">Plot</th><th class="p-2">Species</th><th class="p-2">Field</th><th class="p-2"
-                  >Reason</th
-                ><th class="p-2">Conflicting Values</th><th class="p-2">Overrideable</th></tr
-              >
+              <tr>
+                <th class="p-2">Plot</th><th class="p-2">Species</th><th class="p-2">Field</th><th class="p-2">
+                  Reason
+                </th><th class="p-2">Conflicting Values</th><th class="p-2">Overrideable</th>
+              </tr>
             </thead>
             <tbody>
               {#each optPreview.conflicts ?? [] as c}
@@ -127,11 +127,11 @@
         <div class="overflow-x-auto rounded border border-vpro-border bg-white">
           <table class="w-full text-left text-xs">
             <thead class="bg-vpro-canvas text-vpro-ink">
-              <tr
-                ><th class="p-2">Plot</th><th class="p-2">Species</th><th class="p-2">Retired ID</th><th class="p-2"
-                  >Table.Field</th
-                ><th class="p-2">EditWhen</th></tr
-              >
+              <tr>
+                <th class="p-2">Plot</th><th class="p-2">Species</th><th class="p-2">Retired ID</th><th class="p-2">
+                  Table.Field
+                </th><th class="p-2">EditWhen</th>
+              </tr>
             </thead>
             <tbody>
               {#each optPreview.auditReferences ?? [] as ref}
@@ -196,19 +196,19 @@
                 <td class="p-2">{grp.sourceRowCount}</td>
                 <td class="p-2 font-mono">{grp.survivorId}</td>
                 <td class="p-2 font-mono">{grp.retiredIds.join(', ')}</td>
-                <td class="p-2 font-mono"
-                  >{Object.entries(grp.mergedCovers)
+                <td class="p-2 font-mono">
+                  {Object.entries(grp.mergedCovers)
                     .map(([k, v]) => `${k}=${v}`)
-                    .join(', ')}</td
-                >
-                <td class="p-2 font-mono"
-                  >{Object.entries(grp.mergedHeights)
+                    .join(', ')}
+                </td>
+                <td class="p-2 font-mono">
+                  {Object.entries(grp.mergedHeights)
                     .map(([k, v]) => `${k}=${v}`)
-                    .join(', ')}</td
-                >
-                <td class="p-2 font-semibold {grp.blocked ? 'text-vpro-error' : 'text-vpro-success'}"
-                  >{grp.blocked ? grp.blockedReasons?.join('; ') || 'Blocked' : 'Ready'}</td
-                >
+                    .join(', ')}
+                </td>
+                <td class="p-2 font-semibold {grp.blocked ? 'text-vpro-error' : 'text-vpro-success'}">
+                  {grp.blocked ? grp.blockedReasons?.join('; ') || 'Blocked' : 'Ready'}
+                </td>
               </tr>
             {/each}
           </tbody>

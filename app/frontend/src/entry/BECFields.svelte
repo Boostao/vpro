@@ -127,24 +127,26 @@
 </script>
 
 <div class="bec-toolbar" aria-label="BEC classification safety controls">
-  <span
-    >Zone changes preserve existing subzone and site-series codes. Catalogue variant/phase details are not separately
-    stored.</span
-  >
+  <span>
+    Zone changes preserve existing subzone and site-series codes. Catalogue variant/phase details are not separately
+    stored.
+  </span>
   {#if view.busy}<span role="status">Refreshing BEC choices...</span>{/if}
   {#if unselectableRows > 0}
-    <span
-      >{unselectableRows} matching catalogue definitions have no selectable code; their metadata is retained, not offered
-      as blank choices.</span
-    >
+    <span>
+      {unselectableRows} matching catalogue definitions have no selectable code; their metadata is retained, not offered as
+      blank choices.
+    </span>
   {/if}
   {#if view.error}
     <span role="alert">{view.error}</span>
     <button
       type="button"
       disabled={disabled || view.busy}
-      onclick={() => void lookup.refresh(draft.zone, draft.subZone, true)}>Retry BEC choices</button
+      onclick={() => void lookup.refresh(draft.zone, draft.subZone, true)}
     >
+      Retry BEC choices
+    </button>
   {/if}
   {#if warnings.length > 0}
     <ul class="bec-warnings" aria-label="BEC classification warnings">
@@ -165,10 +167,10 @@
   {/if}
   {#if definitions.length > 0}
     <details class="bec-definitions">
-      <summary
-        >{definitions.length} catalogue definition{definitions.length === 1 ? '' : 's'} for site series {draft.siteSeries}
-        {definitions.length > 1 ? ' - stored code does not identify one definition' : ''}</summary
-      >
+      <summary>
+        {definitions.length} catalogue definition{definitions.length === 1 ? '' : 's'} for site series {draft.siteSeries}
+        {definitions.length > 1 ? ' - stored code does not identify one definition' : ''}
+      </summary>
       <ul>
         {#each definitions as definition (definition.rowId)}
           <li>
@@ -193,29 +195,29 @@
 </div>
 <datalist id={`${listPrefix}-zone`}>
   {#each zoneGroups as group (group.code)}
-    <option value={group.code}
-      >{group.records.length === 1
+    <option value={group.code}>
+      {group.records.length === 1
         ? (group.records[0].description ?? group.code)
-        : `${group.records.length} catalogue definitions`}</option
-    >
+        : `${group.records.length} catalogue definitions`}
+    </option>
   {/each}
 </datalist>
 <datalist id={`${listPrefix}-subZone`}>
   {#each subZoneGroups as group (group.code)}
-    <option value={group.code}
-      >{group.records.length === 1
+    <option value={group.code}>
+      {group.records.length === 1
         ? `${group.records[0].zone}: ${group.records[0].description ?? ''}`
-        : `${group.records.length} catalogue definitions; zone must be entered separately`}</option
-    >
+        : `${group.records.length} catalogue definitions; zone must be entered separately`}
+    </option>
   {/each}
 </datalist>
 <datalist id={`${listPrefix}-siteSeries`}>
   {#each seriesGroups as group (group.code)}
-    <option value={group.code}
-      >{group.records.length === 1
+    <option value={group.code}>
+      {group.records.length === 1
         ? (group.records[0].description ?? group.code)
-        : `${group.records.length} catalogue definitions; see details after choosing this code`}</option
-    >
+        : `${group.records.length} catalogue definitions; see details after choosing this code`}
+    </option>
   {/each}
 </datalist>
 

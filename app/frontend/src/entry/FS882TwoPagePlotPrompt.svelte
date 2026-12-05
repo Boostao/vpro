@@ -90,18 +90,18 @@
           onclick={() => onSelectPlotForTwoPage?.(p.plotNumber)}
         >
           <span class="font-mono font-bold text-vpro-navy tabular-nums">{p.plotNumber}</span>
-          <span class="truncate text-vpro-ink-secondary"
-            >{[
+          <span class="truncate text-vpro-ink-secondary">
+            {[
               p.zone && p.subZone ? `${p.zone}${p.subZone}` : (p.zone ?? p.subZone),
               p.siteSeries ? `/${p.siteSeries}` : '',
               p.plotRepresenting ?? '',
             ]
               .filter(Boolean)
-              .join(' ')}</span
-          >
-          <span class="shrink-0 rounded border border-vpro-navy px-2 py-0.5 font-semibold text-vpro-navy"
-            >Open 2-Page</span
-          >
+              .join(' ')}
+          </span>
+          <span class="shrink-0 rounded border border-vpro-navy px-2 py-0.5 font-semibold text-vpro-navy">
+            Open 2-Page
+          </span>
         </button>
       {:else}
         <p class="p-4 text-center text-xs text-vpro-ink-muted">

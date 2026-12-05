@@ -189,7 +189,8 @@
       bgcFilter: clean(clusterBgcFilter),
       unitPrefix: clean(clusterUnitPrefix),
       candidatePrefix: clean(clusterCandidatePrefix),
-      materializeCandidate: typeof IS_WEB_READONLY !== 'undefined' && IS_WEB_READONLY ? false : clusterMaterializeCandidate,
+      materializeCandidate:
+        typeof IS_WEB_READONLY !== 'undefined' && IS_WEB_READONLY ? false : clusterMaterializeCandidate,
     };
   }
 
@@ -206,7 +207,8 @@
       useActiveSu: Boolean(activeSu && activeSu !== 'None') && quartoUseSu,
       applyLump: quartoApplyLump,
       includePdf: quartoIncludePdf,
-      destinationPath: typeof IS_WEB_READONLY !== 'undefined' && IS_WEB_READONLY ? undefined : clean(quartoDestinationPath),
+      destinationPath:
+        typeof IS_WEB_READONLY !== 'undefined' && IS_WEB_READONLY ? undefined : clean(quartoDestinationPath),
     };
   }
 

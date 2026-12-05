@@ -352,14 +352,20 @@
       type="button"
       class="primary-btn"
       disabled={busy || committedFailure || !!metadata || !pending || errors.length > 0}
-      onclick={() => void save()}>Save reviewed replacements</button
+      onclick={() => void save()}
     >
-    <button type="button" disabled={busy || committedFailure || !!metadata || pending > 0} onclick={() => void reload()}
-      >Reload species-check scope</button
+      Save reviewed replacements
+    </button>
+    <button
+      type="button"
+      disabled={busy || committedFailure || !!metadata || pending > 0}
+      onclick={() => void reload()}
     >
-    <button type="button" disabled={saving} onclick={undo}
-      >{metadata ? 'Cancel personal entry' : 'Discard proposals and close review'}</button
-    >
+      Reload species-check scope
+    </button>
+    <button type="button" disabled={saving} onclick={undo}>
+      {metadata ? 'Cancel personal entry' : 'Discard proposals and close review'}
+    </button>
   </div>
   {#if metadata}
     <section
@@ -384,20 +390,22 @@
         type="button"
         class="primary-btn mt-2"
         disabled={busy || committedFailure || metadataErrors.length > 0}
-        onclick={() => void savePersonal()}>Save personal definition only</button
+        onclick={() => void savePersonal()}
       >
+        Save personal definition only
+      </button>
     </section>
   {/if}
   {#if session}
     <div class="table-scroll overflow-x-auto rounded border border-vpro-border bg-white">
       <table class="w-full">
-        <thead
-          ><tr
-            ><th scope="col">Plot / physical ID</th><th scope="col">Original code &amp; suggestion</th><th scope="col"
-              >Literal replacement and review</th
-            ><th scope="col">Actions</th></tr
-          ></thead
-        >
+        <thead>
+          <tr>
+            <th scope="col">Plot / physical ID</th><th scope="col">Original code &amp; suggestion</th><th scope="col">
+              Literal replacement and review
+            </th><th scope="col">Actions</th>
+          </tr>
+        </thead>
         <tbody>
           {#each visible as row (row.id)}
             <SpeciesCodeCheckRowItem
@@ -417,12 +425,12 @@
       </table>
     </div>
     <div class="mt-2 flex flex-wrap gap-2">
-      <button type="button" disabled={busy || offset === 0} onclick={() => (offset = Math.max(0, offset - 25))}
-        >Previous codes</button
-      >
-      <button type="button" disabled={busy || offset + 25 >= unresolved.length} onclick={() => (offset += 25)}
-        >Next codes</button
-      >
+      <button type="button" disabled={busy || offset === 0} onclick={() => (offset = Math.max(0, offset - 25))}>
+        Previous codes
+      </button>
+      <button type="button" disabled={busy || offset + 25 >= unresolved.length} onclick={() => (offset += 25)}>
+        Next codes
+      </button>
     </div>
     <p class="mt-2">
       Only unresolved rows are shown. Registered master/user codes remain untouched. Ignore never creates or deletes

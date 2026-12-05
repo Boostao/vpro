@@ -452,8 +452,7 @@
           ? defaultWebExportFilename('bec_plots', '.gpkg')
           : 'bec_plots.gpkg'
         : gpkgDestPath.trim();
-    if (!targetPath)
-      return pushHubError('GeoPackage destination required', 'Enter a destination .gpkg file path.');
+    if (!targetPath) return pushHubError('GeoPackage destination required', 'Enter a destination .gpkg file path.');
     if (busy || operationHeld || !contextId) return;
     const reqGen = ++generation;
     const owner = contextId;

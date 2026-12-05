@@ -319,7 +319,9 @@ export function runNavigateOp(
 ): Promise<void> | void {
   if (
     IS_WEB_READONLY &&
-    (next === 'project-admin' || next === 'user-log' || (next === 'picture-manager' && get(webMeta)?.picturesAvailable === false))
+    (next === 'project-admin' ||
+      next === 'user-log' ||
+      (next === 'picture-manager' && get(webMeta)?.picturesAvailable === false))
   ) {
     return;
   }
@@ -686,8 +688,7 @@ export function syncShellWebUrlOp(params: {
   plotNumber?: string;
 }): void {
   if (!IS_WEB_READONLY || !params.state?.activeProject) return;
-  const urlView =
-    params.view === 'fs882' && params.editorEntryForm === 'fs882-twopage' ? 'fs882-twopage' : params.view;
+  const urlView = params.view === 'fs882' && params.editorEntryForm === 'fs882-twopage' ? 'fs882-twopage' : params.view;
   get(webShellRuntime)?.syncUrl({
     dataset: params.state.activeProject,
     su: params.state.activeSU,

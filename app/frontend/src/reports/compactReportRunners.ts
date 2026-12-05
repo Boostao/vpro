@@ -221,9 +221,7 @@ export function buildSummaryVegQuickRequest(
     combineVariants: Boolean(draft.combineVariants),
     lumpTable: draft.lumpTable.trim(),
     savePreferences: !webReadOnly,
-    ...(forExport
-      ? { openInSpreadsheet: !webReadOnly, destinationPath: webReadOnly ? '' : undefined }
-      : {}),
+    ...(forExport ? { openInSpreadsheet: !webReadOnly, destinationPath: webReadOnly ? '' : undefined } : {}),
   };
 }
 
@@ -245,9 +243,7 @@ export function buildLongVegQuickRequest(
     combineVariants: Boolean(draft.combineVariants),
     lumpTable: draft.lumpTable.trim(),
     savePreferences: !webReadOnly,
-    ...(forExport
-      ? { openInSpreadsheet: !webReadOnly, destinationPath: webReadOnly ? '' : undefined }
-      : {}),
+    ...(forExport ? { openInSpreadsheet: !webReadOnly, destinationPath: webReadOnly ? '' : undefined } : {}),
   };
 }
 
@@ -268,9 +264,7 @@ export function buildLifeformQuickRequest(
   return {
     scopeMode: draft.scopeMode,
     details,
-    ...(forExport
-      ? { openInSpreadsheet: !webReadOnly, destinationPath: webReadOnly ? '' : undefined }
-      : {}),
+    ...(forExport ? { openInSpreadsheet: !webReadOnly, destinationPath: webReadOnly ? '' : undefined } : {}),
   };
 }
 
@@ -284,9 +278,7 @@ export function buildLongEnvQuickRequest(
     title: draft.title.trim() || 'Long Environment Report',
     scopeMode: draft.scopeMode,
     savePreferences: !webReadOnly,
-    ...(forExport
-      ? { openInSpreadsheet: !webReadOnly, destinationPath: webReadOnly ? '' : undefined }
-      : {}),
+    ...(forExport ? { openInSpreadsheet: !webReadOnly, destinationPath: webReadOnly ? '' : undefined } : {}),
   };
 }
 
@@ -304,9 +296,7 @@ export function buildSummaryEnvQuickRequest(
     presenceGreaterThan: Number(draft.presenceGreaterThan) || 0,
     coverGreaterThan: Number(draft.coverGreaterThan) || 0,
     savePreferences: !webReadOnly,
-    ...(forExport
-      ? { openInSpreadsheet: !webReadOnly, destinationPath: webReadOnly ? '' : undefined }
-      : {}),
+    ...(forExport ? { openInSpreadsheet: !webReadOnly, destinationPath: webReadOnly ? '' : undefined } : {}),
   };
 }
 
@@ -336,9 +326,7 @@ export async function runQuickSpreadsheetExport(params: {
   try {
     const raw = await params.invoke();
     const summary =
-      params.kind === 'veg'
-        ? normalizeQuickVegExportResult(raw as never)
-        : normalizeQuickEnvExportResult(raw as never);
+      params.kind === 'veg' ? normalizeQuickVegExportResult(raw as never) : normalizeQuickEnvExportResult(raw as never);
     if (summary) {
       notifications.success(
         webReadOnly ? `${params.source} spreadsheet downloaded` : `${params.source} exported to spreadsheet`,
@@ -391,9 +379,14 @@ export async function hydrateSummaryVegQuickDraft(
     if (!saved) return current;
     return {
       ...current,
-      groupBy: typeof saved.groupBy === 'number' && saved.groupBy >= 1 && saved.groupBy <= 4 ? saved.groupBy : current.groupBy,
-      average: typeof saved.average === 'number' && (saved.average === 1 || saved.average === 2) ? saved.average : current.average,
-      display: typeof saved.display === 'number' && saved.display >= 1 && saved.display <= 6 ? saved.display : current.display,
+      groupBy:
+        typeof saved.groupBy === 'number' && saved.groupBy >= 1 && saved.groupBy <= 4 ? saved.groupBy : current.groupBy,
+      average:
+        typeof saved.average === 'number' && (saved.average === 1 || saved.average === 2)
+          ? saved.average
+          : current.average,
+      display:
+        typeof saved.display === 'number' && saved.display >= 1 && saved.display <= 6 ? saved.display : current.display,
       showClass: typeof saved.showClass === 'number' && saved.showClass > 0 ? saved.showClass : current.showClass,
     };
   } catch {
@@ -435,8 +428,10 @@ export async function hydrateSummaryEnvQuickDraft(
           siteUnitType: vals.siteUnitType >= 1 && vals.siteUnitType <= 3 ? vals.siteUnitType : current.siteUnitType,
           orderBy: vals.orderBy === 1 || vals.orderBy === 2 ? vals.orderBy : current.orderBy,
           includeSpecies: vals.includeSpecies ? 1 : 0,
-          presenceGreaterThan: typeof vals.presenceGreaterThan === 'number' ? vals.presenceGreaterThan : current.presenceGreaterThan,
-          coverGreaterThan: typeof vals.coverGreaterThan === 'number' ? vals.coverGreaterThan : current.coverGreaterThan,
+          presenceGreaterThan:
+            typeof vals.presenceGreaterThan === 'number' ? vals.presenceGreaterThan : current.presenceGreaterThan,
+          coverGreaterThan:
+            typeof vals.coverGreaterThan === 'number' ? vals.coverGreaterThan : current.coverGreaterThan,
         };
       }
     }

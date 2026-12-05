@@ -167,45 +167,48 @@
     <button
       type="button"
       disabled={blocked || selected.length === 0 || selectionInvalid}
-      onclick={() => (confirming = true)}>Restore selected fields…</button
+      onclick={() => (confirming = true)}
     >
-    <button type="button" disabled={blocked || selected.length === 0} onclick={() => (selected = [])}
-      >Clear selection</button
-    >
+      Restore selected fields…
+    </button>
+    <button type="button" disabled={blocked || selected.length === 0} onclick={() => (selected = [])}>
+      Clear selection
+    </button>
   </div>
   <div class="table-scroll">
     <table>
       <caption>Audit rows for {project} / {plot || 'unsaved plot'}. Selection uses exact audit row IDs.</caption>
-      <thead
-        ><tr
-          ><th>Select</th><th>Audit row ID</th><th>Timestamp / User</th><th>Table / Child ID</th><th>Field</th><th
-            >Before</th
-          ><th>After</th><th>Availability</th></tr
-        ></thead
-      >
+      <thead>
+        <tr>
+          <th>Select</th><th>Audit row ID</th><th>Timestamp / User</th><th>Table / Child ID</th><th>Field</th><th>
+            Before
+          </th><th>After</th><th>Availability</th>
+        </tr>
+      </thead>
       <tbody>
         {#each entries as entry (entry.rowId)}
           {@const reason = reasons.get(entry.rowId)}
           <tr data-audit-row-id={entry.rowId}>
-            <td
-              ><input
+            <td>
+              <input
                 type="checkbox"
                 aria-label={`Select audit row ${entry.rowId} for ${entry.editField}`}
                 checked={selected.includes(entry.rowId)}
                 disabled={blocked || reason !== null}
                 title={reason ?? 'Select this field restoration'}
                 onchange={(event) => toggle(entry.rowId, event.currentTarget.checked)}
-              /></td
-            >
+              />
+            </td>
             <td><code>{entry.rowId}</code></td>
-            <td
-              >{entry.editWhen === null ? '(NULL)' : entry.editWhen === '' ? '(empty text)' : entry.editWhen}<br
-              />{entry.user === null ? '(NULL)' : entry.user === '' ? '(empty text)' : entry.user}</td
-            >
+            <td>
+              {entry.editWhen === null ? '(NULL)' : entry.editWhen === '' ? '(empty text)' : entry.editWhen}<br
+              />{entry.user === null ? '(NULL)' : entry.user === '' ? '(empty text)' : entry.user}
+            </td>
             <td>{entry.table}<br />{entry.id === null ? 'Parent' : `Child ID ${entry.id}`}</td>
             <td>{entry.editField}</td>
-            <td>{entry.beforeEdit === null ? 'NULL' : entry.beforeEdit === '' ? '(empty string)' : entry.beforeEdit}</td
-            >
+            <td>
+              {entry.beforeEdit === null ? 'NULL' : entry.beforeEdit === '' ? '(empty string)' : entry.beforeEdit}
+            </td>
             <td>{entry.afterEdit === null ? 'NULL' : entry.afterEdit === '' ? '(empty string)' : entry.afterEdit}</td>
             <td>{reason ?? 'Available; backend validates current values and ownership before restoring.'}</td>
           </tr>
@@ -231,19 +234,23 @@
     permanently removes it after successful restoration.
   </p>
   <div class="actions">
-    <button type="button" disabled={submitting} onclick={() => respond(AuditRestoreAction.AuditRestoreCancel)}
-      >Cancel</button
-    >
+    <button type="button" disabled={submitting} onclick={() => respond(AuditRestoreAction.AuditRestoreCancel)}>
+      Cancel
+    </button>
     <button
       type="button"
       disabled={blocked || selectionInvalid}
-      onclick={() => respond(AuditRestoreAction.AuditRestoreRetain)}>Restore and retain history</button
+      onclick={() => respond(AuditRestoreAction.AuditRestoreRetain)}
     >
+      Restore and retain history
+    </button>
     <button
       type="button"
       disabled={blocked || selectionInvalid}
-      onclick={() => respond(AuditRestoreAction.AuditRestorePrune)}>Restore and prune selected history</button
+      onclick={() => respond(AuditRestoreAction.AuditRestorePrune)}
     >
+      Restore and prune selected history
+    </button>
   </div>
 </dialog>
 

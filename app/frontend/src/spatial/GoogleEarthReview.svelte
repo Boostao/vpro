@@ -430,9 +430,9 @@
   >
     <h1>Google Earth location preparation</h1>
     <div class="actions">
-      <button type="button" data-google-earth-fields disabled={locked} onclick={loadFields}
-        >Load description fields</button
-      >
+      <button type="button" data-google-earth-fields disabled={locked} onclick={loadFields}>
+        Load description fields
+      </button>
       <button
         type="button"
         data-google-earth-read
