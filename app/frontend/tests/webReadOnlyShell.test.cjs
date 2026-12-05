@@ -1,5 +1,5 @@
 const assert = require('node:assert/strict');
-const { readFileSync } = require('node:fs');
+const { existsSync, readFileSync } = require('node:fs');
 const path = require('node:path');
 const { test } = require('node:test');
 const vm = require('node:vm');
@@ -26,9 +26,12 @@ function transpileTs(filePath) {
   }).outputText;
 }
 
-function runTsModule(relPath, deps = {}, globals = {}) {
+function runTsModule(relPath, deps = {}, globals = {}, cache = new Map()) {
   const filePath = path.join(SRC_ROOT, relPath);
+  if (cache.has(filePath)) return cache.get(filePath);
+  const fromDir = path.dirname(filePath);
   const mod = { exports: {} };
+  cache.set(filePath, mod.exports);
   const ctx = {
     URL,
     URLSearchParams,
@@ -58,6 +61,14 @@ function runTsModule(relPath, deps = {}, globals = {}) {
       }
       if (specifier === 'svelte/store') {
         return { writable, get };
+      }
+      if (specifier.startsWith('./') || specifier.startsWith('../')) {
+        const candidate = path.resolve(fromDir, specifier);
+        for (const resolved of [candidate, `${candidate}.ts`]) {
+          if (existsSync(resolved) && resolved.endsWith('.ts')) {
+            return runTsModule(path.relative(SRC_ROOT, resolved), deps, globals, cache);
+          }
+        }
       }
       throw new Error(`Unexpected require("${specifier}") in ${relPath}`);
     },
