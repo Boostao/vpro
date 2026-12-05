@@ -58,7 +58,7 @@ type ColumnDef struct {
 	Prec    byte
 }
 
-// Convenience column constructors matching Access native fixed/variable layouts.
+// BoolCol returns an Access boolean column definition matching Access native fixed/variable layouts.
 func BoolCol(name string) ColumnDef { return ColumnDef{Name: name, Type: ColBool, IsFixed: true} }
 
 func ByteCol(name string) ColumnDef {

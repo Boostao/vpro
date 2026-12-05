@@ -94,21 +94,28 @@ func ListSynthesisLumpTables(ctx context.Context, contexts *vprocore.ContextServ
 			qTbl := vprocore.QuoteHeaderIdentifier(tbl)
 			rRows, qErr := tx.QueryContext(ctx, `SELECT COALESCE(CAST("Use" AS TEXT), '0') FROM "project".`+qTbl)
 			if qErr != nil {
+				if err := ctx.Err(); err != nil {
+					return nil, err
+				}
 				continue
 			}
 			total, active := 0, 0
-			func() {
-				defer rRows.Close()
+			if err := func() (scanErr error) {
+				defer func() { scanErr = errors.Join(scanErr, rRows.Close()) }()
 				for rRows.Next() {
 					var rawUse string
-					if err := rRows.Scan(&rawUse); err == nil {
-						total++
-						if normalizeAccessBooleanValue(rawUse) {
-							active++
-						}
+					if err := rRows.Scan(&rawUse); err != nil {
+						return err
+					}
+					total++
+					if normalizeAccessBooleanValue(rawUse) {
+						active++
 					}
 				}
-			}()
+				return rRows.Err()
+			}(); err != nil {
+				return nil, err
+			}
 			baseName := tbl
 			if len(baseName) > 5 && strings.EqualFold(baseName[len(baseName)-5:], "_Lump") {
 				baseName = baseName[:len(baseName)-5]
@@ -426,23 +433,26 @@ func loadFullSpeciesCatalog(ctx context.Context, tx *sql.Tx) (map[string]Species
 
 	userLifeformCol := ""
 	pRows, pErr := tx.QueryContext(ctx, `PRAGMA "VUser".table_info("USysUserSpp")`)
-	if pErr == nil {
-		func() {
-			defer pRows.Close()
-
-			for pRows.Next() {
-				var cid, notNull, pk int
-				var name, ctype string
-				var dflt any
-				if err := pRows.Scan(&cid, &name, &ctype, &notNull, &dflt, &pk); err == nil {
-					if name == "LifeForm" || name == "Lifeform" {
-						userLifeformCol = name
-						break
-					}
-				}
+	if pErr != nil {
+		return nil, pErr
+	}
+	if err := func() (scanErr error) {
+		defer func() { scanErr = errors.Join(scanErr, pRows.Close()) }()
+		for pRows.Next() {
+			var cid, notNull, pk int
+			var name, ctype string
+			var dflt any
+			if err := pRows.Scan(&cid, &name, &ctype, &notNull, &dflt, &pk); err != nil {
+				return err
 			}
-
-		}()
+			if name == "LifeForm" || name == "Lifeform" {
+				userLifeformCol = name
+				break
+			}
+		}
+		return pRows.Err()
+	}(); err != nil {
+		return nil, err
 	}
 
 	mRows, err := tx.QueryContext(ctx,
@@ -505,42 +515,42 @@ func loadFullSpeciesCatalog(ctx context.Context, tx *sql.Tx) (map[string]Species
 			 WHERE "Code" IS NOT NULL
 			 ORDER BY rowid ASC`,
 		)
-		if uErr == nil {
-			if err := func() (scanErr error) {
-				defer func() { scanErr = errors.Join(scanErr, uRows.Close()) }()
-				for uRows.Next() {
-					var code, sci, eng string
-					var lf sql.NullInt64
-					if err := uRows.Scan(&code, &sci, &eng, &lf); err != nil {
-
-						return err
-					}
-					if code == "" {
-						continue
-					}
-					if _, exists := catalog[code]; exists {
-						continue
-					}
-					var lfPtr *int
-					if lf.Valid && lf.Int64 >= math.MinInt16 && lf.Int64 <= math.MaxInt16 {
-						v := int(lf.Int64)
-						lfPtr = &v
-					}
-					lfName, stratum := LifeformLabel(lfPtr)
-					catalog[code] = SpeciesTaxonMeta{
-						Species:         code,
-						ScientificName:  strings.TrimSpace(sci),
-						EnglishName:     strings.TrimSpace(eng),
-						Lifeform:        lfPtr,
-						LifeformName:    lfName,
-						StratumGroup:    stratum,
-						SourceCatalogue: "VUser",
-					}
+		if uErr != nil {
+			return nil, uErr
+		}
+		if err := func() (scanErr error) {
+			defer func() { scanErr = errors.Join(scanErr, uRows.Close()) }()
+			for uRows.Next() {
+				var code, sci, eng string
+				var lf sql.NullInt64
+				if err := uRows.Scan(&code, &sci, &eng, &lf); err != nil {
+					return err
 				}
-				return uRows.Err()
-			}(); err != nil {
-				return nil, err
+				if code == "" {
+					continue
+				}
+				if _, exists := catalog[code]; exists {
+					continue
+				}
+				var lfPtr *int
+				if lf.Valid && lf.Int64 >= math.MinInt16 && lf.Int64 <= math.MaxInt16 {
+					v := int(lf.Int64)
+					lfPtr = &v
+				}
+				lfName, stratum := LifeformLabel(lfPtr)
+				catalog[code] = SpeciesTaxonMeta{
+					Species:         code,
+					ScientificName:  strings.TrimSpace(sci),
+					EnglishName:     strings.TrimSpace(eng),
+					Lifeform:        lfPtr,
+					LifeformName:    lfName,
+					StratumGroup:    stratum,
+					SourceCatalogue: "VUser",
+				}
 			}
+			return uRows.Err()
+		}(); err != nil {
+			return nil, err
 		}
 	}
 	return catalog, nil
@@ -569,11 +579,13 @@ func loadSpeciesTaxonomyBatchForOwner(ctx context.Context, tx *sql.Tx, owner *vp
 			if err != nil {
 				return nil, err
 			}
-			diagCatalogCacheMu.Lock()
-			cachedTaxonKey = stamp
-			cachedTaxonMap = loaded
 			cat = loaded
-			diagCatalogCacheMu.Unlock()
+			if postStamp, postOK := buildSupportStampKey(owner); postOK && postStamp == stamp {
+				diagCatalogCacheMu.Lock()
+				cachedTaxonKey = stamp
+				cachedTaxonMap = loaded
+				diagCatalogCacheMu.Unlock()
+			}
 		}
 	}
 
@@ -598,16 +610,24 @@ func loadSpeciesTaxonomyBatchForOwner(ctx context.Context, tx *sql.Tx, owner *vp
 	return result, nil
 }
 
-func loadUnitLongNamesForOwner(ctx context.Context, tx *sql.Tx, owner *vprocore.SqliteContext) map[string]string {
-	stamp, ok := buildSupportStampKey(owner)
-	if ok {
-		diagCatalogCacheMu.Lock()
-		if cachedUnitNamesMap != nil && cachedUnitNamesKey == stamp {
-			m := cachedUnitNamesMap
+func loadUnitLongNamesForOwner(
+	ctx context.Context,
+	tx *sql.Tx,
+	owner *vprocore.SqliteContext,
+	preTxStamp supportFileStampKey,
+	preTxOK bool,
+) (map[string]string, error) {
+	if preTxOK {
+		curStamp, curOK := buildSupportStampKey(owner)
+		if curOK && curStamp == preTxStamp {
+			diagCatalogCacheMu.Lock()
+			if cachedUnitNamesMap != nil && cachedUnitNamesKey == preTxStamp {
+				m := cachedUnitNamesMap
+				diagCatalogCacheMu.Unlock()
+				return m, nil
+			}
 			diagCatalogCacheMu.Unlock()
-			return m
 		}
-		diagCatalogCacheMu.Unlock()
 	}
 
 	unitLongNames := map[string]string{}
@@ -615,28 +635,49 @@ func loadUnitLongNamesForOwner(ctx context.Context, tx *sql.Tx, owner *vprocore.
 		{"VLists", "MasterSiteUnitList"},
 		{"VUser", "UserSiteUnitList"},
 	} {
+		qRole := vprocore.QuoteHeaderIdentifier(src.role)
+		var actualTable string
+		err := tx.QueryRowContext(
+			ctx,
+			`SELECT name FROM `+qRole+`.sqlite_master WHERE type='table' AND name = ? COLLATE NOCASE`,
+			src.table,
+		).Scan(&actualTable)
+		if errors.Is(err, sql.ErrNoRows) {
+			continue
+		}
+		if err != nil {
+			return nil, fmt.Errorf("check %s.%s: %w", src.role, src.table, err)
+		}
 		uRows, uErr := tx.QueryContext(ctx,
 			`SELECT COALESCE(CAST("SiteSeries" AS TEXT), ''), COALESCE(CAST("SiteSeriesLongName" AS TEXT), '')
-			 FROM `+vprocore.QuoteHeaderIdentifier(src.role)+`.`+vprocore.QuoteHeaderIdentifier(src.table))
-		if uErr == nil {
-			func() {
-				defer uRows.Close()
-
-				for uRows.Next() {
-					var code, lname string
-					if err := uRows.Scan(&code, &lname); err == nil && strings.TrimSpace(code) != "" {
-						unitLongNames[strings.TrimSpace(code)] = strings.TrimSpace(lname)
-					}
+			 FROM `+qRole+`.`+vprocore.QuoteHeaderIdentifier(actualTable))
+		if uErr != nil {
+			return nil, fmt.Errorf("query %s.%s: %w", src.role, actualTable, uErr)
+		}
+		if err := func() (scanErr error) {
+			defer func() { scanErr = errors.Join(scanErr, uRows.Close()) }()
+			for uRows.Next() {
+				var code, lname string
+				if err := uRows.Scan(&code, &lname); err != nil {
+					return err
 				}
-
-			}()
+				if trimmedCode := strings.TrimSpace(code); trimmedCode != "" {
+					unitLongNames[trimmedCode] = strings.TrimSpace(lname)
+				}
+			}
+			return uRows.Err()
+		}(); err != nil {
+			return nil, fmt.Errorf("scan %s.%s: %w", src.role, actualTable, err)
 		}
 	}
-	if ok {
-		diagCatalogCacheMu.Lock()
-		cachedUnitNamesKey = stamp
-		cachedUnitNamesMap = unitLongNames
-		diagCatalogCacheMu.Unlock()
+	if preTxOK {
+		postStamp, postOK := buildSupportStampKey(owner)
+		if postOK && postStamp == preTxStamp {
+			diagCatalogCacheMu.Lock()
+			cachedUnitNamesKey = preTxStamp
+			cachedUnitNamesMap = unitLongNames
+			diagCatalogCacheMu.Unlock()
+		}
 	}
-	return unitLongNames
+	return unitLongNames, nil
 }

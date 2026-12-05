@@ -152,7 +152,7 @@ func appendProtoBytesField(dst []byte, fieldNum uint64, payload []byte) []byte {
 }
 
 func appendProtoVarintField(dst []byte, fieldNum uint64, v uint64) []byte {
-	dst = binary.AppendUvarint(dst, (fieldNum<<3)|0)
+	dst = binary.AppendUvarint(dst, fieldNum<<3)
 	return binary.AppendUvarint(dst, v)
 }
 

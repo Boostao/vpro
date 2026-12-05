@@ -224,7 +224,7 @@ func resolveQuickSummaryOptions(
 	return opts, saved.ValueLimit, scopeLabel, fallbackNotice, changes, nil
 }
 
-// QuickExportSummaryVegetationWorkbook runs Summary Vegetation in a single step:
+// QuickExportWorkbook runs Summary Vegetation in a single step:
 // loads saved preferences, applies overrides, persists updated preferences, handles ActiveSU=="None",
 // writes the .xlsx file atomically, and optionally launches the user's spreadsheet application.
 func (s *SummaryVegetationWorkbookService) QuickExportWorkbook(
@@ -294,11 +294,11 @@ func (s *SummaryVegetationWorkbookService) QuickExportWorkbook(
 			return nil, err
 		}
 
-		outPath, shaHex, err := writeQuickWorkbookAtomic(ctx, req.DestinationPath, plots.Projects.Root, owner.Selection.Project, "SummaryVegetation", workbook.Bytes)
+		outPath, shaHex, err := reportcore.WriteQuickWorkbookAtomic(ctx, req.DestinationPath, plots.Projects.Root, owner.Selection.Project, "SummaryVegetation", workbook.Bytes)
 		if err != nil {
 			return nil, err
 		}
-		opened, spreadNotice := maybeOpenInSpreadsheetApp(ctx, plots.Projects.Preferences, outPath, req.OpenInSpreadsheet)
+		opened, spreadNotice := reportcore.MaybeOpenInSpreadsheetApp(ctx, plots.Projects.Preferences, outPath, req.OpenInSpreadsheet)
 
 		totalPlots := 0
 		for _, u := range preview.Units {
@@ -324,7 +324,7 @@ func (s *SummaryVegetationWorkbookService) QuickExportWorkbook(
 	})
 }
 
-// RenderSummaryVegetationHTMLReport renders a self-contained Quarto-style HTML Summary Vegetation report.
+// RenderHTMLReport renders a self-contained Quarto-style HTML Summary Vegetation report.
 func (s *SummaryVegetationService) RenderHTMLReport(
 	ctx context.Context,
 	contextID string,

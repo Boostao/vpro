@@ -187,10 +187,13 @@ func readExactTableRows(ctx context.Context, db sqliteQueryer, qualifiedTable st
 	if err != nil {
 		return nil, nil, err
 	}
-	defer colRows.Close()
 	cols, colErr := colRows.Columns()
+	closeErr := colRows.Close()
 	if colErr != nil {
 		return nil, nil, colErr
+	}
+	if closeErr != nil {
+		return nil, nil, closeErr
 	}
 	if len(cols) == 0 {
 		return nil, nil, fmt.Errorf("table %s has no columns", qualifiedTable)

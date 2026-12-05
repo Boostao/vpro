@@ -234,6 +234,8 @@ func computeSnapshotInReadTx(
 	opts SynthesisOptions,
 	preTxStamp dbFileStamp,
 	preTxOK bool,
+	preTxSupportStamp supportFileStampKey,
+	preTxSupportOK bool,
 ) (*SynthesisSnapshot, error) {
 	started := time.Now()
 	project := owner.Selection.Project
@@ -277,7 +279,10 @@ func computeSnapshotInReadTx(
 	part := partitionAndOrderSynthesisPlots(opts, cfg.unitSourceUsed, orderedProjectPlots, suPlotKeys, suUnitsByPlotIdx)
 
 	// 5. Read unit long names from MasterSiteUnitList & UserSiteUnitList (cached by support DB file stamp)
-	unitLongNames := loadUnitLongNamesForOwner(ctx, tx, owner)
+	unitLongNames, err := loadUnitLongNamesForOwner(ctx, tx, owner, preTxSupportStamp, preTxSupportOK)
+	if err != nil {
+		return nil, err
+	}
 
 	vegRes, err := loadAndFoldProjectVeg(ctx, tx, project, cfg.coverPrec, lumpMap, part.classifiedPlots, part.classifiedIndexByPlot)
 	if err != nil {
@@ -372,6 +377,7 @@ func computeSnapshotForPlots(
 		return nil, err
 	}
 	preTxStamp, preTxOK := statDBFileWithWAL(owner.Selection.ProjectPath)
+	preTxSupportStamp, preTxSupportOK := buildSupportStampKey(owner)
 	tx, err := owner.BeginReadSnapshot(ctx)
 	if err != nil {
 		return nil, err
@@ -382,7 +388,7 @@ func computeSnapshotForPlots(
 		}
 	}()
 
-	snap, err := computeSnapshotInReadTx(ctx, tx, owner, contextID, opts, preTxStamp, preTxOK)
+	snap, err := computeSnapshotInReadTx(ctx, tx, owner, contextID, opts, preTxStamp, preTxOK, preTxSupportStamp, preTxSupportOK)
 	if err != nil {
 		return nil, err
 	}

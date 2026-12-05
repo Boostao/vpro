@@ -179,14 +179,12 @@ func (c *BGCTileCache) PreCacheBounds(ctx context.Context, bbox [4]float64, minZ
 		}()
 	}
 
+dispatchLoop:
 	for _, tile := range tiles {
 		select {
 		case <-ctx.Done():
-			break
+			break dispatchLoop
 		case jobs <- tile:
-		}
-		if ctx.Err() != nil {
-			break
 		}
 	}
 	close(jobs)

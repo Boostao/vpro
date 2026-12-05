@@ -33,10 +33,13 @@ func buildOptimizeVegPlan(ctx context.Context, db sqliteQueryer, project string,
 	if err != nil {
 		return OptimizeVegPreview{}, nil, nil, err
 	}
-	defer colRows.Close()
 	cols, colErr := colRows.Columns()
+	closeErr := colRows.Close()
 	if colErr != nil {
 		return OptimizeVegPreview{}, nil, nil, colErr
+	}
+	if closeErr != nil {
+		return OptimizeVegPreview{}, nil, nil, closeErr
 	}
 
 	cntRows, err := db.QueryContext(ctx, "SELECT COUNT(*) FROM "+quotedVeg)
