@@ -77,28 +77,15 @@ func ConfigFixture(t *testing.T) (string, string) {
 
 func ReportServiceFixture(t *testing.T, external bool) (*vprocore.ContextService, vprocore.ProjectState) {
 	t.Helper()
-	service, state := ContextServiceFixture(t)
-	path := state.ProjectPath
-	if external {
-		path = filepath.Join(t.TempDir(), "external.db")
-	}
-	db, err := sqlutil.OpenSQLiteMode(path, "rwc")
+	sampleBytes, extSUBytes, err := ReportSUSampleBytes(external)
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = db.Exec(`CREATE TABLE Report_SU(PlotNumber TEXT,SiteUnit TEXT);
-		INSERT INTO Report_SU VALUES('108050','  Unit ''quoted''  '),('missing','Orphan'),('108050x',NULL)`)
-	err = errors.Join(err, db.Close())
-	if err != nil {
-		t.Fatal(err)
-	}
-	selection := ContextSelection(state)
-	selection.SU, selection.SUPath = "Report", path
-	next, err := service.SwitchContext(state.ContextID, selection)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return service, next
+	return StageContextServiceFixture(t, StagedFixtureOptions{
+		SampleBytes:     sampleBytes,
+		SUName:          "Report",
+		ExternalSUBytes: extSUBytes,
+	})
 }
 
 func WorkbookRequest(t *testing.T, value any) string {
@@ -112,10 +99,13 @@ func WorkbookRequest(t *testing.T, value any) string {
 
 func PrepareKMLContextFixture(t *testing.T) (*vprocore.ContextService, vprocore.ProjectState) {
 	t.Helper()
-	service, state := ContextServiceFixture(t)
-	MutateContextFixture(t, state.ProjectPath, `UPDATE Sample_Env SET Longitude=123.25,Latitude=54.5,Zone=NULL
-WHERE Longitude IS NOT NULL AND Latitude IS NOT NULL`)
-	return service, state
+	tpl, err := cachedBaseSeedsOnce()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return StageContextServiceFixture(t, StagedFixtureOptions{
+		SampleBytes: tpl.sampleKML,
+	})
 }
 
 func HeightFloat(value float64) *float64 { return &value }
@@ -195,7 +185,12 @@ func ReadonlyCatalogueFixture(t *testing.T, path string) *sql.DB {
 
 func ChildFixture(t *testing.T) (*vprocore.PlotService, *sql.DB) {
 	t.Helper()
+	tpl, err := cachedBaseSeedsOnce()
+	if err != nil {
+		t.Fatal(err)
+	}
 	root := t.TempDir()
+	prestageProjectSampleDB(t, root, tpl.sampleChild)
 	projects, err := vprocore.NewProjectServiceWithConfig(root, root)
 	if err != nil {
 		t.Fatal(err)
@@ -208,22 +203,17 @@ func ChildFixture(t *testing.T) (*vprocore.PlotService, *sql.DB) {
 	}
 	db.SetMaxOpenConns(1)
 	t.Cleanup(release)
-	for _, plot := range []string{"CHILD1", "CHILD2"} {
-		if err := service.CreatePlot(vprocore.FS882Header{PlotNumber: plot}); err != nil {
-			t.Fatal(err)
-		}
-	}
-	// Child tests count audits from a clean baseline; plot creation itself is
-	// audited (UX-ENV-001) and covered by the header tests.
-	if _, err := db.Exec(`DELETE FROM Sample_Audit`); err != nil {
-		t.Fatal(err)
-	}
 	return service, db
 }
 
 func HeaderFixture(t *testing.T) (*vprocore.PlotService, *sql.DB) {
 	t.Helper()
+	tpl, err := cachedBaseSeedsOnce()
+	if err != nil {
+		t.Fatal(err)
+	}
 	root := t.TempDir()
+	prestageProjectSampleDB(t, root, tpl.sampleRaw)
 	projects, err := vprocore.NewProjectServiceWithConfig(root, root)
 	if err != nil {
 		t.Fatal(err)
@@ -508,25 +498,11 @@ func (ctx *SiviCreationJournalCancellation) Err() error {
 
 func SiviParentTables(t *testing.T) (vprocore.ProjectMetadataTable, vprocore.ProjectMetadataTable) {
 	t.Helper()
-	path, err := filepath.Abs(resources.Path("resources", "Sample.db"))
+	pair, err := cachedSiviParentTablesOnce()
 	if err != nil {
 		t.Fatal(err)
 	}
-	db, err := sqlutil.OpenSQLiteMode(path, "ro")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer db.Close()
-	plot := "108050"
-	env, err := vprocore.ReadSQLiteStorageRows(context.Background(), db, "main", "Sample_Env", "PlotNumber", &plot, "")
-	if err != nil {
-		t.Fatal(err)
-	}
-	admin, err := vprocore.ReadSQLiteStorageRows(context.Background(), db, "main", "Sample_Admin", "Plot", &plot, "")
-	if err != nil || len(env.Rows) != 1 || len(admin.Rows) != 1 {
-		t.Fatal("source fixture requires one physical Env/Admin pair", err)
-	}
-	return env, admin
+	return CloneLifeformReferenceFixture(pair[0]), CloneLifeformReferenceFixture(pair[1])
 }
 
 func SiviSharedTestPointer[T any](value T) *T { return &value }
@@ -605,22 +581,7 @@ func DatabaseBytes(t *testing.T, paths map[string]string) map[string][]byte {
 
 func SqliteServiceFixture(t *testing.T) (*vprocore.ProjectService, *vprocore.DesktopConfig, string, string) {
 	t.Helper()
-	data, config := ConfigFixture(t)
-	preferences, err := vprocore.OpenDesktopConfig(data, config)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	service, err := vprocore.NewSQLiteProjectService(data, config, preferences)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() {
-		if err := service.CloseSQLiteContext(); err != nil {
-			t.Error(err)
-		}
-	})
-	return service, preferences, data, config
+	return StageSQLiteProjectService(t, StagedFixtureOptions{})
 }
 
 func SubstrateSnapshot(t *testing.T, db *sql.DB) map[string]string {
@@ -708,7 +669,29 @@ func TwoPageWriteTables(t *testing.T, db *sql.DB) map[string]vprocore.ProjectMet
 
 func TwoPageSoilReadFixture(t *testing.T, external bool, affinity string) (*vprocore.ContextService, vprocore.ProjectState, *sql.DB) {
 	t.Helper()
-	service, state := ReportServiceFixture(t, external)
+	var (
+		service *vprocore.ContextService
+		state   vprocore.ProjectState
+	)
+	if affinity == "TEXT" {
+		tpl, err := cachedBaseSeedsOnce()
+		if err != nil {
+			t.Fatal(err)
+		}
+		sampleBytes := tpl.sampleSoilTextInternal
+		var extSU []byte
+		if external {
+			sampleBytes = tpl.sampleSoilTextExternal
+			extSU = tpl.externalReportSU
+		}
+		service, state = StageContextServiceFixture(t, StagedFixtureOptions{
+			SampleBytes:     sampleBytes,
+			SUName:          "Report",
+			ExternalSUBytes: extSU,
+		})
+	} else {
+		service, state = ReportServiceFixture(t, external)
+	}
 	db, err := sqlutil.OpenSQLiteMode(service.Projects.Sqlite.Attachments["project"], "rw")
 	if err != nil {
 		t.Fatal(err)
@@ -718,13 +701,15 @@ func TwoPageSoilReadFixture(t *testing.T, external bool, affinity string) (*vpro
 			t.Error(err)
 		}
 	})
-	for _, kind := range []string{"Humus", "Mineral"} {
-		if _, err := db.Exec(`DROP TABLE IF EXISTS "Sample_` + kind + `"`); err != nil {
-			t.Fatal(err)
-		}
-		if _, err := db.Exec(`CREATE TABLE "Sample_` + kind + `" (
-			ID, PlotNumber ` + affinity + `, UpperDepth, Horizon, Comment, Unmapped)`); err != nil {
-			t.Fatal(err)
+	if affinity != "TEXT" {
+		for _, kind := range []string{"Humus", "Mineral"} {
+			if _, err := db.Exec(`DROP TABLE IF EXISTS "Sample_` + kind + `"`); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := db.Exec(`CREATE TABLE "Sample_` + kind + `" (
+				ID, PlotNumber ` + affinity + `, UpperDepth, Horizon, Comment, Unmapped)`); err != nil {
+				t.Fatal(err)
+			}
 		}
 	}
 	return service, state, db
@@ -820,7 +805,12 @@ func StrataReal(value float64) vprocore.ProjectMetadataCell {
 
 func WorkingUnitServiceFixture(t *testing.T) (*vprocore.WorkingUnitService, *vprocore.ProjectService, *sql.DB) {
 	t.Helper()
+	tpl, err := cachedBaseSeedsOnce()
+	if err != nil {
+		t.Fatal(err)
+	}
 	root := BecTestDir(t)
+	prestageProjectSampleDB(t, root, tpl.sampleRaw)
 	config := filepath.Join(root, "config")
 	projects, err := vprocore.NewProjectServiceWithConfig(root, config)
 	if err != nil {
