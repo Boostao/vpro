@@ -1,0 +1,370 @@
+/* Fullscreen Adaptive App Shell (390px -> 3440px, zero horizontal page overflow) */
+.app-shell {
+  height: 100vh;
+  height: 100dvh;
+  min-height: 100vh;
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: 100%;
+  overflow: hidden;
+}
+
+/* BC Government Navy + Gold Topbar Chrome */
+.topbar {
+  min-height: 50px;
+  height: auto;
+  flex: none;
+  flex-wrap: wrap;
+  background: var(--vpro-navy);
+  color: var(--vpro-surface);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.35rem 0.55rem;
+  padding: 0.25rem 1rem;
+  border-bottom: 3px solid var(--vpro-gold);
+  min-width: 0;
+}
+
+.topbar :focus-visible {
+  outline: 2px solid var(--vpro-gold);
+  outline-offset: 2px;
+}
+
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+  font-weight: 700;
+  font-size: 1.05rem;
+  letter-spacing: 0.01em;
+  color: var(--vpro-surface);
+  flex: none;
+}
+
+.brand svg {
+  flex: none;
+  display: block;
+}
+
+.context-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.35rem 0.65rem;
+  min-height: 34px;
+  border: 1px solid rgba(255, 255, 255, 0.32);
+  border-radius: var(--vpro-radius-sm);
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--vpro-surface);
+  font: inherit;
+  font-size: 0.78rem;
+  font-weight: 600;
+  white-space: nowrap;
+  flex: none;
+}
+
+.context-toggle:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.16);
+  border-color: rgba(255, 255, 255, 0.5);
+}
+
+.context-toggle[aria-expanded="true"] {
+  background: rgba(252, 186, 25, 0.18);
+  border-color: var(--vpro-gold);
+}
+
+.main-nav {
+  display: flex;
+  align-items: center;
+  gap: 0.15rem;
+  min-height: 40px;
+  margin-right: auto;
+  margin-left: 0.5rem;
+  flex-shrink: 0;
+}
+
+.main-nav > button,
+.nav-menu > summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.42rem 0.65rem;
+  min-height: 34px;
+  border: 0;
+  border-radius: var(--vpro-radius-sm);
+  background: transparent;
+  color: rgba(255, 255, 255, 0.92);
+  font: inherit;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.main-nav > button:hover,
+.main-nav > button.current,
+.nav-menu > summary:hover,
+.nav-menu > summary.current,
+.nav-menu[open] > summary {
+  background: var(--vpro-navy-hover);
+  color: var(--vpro-surface);
+}
+
+.main-nav > button.current,
+.nav-menu > summary.current {
+  box-shadow: inset 0 -2px 0 var(--vpro-gold);
+}
+
+.main-nav button:focus-visible,
+.nav-menu > summary:focus-visible {
+  outline: 2px solid var(--vpro-gold);
+  outline-offset: 2px;
+}
+
+.nav-menu {
+  position: relative;
+}
+
+.nav-menu > summary {
+  cursor: pointer;
+  list-style: none;
+}
+
+.nav-menu > summary::-webkit-details-marker {
+  display: none;
+}
+
+.nav-menu-content {
+  position: absolute;
+  z-index: 50;
+  top: calc(100% + 6px);
+  left: 0;
+  width: 296px;
+  max-width: calc(100vw - 24px);
+  max-height: min(72dvh, 520px);
+  overflow-y: auto;
+  padding: 0.45rem;
+  border-radius: var(--vpro-radius-md);
+  background: var(--vpro-surface);
+  border: 1px solid var(--vpro-border-strong);
+  border-top: 3px solid var(--vpro-navy);
+  box-shadow: var(--vpro-shadow-lg);
+  color: var(--vpro-ink);
+}
+
+.nav-menu:last-child .nav-menu-content,
+.nav-menu[data-nav-group="Interchange"] .nav-menu-content {
+  left: auto;
+  right: 0;
+}
+
+.nav-group-label {
+  margin: 0;
+  padding: 0.45rem 0.55rem 0.2rem;
+  font-size: 0.6875rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--vpro-navy);
+}
+
+.nav-menu-content section + section {
+  border-top: 1px solid var(--vpro-rail);
+  margin-top: 0.35rem;
+  padding-top: 0.2rem;
+}
+
+.nav-menu-content button {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  width: 100%;
+  min-height: 34px;
+  padding: 0.42rem 0.55rem;
+  border: 0;
+  border-radius: var(--vpro-radius-sm);
+  background: transparent;
+  text-align: left;
+  font: inherit;
+  font-size: 0.78rem;
+  color: var(--vpro-ink);
+}
+
+.nav-menu-content button svg {
+  flex: none;
+  color: var(--vpro-navy);
+}
+
+.nav-menu-content button:hover:not(:disabled),
+.nav-menu-content button.current {
+  background: var(--vpro-navy-tint);
+  color: var(--vpro-navy);
+  font-weight: 600;
+}
+
+.nav-menu-content button:disabled {
+  cursor: not-allowed;
+  color: var(--vpro-ink-muted);
+}
+
+.nav-menu-content button:disabled svg {
+  color: var(--vpro-ink-muted);
+}
+
+.nav-menu-content button:focus-visible {
+  outline: 2px solid var(--vpro-focus-ring);
+  outline-offset: -2px;
+}
+
+.nav-item-hint {
+  order: 2;
+  margin-left: auto;
+  flex: none;
+  padding: 0.08rem 0.38rem;
+  border-radius: var(--vpro-radius-xs);
+  background: var(--vpro-rail);
+  border: 1px solid var(--vpro-border);
+  color: var(--vpro-ink-secondary);
+  font-family: var(--vpro-font-mono);
+  font-size: 0.65rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+/* Topbar Quick-Jump, Notification Bell & Active DB Indicator */
+.topbar-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  flex: none;
+  min-width: 0;
+}
+
+.cmd-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-height: 34px;
+  padding: 0.3rem 0.55rem;
+  border-radius: var(--vpro-radius-sm);
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  background: rgba(255, 255, 255, 0.1);
+  color: var(--vpro-surface);
+  font: inherit;
+  font-size: 0.76rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.cmd-trigger:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.18);
+  border-color: rgba(255, 255, 255, 0.45);
+}
+
+.cmd-trigger kbd {
+  padding: 0.08rem 0.34rem;
+  border-radius: var(--vpro-radius-xs);
+  background: var(--vpro-navy-dark);
+  border: 1px solid rgba(252, 186, 25, 0.55);
+  color: var(--vpro-gold);
+  font-family: var(--vpro-font-mono);
+  font-size: 0.66rem;
+  font-weight: 700;
+}
+
+.notif-bell {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  min-width: 34px;
+  min-height: 34px;
+  padding: 0 0.45rem;
+  border-radius: var(--vpro-radius-sm);
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  background: rgba(255, 255, 255, 0.1);
+  color: var(--vpro-surface);
+}
+
+.notif-bell:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.18);
+  border-color: rgba(255, 255, 255, 0.45);
+}
+
+.notif-badge {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  min-width: 17px;
+  height: 17px;
+  padding: 0 4px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--vpro-font-mono);
+  font-size: 0.64rem;
+  font-weight: 700;
+  line-height: 1;
+  border: 1.5px solid var(--vpro-navy);
+}
+
+.topbar-context {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  color: rgba(255, 255, 255, 0.92);
+  font-size: 0.78rem;
+  font-weight: 600;
+  min-width: 0;
+}
+
+.topbar-context span {
+  max-width: 11rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Status Chips (Web Snapshot Provenance) */
+.ctx-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.14rem 0.5rem;
+  border-radius: var(--vpro-radius-xs);
+  background: var(--vpro-surface-subtle);
+  border: 1px solid var(--vpro-border);
+  color: var(--vpro-ink);
+  max-width: 100%;
+  min-width: 0;
+}
+
+.ctx-chip-label {
+  font-size: 0.66rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--vpro-ink-muted);
+}
+
+.ctx-chip-value {
+  font-weight: 600;
+  color: var(--vpro-navy);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 11rem;
+}
+
+.ctx-status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.14rem 0.55rem;
+  border-radius: 999px;
+  font-size: 0.7rem;
+  font-weight: 700;
+  border: 1px solid transparent;
+}

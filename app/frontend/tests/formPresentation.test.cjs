@@ -4,7 +4,7 @@ const path = require('node:path');
 const { test } = require('node:test');
 const { compile } = require('svelte/compiler');
 const { render } = require('svelte/server');
-const { serverComponent, loadTypeScript, presentationHelpers, srcPath } = require('./svelteTestHelpers.cjs');
+const { serverComponent, loadTypeScript, presentationHelpers, readCssBundle, srcPath } = require('./svelteTestHelpers.cjs');
 const { paper, presentation } = presentationHelpers();
 const read = file => readFileSync(srcPath(file), 'utf8');
 const bec = loadTypeScript('becEditor.ts');
@@ -108,7 +108,7 @@ test('Child SSR uses readable table headings, local scrolling, lexical drafts an
   assert.match(read('SourceChild.svelte'), /overflow-x: auto/);
 });
 test('Responsive CSS defines readable controls and container-aware wide-to-single-column reflow without duplicated UI', () => {
-  const css = read('vpro.css');
+  const css = readCssBundle('vpro.css');
   assert.match(css, /grid-template-columns: repeat\(12, minmax\(0, 1fr\)\)/);
   for (const width of [900, 620, 420]) assert.match(css, new RegExp(`@container fs882-fields \\(max-width: ${width}px\\)`));
   assert.match(css, /min-height: 40px/);

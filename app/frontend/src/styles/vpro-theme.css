@@ -1,0 +1,159 @@
+/* VPro 2.0 Tailwind v4 Theme Mapping, Local Mono Fonts & Base Reset */
+
+@theme {
+  --font-sans: "BC Sans", "IBM Plex Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+  /* Brand & Authority Chrome (BC Government Standard) */
+  --color-vpro-navy: var(--vpro-navy);
+  --color-vpro-navy-dark: var(--vpro-navy-dark);
+  --color-vpro-navy-hover: var(--vpro-navy-hover);
+  --color-vpro-navy-tint: var(--vpro-navy-tint);
+  --color-vpro-gold: var(--vpro-gold);
+  --color-vpro-gold-muted: var(--vpro-gold-muted);
+  --color-vpro-gold-surface: var(--vpro-gold-surface);
+
+  /* BEC Ecological Domain Accents */
+  --color-vpro-forest: var(--vpro-forest);
+  --color-vpro-forest-dark: var(--vpro-forest-dark);
+  --color-vpro-forest-surface: var(--vpro-forest-surface);
+  --color-vpro-forest-border: var(--vpro-forest-border);
+
+  /* Surfaces, Canvas & Ink */
+  --color-vpro-surface: var(--vpro-surface);
+  --color-vpro-surface-subtle: var(--vpro-surface-subtle);
+  --color-vpro-canvas: var(--vpro-canvas);
+  --color-vpro-rail: var(--vpro-rail);
+  --color-vpro-ink: var(--vpro-ink);
+  --color-vpro-ink-secondary: var(--vpro-ink-secondary);
+  --color-vpro-ink-muted: var(--vpro-ink-muted);
+  --color-vpro-border: var(--vpro-border);
+  --color-vpro-border-strong: var(--vpro-border-strong);
+  --color-vpro-focus-ring: var(--vpro-focus-ring);
+
+  /* Semantic Status & LMH25 Advisory Palette */
+  --color-vpro-info: var(--vpro-info);
+  --color-vpro-info-bg: var(--vpro-info-bg);
+  --color-vpro-info-border: var(--vpro-info-border);
+  --color-vpro-success: var(--vpro-success);
+  --color-vpro-success-ink: var(--vpro-success-ink);
+  --color-vpro-success-bg: var(--vpro-success-bg);
+  --color-vpro-success-border: var(--vpro-success-border);
+  --color-vpro-warning: var(--vpro-warning);
+  --color-vpro-warning-ink: var(--vpro-warning-ink);
+  --color-vpro-warning-bg: var(--vpro-warning-bg);
+  --color-vpro-warning-border: var(--vpro-warning-border);
+  --color-vpro-error: var(--vpro-error);
+  --color-vpro-error-ink: var(--vpro-error-ink);
+  --color-vpro-error-bg: var(--vpro-error-bg);
+  --color-vpro-error-border: var(--vpro-error-border);
+
+  /* Radii & Shadows */
+  --radius-vpro-xs: var(--vpro-radius-xs);
+  --radius-vpro-sm: var(--vpro-radius-sm);
+  --radius-vpro-md: var(--vpro-radius-md);
+  --radius-vpro-lg: var(--vpro-radius-lg);
+  --shadow-vpro-sm: var(--vpro-shadow-sm);
+  --shadow-vpro-md: var(--vpro-shadow-md);
+  --shadow-vpro-lg: var(--vpro-shadow-lg);
+}
+
+@font-face {
+  font-family: "IBM Plex Mono";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("/fonts/ibm-plex-mono-latin-400-normal.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "IBM Plex Mono";
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url("/fonts/ibm-plex-mono-latin-500-normal.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "IBM Plex Mono";
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url("/fonts/ibm-plex-mono-latin-600-normal.woff2") format("woff2");
+}
+
+*, *::before, *::after {
+  box-sizing: border-box;
+}
+
+:root {
+  font-family: var(--font-sans);
+  color: var(--vpro-ink);
+  background: var(--vpro-canvas);
+}
+
+html, body {
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: clip;
+  background: var(--vpro-canvas);
+  color: var(--vpro-ink);
+}
+
+button { cursor: pointer; }
+button:disabled { cursor: not-allowed; }
+
+:where(button:not([class]):not(.topbar *, .main-nav *, .nav-menu-content *, .sidebar nav *, .fs882-tabs *)) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  padding: 0.3rem 0.65rem;
+  border: 1px solid var(--vpro-border);
+  border-radius: 0.25rem;
+  background-color: var(--vpro-surface);
+  color: var(--vpro-ink);
+  font-size: 0.75rem;
+  font-weight: 500;
+  line-height: 1.25rem;
+  transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
+}
+
+:where(button:not([class]):not(.topbar *, .main-nav *, .nav-menu-content *, .sidebar nav *, .fs882-tabs *)):hover:not(:disabled) {
+  background-color: var(--vpro-canvas);
+  border-color: var(--vpro-border-strong);
+}
+
+:where(button:not([class]):not(.topbar *, .main-nav *, .nav-menu-content *, .sidebar nav *, .fs882-tabs *)):active:not(:disabled) {
+  background-color: var(--vpro-rail);
+}
+
+:where(button:not([class]):not(.topbar *, .main-nav *, .nav-menu-content *, .sidebar nav *, .fs882-tabs *)):disabled {
+  opacity: 0.5;
+  background-color: var(--vpro-surface-subtle);
+}
+
+:focus-visible {
+  outline: 2px solid var(--vpro-focus-ring);
+  outline-offset: 2px;
+}
+
+.plot-link,
+.notif-badge,
+code,
+kbd,
+[data-column*="PlotNumber"],
+[data-column*="Cover"],
+[data-column*="Height"],
+[data-column*="Depth"],
+[data-column*="Lat"],
+[data-column*="Lon"],
+[data-column*="Easting"],
+[data-column*="Northing"],
+[data-column*="Elevation"],
+[data-column*="Slope"],
+[data-column*="Aspect"] {
+  font-variant-numeric: tabular-nums;
+}

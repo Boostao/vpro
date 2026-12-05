@@ -1,0 +1,524 @@
+/* === GeospatialWorkbench styles === */
+.geospatial-workbench {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  min-width: 0;
+  max-width: 100%;
+  background: var(--vpro-canvas);
+  color: var(--vpro-ink);
+}
+.wb-banner {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.75rem 1rem;
+  background: var(--vpro-navy);
+  border-bottom: 3px solid var(--vpro-gold);
+  color: var(--vpro-surface);
+}
+.wb-eyebrow {
+  display: block;
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: var(--vpro-gold);
+}
+.wb-title-block h1 {
+  margin: 0;
+  font-size: 1.05rem;
+  font-weight: 700;
+  color: var(--vpro-surface);
+}
+.wb-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+.wb-badge {
+  font-size: 0.72rem;
+  font-weight: 600;
+  padding: 0.2rem 0.55rem;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.14);
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  color: var(--vpro-surface);
+}
+.wb-badge-gold {
+  background: var(--vpro-gold);
+  color: var(--vpro-navy);
+  border-color: var(--vpro-gold);
+  font-weight: 700;
+}
+.wb-badge-alert {
+  background: var(--vpro-error);
+  border-color: var(--vpro-surface);
+  color: var(--vpro-surface);
+}
+.wb-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.65rem;
+  padding: 0.5rem 0.85rem;
+  background: var(--vpro-surface);
+  border-bottom: 1px solid var(--vpro-border);
+  font-size: 0.78rem;
+}
+.wb-layer-toggles,
+.wb-filter-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.65rem;
+}
+.wb-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  cursor: pointer;
+  font-weight: 500;
+  color: var(--vpro-ink);
+}
+.wb-basemap-control {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+.wb-control-label {
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: var(--vpro-navy);
+}
+.wb-opacity-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem 1.1rem;
+  padding: 0.38rem 0.85rem;
+  background: var(--vpro-canvas);
+  border-bottom: 1px solid var(--vpro-border);
+  font-size: 0.75rem;
+  color: var(--vpro-ink);
+}
+.wb-opacity-title {
+  font-weight: 700;
+  color: var(--vpro-navy);
+  white-space: nowrap;
+}
+.wb-opacity-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-width: 0;
+}
+.wb-opacity-item label {
+  font-weight: 600;
+  color: var(--vpro-ink);
+  white-space: nowrap;
+}
+.wb-opacity-muted {
+  opacity: 0.6;
+}
+.wb-opacity-slider {
+  width: 96px;
+  accent-color: var(--vpro-navy);
+  cursor: pointer;
+}
+.wb-opacity-value {
+  min-width: 2.3rem;
+  text-align: right;
+  font-family: var(--vpro-font-mono);
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  color: var(--vpro-navy);
+}
+.wb-legend-attribution {
+  font-size: 0.67rem;
+  color: var(--vpro-border);
+  line-height: 1.3;
+  border-top: 1px solid rgba(255, 255, 255, 0.14);
+  padding-top: 0.2rem;
+}
+.wb-input {
+  border: 1px solid var(--vpro-border);
+  border-radius: 4px;
+  padding: 0.3rem 0.5rem;
+  font-size: 0.78rem;
+  background: var(--vpro-surface);
+  color: var(--vpro-ink);
+  max-width: 100%;
+  box-sizing: border-box;
+}
+.wb-btn {
+  border: 1px solid var(--vpro-navy);
+  border-radius: 4px;
+  padding: 0.32rem 0.65rem;
+  font-size: 0.78rem;
+  font-weight: 600;
+  background: var(--vpro-surface);
+  color: var(--vpro-navy);
+  cursor: pointer;
+}
+.wb-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.wb-btn-primary {
+  background: var(--vpro-navy);
+  color: var(--vpro-surface);
+}
+.wb-btn-gold {
+  background: var(--vpro-gold);
+  border-color: var(--vpro-gold);
+  color: var(--vpro-navy);
+  font-weight: 700;
+}
+.wb-gpkg-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+  padding: 0.65rem 0.85rem;
+  background: var(--vpro-surface);
+  border-bottom: 2px solid var(--vpro-navy);
+  font-size: 0.78rem;
+}
+.wb-gpkg-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  gap: 0.55rem;
+  align-items: end;
+}
+.wb-gpkg-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  font-weight: 600;
+  color: var(--vpro-navy);
+  min-width: 0;
+}
+.wb-alert {
+  padding: 0.45rem 0.9rem;
+  font-size: 0.8rem;
+  border-bottom: 1px solid var(--vpro-border);
+}
+.wb-alert-ok {
+  background: rgba(46, 133, 64, 0.1);
+  color: var(--vpro-forest);
+}
+.wb-main-split {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 370px;
+  flex: 1;
+  min-height: 520px;
+  min-width: 0;
+}
+.wb-map-stage {
+  display: flex;
+  flex-direction: column;
+  min-height: 460px;
+  min-width: 0;
+  background: var(--vpro-border);
+}
+.wb-map-canvas {
+  flex: 1;
+  width: 100%;
+  min-height: 430px;
+}
+.wb-crosshair {
+  cursor: crosshair;
+}
+.wb-map-legend {
+  padding: 0.4rem 0.75rem;
+  background: var(--vpro-navy-dark);
+  color: var(--vpro-surface);
+  font-size: 0.72rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+.wb-legend-row,
+.wb-zone-swatches {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.55rem;
+}
+.wb-viewport-stat {
+  margin-left: auto;
+  color: var(--vpro-gold);
+  font-weight: 600;
+}
+.wb-dot {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border-radius: 999px;
+}
+.wb-dot-ok {
+  background: var(--vpro-success);
+}
+.wb-dot-err {
+  background: var(--vpro-error);
+}
+.wb-dot-aoi {
+  background: var(--vpro-gold);
+}
+.wb-swatch {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.22rem;
+}
+.wb-swatch i {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+}
+.wb-drawer {
+  display: flex;
+  flex-direction: column;
+  background: var(--vpro-surface);
+  border-left: 1px solid var(--vpro-border);
+  min-width: 0;
+  overflow: hidden;
+}
+.wb-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  background: var(--vpro-canvas);
+  border-bottom: 2px solid var(--vpro-navy);
+}
+.wb-tabs button {
+  padding: 0.5rem 0.35rem;
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: var(--vpro-ink);
+  background: transparent;
+  border: none;
+  cursor: pointer;
+}
+.wb-tabs button.active {
+  background: var(--vpro-navy);
+  color: var(--vpro-gold);
+}
+.wb-panel-body {
+  flex: 1;
+  overflow-y: auto;
+  padding: 0.75rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+  font-size: 0.8rem;
+}
+.wb-card {
+  border: 1px solid var(--vpro-border);
+  border-radius: 6px;
+  padding: 0.7rem;
+  background: var(--vpro-canvas);
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+  min-width: 0;
+}
+.wb-card h2 {
+  margin: 0;
+  font-size: 0.92rem;
+  font-weight: 700;
+  color: var(--vpro-navy);
+}
+.wb-card-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+}
+.wb-label {
+  font-size: 0.65rem;
+  font-weight: 700;
+  color: var(--vpro-ink-secondary);
+}
+.wb-kv-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 140px), 1fr));
+  gap: 0.4rem;
+  margin: 0;
+}
+.wb-kv-grid dt {
+  font-size: 0.68rem;
+  color: var(--vpro-ink-secondary);
+}
+.wb-kv-grid dd {
+  margin: 0;
+  font-weight: 600;
+  word-break: break-word;
+  color: var(--vpro-ink);
+}
+.wb-flag-text {
+  color: var(--vpro-error);
+  font-weight: 700;
+}
+.wb-suggestion-box {
+  background: var(--vpro-surface);
+  border-left: 3px solid var(--vpro-navy);
+  padding: 0.45rem 0.55rem;
+  border-radius: 3px;
+  font-size: 0.74rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  color: var(--vpro-ink);
+}
+.wb-muted {
+  color: var(--vpro-ink-secondary);
+  font-size: 0.74rem;
+  margin: 0;
+}
+.wb-list-header {
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  color: var(--vpro-ink-secondary);
+}
+.wb-plot-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  max-height: 250px;
+  overflow-y: auto;
+}
+.wb-plot-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 0.3rem 0.5rem;
+  border: 1px solid var(--vpro-border);
+  border-radius: 4px;
+  background: var(--vpro-surface);
+  color: var(--vpro-ink);
+  text-align: left;
+  font-size: 0.75rem;
+  cursor: pointer;
+}
+.wb-plot-row.selected {
+  border-color: var(--vpro-navy);
+  background: rgba(26, 90, 150, 0.1);
+}
+.wb-plot-code {
+  font-weight: 600;
+  color: var(--vpro-navy);
+}
+.wb-pill-err {
+  background: rgba(216, 41, 47, 0.12);
+  color: var(--vpro-error);
+  font-size: 0.65rem;
+  font-weight: 700;
+  padding: 0.05rem 0.35rem;
+  border-radius: 3px;
+}
+.wb-btn-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+.wb-form-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+.wb-check-row {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.75rem;
+  color: var(--vpro-ink);
+}
+.wb-chip-wrap {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  margin-top: 0.2rem;
+}
+.wb-chip {
+  background: var(--vpro-navy);
+  color: var(--vpro-gold);
+  padding: 0.08rem 0.35rem;
+  border-radius: 3px;
+  font-size: 0.68rem;
+  font-family: monospace;
+}
+.wb-qa-summary {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.3rem;
+  font-size: 0.73rem;
+  background: var(--vpro-surface);
+  padding: 0.4rem;
+  border: 1px solid var(--vpro-border);
+  border-radius: 4px;
+}
+.wb-qa-table-wrap {
+  max-height: 260px;
+  overflow: auto;
+  max-width: 100%;
+  border: 1px solid var(--vpro-border);
+  border-radius: 4px;
+  background: var(--vpro-surface);
+}
+.wb-qa-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.73rem;
+}
+.wb-qa-table th,
+.wb-qa-table td {
+  padding: 0.3rem 0.4rem;
+  border-bottom: 1px solid var(--vpro-border);
+  text-align: left;
+}
+.wb-qa-table th {
+  background: var(--vpro-canvas);
+  color: var(--vpro-navy);
+  position: sticky;
+  top: 0;
+}
+.wb-link-btn {
+  background: none;
+  border: none;
+  padding: 0;
+  color: var(--vpro-navy);
+  text-decoration: underline;
+  cursor: pointer;
+  font-weight: 700;
+}
+.geospatial-workbench .mono {
+  font-family: var(--vpro-font-mono);
+}
+@media (max-width: 960px) {
+  .geospatial-workbench {
+    height: auto;
+    min-height: 0;
+  }
+  .wb-main-split,
+  .wb-qa-summary {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .wb-map-stage {
+    min-height: 320px;
+  }
+  .wb-map-canvas {
+    min-height: 300px;
+  }
+  .wb-drawer {
+    border-left: none;
+    border-top: 1px solid var(--vpro-border);
+  }
+  .wb-viewport-stat {
+    margin-left: 0;
+  }
+}

@@ -1,0 +1,301 @@
+/* FS882, Two-Page & SIVI Printed-Card Form Topology (Track 2A Contract) */
+
+.fs882-container {
+  min-width: 0;
+  max-width: 100%;
+  container-type: inline-size;
+}
+
+.fs882-toolbar {
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+
+.fs882-toolbar > div {
+  flex-wrap: wrap;
+}
+
+.fs882-toolbar h2 {
+  margin: 0;
+}
+
+.fs882-actions {
+  flex-wrap: wrap;
+}
+
+.fs882-actions button,
+.fs882-tabs button {
+  min-height: 40px;
+  font-size: 0.875rem;
+}
+
+.fs882-tabs {
+  flex-wrap: wrap;
+  gap: 0.15rem;
+}
+
+.fs882-body {
+  min-width: 0;
+  padding: clamp(0.65rem, 2cqi, 1.25rem);
+}
+
+.vpro-sticky-bar {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  background: rgba(255, 255, 255, 0.97);
+  backdrop-filter: blur(4px);
+  border-bottom: 1px solid var(--vpro-border);
+}
+
+.vpro-sticky-subbar {
+  position: sticky;
+  top: 0;
+  z-index: 15;
+  background: rgba(255, 255, 255, 0.96);
+  backdrop-filter: blur(4px);
+}
+
+.fs882-container .fs882-body .soil-code-toolbar,
+.fs882-container .fs882-body .geology-code-toolbar {
+  border: 0;
+  margin: 0.25rem 0;
+  padding: 0;
+  font-size: 0.875rem;
+}
+
+.field-guidance > summary {
+  min-height: 28px;
+  cursor: pointer;
+  color: var(--vpro-navy);
+  font-weight: 600;
+}
+
+.field-guidance > summary:focus-visible {
+  outline: 2px solid var(--vpro-focus-ring);
+  outline-offset: 2px;
+}
+
+.field-guidance[open] {
+  padding: 0.55rem 0.7rem;
+  border: 1px solid var(--vpro-border);
+  border-left: 3px solid var(--vpro-gold);
+  border-radius: var(--vpro-radius-sm);
+  background: var(--vpro-surface-subtle);
+}
+
+.field-guidance p {
+  margin: 0.5rem 0;
+}
+
+.field-guidance dl {
+  display: grid;
+  grid-template-columns: minmax(7rem, 0.3fr) minmax(0, 1fr);
+  gap: 0.2rem 0.6rem;
+}
+
+.field-guidance dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.field-guidance button {
+  min-height: 36px;
+  margin: 0.2rem;
+  padding: 0.3rem 0.6rem;
+  border: 1px solid var(--vpro-border-strong);
+  border-radius: var(--vpro-radius-sm);
+  background: var(--vpro-surface);
+}
+
+.unmigrated-source-stub,
+.form-group.unmigrated-group {
+  display: none !important;
+}
+
+.responsive-form {
+  container: fs882-fields / inline-size;
+  min-width: 0;
+  width: 100%;
+  font-size: 0.9375rem;
+}
+
+.form-group {
+  min-width: 0;
+  margin: 0 0 1rem;
+  border: 1px solid var(--vpro-border);
+  border-top: 3px solid var(--vpro-gold);
+  border-radius: var(--vpro-radius-md);
+  padding: 0.75rem;
+  background: var(--vpro-surface);
+  box-shadow: var(--vpro-shadow-sm);
+}
+
+.form-group legend {
+  padding: 0 0.4rem;
+  color: var(--vpro-navy);
+  font-size: 0.95rem;
+  font-weight: 700;
+}
+
+.field-grid {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 0.75rem;
+  align-items: end;
+}
+
+.form-field {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: 0.32rem;
+  grid-column: span 3;
+}
+
+.field-label {
+  display: block;
+  color: var(--vpro-ink);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.form-field.full-width {
+  grid-column: 1 / -1;
+}
+
+.form-field input:not([type="checkbox"]):not([type="radio"]),
+.form-field select,
+.form-field textarea,
+.form-field button {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  min-height: 40px;
+  border: 1px solid var(--vpro-border-strong);
+  border-radius: var(--vpro-radius-sm);
+  padding: 0.45rem 0.6rem;
+  font: inherit;
+  line-height: 1.4;
+  background: var(--vpro-surface);
+  color: var(--vpro-ink);
+}
+
+.form-field textarea {
+  min-height: 92px;
+  resize: vertical;
+}
+
+.form-field input:disabled,
+.form-field select:disabled,
+.form-field textarea:disabled,
+.form-field button:disabled,
+.form-field input[readonly] {
+  background: var(--vpro-canvas);
+  color: var(--vpro-ink-muted);
+  opacity: 1;
+}
+
+.responsive-form input[type="radio"],
+.responsive-form input[type="checkbox"] {
+  width: 1.15rem;
+  height: 1.15rem;
+  min-height: 1.15rem;
+  padding: 0;
+  align-self: flex-start;
+  accent-color: var(--vpro-navy);
+}
+
+.responsive-form :is(input, select, textarea, button):focus-visible {
+  outline: 2px solid var(--vpro-focus-ring);
+  outline-offset: 2px;
+}
+
+.responsive-form [aria-invalid="true"] {
+  border-color: var(--vpro-error);
+  background: var(--vpro-error-bg);
+}
+
+.action-field {
+  justify-content: flex-end;
+}
+
+.embedded {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.fs882-container [class$="-toolbar"],
+.fs882-container [class*="-toolbar "] {
+  font-size: 0.875rem;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.fs882-container [class$="-toolbar"] dl,
+.fs882-container [class$="-reference"] dl {
+  grid-template-columns: minmax(5rem, max-content) minmax(0, 1fr);
+}
+
+.fs882-container [class$="-toolbar"] > details {
+  border-top: 1px solid var(--vpro-border);
+  padding-top: 0.4rem;
+}
+
+.fs882-container [role="alert"] {
+  overflow-wrap: anywhere;
+}
+
+.fs882-container summary {
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+
+.fs882-container .grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+}
+
+.fs882-container .height-draft-toolbar > div {
+  flex-wrap: wrap;
+}
+
+/* Interlocking 12-col Printed-Card Form Zones (Track 2A Contract) */
+@container fs882-fields (min-width: 960px) {
+  .responsive-form {
+    display: grid;
+    grid-template-columns: repeat(12, minmax(0, 1fr));
+    gap: 0.85rem;
+    align-items: start;
+  }
+  .responsive-form > * {
+    grid-column: 1 / -1;
+  }
+  .responsive-form > .form-group {
+    margin: 0;
+    grid-column: 1 / -1;
+  }
+  .responsive-form > .form-group[data-card-zone="quad-left"],
+  .responsive-form > .form-group[data-card-zone="quad-right"],
+  .responsive-form > .form-group[data-card-zone="top-band"] {
+    grid-column: span 6;
+  }
+  .responsive-form > .form-group[data-card-zone="full"] {
+    grid-column: 1 / -1;
+  }
+}
+
+@container fs882-fields (min-width: 901px) {
+  .form-field[data-col-span="2"] { grid-column: span 2; }
+  .form-field[data-col-span="3"] { grid-column: span 3; }
+  .form-field[data-col-span="4"] { grid-column: span 4; }
+  .form-field[data-col-span="6"] { grid-column: span 6; }
+  .form-field[data-col-span="8"] { grid-column: span 8; }
+  .form-field[data-col-span="12"] { grid-column: 1 / -1; }
+}
+
+@container fs882-fields (max-width: 900px) { .form-field { grid-column: span 4; } }
+@container fs882-fields (max-width: 620px) { .form-field { grid-column: span 6; } }
+@container fs882-fields (max-width: 420px) { .form-field { grid-column: 1 / -1; } }
+@container (max-width: 620px) { .fs882-toolbar { align-items: flex-start; } .fs882-tabs button { flex: 1 1 9rem; padding: 0.6rem 0.4rem; } }
