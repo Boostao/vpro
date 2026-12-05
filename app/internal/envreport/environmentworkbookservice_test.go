@@ -20,7 +20,7 @@ import (
 
 func workbookServiceFixture(t *testing.T, external bool) (*EnvironmentWorkbookService, vprocore.ProjectState) {
 	t.Helper()
-	contexts, state := vprotest.ReportServiceFixture(t, external)
+	contexts, state := envReportServiceFixture(t, external)
 	service, err := NewEnvironmentWorkbookService(contexts)
 	if err != nil {
 		t.Fatal(err)
@@ -29,6 +29,7 @@ func workbookServiceFixture(t *testing.T, external bool) (*EnvironmentWorkbookSe
 }
 
 func TestLongEnvironmentWorkbookServiceOwnedReviewExportAndCollision(t *testing.T) {
+	t.Parallel()
 	for _, external := range []bool{false, true} {
 		service, state := workbookServiceFixture(t, external)
 		before := vprotest.DatabaseBytes(t, service.contexts.Projects.Sqlite.Attachments)
@@ -74,6 +75,7 @@ func TestLongEnvironmentWorkbookServiceOwnedReviewExportAndCollision(t *testing.
 }
 
 func TestLongEnvironmentWorkbookServiceRawUnicodeAndScopeRefusal(t *testing.T) {
+	t.Parallel()
 	unowned, err := NewEnvironmentWorkbookService(nil)
 	if err != nil {
 		t.Fatal(err)
@@ -117,8 +119,10 @@ func TestLongEnvironmentWorkbookServiceRawUnicodeAndScopeRefusal(t *testing.T) {
 }
 
 func TestLongEnvironmentWorkbookServiceReadCleanupCancellationAndRetry(t *testing.T) {
+	t.Parallel()
 	for _, phase := range []string{"first-commit", "first-cleanup", "prelink-cleanup", "published-cleanup", "prelink-cancel", "published-cancel"} {
 		t.Run(phase, func(t *testing.T) {
+			t.Parallel()
 			service, state := workbookServiceFixture(t, false)
 			review, err := service.GetReview(context.Background(), state.ContextID, `{"title":""}`)
 			if err != nil {
@@ -190,6 +194,7 @@ func TestLongEnvironmentWorkbookServiceReadCleanupCancellationAndRetry(t *testin
 }
 
 func TestLongEnvironmentWorkbookServiceStaleOwnerRefusesReviewAndPublication(t *testing.T) {
+	t.Parallel()
 	service, state := workbookServiceFixture(t, true)
 	review, err := service.GetReview(context.Background(), state.ContextID, `{"title":""}`)
 	if err != nil {
@@ -210,6 +215,7 @@ func TestLongEnvironmentWorkbookServiceStaleOwnerRefusesReviewAndPublication(t *
 	}
 }
 func TestLongEnvironmentWorkbookServicePhysicalPrelinkDriftAndPublishedWarning(t *testing.T) {
+	t.Parallel()
 	for _, phase := range []string{"prelink", "published"} {
 		service, state := workbookServiceFixture(t, false)
 		review, err := service.GetReview(context.Background(), state.ContextID, `{"title":""}`)

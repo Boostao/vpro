@@ -8,13 +8,13 @@ import (
 	"testing"
 
 	"github.com/boostao/vpro/app/internal/vprocore"
-	"github.com/boostao/vpro/app/internal/vprocore/vprotest"
 	"github.com/xuri/excelize/v2"
 )
 
 func TestQuickEnvironmentReportsWorkWhenActiveSUIsNone(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
-	service, state := vprotest.ContextServiceFixture(t)
+	service, state := envContextServiceFixture(t)
 	if state.ActiveSU != "None" {
 		t.Fatalf("expected default Sample fixture ActiveSU=None, got %q", state.ActiveSU)
 	}
@@ -131,8 +131,9 @@ func TestQuickEnvironmentReportsWorkWhenActiveSUIsNone(t *testing.T) {
 }
 
 func TestQuickEnvironmentReportsHandleEmptyActiveSUTable(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
-	service, state := vprotest.ContextServiceFixture(t)
+	service, state := envContextServiceFixture(t)
 
 	created, err := service.CreateWorkspaceResource(ctx, state.ContextID, vprocore.CreateWorkspaceResourceRequest{
 		Kind:            vprocore.WorkspaceResourceSU,

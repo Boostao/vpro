@@ -13,6 +13,7 @@ import (
 )
 
 func TestVegetationLifeformReferencesWholeRowUnionAndOrigins(t *testing.T) {
+	t.Parallel()
 	null := vprocore.ProjectMetadataCell{Storage: "null"}
 	row := vprotest.LifeformReferenceRow(" A ", "Exact", vprotest.MetadataInteger("2"), null, vprotest.MetadataText("U"))
 	master := sftest.LifeformReferenceFixture(row, row,
@@ -38,6 +39,7 @@ func TestVegetationLifeformReferencesWholeRowUnionAndOrigins(t *testing.T) {
 }
 
 func TestVegetationLifeformReferencesStrictTypedAndCancellation(t *testing.T) {
+	t.Parallel()
 	valid := sftest.LifeformReferenceFixture(vprotest.LifeformReferenceRow("A", "A", vprotest.MetadataInteger("1"), vprotest.MetadataText(""), vprotest.MetadataText("U")))
 	for _, cell := range []vprocore.ProjectMetadataCell{vprotest.MetadataText("1"), vprotest.StrataReal(1), vprotest.MetadataInteger("32768"),
 		{Storage: "integer", Integer: nil}, {Storage: "null", Text: new(string)}} {
@@ -57,6 +59,7 @@ func TestVegetationLifeformReferencesStrictTypedAndCancellation(t *testing.T) {
 }
 
 func TestVegetationLifeformReferencesExplicitPersonalLifeFormProjection(t *testing.T) {
+	t.Parallel()
 	row := vprotest.LifeformReferenceRow("A", "Exact", vprotest.MetadataInteger("2"), vprocore.ProjectMetadataCell{Storage: "null"}, vprotest.MetadataText("U"))
 	master, personal := sftest.LifeformReferenceFixture(row), sftest.LifeformReferenceFixture(row)
 	personal.Columns[2].Name = "LifeForm"
@@ -90,6 +93,7 @@ func TestVegetationLifeformReferencesExplicitPersonalLifeFormProjection(t *testi
 }
 
 func TestVegetationLifeformReferencesActualImportedMixedCaseSchemas(t *testing.T) {
+	t.Parallel()
 	service, _ := vprotest.ReportServiceFixture(t, false)
 	owner := service.Projects.Sqlite
 	before := vprotest.DatabaseBytes(t, owner.Attachments)

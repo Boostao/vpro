@@ -58,6 +58,7 @@ func siviCollectedRequestJSON(t *testing.T, original []sourceform.SIVIVegetation
 }
 
 func TestSIVICollectedServiceNilAndCanceled(t *testing.T) {
+	t.Parallel()
 	service, contexts, state, _, original, edits := siviCollectedServiceFixture(t, false, 3)
 	valid := siviCollectedRequestJSON(t, original, edits)
 	before := vprotest.DatabaseBytes(t, contexts.Projects.Sqlite.Attachments)
@@ -83,10 +84,12 @@ func TestSIVICollectedServiceNilAndCanceled(t *testing.T) {
 }
 
 func TestSIVICollectedServiceAtomicTypedAuditStrengthsAliasesAndRecovery(t *testing.T) {
+	t.Parallel()
 	for _, extended := range []bool{false, true} {
 		for strength := 0; strength <= 3; strength++ {
 			for _, action := range []vprocore.AuditRestoreAction{vprocore.AuditRestoreRetain, vprocore.AuditRestorePrune} {
 				t.Run(strconv.FormatBool(extended)+"/"+strconv.Itoa(strength)+"/"+string(action), func(t *testing.T) {
+					t.Parallel()
 					service, contexts, state, db, original, edits := siviCollectedServiceFixture(t, extended, strength)
 					unrelated := vprotest.DatabaseBytes(t, contexts.Projects.Sqlite.Attachments)
 					for role, path := range contexts.Projects.Sqlite.Attachments {
@@ -189,6 +192,7 @@ func TestSIVICollectedServiceAtomicTypedAuditStrengthsAliasesAndRecovery(t *test
 }
 
 func TestSIVICollectedServiceMalformedTransportAndForeignOwnership(t *testing.T) {
+	t.Parallel()
 	service, contexts, state, _, original, edits := siviCollectedServiceFixture(t, false, 3)
 	valid := siviCollectedRequestJSON(t, original, edits)
 	before := vprotest.DatabaseBytes(t, contexts.Projects.Sqlite.Attachments)
@@ -237,6 +241,7 @@ func TestSIVICollectedServiceMalformedTransportAndForeignOwnership(t *testing.T)
 }
 
 func TestSIVICollectedServiceNoopIsolationRollbackCASCollisionAndRetry(t *testing.T) {
+	t.Parallel()
 	service, contexts, state, db, original, edits := siviCollectedServiceFixture(t, false, 3)
 	valid := siviCollectedRequestJSON(t, original, edits)
 	if _, err := db.Exec(`CREATE TRIGGER SIVICollectedReject BEFORE UPDATE OF Collected ON Sample_Veg WHEN OLD.ID=10000003
@@ -310,6 +315,7 @@ func TestSIVICollectedServiceNoopIsolationRollbackCASCollisionAndRetry(t *testin
 }
 
 func TestSIVICollectedServiceRestoreDriftTamperRollbackAndOwnership(t *testing.T) {
+	t.Parallel()
 	service, contexts, state, db, original, edits := siviCollectedServiceFixture(t, true, 3)
 	valid := siviCollectedRequestJSON(t, original, edits)
 	owner := contexts.Projects.Sqlite
@@ -358,6 +364,7 @@ func TestSIVICollectedServiceRestoreDriftTamperRollbackAndOwnership(t *testing.T
 }
 
 func TestSIVICollectedServiceBlockedCancellationAndRetry(t *testing.T) {
+	t.Parallel()
 	service, contexts, state, db, original, edits := siviCollectedServiceFixture(t, false, 3)
 	valid := siviCollectedRequestJSON(t, original, edits)
 	conn, err := db.Conn(context.Background())
@@ -412,6 +419,7 @@ func TestSIVICollectedServiceBlockedCancellationAndRetry(t *testing.T) {
 }
 
 func TestSIVICollectedServiceMixedNoopsAndNonCyclableStorage(t *testing.T) {
+	t.Parallel()
 	service, contexts, state, db, _, edits := siviCollectedServiceFixture(t, false, 3)
 	historical := strings.Repeat("historical", 40)
 	if _, err := db.Exec(`UPDATE Sample_Veg SET Collected=? WHERE ID=10000001`, historical); err != nil {
@@ -461,6 +469,7 @@ func TestSIVICollectedServiceMixedNoopsAndNonCyclableStorage(t *testing.T) {
 }
 
 func TestSIVICollectedServiceRejectsForeignTypedHistoryCells(t *testing.T) {
+	t.Parallel()
 	service, contexts, state, db, original, edits := siviCollectedServiceFixture(t, false, 3)
 	saved, err := service.SaveReviewed(context.Background(), state.ContextID, "108050", false, siviCollectedRequestJSON(t, original, edits))
 	if err != nil || saved == nil {

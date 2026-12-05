@@ -32,6 +32,7 @@ func twoPageEntryWriteEdits(t *testing.T, parent *sourceform.SourceParentProject
 }
 
 func TestTwoPageEntryOneAtomicWriteHistoryAndRestoration(t *testing.T) {
+	t.Parallel()
 	for _, form := range []string{"FS882-8x6XL", "FS882-8x6XL-CHARS"} {
 		for _, external := range []bool{false, true} {
 			contexts, state, db, parent, _ := twoPageWriteFixture(t, form, external)
@@ -108,6 +109,7 @@ func TestTwoPageEntryOneAtomicWriteHistoryAndRestoration(t *testing.T) {
 }
 
 func TestTwoPageEntryCancellationAndVariantHistoryIsolation(t *testing.T) {
+	t.Parallel()
 	contexts, state, _, parent, _ := twoPageWriteFixture(t, "FS882-8x6XL", false)
 	edits := twoPageEntryWriteEdits(t, parent)
 	before := vprotest.DatabaseBytes(t, contexts.Projects.Sqlite.Attachments)
@@ -134,6 +136,7 @@ func TestTwoPageEntryCancellationAndVariantHistoryIsolation(t *testing.T) {
 }
 
 func TestTwoPageEntryMasterAuthorityUsesCurrentOwnedUserForWriteAndRestore(t *testing.T) {
+	t.Parallel()
 	contexts, state, _, parent, _ := twoPageWriteFixture(t, "FS882-8x6XL", false)
 	setUser := func(user string) {
 		contexts.Plots.Mu.Lock()
@@ -187,6 +190,7 @@ func TestTwoPageEntryMasterAuthorityUsesCurrentOwnedUserForWriteAndRestore(t *te
 }
 
 func TestTwoPageEntryOrdinaryFieldsDoNotRequireMasterAuthority(t *testing.T) {
+	t.Parallel()
 	for _, form := range []string{"FS882-8x6XL", "FS882-8x6XL-CHARS"} {
 		contexts, state, _, parent, _ := twoPageWriteFixture(t, form, false)
 		contexts.Plots.Mu.Lock()
@@ -205,6 +209,7 @@ func TestTwoPageEntryOrdinaryFieldsDoNotRequireMasterAuthority(t *testing.T) {
 }
 
 func TestTwoPageEntryApprovalStalenessRollbackAndNoPhantomHistory(t *testing.T) {
+	t.Parallel()
 	contexts, state, db, parent, _ := twoPageWriteFixture(t, "FS882-8x6XL", false)
 	edits := twoPageEntryWriteEdits(t, parent)
 	frozen := vprotest.DatabaseBytes(t, contexts.Projects.Sqlite.Attachments)

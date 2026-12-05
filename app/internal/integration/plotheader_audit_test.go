@@ -9,6 +9,7 @@ import (
 )
 
 func TestPlotHeader_AuditRowIdentity(t *testing.T) {
+	t.Parallel()
 	s, db := vprotest.HeaderFixture(t)
 	if err := s.SavePlot(vprocore.FS882Header{PlotNumber: "HDRKEY"}); err != nil {
 		t.Fatal(err)

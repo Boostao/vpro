@@ -20,8 +20,10 @@ import (
 )
 
 func TestSIVIIdentityOwnedSaveUnauditedAtEveryStrengthAndTypedRestoration(t *testing.T) {
+	t.Parallel()
 	for strength := 0; strength <= 3; strength++ {
 		t.Run(strconv.Itoa(strength), func(t *testing.T) {
+			t.Parallel()
 			service, state, db, original, heightEdits := sftest.SiviWriteFixture(t, strength%2 == 0, strength)
 			rowID := heightEdits[0].RowID
 			var physicalBefore string
@@ -95,6 +97,7 @@ func TestSIVIIdentityOwnedSaveUnauditedAtEveryStrengthAndTypedRestoration(t *tes
 }
 
 func TestSIVIIdentityOwnedNULLAndHistoricalDuplicateRestoration(t *testing.T) {
+	t.Parallel()
 	for _, target := range []vprocore.ProjectMetadataCell{{Storage: "null"}, vprotest.MetadataInteger("2147483647")} {
 		service, state, db, _, heightEdits := sftest.SiviWriteFixture(t, false, 3)
 		rowID := heightEdits[0].RowID
@@ -123,6 +126,7 @@ func TestSIVIIdentityOwnedNULLAndHistoricalDuplicateRestoration(t *testing.T) {
 }
 
 func TestSIVIIdentityOwnedRejectsStaleCollisionReservationAndCancelledRequests(t *testing.T) {
+	t.Parallel()
 	service, state, db, original, heightEdits := sftest.SiviWriteFixture(t, false, 3)
 	rowID := heightEdits[0].RowID
 	valid := sourceform.SiviHeightEdit{RowID: rowID, Form: "SubVegA-SIVI_BC", Column: "ID", Expected: vprotest.MetadataInteger("10000001"), Value: vprotest.MetadataInteger("2147483647")}
@@ -171,6 +175,7 @@ func TestSIVIIdentityOwnedRejectsStaleCollisionReservationAndCancelledRequests(t
 }
 
 func TestSIVIIdentityOwnedNoopHasNoLedgerHistoryOrAudit(t *testing.T) {
+	t.Parallel()
 	service, state, _, original, heightEdits := sftest.SiviWriteFixture(t, false, 3)
 	before := vprotest.DatabaseBytes(t, service.Projects.Sqlite.Attachments)
 	result, err := sourceform.WriteSIVIIdentities(service, context.Background(), state.ContextID, "108050", false, original,
@@ -182,6 +187,7 @@ func TestSIVIIdentityOwnedNoopHasNoLedgerHistoryOrAudit(t *testing.T) {
 }
 
 func TestSIVIIdentityOwnedRollsBackTriggerDriftAndRetries(t *testing.T) {
+	t.Parallel()
 	for _, trigger := range []string{
 		`CREATE TRIGGER fail_id AFTER UPDATE OF ID ON Sample_Veg BEGIN UPDATE Sample_Veg SET Species='SIDE' WHERE rowid=NEW.rowid; END`,
 		`CREATE TRIGGER fail_id AFTER UPDATE OF ID ON Sample_Veg BEGIN INSERT INTO Sample_Audit("Table",ID) VALUES('_Veg',NEW.ID); END`,
@@ -207,6 +213,7 @@ func TestSIVIIdentityOwnedRollsBackTriggerDriftAndRetries(t *testing.T) {
 }
 
 func TestSIVIIdentityOwnedRestorationRefusesPeerOccupancyAndFullRowDrift(t *testing.T) {
+	t.Parallel()
 	for _, mutation := range []string{
 		`UPDATE Sample_Veg SET HeightA=99 WHERE ID=-1`,
 		`INSERT INTO Sample_Veg(PlotNumber,Species,ID) VALUES('outside','NEWOWNER',10000001)`,
@@ -230,6 +237,7 @@ func TestSIVIIdentityOwnedRestorationRefusesPeerOccupancyAndFullRowDrift(t *test
 }
 
 func TestSIVIIdentityOwnedHistoryStrictTransportAndCancellation(t *testing.T) {
+	t.Parallel()
 	service, state, db, original, heightEdits := sftest.SiviWriteFixture(t, false, 3)
 	result, err := sourceform.WriteSIVIIdentities(service, context.Background(), state.ContextID, "108050", false, original,
 		[]sourceform.SiviHeightEdit{{RowID: heightEdits[0].RowID, Form: "SubVegA-SIVI_BC", Column: "ID", Expected: vprotest.MetadataInteger("10000001"), Value: vprotest.MetadataInteger("-1")}})
@@ -275,6 +283,7 @@ func TestSIVIIdentityOwnedHistoryStrictTransportAndCancellation(t *testing.T) {
 }
 
 func TestSIVIIdentityOwnedReservationsCannotBeReassignedAfterRestore(t *testing.T) {
+	t.Parallel()
 	service, state, db, original, heightEdits := sftest.SiviWriteFixture(t, false, 3)
 	edits := []sourceform.SiviHeightEdit{{RowID: heightEdits[0].RowID, Form: "SubVegA-SIVI_BC", Column: "ID", Expected: vprotest.MetadataInteger("10000001"), Value: vprotest.MetadataInteger("1")}}
 	result, err := sourceform.WriteSIVIIdentities(service, context.Background(), state.ContextID, "108050", false, original, edits)
@@ -301,6 +310,7 @@ func TestSIVIIdentityOwnedReservationsCannotBeReassignedAfterRestore(t *testing.
 }
 
 func TestSIVIIdentityOwnedBlockedWriteAndRestorationCancellationRetry(t *testing.T) {
+	t.Parallel()
 	service, state, db, original, heightEdits := sftest.SiviWriteFixture(t, false, 3)
 	edits := []sourceform.SiviHeightEdit{{RowID: heightEdits[0].RowID, Form: "SubVegA-SIVI_BC", Column: "ID", Expected: vprotest.MetadataInteger("10000001"), Value: vprotest.MetadataInteger("-1")}}
 	var historyID string
@@ -349,6 +359,7 @@ func TestSIVIIdentityOwnedBlockedWriteAndRestorationCancellationRetry(t *testing
 }
 
 func TestSIVIIdentityOwnedOriginalNULLAndExtendedSourceRoundTrip(t *testing.T) {
+	t.Parallel()
 	service, state, db, _, heightEdits := sftest.SiviWriteFixture(t, false, 0)
 	rowID := heightEdits[0].RowID
 	if _, err := db.Exec(`UPDATE Sample_Veg SET ID=NULL WHERE rowid=?`, rowID); err != nil {
@@ -373,6 +384,7 @@ func TestSIVIIdentityOwnedOriginalNULLAndExtendedSourceRoundTrip(t *testing.T) {
 }
 
 func TestSIVIIdentityOwnedLateHistoryFailureAndLedgerTriggerRollBack(t *testing.T) {
+	t.Parallel()
 	for _, setup := range []string{
 		`CREATE TABLE "__VPRO_SIVIIdentityHistory"(ID INTEGER PRIMARY KEY,Created TEXT,Proposal TEXT,Restored TEXT)`,
 		sourceform.SiviIdentityHistorySQL + `; CREATE TRIGGER fail_history BEFORE INSERT ON "__VPRO_SIVIIdentityHistory" BEGIN SELECT RAISE(ABORT,'stop history'); END`,
@@ -393,6 +405,7 @@ func TestSIVIIdentityOwnedLateHistoryFailureAndLedgerTriggerRollBack(t *testing.
 }
 
 func TestSIVIIdentityOwnedMixedBatchAndUnaffectedAuditedHistory(t *testing.T) {
+	t.Parallel()
 	service, state, db, original, heightEdits := sftest.SiviWriteFixture(t, false, 3)
 	rowID := heightEdits[0].RowID
 	// A completed height audit remains owned by that editor, not ID history.
@@ -439,6 +452,7 @@ func TestSIVIIdentityOwnedMixedBatchAndUnaffectedAuditedHistory(t *testing.T) {
 }
 
 func TestSIVIIdentityOwnedRestorationRejectsChangedOrReplacedDuplicatePeer(t *testing.T) {
+	t.Parallel()
 	for _, replace := range []bool{false, true} {
 		service, state, db, _, heightEdits := sftest.SiviWriteFixture(t, false, 3)
 		inserted, err := db.Exec(`INSERT INTO Sample_Veg(PlotNumber,Species,ID,Cover9) VALUES('108050','DUP',10000001,0)`)
@@ -492,6 +506,7 @@ func TestSIVIIdentityOwnedRestorationRejectsChangedOrReplacedDuplicatePeer(t *te
 // ENG-GO-004 Acceptance #4: deleting max hierarchy node ID=3, running SaveProjectAs, and
 // inserting a new node in the saved project allocates ID=4 (never reuses deleted ID=3).
 func TestSaveProjectAsHierarchyDeleteThreeAllocatesNodeFour(t *testing.T) {
+	t.Parallel()
 	svc, state := vprotest.ContextServiceFixture(t)
 	ctx := t.Context()
 

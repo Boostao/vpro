@@ -19,6 +19,7 @@ import (
 )
 
 func TestSoilCatalogueAll1010CellsAndExact13FieldShape(t *testing.T) {
+	t.Parallel()
 	service, err := references.NewSoilCodeService(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
@@ -92,6 +93,7 @@ func TestSoilCatalogueAll1010CellsAndExact13FieldShape(t *testing.T) {
 }
 
 func TestSoilCatalogueReadonlyNonoverwriteCorruptionWarmRetryRestart(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	path := filepath.Join(dir, "soil-codes.db")
 	corrupt := []byte("owned corrupt catalogue")
@@ -166,6 +168,7 @@ func TestSoilCatalogueReadonlyNonoverwriteCorruptionWarmRetryRestart(t *testing.
 }
 
 func TestSoilCataloguePerCallProvenanceFailureAndConcurrentClose(t *testing.T) {
+	t.Parallel()
 	service, err := references.NewSoilCodeService(t.TempDir())
 	if err != nil {
 		t.Fatal(err)

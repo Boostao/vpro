@@ -54,6 +54,7 @@ func twoPageEntryConfiguredRequiredEdits(t *testing.T, contexts *vprocore.Contex
 }
 
 func TestTwoPageEntryConfiguredRequiredReferencesOneOwnedWriteAndRestore(t *testing.T) {
+	t.Parallel()
 	for _, form := range []string{"FS882-8x6XL", "FS882-8x6XL-CHARS"} {
 		for _, external := range []bool{false, true} {
 			contexts, state, db, parent, _ := twoPageWriteFixture(t, form, external)
@@ -85,6 +86,7 @@ func TestTwoPageEntryConfiguredRequiredReferencesOneOwnedWriteAndRestore(t *test
 }
 
 func TestTwoPageEntryConfiguredClosedCatalogueAndNullClearing(t *testing.T) {
+	t.Parallel()
 	contexts, state, _, parent, _ := twoPageWriteFixture(t, "FS882-8x6XL-CHARS", false)
 	readers := sftest.TwoPageEntryBorrowedReferenceReaders(t)
 	edits := twoPageEntryConfiguredRequiredEdits(t, contexts, state, parent, readers)
@@ -109,6 +111,7 @@ func TestTwoPageEntryConfiguredClosedCatalogueAndNullClearing(t *testing.T) {
 }
 
 func TestTwoPageEntryLifecycleUsesOwnedSnapshotAndRollsBackVerification(t *testing.T) {
+	t.Parallel()
 	contexts, state, _, parent, _ := twoPageWriteFixture(t, "FS882-8x6XL", false)
 	before := vprotest.DatabaseBytes(t, contexts.Projects.Sqlite.Attachments)
 	var prepared *vprocore.PlotService
@@ -149,6 +152,7 @@ func TestTwoPageEntryLifecycleUsesOwnedSnapshotAndRollsBackVerification(t *testi
 }
 
 func TestTwoPageEntryConfiguredRequiredReferenceFailuresRollbackAndRetry(t *testing.T) {
+	t.Parallel()
 	contexts, state, _, parent, _ := twoPageWriteFixture(t, "FS882-8x6XL", false)
 	readers := sftest.TwoPageEntryBorrowedReferenceReaders(t)
 	edits := append(twoPageEntryWriteEdits(t, parent), twoPageEntryConfiguredRequiredEdits(t, contexts, state, parent, readers)...)

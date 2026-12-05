@@ -17,6 +17,7 @@ import (
 )
 
 func TestSIVIDeletionSourceMembershipAndPhysicalIdentity(t *testing.T) {
+	t.Parallel()
 	service, state, db, request := sftest.SiviDeletionFixture(t, false, 3)
 	veg, err := vprocore.ReadSQLiteStorageRows(context.Background(), db, "main", "Sample_Veg", "", nil, "")
 	if err != nil {
@@ -77,6 +78,7 @@ func TestSIVIDeletionSourceMembershipAndPhysicalIdentity(t *testing.T) {
 }
 
 func TestSIVIDeletionStrictTransport(t *testing.T) {
+	t.Parallel()
 	_, _, _, request := sftest.SiviDeletionFixture(t, false, 3)
 	raw, err := json.Marshal(request)
 	if err != nil {
@@ -113,6 +115,7 @@ func TestSIVIDeletionStrictTransport(t *testing.T) {
 }
 
 func TestSIVIDeletionReadonlyUnresolvedAndCancellation(t *testing.T) {
+	t.Parallel()
 	service, state, db, request := sftest.SiviDeletionFixture(t, true, 3)
 	before := vprotest.DatabaseBytes(t, service.Projects.Sqlite.Attachments)
 	for i := 0; i < 2; i++ {
@@ -173,6 +176,7 @@ func TestSIVIDeletionReadonlyUnresolvedAndCancellation(t *testing.T) {
 }
 
 func TestSIVIDeletionReopenAndFreshParentOwnership(t *testing.T) {
+	t.Parallel()
 	service, state, db, request := sftest.SiviDeletionFixture(t, true, 3)
 	initial, err := sourceform.DeleteSIVIVegetation(service, context.Background(), state.ContextID, request)
 	if err != nil {

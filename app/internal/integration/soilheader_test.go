@@ -14,6 +14,7 @@ import (
 )
 
 func TestSoilPhysicalAllWriteRoutes(t *testing.T) {
+	t.Parallel()
 	s, _ := vprotest.HeaderFixture(t)
 	if err := os.WriteFile(filepath.Join(s.Projects.Root, "soil-codes.db"), []byte("unavailable catalogue"), 0600); err != nil {
 		t.Fatal(err)
@@ -50,6 +51,7 @@ func TestSoilPhysicalAllWriteRoutes(t *testing.T) {
 }
 
 func TestSoilPhysicalRejectsEveryWriteRoute(t *testing.T) {
+	t.Parallel()
 	s, db := vprotest.HeaderFixture(t)
 	h := vprocore.FS882Header{PlotNumber: "SOIL-invalid"}
 	if err := s.CreatePlot(h); err != nil {
@@ -78,6 +80,7 @@ func TestSoilPhysicalRejectsEveryWriteRoute(t *testing.T) {
 }
 
 func TestSoilPhysicalHistoricalOmissionNoopAndIndependence(t *testing.T) {
+	t.Parallel()
 	s, db := vprotest.HeaderFixture(t)
 	h := vprocore.FS882Header{PlotNumber: "SOIL-historical"}
 	if err := s.CreatePlot(h); err != nil {
@@ -128,6 +131,7 @@ func TestSoilPhysicalHistoricalOmissionNoopAndIndependence(t *testing.T) {
 }
 
 func TestSoilPhysicalRawJSONEveryOccurrence(t *testing.T) {
+	t.Parallel()
 	for _, field := range vprocore.SoilHeaderFields(vprocore.FS882Header{}) {
 		for _, key := range []string{field.Property, field.Name, strings.ToUpper(field.Property), field.Property[:1] + `\u` + fmt.Sprintf("%04x", field.Property[1]) + field.Property[2:]} {
 			for _, raw := range []string{`"\ud800"`, `"\udfff"`, `"\ud800x"`, `"\ud800\u0041"`, `"\ud800\\udc00"`, `"\ud800\ud800"`, "\"\xff\"", "\"\xed\xa0\x80\""} {
@@ -156,6 +160,7 @@ func TestSoilPhysicalRawJSONEveryOccurrence(t *testing.T) {
 }
 
 func TestSoilPhysicalRawJSONStorageBoundsAndHistorical(t *testing.T) {
+	t.Parallel()
 	s, db := vprotest.HeaderFixture(t)
 	for _, field := range vprocore.SoilHeaderFields(vprocore.FS882Header{}) {
 		for _, raw := range []string{`""`, `"12345"`, `"abc\ud83d\ude00"`} {
@@ -201,6 +206,7 @@ func TestSoilPhysicalRawJSONStorageBoundsAndHistorical(t *testing.T) {
 }
 
 func TestSoilPhysicalSchemaPendingCollisionAndRollback(t *testing.T) {
+	t.Parallel()
 	for _, field := range vprocore.SoilHeaderFields(vprocore.FS882Header{}) {
 		s, db := vprotest.HeaderFixture(t)
 		h := vprocore.FS882Header{PlotNumber: "SOIL-schema"}
@@ -269,6 +275,7 @@ func TestSoilPhysicalSchemaPendingCollisionAndRollback(t *testing.T) {
 }
 
 func TestSoilPhysicalExactAuditNoPhantoms(t *testing.T) {
+	t.Parallel()
 	s, db := vprotest.HeaderFixture(t)
 	h := vprocore.FS882Header{PlotNumber: "SOIL-audit", SoilClassGroup: vprotest.QualityString("DBC"), SoilClassSubGroup: vprotest.QualityString("CA")}
 	s.SetAuditStrength(0)
@@ -312,6 +319,7 @@ func TestSoilPhysicalExactAuditNoPhantoms(t *testing.T) {
 }
 
 func TestSoilPhysicalCreateRollbackAndAuditStrengths(t *testing.T) {
+	t.Parallel()
 	for _, trigger := range []string{
 		`CREATE TRIGGER soil_create_reject BEFORE INSERT ON Sample_Env BEGIN SELECT RAISE(ABORT,'data rejected'); END`,
 		`CREATE TRIGGER soil_create_reject BEFORE INSERT ON Sample_Audit WHEN NEW.EditField='SoilClassSubGroup' BEGIN SELECT RAISE(ABORT,'audit rejected'); END`,

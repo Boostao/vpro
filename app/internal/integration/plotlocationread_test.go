@@ -18,6 +18,7 @@ import (
 )
 
 func TestOwnedPlotLocationsMatchIndependentSourceSQLAndPreserveEveryFile(t *testing.T) {
+	t.Parallel()
 	service, state := vprotest.ContextServiceFixture(t)
 	before := vprotest.DatabaseBytes(t, service.Projects.Sqlite.Attachments)
 	config, err := os.ReadFile(service.Projects.Preferences.Path)
@@ -86,6 +87,7 @@ func TestOwnedPlotLocationsMatchIndependentSourceSQLAndPreserveEveryFile(t *test
 }
 
 func TestOwnedPlotLocationsExternalSelectedSUIncludesNullableClassificationsOnce(t *testing.T) {
+	t.Parallel()
 	service, state := vprotest.ContextServiceFixture(t)
 	db, err := sqlutil.OpenReadOnly(state.ProjectPath)
 	if err != nil {
@@ -128,6 +130,7 @@ func TestOwnedPlotLocationsExternalSelectedSUIncludesNullableClassificationsOnce
 }
 
 func TestOwnedPlotLocationsStalePhysicalImpostorOwnershipCancellationAndRetry(t *testing.T) {
+	t.Parallel()
 	service, state := vprotest.ContextServiceFixture(t)
 	before := vprotest.DatabaseBytes(t, service.Projects.Sqlite.Attachments)
 	if got, err := service.ReadPlotLocations(context.Background(), "stale"); got != nil || err == nil {

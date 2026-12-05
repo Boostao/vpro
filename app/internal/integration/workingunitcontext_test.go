@@ -14,6 +14,7 @@ import (
 )
 
 func TestWorkingUnitEmptyChoicesAndServerResolvedFamilyFile(t *testing.T) {
+	t.Parallel()
 	service, projects, db := vprotest.WorkingUnitServiceFixture(t)
 	if _, err := db.Exec(`DELETE FROM Sample_Env; DELETE FROM Sample_Admin;
  CREATE TABLE Ordinary_SU(PlotNumber TEXT,SiteUnit TEXT);
@@ -55,6 +56,7 @@ func TestWorkingUnitEmptyChoicesAndServerResolvedFamilyFile(t *testing.T) {
 }
 
 func TestWorkingUnitConcurrentChoicesPreferencesAndContext(t *testing.T) {
+	t.Parallel()
 	service, projects, db := vprotest.WorkingUnitServiceFixture(t)
 	if _, err := db.Exec(`CREATE TABLE Choice_SU(PlotNumber TEXT,SiteUnit TEXT);
  INSERT INTO Choice_SU VALUES('off-project','001')`); err != nil {
@@ -93,6 +95,7 @@ func TestWorkingUnitConcurrentChoicesPreferencesAndContext(t *testing.T) {
 }
 
 func TestWorkingUnitForcedPreferenceFailureRetainsPriorMode(t *testing.T) {
+	t.Parallel()
 	service, projects, db := vprotest.WorkingUnitServiceFixture(t)
 	if _, err := db.Exec(`CREATE TABLE Choice_SU(PlotNumber TEXT,SiteUnit TEXT)`); err != nil {
 		t.Fatal(err)

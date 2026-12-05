@@ -14,9 +14,11 @@ import (
 )
 
 func TestSIVIParentScalarPlanAllSourceFieldsAndBounds(t *testing.T) {
+	t.Parallel()
 	columns := []string{"SV_StandHeight", "SV_AhorizonDepth", "SV_GleyingMottlingCM", "SV_PercentCoarseFrags", "SV_SoilDepth", "StrataCoverTotal"}
 	for _, column := range columns {
 		t.Run(column, func(t *testing.T) {
+			t.Parallel()
 			env, admin, edit := sftest.SiviScalarFixture(t, column, vprotest.SiviReal(2))
 			validNumbers := []float64{-math.MaxFloat32, math.MaxFloat32, -3, 0, 125, 0.1}
 			extraInvalid := []vprocore.ProjectMetadataCell{}
@@ -56,6 +58,7 @@ func TestSIVIParentScalarPlanAllSourceFieldsAndBounds(t *testing.T) {
 }
 
 func TestSIVIParentScalarFloodplainStorageAndHistoricalOmission(t *testing.T) {
+	t.Parallel()
 	env, admin, edit := sftest.SiviScalarFixture(t, "SV_FloodPlain", vprotest.MetadataInteger("2"))
 	for _, cell := range []vprocore.ProjectMetadataCell{vprotest.MetadataInteger("-1"), vprotest.MetadataInteger("0"), {Storage: "null"}} {
 		edit.Value = cell
@@ -90,6 +93,7 @@ func TestSIVIParentScalarFloodplainStorageAndHistoricalOmission(t *testing.T) {
 }
 
 func TestSIVIParentScalarPlanRejectsForeignRepeatedStaleAndExcludedTargets(t *testing.T) {
+	t.Parallel()
 	env, admin, valid := sftest.SiviScalarFixture(t, "SV_StandHeight", vprotest.SiviReal(2))
 	valid.Value = vprotest.SiviReal(3)
 	for _, kind := range []string{"context", "table", "row", "row-alias", "expected", "duplicate", "malformed", "text", "option", "plot-type", "implicit"} {
@@ -149,6 +153,7 @@ func TestSIVIParentScalarPlanRejectsForeignRepeatedStaleAndExcludedTargets(t *te
 }
 
 func TestSIVIParentScalarPlanCloneIsolationAndInFlightCancellation(t *testing.T) {
+	t.Parallel()
 	env, admin, edit := sftest.SiviScalarFixture(t, "SV_StandHeight", vprotest.SiviReal(2))
 	edit.Value = vprotest.SiviReal(3)
 	got, err := sourceform.PlanSourceParentScalars(context.Background(), "owned", "Sample", "108050", env, admin, []sourceform.SourceParentScalarEdit{edit})
@@ -174,6 +179,7 @@ func TestSIVIParentScalarPlanCloneIsolationAndInFlightCancellation(t *testing.T)
 }
 
 func TestSIVIParentScalarMixedEnvAdminPlanRetainsSeparateOwners(t *testing.T) {
+	t.Parallel()
 	env, admin, height := sftest.SiviScalarFixture(t, "SV_StandHeight", vprotest.SiviReal(2))
 	height.Value = vprotest.SiviReal(0.1)
 	var total sourceform.SourceParentScalarEdit

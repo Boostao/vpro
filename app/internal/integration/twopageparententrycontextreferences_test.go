@@ -17,6 +17,7 @@ import (
 )
 
 func TestTwoPageEntryContextReferenceProjectSourcesAndRawMetadata(t *testing.T) {
+	t.Parallel()
 	for _, form := range []string{"FS882-8x6XL", "FS882-8x6XL-CHARS"} {
 		contexts, state, _, _, _ := twoPageWriteFixture(t, form, false)
 		vprotest.MutateContextFixture(t, state.ProjectPath, `DELETE FROM Sample_Metadata;
@@ -66,6 +67,7 @@ func TestTwoPageEntryContextReferenceProjectSourcesAndRawMetadata(t *testing.T) 
 }
 
 func TestTwoPageEntryContextReferenceUnitsFromOwnedCurrentSources(t *testing.T) {
+	t.Parallel()
 	for _, external := range []bool{false, true} {
 		contexts, state, _, _, _ := twoPageWriteFixture(t, "FS882-8x6XL", external)
 		vprotest.MutateContextFixture(t, contexts.Projects.Sqlite.Attachments["VLists"], `DELETE FROM MasterSiteUnitList;
@@ -136,6 +138,7 @@ func TestTwoPageEntryContextReferenceUnitsFromOwnedCurrentSources(t *testing.T) 
 }
 
 func TestTwoPageEntryContextReferenceGuardsCancellationNoSUAndRetry(t *testing.T) {
+	t.Parallel()
 	contexts, state, _, _, _ := twoPageWriteFixture(t, "FS882-8x6XL", false)
 	provider, err := twopage.NewTwoPageEntryReferenceProvider("FS882-8x6XL", twopage.TwoPageEntryReferenceReaders{})
 	if err != nil {
@@ -219,6 +222,7 @@ func TestTwoPageEntryContextReferenceGuardsCancellationNoSUAndRetry(t *testing.T
 }
 
 func TestTwoPageEntryContextReferenceMalformedWorkingUnitTextStopsAndRetries(t *testing.T) {
+	t.Parallel()
 	for _, source := range []int{1, 3} {
 		contexts, state, _, _, _ := twoPageWriteFixture(t, "FS882-8x6XL", false)
 		provider, err := twopage.NewTwoPageEntryReferenceProvider("FS882-8x6XL", twopage.TwoPageEntryReferenceReaders{})
@@ -264,6 +268,7 @@ func TestTwoPageEntryContextReferenceMalformedWorkingUnitTextStopsAndRetries(t *
 }
 
 func TestTwoPageEntryContextReferenceWriterAliasesAndHistoricalRestoration(t *testing.T) {
+	t.Parallel()
 	for _, external := range []bool{false, true} {
 		contexts, state, db, original, _ := twoPageWriteFixture(t, "FS882-8x6XL-CHARS", external)
 		provider, err := twopage.NewTwoPageEntryReferenceProvider(original.Form, twopage.TwoPageEntryReferenceReaders{})

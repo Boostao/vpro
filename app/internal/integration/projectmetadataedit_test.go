@@ -14,6 +14,7 @@ import (
 )
 
 func TestProjectMetadataEditAll70FieldsStampsAuditsAndNoop(t *testing.T) {
+	t.Parallel()
 	service, state, request := vprotest.MetadataEditFixture(t)
 	reference, err := sql.Open("sqlite3", sqlutil.SqliteFileURI(service.Projects.SupportPaths["VLists"], "rw"))
 	if err != nil {
@@ -93,6 +94,7 @@ func TestProjectMetadataEditAll70FieldsStampsAuditsAndNoop(t *testing.T) {
 }
 
 func TestProjectMetadataEditAuditRollbackFinalObservationAndRetainedRetry(t *testing.T) {
+	t.Parallel()
 	for _, trigger := range []string{
 		`CREATE TRIGGER metadata_fail BEFORE INSERT ON Sample_Audit WHEN NEW."Table"='_Metadata'
 		 BEGIN SELECT RAISE(ABORT,'metadata audit rejected'); END`,
@@ -104,6 +106,7 @@ func TestProjectMetadataEditAuditRollbackFinalObservationAndRetainedRetry(t *tes
 		 BEGIN UPDATE Sample_Env SET ProjectID='OTHER' WHERE PlotNumber='META1'; END`,
 	} {
 		t.Run(trigger, func(t *testing.T) {
+			t.Parallel()
 			service, state, request := vprotest.MetadataEditFixture(t)
 			db, _, release, err := service.Plots.GetActiveDB()
 			if err != nil {
@@ -129,6 +132,7 @@ func TestProjectMetadataEditAuditRollbackFinalObservationAndRetainedRetry(t *tes
 }
 
 func TestProjectMetadataEditOwnershipCollisionAndStaleOriginal(t *testing.T) {
+	t.Parallel()
 	for _, mutation := range []string{
 		`UPDATE Sample_Env SET ProjectID='OTHER' WHERE PlotNumber='META1'`,
 		`DELETE FROM Sample_Admin WHERE Plot='META1'`,
@@ -173,6 +177,7 @@ func TestProjectMetadataEditOwnershipCollisionAndStaleOriginal(t *testing.T) {
 }
 
 func TestProjectMetadataEditStrictNoteBindingVersionsAndExplicitStandardDecision(t *testing.T) {
+	t.Parallel()
 	service, state, request := vprotest.MetadataEditFixture(t)
 	before := vprotest.MetadataFileBytes(t, service)
 	request.Changes = []vprocore.ProjectMetadataChange{{Column: "DataQualityVeg", Value: vprotest.MetadataText("unregistered Note")}}
@@ -196,6 +201,7 @@ func TestProjectMetadataEditStrictNoteBindingVersionsAndExplicitStandardDecision
 }
 
 func TestProjectMetadataEditMissingAmbiguousAndMalformedVersionsNeverFallback(t *testing.T) {
+	t.Parallel()
 	for _, mutation := range []string{
 		`DELETE FROM _table_metadata WHERE table_name='USysTableOfLists'`,
 		`UPDATE _table_metadata SET description=NULL WHERE table_name='USysTableOfLists'`,
@@ -206,6 +212,7 @@ func TestProjectMetadataEditMissingAmbiguousAndMalformedVersionsNeverFallback(t 
 		 DROP TABLE MetadataBefore`,
 	} {
 		t.Run(mutation, func(t *testing.T) {
+			t.Parallel()
 			service, state, request := vprotest.MetadataEditFixture(t)
 			db, err := sql.Open("sqlite3", sqlutil.SqliteFileURI(service.Projects.SupportPaths["VLists"], "rw"))
 			if err != nil {
@@ -228,6 +235,7 @@ func TestProjectMetadataEditMissingAmbiguousAndMalformedVersionsNeverFallback(t 
 }
 
 func TestProjectMetadataEditJSONRejectsUnicodeRepairUnknownFieldsAndNullIdentity(t *testing.T) {
+	t.Parallel()
 	_, _, request := vprotest.MetadataEditFixture(t)
 	data, err := json.Marshal(request)
 	if err != nil {
@@ -254,6 +262,7 @@ func TestProjectMetadataEditJSONRejectsUnicodeRepairUnknownFieldsAndNullIdentity
 }
 
 func TestProjectMetadataEditSharedSupportOwnershipAndRestoreAliasesFailClosed(t *testing.T) {
+	t.Parallel()
 	service, state, request := vprotest.MetadataEditFixture(t)
 	before := vprotest.MetadataFileBytes(t, service)
 	c := service.Projects.Sqlite

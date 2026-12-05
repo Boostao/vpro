@@ -14,6 +14,7 @@ import (
 )
 
 func TestSIVIHeightFacadeTransportAndOwnedRoundTrip(t *testing.T) {
+	t.Parallel()
 	service, state, db, original, edits := sftest.SiviWriteFixture(t, true, 3)
 	review, err := GetSIVIVegetation(service, context.Background(), state.ContextID, "108050", false)
 	if err != nil || !reflect.DeepEqual(review, original) {
@@ -79,6 +80,7 @@ func TestSIVIHeightFacadeTransportAndOwnedRoundTrip(t *testing.T) {
 }
 
 func TestSIVIHeightExportedDraftRetainsStrictJSONDecoder(t *testing.T) {
+	t.Parallel()
 	for _, raw := range []string{
 		`{"rowId":"1","form":"SubVegA-SIVI_BC","column":"HeightB","expected":{"storage":"null"},"value":{"storage":"text","text":"\ud800"}}`,
 		`{"rowId":"1","form":"SubVegA-SIVI_BC","column":"HeightB","expected":{"storage":"null"},"value":null}`,
@@ -92,6 +94,7 @@ func TestSIVIHeightExportedDraftRetainsStrictJSONDecoder(t *testing.T) {
 }
 
 func TestSIVIHeightOriginalProjectionRejectsRawUnicodeAndIncompleteJSON(t *testing.T) {
+	t.Parallel()
 	for _, raw := range []string{
 		`{"Form":"SubVegA-SIVI_BC","Query":"USysVegA","Columns":["HeightB"],"Rows":[{"rowId":"1","cells":[{"storage":"text","text":"\ud800"}]}]}`,
 		`{"Form":"SubVegA-SIVI_BC","Query":"USysVegA","Columns":null,"Rows":[]}`,

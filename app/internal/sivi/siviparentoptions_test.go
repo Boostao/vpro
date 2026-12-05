@@ -13,6 +13,7 @@ import (
 )
 
 func TestSIVIParentTextOptionsRetainNativeCoercionAndUnchangedHistory(t *testing.T) {
+	t.Parallel()
 	for _, column := range []string{"SV_StandAgeEstMeas", "SV_StandHeightEstMeas"} {
 		for _, value := range []vprocore.ProjectMetadataCell{vprotest.MetadataText("1"), vprotest.MetadataText("2"), {Storage: "null"}} {
 			env, admin, edit := sftest.SiviScalarFixture(t, column, vprotest.MetadataText("??"))
@@ -53,6 +54,7 @@ func TestSIVIParentTextOptionsRetainNativeCoercionAndUnchangedHistory(t *testing
 }
 
 func TestSIVIParentTextOptionBatchOwnershipScopeCloneAndCancellation(t *testing.T) {
+	t.Parallel()
 	env, admin, age := sftest.SiviScalarFixture(t, "SV_StandAgeEstMeas", vprotest.MetadataText("1"))
 	age.Value = vprotest.MetadataText("2")
 	var height sourceform.SourceParentScalarEdit

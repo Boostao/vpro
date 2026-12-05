@@ -19,6 +19,7 @@ import (
 )
 
 func TestGeologyCatalogue870CellsAnd13FieldShape(t *testing.T) {
+	t.Parallel()
 	service, err := references.NewGeologyCodeService(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
@@ -79,6 +80,7 @@ func TestGeologyCatalogue870CellsAnd13FieldShape(t *testing.T) {
 }
 
 func TestGeologyCatalogueNonoverwriteReadonlyWarmRetryAndClose(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	path := filepath.Join(dir, "geology-codes.db")
 	corrupt := []byte("existing corrupt catalogue")

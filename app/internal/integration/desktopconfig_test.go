@@ -26,6 +26,7 @@ func writeConfigFixture(t *testing.T, dir, name, value string) []byte {
 }
 
 func TestDesktopConfigDefaultsAndExistingRValues(t *testing.T) {
+	t.Parallel()
 	data, config := vprotest.ConfigFixture(t)
 	store, err := vprocore.OpenDesktopConfig(data, config)
 	if err != nil {
@@ -88,8 +89,10 @@ func TestDesktopConfigDefaultsAndExistingRValues(t *testing.T) {
 }
 
 func TestDesktopConfigThreeFileMigrationFallbackAndIdempotence(t *testing.T) {
+	t.Parallel()
 	for _, fallback := range []bool{false, true} {
 		t.Run(map[bool]string{false: "config-directory", true: "legacy-data-root"}[fallback], func(t *testing.T) {
+			t.Parallel()
 			data, config := vprotest.ConfigFixture(t)
 			selectionDir := config
 			if fallback {
@@ -150,6 +153,7 @@ func TestDesktopConfigThreeFileMigrationFallbackAndIdempotence(t *testing.T) {
 }
 
 func TestDesktopConfigMigrationFailuresLeaveAllInputsUntouched(t *testing.T) {
+	t.Parallel()
 	for _, malformed := range []struct{ name, content string }{
 		{"coordinate-settings.json", `{"mode":"dm","mode":"dd"}`},
 		{"working-unit-settings.json", `{"mode":null}`},
@@ -195,6 +199,7 @@ func TestDesktopConfigMigrationFailuresLeaveAllInputsUntouched(t *testing.T) {
 }
 
 func TestDesktopConfigMalformedYAMLAndChangedLegacyNeverDefault(t *testing.T) {
+	t.Parallel()
 	for _, bad := range []string{
 		"", "null", "[]", "Current: null", "Current:\n  CoordMethod: null",
 		"Current:\n  CoordMethod: 2\n  CoordMethod: 3", "Current:\n  CoordMethod: false",
@@ -233,6 +238,7 @@ func TestDesktopConfigMalformedYAMLAndChangedLegacyNeverDefault(t *testing.T) {
 }
 
 func TestDesktopConfigConcurrentSettersAndRollback(t *testing.T) {
+	t.Parallel()
 	data, config := vprotest.ConfigFixture(t)
 	store, err := vprocore.OpenDesktopConfig(data, config)
 	if err != nil {
@@ -300,6 +306,7 @@ func TestDesktopConfigConcurrentSettersAndRollback(t *testing.T) {
 }
 
 func TestDesktopConfigServicesSharePreferencesAndFailureState(t *testing.T) {
+	t.Parallel()
 	data, config := vprotest.ConfigFixture(t)
 	writeConfigFixture(t, config, "desktop-selection.json", `{"activeProject":"Sample"}`)
 	store, err := vprocore.OpenDesktopConfig(data, config)
@@ -377,6 +384,7 @@ func TestDesktopConfigServicesSharePreferencesAndFailureState(t *testing.T) {
 }
 
 func TestDesktopConfigDefaultApplicationStartupAndUnavailableSelection(t *testing.T) {
+	t.Parallel()
 	data, config := vprotest.ConfigFixture(t)
 	store, err := vprocore.OpenDesktopConfig(data, config)
 	if err != nil {
@@ -409,6 +417,7 @@ func TestDesktopConfigDefaultApplicationStartupAndUnavailableSelection(t *testin
 }
 
 func TestDesktopConfigLegacyGoIdentityWithoutSavedJSONAndInvalidLiveYAML(t *testing.T) {
+	t.Parallel()
 	data, config := vprotest.ConfigFixture(t)
 	writeConfigFixture(t, data, "working-unit.db", "legacy installation marker")
 	store, err := vprocore.OpenDesktopConfig(data, config)
@@ -433,6 +442,7 @@ func TestDesktopConfigLegacyGoIdentityWithoutSavedJSONAndInvalidLiveYAML(t *test
 }
 
 func TestDesktopConfigInitialInstallNeverOverwritesConcurrentTarget(t *testing.T) {
+	t.Parallel()
 	_, config := vprotest.ConfigFixture(t)
 	source := filepath.Join(config, "candidate.yml")
 	target := filepath.Join(config, "config.yml")
@@ -449,6 +459,7 @@ func TestDesktopConfigInitialInstallNeverOverwritesConcurrentTarget(t *testing.T
 }
 
 func TestDesktopConfigPartialDesktopOverlayFillsOnlyAbsentSchemaVersion(t *testing.T) {
+	t.Parallel()
 	data, config := vprotest.ConfigFixture(t)
 	writeConfigFixture(t, config, "config.yml", "Desktop:\n  DatabasePaths:\n    VUser: \"explicit support path\"\n")
 	store, err := vprocore.OpenDesktopConfig(data, config)
@@ -476,6 +487,7 @@ func TestDesktopConfigPartialDesktopOverlayFillsOnlyAbsentSchemaVersion(t *testi
 }
 
 func TestDesktopConfigLegacyScalarNormalizationAndPartialSelectionUpgrade(t *testing.T) {
+	t.Parallel()
 	data, config := vprotest.ConfigFixture(t)
 	hierPath := filepath.Join(data, "projects", "Sample.db")
 	writeConfigFixture(t, config, "desktop-selection.json", `{"activeProject":"Sample"}`)

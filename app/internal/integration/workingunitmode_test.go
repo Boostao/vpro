@@ -13,6 +13,7 @@ import (
 )
 
 func TestWorkingUnitExplicitEnvWithoutSUAndInitializationLifecycle(t *testing.T) {
+	t.Parallel()
 	service, projects, _ := vprotest.WorkingUnitServiceFixture(t)
 	projectPath := filepath.Join(projects.Root, "projects", "Sample.db")
 	before, err := os.ReadFile(projectPath)
@@ -55,6 +56,7 @@ func TestWorkingUnitExplicitEnvWithoutSUAndInitializationLifecycle(t *testing.T)
 }
 
 func TestWorkingUnitNoSUEditorInitializationAfterRestart(t *testing.T) {
+	t.Parallel()
 	service, projects, _ := vprotest.WorkingUnitServiceFixture(t)
 	if _, err := service.SetWorkingUnitMode("env"); err != nil {
 		t.Fatal(err)

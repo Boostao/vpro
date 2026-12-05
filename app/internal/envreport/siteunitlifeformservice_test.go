@@ -12,7 +12,8 @@ import (
 )
 
 func TestSummaryLifeformPreviewStrictTransportAndReadOnlyOverride(t *testing.T) {
-	service, state := vprotest.ReportServiceFixture(t, false)
+	t.Parallel()
+	service, state := envReportServiceFixture(t, false)
 	before := vprotest.DatabaseBytes(t, service.Projects.Sqlite.Attachments)
 	config, err := os.ReadFile(service.Projects.Preferences.Path)
 	if err != nil {
@@ -56,7 +57,8 @@ func TestSummaryLifeformPreviewStrictTransportAndReadOnlyOverride(t *testing.T) 
 }
 
 func TestSummaryLifeformPreviewRefusalsAndDetachedProjection(t *testing.T) {
-	service, state := vprotest.ReportServiceFixture(t, true)
+	t.Parallel()
+	service, state := envReportServiceFixture(t, true)
 	input, err := ReadSiteUnitQuickVegetationInput(service, context.Background(), state.ContextID, 1, vprocore.PublicationReadSnapshotHooks{})
 	if err != nil {
 		t.Fatal(err)

@@ -125,9 +125,11 @@ func subzoneMatrixMillionCellFixture(t *testing.T) subzoneMatrixReview {
 }
 
 func TestSubzoneMatrixWorkbookMillionCellsSpillAndCancellation(t *testing.T) {
+	t.Parallel()
 	source := subzoneMatrixMillionCellFixture(t)
 	for _, cancel := range []bool{false, true} {
 		t.Run(fmt.Sprintf("cancel-%t", cancel), func(t *testing.T) {
+			t.Parallel()
 			parent := t.TempDir()
 			ctx := &subzoneMatrixSpillContext{Context: context.Background(), parent: parent}
 			if cancel {
@@ -209,6 +211,7 @@ func subzoneMatrixWorkbookFixture(t *testing.T) subzoneMatrixReview {
 }
 
 func TestSubzoneMatrixWorkbookLiteralLayoutAndTypedProvenance(t *testing.T) {
+	t.Parallel()
 	source := subzoneMatrixWorkbookFixture(t)
 	before, err := json.Marshal(source)
 	if err != nil {
@@ -316,6 +319,7 @@ func TestSubzoneMatrixWorkbookLiteralLayoutAndTypedProvenance(t *testing.T) {
 }
 
 func TestSubzoneMatrixWorkbookRefusalsAndLiteralFormulaText(t *testing.T) {
+	t.Parallel()
 	base := subzoneMatrixWorkbookFixture(t)
 	for _, test := range []struct {
 		name   string
@@ -333,6 +337,7 @@ func TestSubzoneMatrixWorkbookRefusalsAndLiteralFormulaText(t *testing.T) {
 		}, "malformed Unicode"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
 			raw, err := json.Marshal(base)
 			if err != nil {
 				t.Fatal(err)
@@ -401,6 +406,7 @@ func TestSubzoneMatrixWorkbookRefusalsAndLiteralFormulaText(t *testing.T) {
 }
 
 func TestSubzoneMatrixWorkbookCancellationAndNoLabels(t *testing.T) {
+	t.Parallel()
 	source := subzoneMatrixWorkbookFixture(t)
 	//lint:ignore SA1012 intentional nil-context guard test
 	if result, err := prepareSubzoneMatrixWorkbook(nil, source); err == nil || !reflect.DeepEqual(result, subzoneMatrixWorkbook{}) {

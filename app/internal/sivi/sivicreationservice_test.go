@@ -10,6 +10,7 @@ import (
 )
 
 func TestSIVICreationServiceGuards(t *testing.T) {
+	t.Parallel()
 	if _, err := NewSIVICreationService(nil); err == nil {
 		t.Fatal("missing context ownership accepted")
 	}
@@ -33,6 +34,7 @@ func TestSIVICreationServiceGuards(t *testing.T) {
 }
 
 func TestSIVICreationServiceRawRequestsFailBeforeOwnership(t *testing.T) {
+	t.Parallel()
 	service, err := NewSIVICreationService(&vprocore.ContextService{})
 	if err != nil {
 		t.Fatal(err)

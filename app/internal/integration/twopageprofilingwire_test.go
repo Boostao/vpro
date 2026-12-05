@@ -15,6 +15,7 @@ import (
 )
 
 func TestTwoPageProfilingProductionWire(t *testing.T) {
+	t.Parallel()
 	service, state, db := twoPageProfilingFixture(t, true, false)
 	read := func(offset, limit int) *classification.TwoPageProfilingReview {
 		t.Helper()

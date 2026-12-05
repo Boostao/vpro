@@ -12,6 +12,7 @@ import (
 )
 
 func TestSIVIParentReviewFacadeOwnedReadonlyAndCancellation(t *testing.T) {
+	t.Parallel()
 	service, state := vprotest.ContextServiceFixture(t)
 	before := vprotest.DatabaseBytes(t, service.Projects.Sqlite.Attachments)
 	config, err := os.ReadFile(service.Projects.Preferences.Path)

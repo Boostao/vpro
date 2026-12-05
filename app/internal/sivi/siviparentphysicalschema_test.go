@@ -14,9 +14,11 @@ import (
 )
 
 func TestSIVIParentPhysicalSchemaPreflight(t *testing.T) {
+	t.Parallel()
 	for _, table := range []string{"Sample_Env", "Sample_Admin"} {
 		for _, column := range []string{"rowid", "_rowid_", "oid", "ExtraGenerated"} {
 			t.Run(table+"/"+column, func(t *testing.T) {
+				t.Parallel()
 				service, state := vprotest.ContextServiceFixture(t)
 				original, err := sourceform.ReadSIVIParent(service, context.Background(), state.ContextID, "108050")
 				if err != nil {

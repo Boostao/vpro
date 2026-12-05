@@ -236,9 +236,11 @@ func clearChildAudit(t *testing.T, db *sql.DB) {
 }
 
 func TestPlotChild_FieldAuditAndNullThresholds(t *testing.T) {
+	t.Parallel()
 	for _, kind := range []string{"Veg", "Humus", "Mineral", "Other"} {
 		for strength := 0; strength <= 3; strength++ {
 			t.Run(fmt.Sprintf("%s/strength%d", kind, strength), func(t *testing.T) {
+				t.Parallel()
 				s, db := vprotest.ChildFixture(t)
 				s.SetAuditStrength(strength)
 				record := childRecord(kind, "CHILD1", 0, true)
@@ -338,8 +340,10 @@ func TestPlotChild_FieldAuditAndNullThresholds(t *testing.T) {
 }
 
 func TestPlotChild_IdentityAllocationAndParents(t *testing.T) {
+	t.Parallel()
 	for _, kind := range []string{"Veg", "Humus", "Mineral", "Other"} {
 		t.Run(kind, func(t *testing.T) {
+			t.Parallel()
 			s, db := vprotest.ChildFixture(t)
 			s.SetAuditStrength(3)
 			// Preserve imported negative and extreme IDs; occupy allocator's
@@ -440,6 +444,7 @@ func TestPlotChild_IdentityAllocationAndParents(t *testing.T) {
 }
 
 func TestPlotChild_UnmappedVegFieldsPreserved(t *testing.T) {
+	t.Parallel()
 	s, db := vprotest.ChildFixture(t)
 	s.SetAuditStrength(3)
 	if _, err := db.Exec(`INSERT INTO Sample_Veg (PlotNumber,ID,Species,HeightA)
@@ -471,6 +476,7 @@ func TestPlotChild_UnmappedVegFieldsPreserved(t *testing.T) {
 }
 
 func TestPlotChild_VegDuplicateIdentity(t *testing.T) {
+	t.Parallel()
 	s, db := vprotest.ChildFixture(t)
 	s.SetAuditStrength(3)
 	if _, err := db.Exec(`INSERT INTO Sample_Veg (PlotNumber,ID,Species) VALUES
@@ -502,8 +508,10 @@ func TestPlotChild_VegDuplicateIdentity(t *testing.T) {
 }
 
 func TestPlotChild_NonfiniteNumbers(t *testing.T) {
+	t.Parallel()
 	for _, kind := range []string{"Veg", "Humus", "Mineral"} {
 		t.Run(kind, func(t *testing.T) {
+			t.Parallel()
 			s, db := vprotest.ChildFixture(t)
 			seed := childRecord(kind, "CHILD1", 0, true)
 			if err := saveChildRecord(s, seed); err != nil {
@@ -534,10 +542,12 @@ func TestPlotChild_NonfiniteNumbers(t *testing.T) {
 }
 
 func TestPlotChild_TriggerRollback(t *testing.T) {
+	t.Parallel()
 	for _, kind := range []string{"Veg", "Humus", "Mineral", "Other"} {
 		for _, operation := range []string{"create", "update", "delete"} {
 			for _, failing := range []string{"audit", "data"} {
 				t.Run(kind+"/"+operation+"/"+failing, func(t *testing.T) {
+					t.Parallel()
 					s, db := vprotest.ChildFixture(t)
 					s.SetAuditStrength(3)
 					record := childRecord(kind, "CHILD1", 0, true)

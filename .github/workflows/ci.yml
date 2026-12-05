@@ -288,6 +288,8 @@ jobs:
           git diff --exit-code -- frontend/bindings
       - name: Run race detector on concurrent services, auth, cloud gateway, WAL core, spatial, and live PostgreSQL RBAC/RLS
         working-directory: app
+        env:
+          TMPDIR: /dev/shm
         run: >-
           go test -race -timeout 15m
           .
@@ -447,6 +449,8 @@ jobs:
         run: go vet -tags vpro_headless ./cmd/vpro-snapshot/... ./cmd/vpro-web/... ./cmd/vpro-sync/...
       - name: Run race-detected tests for vpro-snapshot, vpro-web, vpro-sync, auth, and cloudgateway
         working-directory: app
+        env:
+          TMPDIR: /dev/shm
         run: >-
           go test -tags vpro_headless -race -timeout 15m
           ./cmd/vpro-snapshot/...

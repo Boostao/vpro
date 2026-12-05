@@ -20,7 +20,7 @@ import (
 
 func summaryWorkbookServiceFixture(t *testing.T, external bool) (*SiteUnitSummaryWorkbookService, vprocore.ProjectState) {
 	t.Helper()
-	contexts, state := vprotest.ReportServiceFixture(t, external)
+	contexts, state := envReportServiceFixture(t, external)
 	service, err := NewSiteUnitSummaryWorkbookService(contexts)
 	if err != nil {
 		t.Fatal(err)
@@ -34,6 +34,7 @@ func summaryWorkbookExportJSON(t *testing.T, method int, approval, destination s
 }
 
 func TestSiteUnitSummaryWorkbookServiceOwnedReviewPublishCollisionAndZeroWrites(t *testing.T) {
+	t.Parallel()
 	for _, external := range []bool{false, true} {
 		service, state := summaryWorkbookServiceFixture(t, external)
 		before := vprotest.DatabaseBytes(t, service.contexts.Projects.Sqlite.Attachments)
@@ -85,6 +86,7 @@ func TestSiteUnitSummaryWorkbookServiceOwnedReviewPublishCollisionAndZeroWrites(
 }
 
 func TestSiteUnitSummaryWorkbookServiceStrictRequestsAndRetainedScope(t *testing.T) {
+	t.Parallel()
 	unowned, err := NewSiteUnitSummaryWorkbookService(nil)
 	if err != nil {
 		t.Fatal(err)
@@ -147,6 +149,7 @@ func TestSiteUnitSummaryWorkbookServiceStrictRequestsAndRetainedScope(t *testing
 }
 
 func TestSiteUnitSummaryWorkbookServiceRawSourceScopeAndOwnerDrift(t *testing.T) {
+	t.Parallel()
 	for _, drift := range []string{"raw-table", "saved-scope"} {
 		service, state := summaryWorkbookServiceFixture(t, true)
 		review, err := service.GetReview(context.Background(), state.ContextID, `{"method":1}`)
@@ -191,8 +194,10 @@ func TestSiteUnitSummaryWorkbookServiceRawSourceScopeAndOwnerDrift(t *testing.T)
 }
 
 func TestSiteUnitSummaryWorkbookServiceCancellationCompletionAndIrreversibleReceipts(t *testing.T) {
+	t.Parallel()
 	for _, phase := range []string{"first-commit", "first-cleanup", "prelink-cleanup", "published-cleanup", "prelink-cancel", "published-cancel"} {
 		t.Run(phase, func(t *testing.T) {
+			t.Parallel()
 			service, state := summaryWorkbookServiceFixture(t, false)
 			review, err := service.GetReview(context.Background(), state.ContextID, `{"method":1}`)
 			if err != nil {

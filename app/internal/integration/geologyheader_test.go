@@ -14,8 +14,10 @@ import (
 )
 
 func TestGeologyPhysicalWriteRoutesAndIndependentRawValues(t *testing.T) {
+	t.Parallel()
 	for _, field := range vprocore.GeologyHeaderFields(vprocore.FS882Header{}) {
 		t.Run(field.Name, func(t *testing.T) {
+			t.Parallel()
 			s, _ := vprotest.HeaderFixture(t)
 			if err := os.WriteFile(filepath.Join(s.Projects.Root, "geology-codes.db"), []byte("unavailable"), 0600); err != nil {
 				t.Fatal(err)
@@ -53,6 +55,7 @@ func TestGeologyPhysicalWriteRoutesAndIndependentRawValues(t *testing.T) {
 }
 
 func TestGeologyPhysicalRejectsWritesAndRawJSONEveryOccurrence(t *testing.T) {
+	t.Parallel()
 	s, db := vprotest.HeaderFixture(t)
 	h := vprocore.FS882Header{PlotNumber: "GEO-invalid"}
 	if err := s.CreatePlot(h); err != nil {
@@ -113,8 +116,10 @@ func TestGeologyPhysicalRejectsWritesAndRawJSONEveryOccurrence(t *testing.T) {
 }
 
 func TestGeologyPhysicalHistoricalOmissionAndSchemaPending(t *testing.T) {
+	t.Parallel()
 	for _, field := range vprocore.GeologyHeaderFields(vprocore.FS882Header{}) {
 		t.Run(field.Name, func(t *testing.T) {
+			t.Parallel()
 			s, db := vprotest.HeaderFixture(t)
 			h := vprocore.FS882Header{PlotNumber: "GEO-history"}
 			if err := s.CreatePlot(h); err != nil {
@@ -184,6 +189,7 @@ func TestGeologyPhysicalHistoricalOmissionAndSchemaPending(t *testing.T) {
 }
 
 func TestGeologyPhysicalAtomicWriteAuditAndStrictIdentity(t *testing.T) {
+	t.Parallel()
 	for _, create := range []bool{false, true} {
 		for _, trigger := range []string{
 			`CREATE TRIGGER geo_reject BEFORE INSERT ON Sample_Env BEGIN SELECT RAISE(ABORT,'data rejected'); END`,

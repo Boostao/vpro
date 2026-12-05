@@ -13,6 +13,7 @@ import (
 )
 
 func TestProjectMetadataFieldPoliciesCoverEveryEditableSourceColumn(t *testing.T) {
+	t.Parallel()
 	service, state := vprotest.ProjectMetadataFixture(t)
 	review, err := service.ReviewProjectMetadata(t.Context(), state.ContextID, "META1")
 	if err != nil {
@@ -42,6 +43,7 @@ func TestProjectMetadataFieldPoliciesCoverEveryEditableSourceColumn(t *testing.T
 }
 
 func TestProjectMetadataPhysicalTextBoundsAndLiteralPreservation(t *testing.T) {
+	t.Parallel()
 	for column, field := range vprocore.ProjectMetadataFields {
 		if field.Kind != "text" {
 			continue
@@ -72,6 +74,7 @@ func TestProjectMetadataPhysicalTextBoundsAndLiteralPreservation(t *testing.T) {
 }
 
 func TestProjectMetadataIntegersOptionsAndNoImplicitTemplateConversion(t *testing.T) {
+	t.Parallel()
 	for column, field := range vprocore.ProjectMetadataFields {
 		if field.Kind != "integer" {
 			continue
@@ -113,6 +116,7 @@ func TestProjectMetadataIntegersOptionsAndNoImplicitTemplateConversion(t *testin
 }
 
 func TestProjectMetadataAssignmentsRejectUnavailableAndConflictingTaggedValues(t *testing.T) {
+	t.Parallel()
 	for _, column := range []string{"ID", "ProjectID", "AllSpecs", "TableOfLists", "DateLastEdited", "Unknown", "projecttitle"} {
 		if _, err := vprocore.ValidateProjectMetadataAssignment(column, vprotest.MetadataText("literal")); err == nil {
 			t.Fatal("unavailable/identity/stamp assignment accepted:", column)
@@ -136,6 +140,7 @@ func TestProjectMetadataAssignmentsRejectUnavailableAndConflictingTaggedValues(t
 }
 
 func TestProjectMetadataDraftsOmitUnchangedHistoricalValuesAndKeepTypedOriginals(t *testing.T) {
+	t.Parallel()
 	blob := "00ff"
 	columns := []vprocore.ProjectMetadataColumn{{Name: "CollectedSite"}, {Name: "ProjectTitle"}, {Name: "Notes"}, {Name: "StartDate"}}
 	original := vprocore.ProjectMetadataRow{RowID: "-200", Cells: []vprocore.ProjectMetadataCell{
@@ -164,6 +169,7 @@ func TestProjectMetadataDraftsOmitUnchangedHistoricalValuesAndKeepTypedOriginals
 }
 
 func TestProjectMetadataDraftsRejectMissingRepeatedAndUnavailableProperties(t *testing.T) {
+	t.Parallel()
 	columns := []vprocore.ProjectMetadataColumn{{Name: "Notes"}, {Name: "ID"}}
 	original := vprocore.ProjectMetadataRow{RowID: "-200", Cells: []vprocore.ProjectMetadataCell{vprotest.MetadataText("original"), vprotest.MetadataInteger("-200")}}
 	for _, changes := range [][]vprocore.ProjectMetadataChangeInternal{
@@ -185,6 +191,7 @@ func TestProjectMetadataDraftsRejectMissingRepeatedAndUnavailableProperties(t *t
 }
 
 func TestProjectMetadataReferencesPreserveSourceBindingsAndListPolicies(t *testing.T) {
+	t.Parallel()
 	references, strict := 0, 0
 	for column, field := range vprocore.ProjectMetadataFields {
 		if field.ReferenceList == "" {
@@ -213,6 +220,7 @@ func TestProjectMetadataReferencesPreserveSourceBindingsAndListPolicies(t *testi
 }
 
 func TestProjectMetadataPoliciesMatchSealedAccessTableDefinition(t *testing.T) {
+	t.Parallel()
 	source := resources.Path("testdata", "projectmetadata", "Sample_Metadata_CreateSQL.txt")
 	data, err := os.ReadFile(source)
 	if err != nil {

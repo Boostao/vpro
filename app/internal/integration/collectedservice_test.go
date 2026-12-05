@@ -11,6 +11,7 @@ import (
 )
 
 func TestCollectedSourceCyclesAndTransport(t *testing.T) {
+	t.Parallel()
 	text := func(value string) *string { return &value }
 	for _, initial := range []*string{nil, text("C"), text("V"), text("c"), text("v"), text("\uFF23"), text("\uFF43"), text("\uFF36"), text("\uFF56"), text(""), text("X"), text("historical")} {
 		for clicks := 1; clicks <= 3; clicks++ {
@@ -48,6 +49,7 @@ func TestCollectedSourceCyclesAndTransport(t *testing.T) {
 }
 
 func TestCollectedAtomicStaleRollbackOwnershipAndHistoricalOmission(t *testing.T) {
+	t.Parallel()
 	s, db := vprotest.ChildFixture(t)
 	malformed, historical, visual := string([]byte{0xff}), "historical", "V"
 	s.SetAuditStrength(3)

@@ -10,17 +10,18 @@ import (
 	"reflect"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/boostao/vpro/app/internal/sourceform"
-	"github.com/boostao/vpro/app/internal/sourceform/sftest"
 	"github.com/boostao/vpro/app/internal/sqlutil"
 	"github.com/boostao/vpro/app/internal/vprocore"
 	"github.com/boostao/vpro/app/internal/vprocore/vprotest"
 )
 
 func TestSIVISpeciesFrontendReferenceWireFixture(t *testing.T) {
+	t.Parallel()
 	data, err := sqlutil.ReadWireFixture(filepath.Join("frontend", "tests", "fixtures", "siviSpeciesReferenceFixture.json"))
 	if err != nil {
 		t.Fatal(err)
@@ -49,25 +50,115 @@ func TestSIVISpeciesFrontendReferenceWireFixture(t *testing.T) {
 	}
 }
 
-func siviSpeciesServiceFixture(t *testing.T, extended bool, strength int) (*sourceform.SIVISpeciesService, *vprocore.ContextService, vprocore.ProjectState, *sql.DB, sourceform.SIVISpeciesWrite) {
-	t.Helper()
-	contexts, state, db, _, _ := sftest.SiviWriteFixture(t, extended, strength)
-	vprotest.MutateContextFixture(t, contexts.Projects.Sqlite.Attachments["VLists"], `DELETE FROM USysAllSpecs;
+type siviSpeciesCachedTemplates struct {
+	sampleInt []byte
+	sampleExt []byte
+	extSU     []byte
+	vlists    []byte
+	vuser     []byte
+}
+
+var siviSpeciesTemplatesOnce = sync.OnceValues(func() (*siviSpeciesCachedTemplates, error) {
+	tmpDir, err := os.MkdirTemp("", "vpro-sivi-species-tpl-*")
+	if err != nil {
+		return nil, err
+	}
+	defer os.RemoveAll(tmpDir)
+
+	family, err := vprotest.BaseFamilyBytes()
+	if err != nil {
+		return nil, err
+	}
+	baseInt, _, err := vprotest.ReportSUSampleBytes(false)
+	if err != nil {
+		return nil, err
+	}
+	baseExt, extSU, err := vprotest.ReportSUSampleBytes(true)
+	if err != nil {
+		return nil, err
+	}
+	const vegSQL = `
+		DELETE FROM Sample_Veg
+		WHERE PlotNumber NOT IN ('108050', '108050x', '00337')
+		  AND ID NOT IN (SELECT COALESCE(MAX(ID), 0) FROM Sample_Veg);
+		INSERT INTO Sample_Veg(PlotNumber,Species,ID,Cover1,HeightA,HeightB,Cover6,Height6)
+		VALUES ('108050','RAW',10000001,0,2,'before',0,-3);
+		UPDATE Sample_Veg SET rowid=9223372036854775807 WHERE ID=10000001;
+		INSERT INTO Sample_Veg(rowid,PlotNumber,Species,ID,Cover6,Collected)
+		VALUES (-9223372036854775808,'108050','RAW',10000002,0,'C');
+		INSERT INTO Sample_Veg(rowid,PlotNumber,Species,ID,Cover7,Collected)
+		VALUES (-9223372036854775807,'108050','RAW',10000003,0,'V');
+	`
+	sampleInt, err := vprotest.ExecTempSQLiteScript(tmpDir, "spp_sample_int.db", baseInt, nil, vegSQL, false)
+	if err != nil {
+		return nil, err
+	}
+	sampleExt, err := vprotest.ExecTempSQLiteScript(tmpDir, "spp_sample_ext.db", baseExt, nil, vegSQL, false)
+	if err != nil {
+		return nil, err
+	}
+	vlists, err := vprotest.ExecTempSQLiteScript(tmpDir, "spp_vlists.db", family["VLists"], nil, `
+		DELETE FROM USysAllSpecs;
 		INSERT INTO USysAllSpecs(Code,ScientificName,Lifeform,EnglishName,Codetype,OldCode) VALUES
 		('A',NULL,3,'','U',NULL),('A','duplicate',3,NULL,'U',NULL),
 		('C',NULL,12,NULL,'x',NULL),('D',NULL,9,NULL,'u',NULL),
 		('new_a',NULL,99,NULL,'S','olddup'),('NEW_B','',3,NULL,'U','olddup'),
-		('é😀😀😀',NULL,1,NULL,'X',NULL),('éé😀😀😀',NULL,1,NULL,'X',NULL)`)
-	vprotest.MutateContextFixture(t, contexts.Projects.Sqlite.Attachments["VUser"], `DELETE FROM USysUserSpp;
+		('é😀😀😀',NULL,1,NULL,'X',NULL),('éé😀😀😀',NULL,1,NULL,'X',NULL);
+		DELETE FROM USysSppAttributes WHERE rowid NOT IN (SELECT rowid FROM USysSppAttributes ORDER BY rowid LIMIT 8);
+		DELETE FROM USysSiteSeriesNames WHERE rowid NOT IN (SELECT rowid FROM USysSiteSeriesNames ORDER BY rowid LIMIT 8);
+		DELETE FROM MasterSiteUnitList WHERE rowid NOT IN (SELECT rowid FROM MasterSiteUnitList ORDER BY rowid LIMIT 8);
+	`, true)
+	if err != nil {
+		return nil, err
+	}
+	vuser, err := vprotest.ExecTempSQLiteScript(tmpDir, "spp_vuser.db", family["VUser"], nil, `
+		DELETE FROM USysUserSpp;
 		INSERT INTO USysUserSpp(Code,ScientificName,LifeForm,EnglishName,Codetype) VALUES
-		('Personal',NULL,99,'','S'),('olddup',NULL,1,NULL,'U')`)
-	if _, err := db.Exec(`UPDATE Sample_Veg SET rowid=9223372036854775807 WHERE ID=10000001;
-		INSERT INTO Sample_Veg(rowid,PlotNumber,Species,ID,Cover6,Collected)
-		VALUES (-9223372036854775808,'108050','RAW',10000002,0,'C');
-		INSERT INTO Sample_Veg(rowid,PlotNumber,Species,ID,Cover7,Collected)
-		VALUES (-9223372036854775807,'108050','RAW',10000003,0,'V')`); err != nil {
+		('Personal',NULL,99,'','S'),('olddup',NULL,1,NULL,'U');
+	`, true)
+	if err != nil {
+		return nil, err
+	}
+	return &siviSpeciesCachedTemplates{
+		sampleInt: sampleInt,
+		sampleExt: sampleExt,
+		extSU:     extSU,
+		vlists:    vlists,
+		vuser:     vuser,
+	}, nil
+})
+
+func siviSpeciesServiceFixture(t *testing.T, extended bool, strength int) (*sourceform.SIVISpeciesService, *vprocore.ContextService, vprocore.ProjectState, *sql.DB, sourceform.SIVISpeciesWrite) {
+	t.Helper()
+	tpl, err := siviSpeciesTemplatesOnce()
+	if err != nil {
 		t.Fatal(err)
 	}
+	sampleBytes := tpl.sampleInt
+	var extSU []byte
+	if extended {
+		sampleBytes = tpl.sampleExt
+		extSU = tpl.extSU
+	}
+	contexts, state := vprotest.StageContextServiceFixture(t, vprotest.StagedFixtureOptions{
+		SampleBytes:     sampleBytes,
+		SUName:          "Report",
+		ExternalSUBytes: extSU,
+		FamilyOverrides: map[string][]byte{
+			"VLists": tpl.vlists,
+			"VUser":  tpl.vuser,
+		},
+		AuditStrength: &strength,
+	})
+	db, err := sqlutil.OpenSQLiteMode(contexts.Projects.Sqlite.Attachments["project"], "rw")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := db.Close(); err != nil {
+			t.Error(err)
+		}
+	})
 	service, err := sourceform.NewSIVISpeciesService(contexts)
 	if err != nil {
 		t.Fatal(err)
@@ -104,6 +195,7 @@ func siviSpeciesRequestJSON(t *testing.T, request sourceform.SIVISpeciesWrite) s
 }
 
 func TestSIVISpeciesServiceNilCancellationAndReferences(t *testing.T) {
+	t.Parallel()
 	service, contexts, state, _, request := siviSpeciesServiceFixture(t, false, 3)
 	valid := siviSpeciesRequestJSON(t, request)
 	before := vprotest.DatabaseBytes(t, contexts.Projects.Sqlite.Attachments)
@@ -142,10 +234,12 @@ func TestSIVISpeciesServiceNilCancellationAndReferences(t *testing.T) {
 }
 
 func TestSIVISpeciesServiceAtomicWritesStrengthsRestorationAliasesAndReplay(t *testing.T) {
+	t.Parallel()
 	for _, extended := range []bool{false, true} {
 		for strength := 0; strength <= 3; strength++ {
 			for _, action := range []vprocore.AuditRestoreAction{vprocore.AuditRestoreRetain, vprocore.AuditRestorePrune} {
 				t.Run(strconv.FormatBool(extended)+"/"+strconv.Itoa(strength)+"/"+string(action), func(t *testing.T) {
+					t.Parallel()
 					service, contexts, state, db, request := siviSpeciesServiceFixture(t, extended, strength)
 					unrelated := vprotest.DatabaseBytes(t, contexts.Projects.Sqlite.Attachments)
 					for role, path := range contexts.Projects.Sqlite.Attachments {
@@ -206,6 +300,7 @@ func TestSIVISpeciesServiceAtomicWritesStrengthsRestorationAliasesAndReplay(t *t
 }
 
 func TestSIVISpeciesServicePreservesCallerFormDecisionsAndNoop(t *testing.T) {
+	t.Parallel()
 	service, contexts, state, db, request := siviSpeciesServiceFixture(t, false, 3)
 	// The controlled A row also belongs to C. Its caller form, not the first
 	// projection containing its rowid, determines the permitted species list.
@@ -271,6 +366,7 @@ func TestSIVISpeciesServicePreservesCallerFormDecisionsAndNoop(t *testing.T) {
 }
 
 func TestSIVISpeciesServiceRejectsSourceCASReferencesAndMalformedBatches(t *testing.T) {
+	t.Parallel()
 	service, contexts, state, db, request := siviSpeciesServiceFixture(t, false, 3)
 	valid := siviSpeciesRequestJSON(t, request)
 	before := vprotest.DatabaseBytes(t, contexts.Projects.Sqlite.Attachments)
@@ -349,6 +445,7 @@ func TestSIVISpeciesServiceRejectsSourceCASReferencesAndMalformedBatches(t *test
 }
 
 func TestSIVISpeciesServiceRollbackHistoryCollisionRetryAndReadOwnership(t *testing.T) {
+	t.Parallel()
 	service, contexts, state, db, request := siviSpeciesServiceFixture(t, false, 3)
 	valid := siviSpeciesRequestJSON(t, request)
 	for _, trigger := range []struct{ setup, cleanup string }{
@@ -399,6 +496,7 @@ func TestSIVISpeciesServiceRollbackHistoryCollisionRetryAndReadOwnership(t *test
 }
 
 func TestSIVISpeciesServiceOwnedWaitCancellationAndReadonlyUserAlias(t *testing.T) {
+	t.Parallel()
 	service, contexts, state, _, request := siviSpeciesServiceFixture(t, false, 3)
 	owner := contexts.Projects.Sqlite
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)

@@ -31,6 +31,7 @@ func environmentWorkbookFixture(t *testing.T) reportcore.EnvironmentReport {
 }
 
 func TestLongEnvironmentWorkbookTransposedLiteralCellsAndLosslessSource(t *testing.T) {
+	t.Parallel()
 	report := environmentWorkbookFixture(t)
 	report.Units[0].Plots[0].Values[1] = vprotest.MetadataText("=1+1")
 	report.Units[0].Plots[0].Values[2] = vprotest.MetadataText("  exact\r\ntext 😀  ")
@@ -129,6 +130,7 @@ func TestLongEnvironmentWorkbookTransposedLiteralCellsAndLosslessSource(t *testi
 }
 
 func TestLongEnvironmentWorkbookSourceSheetNamesAndExplicitRefusals(t *testing.T) {
+	t.Parallel()
 	for _, candidate := range []struct {
 		code string
 		want string
@@ -175,6 +177,7 @@ func TestLongEnvironmentWorkbookSourceSheetNamesAndExplicitRefusals(t *testing.T
 }
 
 func TestLongEnvironmentWorkbookPrintSettingsOrderingAndDuplicateNullNames(t *testing.T) {
+	t.Parallel()
 	report := environmentWorkbookFixture(t)
 	report.Units[0].Code, report.Units[1].Code = "z:unit", "A:unit"
 	report.Units[0].LongName, report.Units[0].NameStatus = nil, "missing"
@@ -220,6 +223,7 @@ func TestLongEnvironmentWorkbookPrintSettingsOrderingAndDuplicateNullNames(t *te
 }
 
 func TestLongEnvironmentWorkbookCancelledRequestHasNoBytes(t *testing.T) {
+	t.Parallel()
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	for _, request := range []context.Context{nil, ctx} {

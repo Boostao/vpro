@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/boostao/vpro/app/internal/classification"
@@ -15,23 +16,84 @@ import (
 	"github.com/boostao/vpro/app/internal/sourceform"
 	"github.com/boostao/vpro/app/internal/sourceform/sftest"
 	"github.com/boostao/vpro/app/internal/spatial"
+	"github.com/boostao/vpro/app/internal/sqlutil"
 	"github.com/boostao/vpro/app/internal/twopage"
 	"github.com/boostao/vpro/app/internal/vprocore"
 	"github.com/boostao/vpro/app/internal/vprocore/vprotest"
 )
 
-func twoPageEnvironmentTableFixture(t *testing.T, external bool) (*datasheet.TwoPageEnvironmentTableService, vprocore.ProjectState, *sql.DB) {
-	t.Helper()
-	contexts, state, db := vprotest.TwoPageSoilReadFixture(t, external, "TEXT")
-	preferences, err := vprocore.OpenDesktopConfig(t.TempDir(), t.TempDir())
+type integrationCachedTemplates struct {
+	extReportSU   []byte
+	compactVLists []byte
+	envSampleInt  []byte
+	envSampleExt  []byte
+	geSampleInt   []byte
+	geSampleExt   []byte
+	geExtSU       []byte
+	profSampleInt []byte
+	profSampleExt []byte
+	metaSampleInt []byte
+	metaSampleExt []byte
+	refDBFiles    map[string][]byte
+}
+
+var integrationTemplatesOnce = sync.OnceValues(buildIntegrationCachedTemplates)
+
+func buildIntegrationCachedTemplates() (*integrationCachedTemplates, error) {
+	tmpDir, err := os.MkdirTemp("", "vpro-integration-templates-*")
 	if err != nil {
-		t.Fatal(err)
+		return nil, err
 	}
-	contexts.Projects.Preferences = preferences
-	definitions := func(table string, extras ...string) string {
-		columns, err := vprocore.ReadSQLiteStorageColumns(context.Background(), db, "main", table)
+	defer os.RemoveAll(tmpDir)
+
+	family, err := vprotest.BaseFamilyBytes()
+	if err != nil {
+		return nil, err
+	}
+	baseInt, _, err := vprotest.ReportSUSampleBytes(false)
+	if err != nil {
+		return nil, err
+	}
+	baseExt, extSU, err := vprotest.ReportSUSampleBytes(true)
+	if err != nil {
+		return nil, err
+	}
+
+	compactVLists, err := vprotest.ExecTempSQLiteScript(tmpDir, "int_compact_vlists.db", family["VLists"], nil, `
+		DELETE FROM USysAllSpecs WHERE rowid NOT IN (SELECT rowid FROM USysAllSpecs ORDER BY rowid LIMIT 16);
+		DELETE FROM USysSppAttributes WHERE rowid NOT IN (SELECT rowid FROM USysSppAttributes ORDER BY rowid LIMIT 8);
+		DELETE FROM USysSiteSeriesNames WHERE rowid NOT IN (SELECT rowid FROM USysSiteSeriesNames ORDER BY rowid LIMIT 8);
+		DELETE FROM MasterSiteUnitList WHERE rowid NOT IN (SELECT rowid FROM MasterSiteUnitList ORDER BY rowid LIMIT 16);
+	`, true)
+	if err != nil {
+		return nil, err
+	}
+
+	const soilTextSQL = `
+		DROP TABLE IF EXISTS "Sample_Humus";
+		CREATE TABLE "Sample_Humus" (ID, PlotNumber TEXT, UpperDepth, Horizon, Comment, Unmapped);
+		DROP TABLE IF EXISTS "Sample_Mineral";
+		CREATE TABLE "Sample_Mineral" (ID, PlotNumber TEXT, UpperDepth, Horizon, Comment, Unmapped);
+	`
+	soilInt, err := vprotest.ExecTempSQLiteScript(tmpDir, "int_soil_int.db", baseInt, nil, soilTextSQL, false)
+	if err != nil {
+		return nil, err
+	}
+	soilExt, err := vprotest.ExecTempSQLiteScript(tmpDir, "int_soil_ext.db", baseExt, nil, soilTextSQL, false)
+	if err != nil {
+		return nil, err
+	}
+
+	// Build twoPageEnvironmentTableFixture SQL dynamically from Sample_Env / Sample_Admin schemas.
+	schemaProbePath := filepath.Join(tmpDir, "int_soil_int.db")
+	probeDB, err := sqlutil.OpenSQLiteMode(schemaProbePath, "ro")
+	if err != nil {
+		return nil, err
+	}
+	buildColumnDefs := func(table string, extras ...string) (string, error) {
+		columns, err := vprocore.ReadSQLiteStorageColumns(context.Background(), probeDB, "main", table)
 		if err != nil {
-			t.Fatal(err)
+			return "", err
 		}
 		var fields []string
 		seen := map[string]bool{}
@@ -44,13 +106,27 @@ func twoPageEnvironmentTableFixture(t *testing.T, external bool) (*datasheet.Two
 				fields = append(fields, vprocore.QuoteHeaderIdentifier(name))
 			}
 		}
-		return strings.Join(fields, ",")
+		return strings.Join(fields, ","), nil
 	}
-	envDefinition := definitions("Sample_Env", "Unmapped")
-	adminDefinition := definitions("Sample_Admin", "Flag", "ID", "Unmapped")
-	if _, err := db.Exec(`DROP TABLE Sample_Env; DROP TABLE Sample_Admin;
-		CREATE TABLE Sample_Env(` + envDefinition + `);
-		CREATE TABLE Sample_Admin(` + adminDefinition + `);
+	envDef, err := buildColumnDefs("Sample_Env", "Unmapped")
+	if err != nil {
+		_ = probeDB.Close()
+		return nil, err
+	}
+	adminDef, err := buildColumnDefs("Sample_Admin", "Flag", "ID", "Unmapped")
+	if err != nil {
+		_ = probeDB.Close()
+		return nil, err
+	}
+	metaDef, err := buildColumnDefs("Sample_Metadata")
+	_ = probeDB.Close()
+	if err != nil {
+		return nil, err
+	}
+
+	envTableSQL := `DROP TABLE Sample_Env; DROP TABLE Sample_Admin;
+		CREATE TABLE Sample_Env(` + envDef + `);
+		CREATE TABLE Sample_Admin(` + adminDef + `);
 		INSERT INTO Sample_Env(rowid,PlotNumber,RootingDepth,SeepageDepth,FieldNumber,Unmapped) VALUES
 		(-1,'108050',0,NULL,NULL,X'FF00'),
 		(2,'A',10,2,'same',NULL),(3,'a',10,2,'same',NULL),(4,'A',NULL,NULL,'same',NULL),
@@ -60,9 +136,169 @@ func twoPageEnvironmentTableFixture(t *testing.T, external bool) (*datasheet.Two
 		(-2,'108050',NULL,-1,NULL,X'FF00'),
 		(2,'A',NULL,0,7,NULL),(3,'a',NULL,0,7,NULL),(4,'A',NULL,0,7,NULL),
 		(5,'B',NULL,0,NULL,NULL),(6,'007','',0,'01',NULL),(7,'7',NULL,0,0,NULL),
-		(8,'unmatched',NULL,0,NULL,NULL),(9,NULL,NULL,0,NULL,NULL)`); err != nil {
+		(8,'unmatched',NULL,0,NULL,NULL),(9,NULL,NULL,0,NULL,NULL);`
+
+	envSampleInt, err := vprotest.ExecTempSQLiteScript(tmpDir, "int_env_int.db", soilInt, nil, envTableSQL, false)
+	if err != nil {
+		return nil, err
+	}
+	envSampleExt, err := vprotest.ExecTempSQLiteScript(tmpDir, "int_env_ext.db", soilExt, nil, envTableSQL, false)
+	if err != nil {
+		return nil, err
+	}
+
+	const geSampleSQL = `
+		UPDATE Sample_Env SET Longitude=123.25,Latitude=53.5,
+		PlotRepresenting='<b>Historical & café</b>' WHERE PlotNumber='108050';
+		UPDATE Sample_Env SET PlotRepresenting=CAST(X'FF' AS TEXT) WHERE PlotNumber<>'108050';
+	`
+	geSampleInt, err := vprotest.ExecTempSQLiteScript(tmpDir, "int_ge_int.db", soilInt, nil, geSampleSQL+`INSERT INTO Report_SU VALUES('108050','duplicate membership');`, false)
+	if err != nil {
+		return nil, err
+	}
+	geSampleExt, err := vprotest.ExecTempSQLiteScript(tmpDir, "int_ge_ext.db", soilExt, nil, geSampleSQL, false)
+	if err != nil {
+		return nil, err
+	}
+	geExtSU, err := vprotest.ExecTempSQLiteScript(tmpDir, "int_ge_ext_su.db", extSU, nil, `INSERT INTO Report_SU VALUES('108050','duplicate membership');`, false)
+	if err != nil {
+		return nil, err
+	}
+
+	profSQL := `DROP TABLE Sample_Profile;
+		CREATE TABLE Sample_Profile("Order","Table","Field","Operator","Layer","Species","Criteria","Operation","PlotCount","Extra");
+		INSERT INTO Sample_Profile(rowid,"Order","Table","Field","Operator","Layer","Species","Criteria","Operation","PlotCount","Extra") VALUES
+		(-7,NULL,'Env',NULL,'=','',NULL,'historical','And',NULL,X'FF00'),
+		(2,10,'Veg','Species','=','1','AB','','Or',-1,1.25),
+		(3,10,NULL,NULL,NULL,NULL,NULL,NULL,NULL,'historical count',NULL),
+		(4,'not integer',X'4142',NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL);
+		UPDATE Sample_Profile SET Criteria='` + strings.Repeat("x", 256) + `' WHERE rowid=-7;
+		CREATE TEMP TABLE OriginalDescriptions AS SELECT table_name,description FROM _table_metadata;
+		DROP TABLE _table_metadata;
+		CREATE TABLE _table_metadata(table_name,description,Extra);
+		INSERT INTO _table_metadata(rowid,table_name,description,Extra) VALUES
+		(-1,'Sample_Profile',NULL,X'FF00'),(2,'Sample_Profile','',NULL),
+		(3,'Sample_Profile','source description',-1),(4,'sample_profile','not literal',NULL),
+		(5,NULL,'no identity',NULL),(6,'Sample_Profile ','not literal',NULL);
+		INSERT INTO _table_metadata(table_name,description)
+		SELECT table_name,description FROM OriginalDescriptions WHERE table_name<>'Sample_Profile';
+		DROP TABLE OriginalDescriptions;`
+	profSampleInt, err := vprotest.ExecTempSQLiteScript(tmpDir, "int_prof_int.db", envSampleInt, nil, profSQL, false)
+	if err != nil {
+		return nil, err
+	}
+	profSampleExt, err := vprotest.ExecTempSQLiteScript(tmpDir, "int_prof_ext.db", envSampleExt, nil, profSQL, false)
+	if err != nil {
+		return nil, err
+	}
+
+	metaSQL := `DROP TABLE Sample_Metadata;
+		CREATE TABLE Sample_Metadata(` + metaDef + `);
+		CREATE UNIQUE INDEX MetadataApplicationID ON Sample_Metadata(ID);
+		UPDATE Sample_Env SET ProjectID='Alpha' WHERE PlotNumber='108050';
+		DELETE FROM Sample_Metadata;
+		ALTER TABLE Sample_Metadata ADD COLUMN Unmapped;
+		INSERT INTO Sample_Metadata(rowid,ProjectID,ID,ProjectTitle,Notes,CollectedSite,Unmapped) VALUES
+		(-7,'Alpha',NULL,NULL,'',-1,X'FF00'),
+		(2,'Alpha',-2147483648,'duplicate',NULL,3,NULL),
+		(3,'alpha','historical invalid ID','lowercase',NULL,NULL,NULL),
+		(4,'007',7,'leading zero',NULL,NULL,NULL),
+		(5,'7',8,'numeric looking',NULL,NULL,NULL),
+		(6,'',9,'empty',NULL,NULL,NULL),
+		(7,NULL,10,'null',NULL,NULL,NULL),
+		(8,'spaced',11,'no terminal space',NULL,NULL,NULL),
+		(9,'spaced ',12,'terminal space',NULL,NULL,NULL);`
+	metaSampleInt, err := vprotest.ExecTempSQLiteScript(tmpDir, "int_meta_int.db", envSampleInt, nil, metaSQL, false)
+	if err != nil {
+		return nil, err
+	}
+	metaSampleExt, err := vprotest.ExecTempSQLiteScript(tmpDir, "int_meta_ext.db", envSampleExt, nil, metaSQL, false)
+	if err != nil {
+		return nil, err
+	}
+
+	refSeedDir := filepath.Join(tmpDir, "ref-seed")
+	if err := os.MkdirAll(refSeedDir, 0700); err != nil {
+		return nil, err
+	}
+	for _, openFn := range []func(string) (interface{ Close() error }, error){
+		func(d string) (interface{ Close() error }, error) { return references.NewRegionCodeService(d) },
+		func(d string) (interface{ Close() error }, error) { return references.NewQualityService(d) },
+		func(d string) (interface{ Close() error }, error) { return references.NewSoilCodeService(d) },
+		func(d string) (interface{ Close() error }, error) { return references.NewBECService(d) },
+		func(d string) (interface{ Close() error }, error) { return references.NewGeologyCodeService(d) },
+	} {
+		svc, err := openFn(refSeedDir)
+		if err != nil {
+			return nil, err
+		}
+		_ = svc.Close()
+	}
+	refDBFiles := map[string][]byte{}
+	entries, err := os.ReadDir(refSeedDir)
+	if err != nil {
+		return nil, err
+	}
+	for _, entry := range entries {
+		if entry.IsDir() {
+			continue
+		}
+		raw, err := os.ReadFile(filepath.Join(refSeedDir, entry.Name()))
+		if err != nil {
+			return nil, err
+		}
+		refDBFiles[entry.Name()] = raw
+	}
+
+	return &integrationCachedTemplates{
+		extReportSU:   extSU,
+		compactVLists: compactVLists,
+		envSampleInt:  envSampleInt,
+		envSampleExt:  envSampleExt,
+		geSampleInt:   geSampleInt,
+		geSampleExt:   geSampleExt,
+		geExtSU:       geExtSU,
+		profSampleInt: profSampleInt,
+		profSampleExt: profSampleExt,
+		metaSampleInt: metaSampleInt,
+		metaSampleExt: metaSampleExt,
+		refDBFiles:    refDBFiles,
+	}, nil
+}
+
+func openWritableProjectDB(t *testing.T, contexts *vprocore.ContextService) *sql.DB {
+	t.Helper()
+	db, err := sqlutil.OpenSQLiteMode(contexts.Projects.Sqlite.Attachments["project"], "rw")
+	if err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(func() {
+		if err := db.Close(); err != nil {
+			t.Error(err)
+		}
+	})
+	return db
+}
+
+func twoPageEnvironmentTableFixture(t *testing.T, external bool) (*datasheet.TwoPageEnvironmentTableService, vprocore.ProjectState, *sql.DB) {
+	t.Helper()
+	tpl, err := integrationTemplatesOnce()
+	if err != nil {
+		t.Fatal(err)
+	}
+	sampleBytes := tpl.envSampleInt
+	var extSU []byte
+	if external {
+		sampleBytes = tpl.envSampleExt
+		extSU = tpl.extReportSU
+	}
+	contexts, state := vprotest.StageContextServiceFixture(t, vprotest.StagedFixtureOptions{
+		SampleBytes:     sampleBytes,
+		SUName:          "Report",
+		ExternalSUBytes: extSU,
+		FamilyOverrides: map[string][]byte{"VLists": tpl.compactVLists},
+	})
+	db := openWritableProjectDB(t, contexts)
 	service, err := datasheet.NewTwoPageEnvironmentTableService(contexts)
 	if err != nil {
 		t.Fatal(err)
@@ -72,13 +308,23 @@ func twoPageEnvironmentTableFixture(t *testing.T, external bool) (*datasheet.Two
 
 func twoPageGoogleEarthFixture(t *testing.T, external bool) (*spatial.TwoPageGoogleEarthService, vprocore.ProjectState, *sql.DB) {
 	t.Helper()
-	contexts, state, db := vprotest.TwoPageSoilReadFixture(t, external, "TEXT")
-	if _, err := db.Exec(`UPDATE Sample_Env SET Longitude=123.25,Latitude=53.5,
-		PlotRepresenting='<b>Historical & café</b>' WHERE PlotNumber='108050';
-		UPDATE Sample_Env SET PlotRepresenting=CAST(X'FF' AS TEXT) WHERE PlotNumber<>'108050'`); err != nil {
+	tpl, err := integrationTemplatesOnce()
+	if err != nil {
 		t.Fatal(err)
 	}
-	vprotest.MutateContextFixture(t, state.SUPath, `INSERT INTO Report_SU VALUES('108050','duplicate membership')`)
+	sampleBytes := tpl.geSampleInt
+	var extSU []byte
+	if external {
+		sampleBytes = tpl.geSampleExt
+		extSU = tpl.geExtSU
+	}
+	contexts, state := vprotest.StageContextServiceFixture(t, vprotest.StagedFixtureOptions{
+		SampleBytes:     sampleBytes,
+		SUName:          "Report",
+		ExternalSUBytes: extSU,
+		FamilyOverrides: map[string][]byte{"VLists": tpl.compactVLists},
+	})
+	db := openWritableProjectDB(t, contexts)
 	service, err := spatial.NewTwoPageGoogleEarthService(contexts)
 	if err != nil {
 		t.Fatal(err)
@@ -176,23 +422,33 @@ func twoPageEntryProviderSUFixture(t *testing.T, form string, external bool) (*t
 
 func twoPageEntryCatalogueProviderFixture(t *testing.T, form string) *twopage.TwoPageEntryReferenceProvider {
 	t.Helper()
-	region, err := references.NewRegionCodeService(t.TempDir())
+	tpl, err := integrationTemplatesOnce()
 	if err != nil {
 		t.Fatal(err)
 	}
-	quality, err := references.NewQualityService(t.TempDir())
+	dir := t.TempDir()
+	for name, raw := range tpl.refDBFiles {
+		if err := os.WriteFile(filepath.Join(dir, name), raw, 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	region, err := references.NewRegionCodeService(dir)
 	if err != nil {
 		t.Fatal(err)
 	}
-	soil, err := references.NewSoilCodeService(t.TempDir())
+	quality, err := references.NewQualityService(dir)
 	if err != nil {
 		t.Fatal(err)
 	}
-	bec, err := references.NewBECService(t.TempDir())
+	soil, err := references.NewSoilCodeService(dir)
 	if err != nil {
 		t.Fatal(err)
 	}
-	geology, err := references.NewGeologyCodeService(t.TempDir())
+	bec, err := references.NewBECService(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	geology, err := references.NewGeologyCodeService(dir)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -243,45 +499,35 @@ func twoPageWriteFixture(t *testing.T, form string, external bool) (*vprocore.Co
 
 func twoPageProfilingFixture(t *testing.T, externalSU, externalProfile bool) (*classification.TwoPageProfilingService, vprocore.ProjectState, *sql.DB) {
 	t.Helper()
-	environment, state, db := twoPageEnvironmentTableFixture(t, externalSU)
-	if _, err := db.Exec(`DROP TABLE Sample_Profile;
-		CREATE TABLE Sample_Profile("Order","Table","Field","Operator","Layer","Species","Criteria","Operation","PlotCount","Extra");
-		INSERT INTO Sample_Profile(rowid,"Order","Table","Field","Operator","Layer","Species","Criteria","Operation","PlotCount","Extra") VALUES
-		(-7,NULL,'Env',NULL,'=','',NULL,'historical','And',NULL,X'FF00'),
-		(2,10,'Veg','Species','=','1','AB','','Or',-1,1.25),
-		(3,10,NULL,NULL,NULL,NULL,NULL,NULL,NULL,'historical count',NULL),
-		(4,'not integer',X'4142',NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL);
-		CREATE TEMP TABLE OriginalDescriptions AS SELECT table_name,description FROM _table_metadata;
-		DROP TABLE _table_metadata;
-		CREATE TABLE _table_metadata(table_name,description,Extra);
-		INSERT INTO _table_metadata(rowid,table_name,description,Extra) VALUES
-		(-1,'Sample_Profile',NULL,X'FF00'),(2,'Sample_Profile','',NULL),
-		(3,'Sample_Profile','source description',-1),(4,'sample_profile','not literal',NULL),
-		(5,NULL,'no identity',NULL),(6,'Sample_Profile ','not literal',NULL);
-		INSERT INTO _table_metadata(table_name,description)
-		SELECT table_name,description FROM OriginalDescriptions WHERE table_name<>'Sample_Profile';
-		DROP TABLE OriginalDescriptions`); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := db.Exec(`UPDATE Sample_Profile SET Criteria=? WHERE rowid=-7`, strings.Repeat("x", 256)); err != nil {
-		t.Fatal(err)
-	}
-	path := state.ProjectPath
-	if externalProfile {
-		path = filepath.Join(t.TempDir(), "profile O'Brien # é.db")
-		data, err := os.ReadFile(state.ProjectPath)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(path, data, 0600); err != nil {
-			t.Fatal(err)
-		}
-	}
-	next, err := environment.Contexts.SelectPlotProfile(state.ContextID, vprocore.PlotProfileSource{Name: "Sample", Path: path})
+	tpl, err := integrationTemplatesOnce()
 	if err != nil {
 		t.Fatal(err)
 	}
-	service, err := classification.NewTwoPageProfilingService(environment.Contexts)
+	sampleBytes := tpl.profSampleInt
+	var extSU []byte
+	if externalSU {
+		sampleBytes = tpl.profSampleExt
+		extSU = tpl.extReportSU
+	}
+	contexts, state := vprotest.StageContextServiceFixture(t, vprotest.StagedFixtureOptions{
+		SampleBytes:     sampleBytes,
+		SUName:          "Report",
+		ExternalSUBytes: extSU,
+		FamilyOverrides: map[string][]byte{"VLists": tpl.compactVLists},
+	})
+	db := openWritableProjectDB(t, contexts)
+	path := state.ProjectPath
+	if externalProfile {
+		path = filepath.Join(t.TempDir(), "profile O'Brien # é.db")
+		if err := os.WriteFile(path, sampleBytes, 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	next, err := contexts.SelectPlotProfile(state.ContextID, vprocore.PlotProfileSource{Name: "Sample", Path: path})
+	if err != nil {
+		t.Fatal(err)
+	}
+	service, err := classification.NewTwoPageProfilingService(contexts)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -290,36 +536,23 @@ func twoPageProfilingFixture(t *testing.T, externalSU, externalProfile bool) (*c
 
 func twoPageProjectMetadataFixture(t *testing.T, external bool) (*classification.TwoPageProjectMetadataService, vprocore.ProjectState, *sql.DB) {
 	t.Helper()
-	environment, state, db := twoPageEnvironmentTableFixture(t, external)
-	contexts := environment.Contexts
-	columns, err := vprocore.ReadSQLiteStorageColumns(context.Background(), db, "main", "Sample_Metadata")
+	tpl, err := integrationTemplatesOnce()
 	if err != nil {
 		t.Fatal(err)
 	}
-	var definitions []string
-	for _, column := range columns {
-		definitions = append(definitions, vprocore.QuoteHeaderIdentifier(column.Name)+" "+column.DeclaredType)
+	sampleBytes := tpl.metaSampleInt
+	var extSU []byte
+	if external {
+		sampleBytes = tpl.metaSampleExt
+		extSU = tpl.extReportSU
 	}
-
-	if _, err := db.Exec(`DROP TABLE Sample_Metadata;CREATE TABLE Sample_Metadata(` +
-		strings.Join(definitions, ",") + `);CREATE UNIQUE INDEX MetadataApplicationID ON Sample_Metadata(ID)`); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := db.Exec(`UPDATE Sample_Env SET ProjectID='Alpha' WHERE PlotNumber='108050';
-		DELETE FROM Sample_Metadata;
-		ALTER TABLE Sample_Metadata ADD COLUMN Unmapped;
-		INSERT INTO Sample_Metadata(rowid,ProjectID,ID,ProjectTitle,Notes,CollectedSite,Unmapped) VALUES
-		(-7,'Alpha',NULL,NULL,'',-1,X'FF00'),
-		(2,'Alpha',-2147483648,'duplicate',NULL,3,NULL),
-		(3,'alpha','historical invalid ID','lowercase',NULL,NULL,NULL),
-		(4,'007',7,'leading zero',NULL,NULL,NULL),
-		(5,'7',8,'numeric looking',NULL,NULL,NULL),
-		(6,'',9,'empty',NULL,NULL,NULL),
-		(7,NULL,10,'null',NULL,NULL,NULL),
-		(8,'spaced',11,'no terminal space',NULL,NULL,NULL),
-		(9,'spaced ',12,'terminal space',NULL,NULL,NULL)`); err != nil {
-		t.Fatal(err)
-	}
+	contexts, state := vprotest.StageContextServiceFixture(t, vprotest.StagedFixtureOptions{
+		SampleBytes:     sampleBytes,
+		SUName:          "Report",
+		ExternalSUBytes: extSU,
+		FamilyOverrides: map[string][]byte{"VLists": tpl.compactVLists},
+	})
+	db := openWritableProjectDB(t, contexts)
 	service, err := classification.NewTwoPageProjectMetadataService(contexts)
 	if err != nil {
 		t.Fatal(err)

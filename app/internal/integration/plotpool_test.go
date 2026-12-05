@@ -18,6 +18,7 @@ import (
 )
 
 func TestPlotPoolWarmReadsReuseOwnedHandleAndPreserveFiles(t *testing.T) {
+	t.Parallel()
 	seedBytes, err := vprocore.SampleFiles.ReadFile("resources/Sample.db")
 	if err != nil {
 		t.Fatal(err)
@@ -94,6 +95,7 @@ func TestPlotPoolWarmReadsReuseOwnedHandleAndPreserveFiles(t *testing.T) {
 }
 
 func TestPlotPoolEveryConnectionKeepsForeignKeysAndBusyPolicy(t *testing.T) {
+	t.Parallel()
 	service, _, _ := vprotest.PoolFixture(t)
 	pool := service.Projects.Sqlite.ProjectReadDB
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
@@ -125,6 +127,7 @@ func TestPlotPoolEveryConnectionKeepsForeignKeysAndBusyPolicy(t *testing.T) {
 }
 
 func TestPlotPoolConcurrentReadsKeepOneOwnerAndBoundedConnections(t *testing.T) {
+	t.Parallel()
 	service, state, header := vprotest.PoolFixture(t)
 	pool := service.Projects.Sqlite.ProjectReadDB
 	results := make(chan error, 24)
@@ -156,6 +159,7 @@ func TestPlotPoolConcurrentReadsKeepOneOwnerAndBoundedConnections(t *testing.T) 
 }
 
 func TestPlotPoolFailedPublicationRetainsPoolAndSwitchClosesIt(t *testing.T) {
+	t.Parallel()
 	service, state, header := vprotest.PoolFixture(t)
 	owner, pool := service.Projects.Sqlite, service.Projects.Sqlite.ProjectReadDB
 	preferences := service.Projects.Preferences
@@ -194,6 +198,7 @@ func TestPlotPoolFailedPublicationRetainsPoolAndSwitchClosesIt(t *testing.T) {
 }
 
 func TestPlotPoolUnscopedReadBorrowBlocksSwitchAndReleasesOnce(t *testing.T) {
+	t.Parallel()
 	service, state, _ := vprotest.PoolFixture(t)
 	db, _, release, err := service.Plots.GetActiveReadDB()
 	if err != nil {
@@ -226,6 +231,7 @@ func TestPlotPoolUnscopedReadBorrowBlocksSwitchAndReleasesOnce(t *testing.T) {
 }
 
 func TestPlotPoolAuditFailureRollsBackAndRetryKeepsTheSamePool(t *testing.T) {
+	t.Parallel()
 	service, state, original := vprotest.PoolFixture(t)
 	pool, err := service.Projects.Sqlite.ProjectDatabase(context.Background())
 	if err != nil {

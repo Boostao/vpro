@@ -13,6 +13,7 @@ import (
 )
 
 func TestSIVICoverAndCombinedAndCreationRejectNegativeCoverWrites(t *testing.T) {
+	t.Parallel()
 	contexts, state, db, original, heights := sftest.SiviWriteFixture(t, false, 3)
 
 	coverSvc, err := NewSIVICoverService(contexts)

@@ -16,9 +16,11 @@ import (
 )
 
 func TestSiteUnitSummaryOwnedPreviewMethodsAndZeroWrites(t *testing.T) {
+	t.Parallel()
 	for _, external := range []bool{false, true} {
 		t.Run(map[bool]string{false: "project", true: "external"}[external], func(t *testing.T) {
-			service, state := vprotest.ReportServiceFixture(t, external)
+			t.Parallel()
+			service, state := envReportServiceFixture(t, external)
 			before := vprotest.DatabaseBytes(t, service.Projects.Sqlite.Attachments)
 			config, err := os.ReadFile(service.Projects.Preferences.Path)
 			if err != nil {
@@ -42,7 +44,8 @@ func TestSiteUnitSummaryOwnedPreviewMethodsAndZeroWrites(t *testing.T) {
 }
 
 func TestSiteUnitSummaryCancellationCleanupStaleAndRetry(t *testing.T) {
-	service, state := vprotest.ReportServiceFixture(t, true)
+	t.Parallel()
+	service, state := envReportServiceFixture(t, true)
 	sentinel := errors.New("summary snapshot cleanup failed")
 	for _, hooks := range []vprocore.PublicationReadSnapshotHooks{{CommitRead: func(*sql.Tx) error { return sentinel }},
 		{RollbackRead: func(*sql.Tx) error { return sentinel }}} {
@@ -86,6 +89,7 @@ func TestSiteUnitSummaryCancellationCleanupStaleAndRetry(t *testing.T) {
 }
 
 func TestSiteUnitSummaryStrictRequest(t *testing.T) {
+	t.Parallel()
 	for _, raw := range []string{`{}`, `{"method":null}`, `{"method":1,"method":2}`, `{"Method":1}`, `{"method":1,"species":true}`, `{"method":"1"}`} {
 		var request SiteUnitSummaryRequest
 		if err := json.Unmarshal([]byte(raw), &request); err == nil {
@@ -95,9 +99,11 @@ func TestSiteUnitSummaryStrictRequest(t *testing.T) {
 }
 
 func TestSiteUnitSummarySavedOptionsOwnedAndReadOnly(t *testing.T) {
+	t.Parallel()
 	for _, external := range []bool{false, true} {
 		t.Run(map[bool]string{false: "project", true: "external"}[external], func(t *testing.T) {
-			service, state := vprotest.ReportServiceFixture(t, external)
+			t.Parallel()
+			service, state := envReportServiceFixture(t, external)
 			for _, unitType := range []int{1, 2, 3} {
 				if err := service.Projects.Preferences.Update("ReportOptions", map[string]any{
 					"SEOptValueMethod": 2, "SESuType": unitType,
@@ -126,7 +132,8 @@ func TestSiteUnitSummarySavedOptionsOwnedAndReadOnly(t *testing.T) {
 }
 
 func TestSiteUnitSummarySavedOptionsRefuseMalformedAndMissing(t *testing.T) {
-	service, state := vprotest.ReportServiceFixture(t, true)
+	t.Parallel()
+	service, state := envReportServiceFixture(t, true)
 	for _, invalid := range []struct {
 		key   string
 		value any
@@ -153,7 +160,8 @@ func TestSiteUnitSummarySavedOptionsRefuseMalformedAndMissing(t *testing.T) {
 }
 
 func TestSiteUnitSummarySavedOptionsCancellationCleanupAndRetry(t *testing.T) {
-	service, state := vprotest.ReportServiceFixture(t, true)
+	t.Parallel()
+	service, state := envReportServiceFixture(t, true)
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	if _, err := GetSiteUnitSummaryOptions(service, ctx, state.ContextID); !errors.Is(err, context.Canceled) {

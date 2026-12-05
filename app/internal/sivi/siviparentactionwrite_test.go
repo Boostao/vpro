@@ -29,12 +29,15 @@ func siviParentActionWriteFixture(t *testing.T, external bool, strength int) (*v
 }
 
 func TestSIVIParentActionWriterSourceChoicesTypedRestorationAndIsolation(t *testing.T) {
+	t.Parallel()
 	for _, external := range []bool{false, true} {
 		t.Run(strconv.FormatBool(external), func(t *testing.T) {
-			service, state, original, actions := siviParentActionWriteFixture(t, external, 3)
+			t.Parallel()
 			for plotOption := 1; plotOption <= 5; plotOption++ {
 				for speciesOption := 0; speciesOption <= 2; speciesOption++ {
 					t.Run(strconv.Itoa(plotOption)+"/"+strconv.Itoa(speciesOption), func(t *testing.T) {
+						t.Parallel()
+						service, state, original, actions := siviParentActionWriteFixture(t, external, 3)
 						edits := append([]sourceform.SiviParentActionEdit{}, actions...)
 						option := plotOption
 						edits[0].Option = &option
@@ -111,9 +114,11 @@ func TestSIVIParentActionWriterSourceChoicesTypedRestorationAndIsolation(t *test
 }
 
 func TestSIVIParentActionWriterDomainsStrengthsAndSourceRefresh(t *testing.T) {
+	t.Parallel()
 	for strength := 0; strength <= 3; strength++ {
 		for mask := 1; mask < 4; mask++ {
 			t.Run(strconv.Itoa(strength)+"/"+strconv.Itoa(mask), func(t *testing.T) {
+				t.Parallel()
 				service, state, original, actions := siviParentActionWriteFixture(t, false, strength)
 				edits := []sourceform.SiviParentActionEdit{}
 				for index, action := range actions {
@@ -165,6 +170,7 @@ func TestSIVIParentActionWriterDomainsStrengthsAndSourceRefresh(t *testing.T) {
 }
 
 func TestSIVIParentActionWriterRejectionsAndNoop(t *testing.T) {
+	t.Parallel()
 	service, state, original, actions := siviParentActionWriteFixture(t, false, 3)
 	for name, mutate := range map[string]func([]sourceform.SiviParentActionEdit) []sourceform.SiviParentActionEdit{
 		"none": func([]sourceform.SiviParentActionEdit) []sourceform.SiviParentActionEdit { return nil },
@@ -229,6 +235,7 @@ func TestSIVIParentActionWriterRejectionsAndNoop(t *testing.T) {
 }
 
 func TestSIVIParentActionHistoryRejectsDirectTargetAndWrongSourceValue(t *testing.T) {
+	t.Parallel()
 	service, state, original, actions := siviParentActionWriteFixture(t, false, 3)
 	result, err := WriteSIVIParentActions(service, context.Background(), state.ContextID, original.Plot, original, actions)
 	if err != nil {
@@ -279,8 +286,10 @@ func TestSIVIParentActionHistoryRejectsDirectTargetAndWrongSourceValue(t *testin
 }
 
 func TestSIVIParentActionWriterRollbackAndRetry(t *testing.T) {
+	t.Parallel()
 	for _, failure := range []string{"second-audit", "second-blob", "stale-unrelated-cell"} {
 		t.Run(failure, func(t *testing.T) {
+			t.Parallel()
 			service, state, db, _, _ := sftest.SiviParentWriteFixture(t, false, 3)
 			if _, err := db.Exec(`UPDATE Sample_Env SET SpeciesListComplete=2 WHERE PlotNumber='108050';
 				UPDATE Sample_Admin SET PlotType='legacy' WHERE Plot='108050'`); err != nil {
@@ -338,8 +347,10 @@ func TestSIVIParentActionWriterRollbackAndRetry(t *testing.T) {
 }
 
 func TestSIVIParentActionLegacyRestorationPreservesUnauditedAssignments(t *testing.T) {
+	t.Parallel()
 	for _, strength := range []int{1, 2} {
 		t.Run(strconv.Itoa(strength), func(t *testing.T) {
+			t.Parallel()
 			service, state, original, actions := siviParentActionWriteFixture(t, false, strength)
 			actions[1].Option = nil
 			// Old NULL-after receipts retain their original audited subset, not new-write authority.

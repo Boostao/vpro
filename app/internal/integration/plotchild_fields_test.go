@@ -46,6 +46,7 @@ func loadedChildRecord(t *testing.T, s *vprocore.PlotService, kind, plot string)
 }
 
 func TestPlotChild_XLStoredBindingCoverage(t *testing.T) {
+	t.Parallel()
 	forms := map[string]string{
 		"SubVegAXL_BC": "Veg", "SubVegCXL": "Veg", "SubVegDXL": "Veg",
 		"SubVegAhtXL": "Veg", "SubVegChtXL": "Veg", "USysVegOtherXL": "Veg",
@@ -144,8 +145,10 @@ func TestPlotChild_XLStoredBindingCoverage(t *testing.T) {
 }
 
 func TestPlotChild_AllFieldTypedListAndJSONRoundtrip(t *testing.T) {
+	t.Parallel()
 	for _, kind := range []string{"Veg", "Humus", "Mineral", "Other"} {
 		t.Run(kind, func(t *testing.T) {
+			t.Parallel()
 			s, db := vprotest.ChildFixture(t)
 			s.SetAuditStrength(3)
 			original := childRecord(kind, "CHILD1", 0, true)
@@ -201,8 +204,10 @@ func TestPlotChild_AllFieldTypedListAndJSONRoundtrip(t *testing.T) {
 }
 
 func TestPlotChild_LegacyOmissionAndExplicitNull(t *testing.T) {
+	t.Parallel()
 	for _, kind := range []string{"Veg", "Humus", "Mineral", "Other"} {
 		t.Run(kind, func(t *testing.T) {
+			t.Parallel()
 			s, db := vprotest.ChildFixture(t)
 			s.SetAuditStrength(3)
 			original := childRecord(kind, "CHILD1", 0, true)
@@ -258,6 +263,7 @@ func TestPlotChild_LegacyOmissionAndExplicitNull(t *testing.T) {
 }
 
 func TestPlotChild_UnboundColumnsStayExcluded(t *testing.T) {
+	t.Parallel()
 	excluded := map[string][]string{
 		"Veg":   {"HeightA", "Height5a", "Height5b", "Height5c", "HeightB", "Flag"},
 		"Humus": {"Consistence", "Character", "Fauna", "Flag"},
@@ -267,6 +273,7 @@ func TestPlotChild_UnboundColumnsStayExcluded(t *testing.T) {
 	}
 	for kind, columns := range excluded {
 		t.Run(kind, func(t *testing.T) {
+			t.Parallel()
 			s, db := vprotest.ChildFixture(t)
 			s.SetAuditStrength(3)
 			record := childRecord(kind, "CHILD1", 0, true)
@@ -320,6 +327,7 @@ func TestPlotChild_UnboundColumnsStayExcluded(t *testing.T) {
 }
 
 func TestPlotChild_StrictJSONScalarTypes(t *testing.T) {
+	t.Parallel()
 	for _, test := range []struct{ kind, key, invalid string }{
 		{"Veg", "cultural1", "1.5"}, {"Humus", "vonPost", `"2"`},
 		{"Mineral", "percentCoarseFragsGravel", "2.5"},
@@ -336,8 +344,10 @@ func TestPlotChild_StrictJSONScalarTypes(t *testing.T) {
 }
 
 func TestPlotChild_MissingStoredColumnUnsupported(t *testing.T) {
+	t.Parallel()
 	for _, kind := range []string{"Veg", "Humus", "Mineral", "Other"} {
 		t.Run(kind, func(t *testing.T) {
+			t.Parallel()
 			s, db := vprotest.ChildFixture(t)
 			record := childRecord(kind, "CHILD1", 0, true)
 			if err := saveChildRecord(s, record); err != nil {

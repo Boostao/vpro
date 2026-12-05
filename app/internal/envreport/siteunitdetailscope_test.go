@@ -38,6 +38,7 @@ func siteUnitDetailScopeFixture() (vprocore.ProjectMetadataTable, vprocore.Proje
 }
 
 func TestSiteUnitDetailScopePhysicalWeightsAndIndependentSQLite(t *testing.T) {
+	t.Parallel()
 	env, admin, su := siteUnitDetailScopeFixture()
 	db, err := sql.Open("sqlite3", ":memory:")
 	if err != nil {
@@ -115,6 +116,7 @@ func TestSiteUnitDetailScopePhysicalWeightsAndIndependentSQLite(t *testing.T) {
 }
 
 func TestSiteUnitDetailScopeLiteralsPermutationAndNoAliases(t *testing.T) {
+	t.Parallel()
 	env, admin, su := siteUnitDetailScopeFixture()
 	*su.Rows[0].Cells[1].Text = " O'Brien\r\n\x00\u6811 "
 	original, err := prepareSiteUnitDetailScope(context.Background(), "Project", "Selected", siteUnitDetailProjectJoin, 9, env, admin, su)
@@ -139,6 +141,7 @@ func TestSiteUnitDetailScopeLiteralsPermutationAndNoAliases(t *testing.T) {
 }
 
 func TestSiteUnitDetailScopeErrorsCancellationAndEmptyScope(t *testing.T) {
+	t.Parallel()
 	for _, mutate := range []func(*vprocore.ProjectMetadataTable, *vprocore.ProjectMetadataTable, *vprocore.ProjectMetadataTable){
 		func(e, a, s *vprocore.ProjectMetadataTable) { e.Columns[0].Name = "wrong" },
 		func(e, a, s *vprocore.ProjectMetadataTable) { a.Rows[0].RowID = "01" },

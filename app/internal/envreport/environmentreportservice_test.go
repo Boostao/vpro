@@ -14,9 +14,11 @@ import (
 )
 
 func TestLongEnvironmentPreviewOwnedPhysicalScopeAndZeroWrites(t *testing.T) {
+	t.Parallel()
 	for _, external := range []bool{false, true} {
 		t.Run(map[bool]string{false: "project", true: "external"}[external], func(t *testing.T) {
-			service, state := vprotest.ReportServiceFixture(t, external)
+			t.Parallel()
+			service, state := envReportServiceFixture(t, external)
 			before := vprotest.DatabaseBytes(t, service.Projects.Sqlite.Attachments)
 			config, err := os.ReadFile(service.Projects.Preferences.Path)
 			if err != nil {
@@ -45,7 +47,8 @@ func TestLongEnvironmentPreviewOwnedPhysicalScopeAndZeroWrites(t *testing.T) {
 }
 
 func TestLongEnvironmentPreviewCancellationStalenessAndRetry(t *testing.T) {
-	service, state := vprotest.ReportServiceFixture(t, true)
+	t.Parallel()
+	service, state := envReportServiceFixture(t, true)
 	owner := service.Projects.Sqlite
 	owner.LockForTest()
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
@@ -74,13 +77,14 @@ func TestLongEnvironmentPreviewCancellationStalenessAndRetry(t *testing.T) {
 }
 
 func TestLongEnvironmentPreviewStrictTransportAndConfiguredTitle(t *testing.T) {
+	t.Parallel()
 	for _, raw := range []string{`{}`, `{"title":null}`, `{"title":"\ud800"}`, `{"title":"ok","quality":"Poor"}`} {
 		var request LongEnvironmentRequest
 		if err := json.Unmarshal([]byte(raw), &request); err == nil {
 			t.Fatal("incomplete/repaired/unsupported transport accepted", raw)
 		}
 	}
-	service, state := vprotest.ReportServiceFixture(t, false)
+	service, state := envReportServiceFixture(t, false)
 	for _, title := range []string{"\x00", string([]byte{0xff})} {
 		if _, err := PreviewLongEnvironment(service, context.Background(), state.ContextID, LongEnvironmentRequest{title}); err == nil {
 			t.Fatal("invalid title repaired", title)
@@ -102,7 +106,8 @@ func TestLongEnvironmentPreviewStrictTransportAndConfiguredTitle(t *testing.T) {
 }
 
 func TestLongEnvironmentPreviewRequiresSelectedAndUnchangedOwnedFiles(t *testing.T) {
-	service, state := vprotest.ContextServiceFixture(t)
+	t.Parallel()
+	service, state := envContextServiceFixture(t)
 	selection := vprotest.ContextSelection(state)
 	selection.SU, selection.SUPath = "None", ""
 	next, err := service.SwitchContext(state.ContextID, selection)
@@ -112,7 +117,7 @@ func TestLongEnvironmentPreviewRequiresSelectedAndUnchangedOwnedFiles(t *testing
 	if _, err := PreviewLongEnvironment(service, context.Background(), next.ContextID, LongEnvironmentRequest{"Title"}); err == nil {
 		t.Fatal("no SU silently became all project plots")
 	}
-	service, state = vprotest.ReportServiceFixture(t, true)
+	service, state = envReportServiceFixture(t, true)
 	owner := service.Projects.Sqlite
 	original := owner.AttachmentInfo["su"]
 	owner.AttachmentInfo["su"] = owner.AttachmentInfo["project"]

@@ -25,6 +25,7 @@ func summaryPreferenceRequest(t *testing.T, expected, proposed SiteUnitSummaryPr
 }
 
 func TestSiteUnitSummaryPreferencesStrictRequestAndOwnership(t *testing.T) {
+	t.Parallel()
 	for _, raw := range []string{`{}`, `{"expected":null,"proposed":{"method":1,"siteUnitType":1}}`,
 		`{"expected":{"method":1,"siteUnitType":1},"proposed":{"method":null,"siteUnitType":1}}`,
 		`{"expected":{"method":1,"siteUnitType":1},"proposed":{"method":2,"method":1,"siteUnitType":1}}`,
@@ -52,7 +53,8 @@ func TestSiteUnitSummaryPreferencesStrictRequestAndOwnership(t *testing.T) {
 }
 
 func TestSiteUnitSummaryPreferencesOwnedCASNoopCollisionAndRestoration(t *testing.T) {
-	contexts, state := vprotest.ReportServiceFixture(t, true)
+	t.Parallel()
+	contexts, state := envReportServiceFixture(t, true)
 	service := NewSiteUnitSummaryPreferencesService(contexts)
 	original, err := service.GetSiteUnitSummaryPreferences(context.Background(), state.ContextID)
 	if err != nil {
@@ -125,7 +127,8 @@ func TestSiteUnitSummaryPreferencesOwnedCASNoopCollisionAndRestoration(t *testin
 }
 
 func TestSiteUnitSummaryPreferencesFailureRetryAndCommittedCancellation(t *testing.T) {
-	contexts, state := vprotest.ReportServiceFixture(t, true)
+	t.Parallel()
+	contexts, state := envReportServiceFixture(t, true)
 	service := NewSiteUnitSummaryPreferencesService(contexts)
 	store := contexts.Projects.Preferences
 	expected, proposed := SiteUnitSummaryPreferenceValues{1, 1}, SiteUnitSummaryPreferenceValues{2, 1}

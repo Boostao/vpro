@@ -10,6 +10,7 @@ import (
 )
 
 func TestVegetationNumbersSourceFieldsAtomicRollbackAndHistoricalOmission(t *testing.T) {
+	t.Parallel()
 	s, db := vprotest.ChildFixture(t)
 	s.SetAuditStrength(3)
 	if _, err := db.Exec(`INSERT INTO Sample_Veg(PlotNumber,Species,ID,Cover1,Cover6,Cover7)
@@ -106,6 +107,7 @@ func TestVegetationNumbersSourceFieldsAtomicRollbackAndHistoricalOmission(t *tes
 }
 
 func TestVegetationNumbersExplicitTransportAndMatchingKeys(t *testing.T) {
+	t.Parallel()
 	s, db := vprotest.ChildFixture(t)
 	before := vprotest.SubstrateSnapshot(t, db)
 	for _, payload := range []string{

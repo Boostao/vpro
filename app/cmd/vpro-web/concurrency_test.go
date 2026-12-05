@@ -45,7 +45,7 @@ func buildSeededRedBlueVLists(t *testing.T, dir string) string {
 	return dst
 }
 
-func buildReadOnlySnapshotBundle(t *testing.T, vproSnapshotBin, releasesDir, snapshotID string) string {
+func buildReadOnlySnapshotBundle(t, cleanupT *testing.T, vproSnapshotBin, releasesDir, snapshotID string) string {
 	t.Helper()
 	sourceDir := t.TempDir()
 	sampleDB := filepath.Join(sourceDir, "Sample.db")
@@ -91,7 +91,7 @@ func buildReadOnlySnapshotBundle(t *testing.T, vproSnapshotBin, releasesDir, sna
 			t.Fatalf("chmod dir 0555 %q: %v", dirs[i], err)
 		}
 	}
-	t.Cleanup(func() {
+	cleanupT.Cleanup(func() {
 		for _, d := range dirs {
 			_ = os.Chmod(d, 0o755)
 		}
@@ -133,6 +133,7 @@ func httpPostRPC(t *testing.T, client *http.Client, baseURL, sessionID, service,
 }
 
 func Test25ConcurrentClientsReadOnlySnapshotAndLiveReload(t *testing.T) {
+	t.Parallel()
 	// Build vpro-snapshot CLI once into temp dir so we test against real vpro-snapshot bundles.
 	binDir := t.TempDir()
 	snapshotBin := filepath.Join(binDir, "vpro-snapshot")
@@ -153,8 +154,15 @@ func Test25ConcurrentClientsReadOnlySnapshotAndLiveReload(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	buildReadOnlySnapshotBundle(t, snapshotBin, releasesDir, "snap-v1")
-	buildReadOnlySnapshotBundle(t, snapshotBin, releasesDir, "snap-v2")
+	outerT := t
+	t.Run("build-snapshots", func(t *testing.T) {
+		for _, snapID := range []string{"snap-v1", "snap-v2"} {
+			t.Run(snapID, func(t *testing.T) {
+				t.Parallel()
+				buildReadOnlySnapshotBundle(t, outerT, snapshotBin, releasesDir, snapID)
+			})
+		}
+	})
 
 	currentLink := filepath.Join(dataRoot, "current")
 	if err := os.Symlink(filepath.Join("releases", "snap-v1"), currentLink); err != nil {

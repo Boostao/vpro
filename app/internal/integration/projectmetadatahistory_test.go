@@ -11,6 +11,7 @@ import (
 )
 
 func TestProjectMetadataTypedHistoryOriginalStorageAuditsRepeatedAndNoop(t *testing.T) {
+	t.Parallel()
 	service, state, request := vprotest.MetadataEditFixture(t)
 	db := vprotest.MetadataHistoryDatabase(t, service)
 	if _, err := db.Exec(`UPDATE Sample_Metadata SET Notes=X'00FF',ProjectTitle=? WHERE ID=-200`,
@@ -77,6 +78,7 @@ func TestProjectMetadataTypedHistoryOriginalStorageAuditsRepeatedAndNoop(t *test
 }
 
 func TestProjectMetadataTypedHistoryRejectedProvenanceAndAuditRollback(t *testing.T) {
+	t.Parallel()
 	for name, sqlText := range map[string]string{
 		"schema":  `CREATE TABLE __VPRO_MetadataEditHistory(Protected TEXT)`,
 		"view":    `CREATE VIEW __VPRO_MetadataEditHistory AS SELECT 1 AS Protected`,
@@ -86,6 +88,7 @@ func TestProjectMetadataTypedHistoryRejectedProvenanceAndAuditRollback(t *testin
 			WHEN NEW."Table"='_Metadata' BEGIN UPDATE Sample_Audit SET AfterEdit='Unreviewed trigger' WHERE rowid=NEW.rowid; END`,
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			service, state, request := vprotest.MetadataEditFixture(t)
 			db := vprotest.MetadataHistoryDatabase(t, service)
 			if _, err := db.Exec(sqlText); err != nil {
@@ -121,6 +124,7 @@ func TestProjectMetadataTypedHistoryRejectedProvenanceAndAuditRollback(t *testin
 }
 
 func TestProjectMetadataTypedHistoryRespectsAuditStrength(t *testing.T) {
+	t.Parallel()
 	service, state, request := vprotest.MetadataEditFixture(t)
 	db := vprotest.MetadataHistoryDatabase(t, service)
 	if err := service.Plots.SetAuditStrength(0); err != nil {

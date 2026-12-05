@@ -18,6 +18,7 @@ import (
 )
 
 func TestLongEnvironmentExactRegistryScopeTypedValuesAndOrphans(t *testing.T) {
+	t.Parallel()
 	env, admin, su, master := sftest.EnvironmentReportFixture()
 	report, err := reportcore.PlanLongEnvironment(context.Background(), "Project", "Selected", "  User's title  ", env, admin, su, master)
 	if err != nil {
@@ -88,6 +89,7 @@ func TestLongEnvironmentExactRegistryScopeTypedValuesAndOrphans(t *testing.T) {
 }
 
 func TestLongEnvironmentPermutationRepeatAndIndependentOutput(t *testing.T) {
+	t.Parallel()
 	env, admin, su, master := sftest.EnvironmentReportFixture()
 	before, _ := json.Marshal([]vprocore.ProjectMetadataTable{env, admin, su, master})
 	expected, err := reportcore.PlanLongEnvironment(context.Background(), "Project", "Selected", "", env, admin, su, master)
@@ -129,6 +131,7 @@ func TestLongEnvironmentPermutationRepeatAndIndependentOutput(t *testing.T) {
 }
 
 func TestLongEnvironmentDuplicateMembershipEmptyNameAndRawQuotedCodes(t *testing.T) {
+	t.Parallel()
 	env, admin, su, master := sftest.EnvironmentReportFixture()
 	duplicate := su.Rows[0]
 	duplicate.RowID = "7"
@@ -157,9 +160,11 @@ func TestLongEnvironmentDuplicateMembershipEmptyNameAndRawQuotedCodes(t *testing
 }
 
 func TestLongEnvironmentFailsClosedWithoutPartialOutput(t *testing.T) {
+	t.Parallel()
 	for _, mode := range []string{"missing-env-column", "missing-admin-column", "missing-su-column", "missing-master-column",
 		"duplicate-env", "duplicate-admin", "conflicting-su", "invalid-identity", "malformed-cell", "malformed-text", "duplicate-rowid"} {
 		t.Run(mode, func(t *testing.T) {
+			t.Parallel()
 			env, admin, su, master := sftest.EnvironmentReportFixture()
 			switch mode {
 			case "missing-env-column":
@@ -198,6 +203,7 @@ func TestLongEnvironmentFailsClosedWithoutPartialOutput(t *testing.T) {
 }
 
 func TestLongEnvironmentEmptyScopeCancellationAndTypedNameDiagnostic(t *testing.T) {
+	t.Parallel()
 	env, admin, su, master := sftest.EnvironmentReportFixture()
 	su.Rows = nil
 	report, err := reportcore.PlanLongEnvironment(context.Background(), "Project", "Selected", "", env, admin, su, master)
@@ -238,6 +244,7 @@ func (c *environmentReportCancellation) Err() error {
 }
 
 func TestLongEnvironmentMidPlanCancellationPublishesNothing(t *testing.T) {
+	t.Parallel()
 	env, admin, su, master := sftest.EnvironmentReportFixture()
 	ctx := &environmentReportCancellation{Context: context.Background()}
 	report, err := reportcore.PlanLongEnvironment(ctx, "Project", "Selected", "", env, admin, su, master)
@@ -247,6 +254,7 @@ func TestLongEnvironmentMidPlanCancellationPublishesNothing(t *testing.T) {
 }
 
 func TestLongEnvironmentRealBlobAndSigned64StorageWithoutAliases(t *testing.T) {
+	t.Parallel()
 	env, admin, su, master := sftest.EnvironmentReportFixture()
 	real, blob := 0.5, "00ff"
 	for i, column := range env.Columns {

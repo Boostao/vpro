@@ -11,6 +11,7 @@ import (
 )
 
 func TestBrowseAndReferenceReadsObserveCancellationAndRecover(t *testing.T) {
+	t.Parallel()
 	projects, _, _, _ := vprotest.SqliteServiceFixture(t)
 	references, err := referencespkg.NewReferenceService(t.TempDir())
 	if err != nil {
@@ -38,6 +39,7 @@ func TestBrowseAndReferenceReadsObserveCancellationAndRecover(t *testing.T) {
 }
 
 func TestBrowseAndScopedReadsCancelQueuedCoordinatorAndSnapshotLocks(t *testing.T) {
+	t.Parallel()
 	service, state, header := vprotest.PoolFixture(t)
 	coordinator := service.Projects.Sqlite
 	tests := []struct {

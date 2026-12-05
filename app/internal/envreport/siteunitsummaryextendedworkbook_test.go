@@ -18,8 +18,9 @@ import (
 )
 
 func TestSummaryExtendedWorkbookBothMethodsGroupsAndExactCells(t *testing.T) {
+	t.Parallel()
 	for _, external := range []bool{false, true} {
-		service, state := vprotest.ReportServiceFixture(t, external)
+		service, state := envReportServiceFixture(t, external)
 		before := vprotest.DatabaseBytes(t, service.Projects.Sqlite.Attachments)
 		config, err := os.ReadFile(service.Projects.Preferences.Path)
 		if err != nil {
@@ -150,7 +151,8 @@ func TestSummaryExtendedWorkbookBothMethodsGroupsAndExactCells(t *testing.T) {
 }
 
 func TestSummaryExtendedWorkbookRefusalCancellationAndRetry(t *testing.T) {
-	service, state := vprotest.ReportServiceFixture(t, false)
+	t.Parallel()
+	service, state := envReportServiceFixture(t, false)
 	input, err := ReadSiteUnitQuickVegetationInput(service, context.Background(), state.ContextID, 1, vprocore.PublicationReadSnapshotHooks{})
 	if err != nil {
 		t.Fatal(err)

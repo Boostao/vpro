@@ -19,6 +19,7 @@ import (
 )
 
 func TestTwoPageEntryOwnedReferenceWriterModesAliasesAtomicRetryAndRestore(t *testing.T) {
+	t.Parallel()
 	for _, form := range []string{"FS882-8x6XL", "FS882-8x6XL-CHARS"} {
 		for _, external := range []bool{false, true} {
 			for _, projectSource := range []int{1, 2} {
@@ -100,6 +101,7 @@ func (s twoPageEntryLeaseProbeBEC) ListBECSubZones(ctx context.Context, zone *st
 }
 
 func TestTwoPageEntryOwnedReferenceWriterPreferenceLeaseDriftCancellationAndRetry(t *testing.T) {
+	t.Parallel()
 	provider, contexts, state := twoPageEntryProviderSUFixture(t, "FS882-8x6XL", true)
 	if err := contexts.Projects.Preferences.Update("Current", map[string]any{"AssignedSuSource": 3}); err != nil {
 		t.Fatal(err)
@@ -169,6 +171,7 @@ func TestTwoPageEntryOwnedReferenceWriterPreferenceLeaseDriftCancellationAndRetr
 }
 
 func TestTwoPageEntryOwnedReferenceWriterCollisionCommitsOneAuditedHistory(t *testing.T) {
+	t.Parallel()
 	provider, contexts, state := twoPageEntryProviderFixture(t, "FS882-8x6XL")
 	snapshot, err := twopage.ReadTwoPageEntryReferences(contexts, context.Background(), state.ContextID, "108050", "FS882-8x6XL",
 		vprotest.MetadataText("BG"), vprotest.MetadataText("xh1"), provider.Readers)
@@ -230,6 +233,7 @@ func TestTwoPageEntryOwnedReferenceWriterCollisionCommitsOneAuditedHistory(t *te
 }
 
 func TestTwoPageEntryOwnedReferenceWriterExternalSUWALDeniedAndCorrectionRetry(t *testing.T) {
+	t.Parallel()
 	provider, contexts, state := twoPageEntryProviderSUFixture(t, "FS882-8x6XL", true)
 	if err := contexts.Projects.Preferences.Update("Current", map[string]any{"AssignedSuSource": 3}); err != nil {
 		t.Fatal(err)
@@ -276,6 +280,7 @@ func TestTwoPageEntryOwnedReferenceWriterExternalSUWALDeniedAndCorrectionRetry(t
 }
 
 func TestTwoPageEntryOwnedReferenceWriterWALDeniedAndJournalCorrectionRetry(t *testing.T) {
+	t.Parallel()
 	provider, contexts, state := twoPageEntryProviderFixture(t, "FS882-8x6XL")
 	snapshot, err := twopage.ReadTwoPageEntryReferences(contexts, context.Background(), state.ContextID, "108050", "FS882-8x6XL",
 		vprotest.MetadataText("BG"), vprotest.MetadataText("xh1"), provider.Readers)

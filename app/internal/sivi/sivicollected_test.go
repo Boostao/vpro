@@ -13,6 +13,7 @@ import (
 )
 
 func TestSIVICollectedPlanningSourceGroupsAndCycles(t *testing.T) {
+	t.Parallel()
 	null := vprocore.ProjectMetadataCell{Storage: "null"}
 	for _, extended := range []bool{false, true} {
 		a := "SubVegA-SIVI_BC"
@@ -54,6 +55,7 @@ func TestSIVICollectedPlanningSourceGroupsAndCycles(t *testing.T) {
 }
 
 func TestSIVICollectedPlanningRejectsUnavailableStaleRepeatedAndNonText(t *testing.T) {
+	t.Parallel()
 	null := vprocore.ProjectMetadataCell{Storage: "null"}
 	good := SIVICollectedEdit{"1", "SubVegA-SIVI_BC", null, 1}
 	bad := []SIVICollectedEdit{
@@ -109,6 +111,7 @@ func (ctx *siviCollectedCancelContext) Err() error {
 }
 
 func TestSIVICollectedPlanningClonesAndCancellation(t *testing.T) {
+	t.Parallel()
 	veg := vprotest.SiviProjectionFixture()
 	veg.Rows[0].Cells[15] = vprotest.MetadataText("c")
 	original := vprotest.SiviProjectionFixture()
@@ -140,6 +143,7 @@ func TestSIVICollectedPlanningClonesAndCancellation(t *testing.T) {
 }
 
 func TestSIVICollectedPlanningKeepsSigned64PhysicalIdentity(t *testing.T) {
+	t.Parallel()
 	for _, rowID := range []string{"-9223372036854775808", "9223372036854775807", "9007199254740993", "0"} {
 		veg := vprotest.SiviProjectionFixture()
 		veg.Rows[0].RowID = rowID
@@ -152,6 +156,7 @@ func TestSIVICollectedPlanningKeepsSigned64PhysicalIdentity(t *testing.T) {
 }
 
 func TestSIVICollectedStrictTransport(t *testing.T) {
+	t.Parallel()
 	valid := `{"rowId":"1","form":"SubVegA-SIVI_BC","expected":{"storage":"text","text":"C"},"clicks":1}`
 	var edit SIVICollectedEdit
 	if err := json.Unmarshal([]byte(valid), &edit); err != nil {

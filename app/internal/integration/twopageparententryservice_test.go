@@ -19,6 +19,7 @@ import (
 )
 
 func TestTwoPageParentEntryServiceOwnedReadsAndCancellation(t *testing.T) {
+	t.Parallel()
 	provider, contexts, state := twoPageEntryProviderFixture(t, "FS882-8x6XL")
 	before := vprotest.DatabaseBytes(t, contexts.Projects.Sqlite.Attachments)
 	if _, err := twopage.NewTwoPageParentEntryService(nil, provider.Readers); err == nil {
@@ -47,6 +48,7 @@ func TestTwoPageParentEntryServiceOwnedReadsAndCancellation(t *testing.T) {
 }
 
 func TestTwoPageParentEntryServiceOwnedSnapshotHistoricalFiltersAndRetry(t *testing.T) {
+	t.Parallel()
 	for _, form := range []string{"FS882-8x6XL", "FS882-8x6XL-CHARS"} {
 		contexts, state, db, _, _ := twoPageWriteFixture(t, form, false)
 		provider := twoPageEntryCatalogueProviderFixture(t, form)
@@ -125,6 +127,7 @@ func TestTwoPageParentEntryServiceOwnedSnapshotHistoricalFiltersAndRetry(t *test
 }
 
 func TestTwoPageParentEntryServiceAtomicAcknowledgementsAndAuthority(t *testing.T) {
+	t.Parallel()
 	for _, form := range []string{"FS882-8x6XL", "FS882-8x6XL-CHARS"} {
 		provider, contexts, state := twoPageEntryProviderFixture(t, form)
 		service, err := twopage.NewTwoPageParentEntryService(contexts, provider.Readers)
@@ -190,6 +193,7 @@ func TestTwoPageParentEntryServiceAtomicAcknowledgementsAndAuthority(t *testing.
 }
 
 func TestTwoPageParentEntryServiceTypedProjectSaveRestore(t *testing.T) {
+	t.Parallel()
 	for _, source := range []int{1, 2} {
 		contexts, state, _, _, choice := sftest.SiviProjectAssignmentWriteFixture(t, true, source, 3, "old")
 		form := "FS882-8x6XL"
@@ -233,6 +237,7 @@ func TestTwoPageParentEntryServiceTypedProjectSaveRestore(t *testing.T) {
 }
 
 func TestTwoPageParentEntryServiceWALProjectChoicesRemainReadable(t *testing.T) {
+	t.Parallel()
 	provider, contexts, state := twoPageEntryProviderFixture(t, "FS882-8x6XL")
 	if err := contexts.Projects.Preferences.Update("Current", map[string]any{"ProjectIdSource": 2}); err != nil {
 		t.Fatal(err)
@@ -264,6 +269,7 @@ func TestTwoPageParentEntryServiceWALProjectChoicesRemainReadable(t *testing.T) 
 }
 
 func TestTwoPageParentEntryServiceStrictTransport(t *testing.T) {
+	t.Parallel()
 	_, _, _, original, _ := twoPageWriteFixture(t, "FS882-8x6XL", false)
 	empty := ""
 	ack := twopage.TwoPageEntryCodeAcknowledgement{ContextID: original.ContextID, Project: original.Project, Plot: original.Plot,

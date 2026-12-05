@@ -34,10 +34,12 @@ func siviProjectAssignmentStoredEvent(t *testing.T, db *sql.DB, id string) sourc
 }
 
 func TestSIVIProjectAssignmentWriterOwnedSourcesStrengthAndTypedRestoration(t *testing.T) {
+	t.Parallel()
 	for _, external := range []bool{false, true} {
 		for source := 1; source <= 2; source++ {
 			for strength := 0; strength <= 3; strength++ {
 				t.Run(strconv.FormatBool(external)+"/"+strconv.Itoa(source)+"/"+strconv.Itoa(strength), func(t *testing.T) {
+					t.Parallel()
 					service, state, db, parent, selection := sftest.SiviProjectAssignmentWriteFixture(t, external, source, strength, "old")
 					support := vprotest.DatabaseBytes(t, service.Projects.Sqlite.Attachments)
 					for role, path := range service.Projects.Sqlite.Attachments {
@@ -147,8 +149,10 @@ func TestSIVIProjectAssignmentWriterOwnedSourcesStrengthAndTypedRestoration(t *t
 }
 
 func TestSIVIProjectAssignmentWriterHistoricalNoopsAndUnauditedPreservation(t *testing.T) {
+	t.Parallel()
 	for index, before := range []any{nil, "", strings.Repeat("🌱", 16), int64(2)} {
 		t.Run(strconv.Itoa(index), func(t *testing.T) {
+			t.Parallel()
 			service, state, db, _, _ := sftest.SiviProjectAssignmentWriteFixture(t, false, 1, 3, before)
 			if _, err := db.Exec(`UPDATE Sample_Metadata SET ProjectID=?`, before); err != nil {
 				t.Fatal(err)
@@ -204,6 +208,7 @@ func TestSIVIProjectAssignmentWriterHistoricalNoopsAndUnauditedPreservation(t *t
 }
 
 func TestSIVIProjectAssignmentWriterExactUTF16UnavailableAndDrift(t *testing.T) {
+	t.Parallel()
 	service, state, db, parent, selection := sftest.SiviProjectAssignmentWriteFixture(t, false, 1, 3, "old")
 	for _, value := range []any{nil, "", strings.Repeat("🌱", 15) + "x", string([]byte{0xff}), []byte{0xff}} {
 		if _, err := db.Exec(`UPDATE Sample_Metadata SET ProjectID=?`, value); err != nil {
@@ -267,6 +272,7 @@ func TestSIVIProjectAssignmentWriterExactUTF16UnavailableAndDrift(t *testing.T) 
 }
 
 func TestSIVIProjectAssignmentWriterTriggersSchemaRollbackAndRetry(t *testing.T) {
+	t.Parallel()
 	service, state, db, parent, selection := sftest.SiviProjectAssignmentWriteFixture(t, false, 1, 3, "old")
 	for _, test := range []struct{ change, undo string }{
 		{`CREATE TRIGGER AssignmentParent AFTER UPDATE OF ProjectID ON Sample_Env BEGIN UPDATE Sample_Admin SET PlotType='BAD' WHERE Plot='108050'; END`, `DROP TRIGGER AssignmentParent`},
@@ -308,6 +314,7 @@ func TestSIVIProjectAssignmentWriterTriggersSchemaRollbackAndRetry(t *testing.T)
 }
 
 func TestSIVIProjectAssignmentWriterCancellationCollisionAndPreferenceLease(t *testing.T) {
+	t.Parallel()
 	service, state, db, parent, selection := sftest.SiviProjectAssignmentWriteFixture(t, false, 2, 3, "old")
 	before := vprotest.DatabaseBytes(t, service.Projects.Sqlite.Attachments)
 	ctx, cancel := context.WithCancel(context.Background())
@@ -385,6 +392,7 @@ func TestSIVIProjectAssignmentWriterCancellationCollisionAndPreferenceLease(t *t
 }
 
 func TestSIVIProjectAssignmentWriterOwnershipUserAndSelectedSU(t *testing.T) {
+	t.Parallel()
 	service, state, db, _, _ := sftest.SiviProjectAssignmentWriteFixture(t, true, 2, 3, "old")
 	if _, err := db.Exec(`CREATE TABLE Assignment_SU(PlotNumber TEXT,SiteUnit TEXT);
 			INSERT INTO Assignment_SU VALUES('108050','unit')`); err != nil {
@@ -446,6 +454,7 @@ func TestSIVIProjectAssignmentWriterOwnershipUserAndSelectedSU(t *testing.T) {
 }
 
 func TestSIVIProjectAssignmentHistoryRejectsDirectAndActionEvents(t *testing.T) {
+	t.Parallel()
 	service, state, db, parent, edits := sftest.SiviParentWriteFixture(t, false, 3)
 	direct, err := sourceform.WriteSIVIParentDirect(service, context.Background(), state.ContextID, "108050", parent, edits)
 	if err != nil {
@@ -492,6 +501,7 @@ func TestSIVIProjectAssignmentHistoryRejectsDirectAndActionEvents(t *testing.T) 
 	vprotest.AssertProfileSUFiles(t, service, before)
 }
 func TestSIVIProjectAssignmentRestorationMalformedHistoryAndUnauditedDeletion(t *testing.T) {
+	t.Parallel()
 	service, state, db, parent, selection := sftest.SiviProjectAssignmentWriteFixture(t, false, 1, 3, strings.Repeat("x", 31))
 	written, err := sourceform.WriteSIVIProjectAssignment(service, context.Background(), state.ContextID, "108050", parent, selection)
 	if err != nil {
@@ -579,6 +589,7 @@ func TestSIVIProjectAssignmentRestorationMalformedHistoryAndUnauditedDeletion(t 
 }
 
 func TestSIVIProjectAssignmentMasterWALUnavailableAndRollbackJournalRetry(t *testing.T) {
+	t.Parallel()
 	service, state, _, parent, selection := sftest.SiviProjectAssignmentWriteFixture(t, false, 2, 3, "old")
 	master, err := sql.Open("sqlite3", sqlutil.SqliteFileURI(service.Projects.SupportPaths["VMetaData"], "rw"))
 	if err != nil {
@@ -604,6 +615,7 @@ func TestSIVIProjectAssignmentMasterWALUnavailableAndRollbackJournalRetry(t *tes
 }
 
 func TestSIVIProjectAssignmentRestorationTriggerRollbackCancellationAndRetry(t *testing.T) {
+	t.Parallel()
 	service, state, db, parent, selection := sftest.SiviProjectAssignmentWriteFixture(t, true, 2, 3, "old")
 	written, err := sourceform.WriteSIVIProjectAssignment(service, context.Background(), state.ContextID, "108050", parent, selection)
 	if err != nil {
@@ -653,8 +665,10 @@ func TestSIVIProjectAssignmentRestorationTriggerRollbackCancellationAndRetry(t *
 }
 
 func TestSIVIProjectAssignmentWriterExpectedChoiceSchemaDriftAndRetry(t *testing.T) {
+	t.Parallel()
 	for _, source := range []int{1, 2} {
 		t.Run(strconv.Itoa(source), func(t *testing.T) {
+			t.Parallel()
 			service, state, db, parent, selection := sftest.SiviProjectAssignmentWriteFixture(t, true, source, 3, "old")
 			path := state.ProjectPath
 			table := "Sample_Metadata"

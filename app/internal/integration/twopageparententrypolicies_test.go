@@ -13,6 +13,7 @@ import (
 )
 
 func TestTwoPageEntryFieldPoliciesExactPlannerDomains(t *testing.T) {
+	t.Parallel()
 	for _, form := range []string{"FS882-8x6XL", "FS882-8x6XL-CHARS"} {
 		_, _, _, original, _ := twoPageWriteFixture(t, form, false)
 		policies, err := twopage.TwoPageEntryFieldPolicies(form)

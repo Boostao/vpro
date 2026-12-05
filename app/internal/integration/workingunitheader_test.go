@@ -11,6 +11,7 @@ import (
 )
 
 func TestWorkingUnitHeaderBoundsNULLUTF16AndRawRoundTrip(t *testing.T) {
+	t.Parallel()
 	service, db := vprotest.HeaderFixture(t)
 	for i, value := range []*string{nil, vprotest.BecString("001"), vprotest.BecString("Case"), vprotest.BecString("case"),
 		vprotest.BecString("O'Brien; preserved"), vprotest.BecString(" "), vprotest.BecString(strings.Repeat("x", 100)), vprotest.BecString(strings.Repeat("\U0001f600", 50))} {
@@ -58,8 +59,10 @@ func TestWorkingUnitHeaderBoundsNULLUTF16AndRawRoundTrip(t *testing.T) {
 }
 
 func TestWorkingUnitHeaderHistoricalRawPreservationOmitsColumn(t *testing.T) {
+	t.Parallel()
 	for _, historical := range []string{"", strings.Repeat("historical", 15)} {
 		t.Run(strconv.Itoa(len(historical)), func(t *testing.T) {
+			t.Parallel()
 			service, db := vprotest.HeaderFixture(t)
 			h := vprocore.FS882Header{PlotNumber: "WUHIST", UserSiteUnit: vprotest.BecString("valid"), BECSiteUnit: vprotest.BecString("source")}
 			if err := service.CreatePlot(h); err != nil {
@@ -101,8 +104,10 @@ func TestWorkingUnitHeaderHistoricalRawPreservationOmitsColumn(t *testing.T) {
 }
 
 func TestWorkingUnitHeaderActualAdminAuditStrengthsAndNoPhantoms(t *testing.T) {
+	t.Parallel()
 	for strength := 0; strength <= 3; strength++ {
 		t.Run(strconv.Itoa(strength), func(t *testing.T) {
+			t.Parallel()
 			service, db := vprotest.HeaderFixture(t)
 			service.SetAuditStrength(strength)
 			h := vprocore.FS882Header{PlotNumber: "WUAUDIT", UserSiteUnit: vprotest.BecString("001")}
@@ -140,8 +145,10 @@ func TestWorkingUnitHeaderActualAdminAuditStrengthsAndNoPhantoms(t *testing.T) {
 }
 
 func TestWorkingUnitHeaderTransactionalEnvAdminAuditFailures(t *testing.T) {
+	t.Parallel()
 	for _, target := range []string{"Env", "Admin", "Audit"} {
 		t.Run(target, func(t *testing.T) {
+			t.Parallel()
 			service, db := vprotest.HeaderFixture(t)
 			h := vprocore.FS882Header{PlotNumber: "WUROLL", UserSiteUnit: vprotest.BecString("old"), BECSiteUnit: vprotest.BecString("source")}
 			if err := service.CreatePlot(h); err != nil {
@@ -180,6 +187,7 @@ func TestWorkingUnitHeaderTransactionalEnvAdminAuditFailures(t *testing.T) {
 }
 
 func TestWorkingUnitHeaderUnsupportedAdminSchema(t *testing.T) {
+	t.Parallel()
 	service, db := vprotest.HeaderFixture(t)
 	if _, err := db.Exec(`ALTER TABLE Sample_Admin DROP COLUMN UserSiteUnit`); err != nil {
 		t.Fatal(err)

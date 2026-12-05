@@ -14,6 +14,7 @@ import (
 )
 
 func TestScopedReadsRejectCancellationWithoutChangingData(t *testing.T) {
+	t.Parallel()
 	seedBytes, err := vprocore.SampleFiles.ReadFile("resources/Sample.db")
 	if err != nil {
 		t.Fatal(err)
@@ -64,6 +65,7 @@ func TestScopedReadsRejectCancellationWithoutChangingData(t *testing.T) {
 }
 
 func TestScopedReadCancellationWhileSwitchLeaseIsUnavailable(t *testing.T) {
+	t.Parallel()
 	service, state, original := vprotest.PoolFixture(t)
 	service.Projects.OperationMu.Lock()
 	defer service.Projects.OperationMu.Unlock()
@@ -79,6 +81,7 @@ func TestScopedReadCancellationWhileSwitchLeaseIsUnavailable(t *testing.T) {
 }
 
 func TestScopedReadCancellationReleasesPoolWaitAndInterruptsSQLite(t *testing.T) {
+	t.Parallel()
 	service, state, original := vprotest.PoolFixture(t)
 	db := service.Projects.Sqlite.ProjectReadDB
 	if db == nil || service.Projects.Sqlite.ProjectDB != nil {

@@ -27,8 +27,10 @@ func setOrdinaryTestValue(h *vprocore.FS882Header, member string, value any) {
 }
 
 func TestOrdinaryTextBoundsUnicodeMemoAndHistoricalPreservation(t *testing.T) {
+	t.Parallel()
 	for _, field := range vprocore.OrdinaryTextFields(vprocore.FS882Header{}) {
 		t.Run(field.Name, func(t *testing.T) {
+			t.Parallel()
 			s, db := vprotest.HeaderFixture(t)
 			h := vprocore.FS882Header{PlotNumber: "O-TEXT"}
 			valid := "  raw q'X4\r\n\U0001f600"
@@ -92,8 +94,10 @@ func TestOrdinaryTextBoundsUnicodeMemoAndHistoricalPreservation(t *testing.T) {
 }
 
 func TestOrdinaryNumericPhysicalDomainsAllSaveRoutes(t *testing.T) {
+	t.Parallel()
 	for _, field := range vprocore.OrdinaryNumberFields(vprocore.FS882Header{}) {
 		t.Run(field.Name, func(t *testing.T) {
+			t.Parallel()
 			s, db := vprotest.HeaderFixture(t)
 			h := vprocore.FS882Header{PlotNumber: "O-NUM"}
 			if err := s.CreatePlot(h); err != nil {
@@ -173,6 +177,7 @@ func TestOrdinaryNumericPhysicalDomainsAllSaveRoutes(t *testing.T) {
 }
 
 func TestOrdinaryAtomicAuditRollbackRetryAndRestoreGuards(t *testing.T) {
+	t.Parallel()
 	s, db := vprotest.HeaderFixture(t)
 	h := vprocore.FS882Header{PlotNumber: "O-AUDIT", AirPhotoNum: vprotest.QualityString("old")}
 	if err := s.SetAuditStrength(0); err != nil {
@@ -227,8 +232,10 @@ func TestOrdinaryAtomicAuditRollbackRetryAndRestoreGuards(t *testing.T) {
 }
 
 func TestOrdinaryHistoricalNumericValuesOmitUnchangedAssignments(t *testing.T) {
+	t.Parallel()
 	for _, field := range vprocore.OrdinaryNumberFields(vprocore.FS882Header{}) {
 		t.Run(field.Name, func(t *testing.T) {
+			t.Parallel()
 			s, db := vprotest.HeaderFixture(t)
 			h := vprocore.FS882Header{PlotNumber: "O-LEGACY"}
 			if err := s.CreatePlot(h); err != nil {
@@ -262,8 +269,10 @@ func TestOrdinaryHistoricalNumericValuesOmitUnchangedAssignments(t *testing.T) {
 }
 
 func TestOrdinaryRestorationAliasesRejectOverflowWithoutWrites(t *testing.T) {
+	t.Parallel()
 	for _, alias := range []string{"_Env", "Sample_Env"} {
 		t.Run(alias, func(t *testing.T) {
+			t.Parallel()
 			s, db := restoreFixture(t)
 			if _, err := db.Exec(`UPDATE Sample_Env SET RootingDepth=12 WHERE PlotNumber='CHILD1'`); err != nil {
 				t.Fatal(err)

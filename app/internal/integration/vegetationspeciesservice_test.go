@@ -14,6 +14,7 @@ import (
 )
 
 func TestVegetationSpeciesCanonicalContextUsesReadonlyFamilyNotProjectWriter(t *testing.T) {
+	t.Parallel()
 	service, state := vprotest.ContextServiceFixture(t)
 	options, err := service.ListVegetationSpecies(context.Background(), state.ContextID, "SubVegAXL_BC")
 	if err != nil || len(options) == 0 || options[0].Code == nil {
@@ -71,6 +72,7 @@ func TestVegetationSpeciesCanonicalContextUsesReadonlyFamilyNotProjectWriter(t *
 }
 
 func TestVegetationSpeciesExplicitRawTransport(t *testing.T) {
+	t.Parallel()
 	for _, payload := range []string{
 		`{}`, `{"id":0,"form":"SubVegAXL_BC","value":"A"}`,
 		`{"id":null,"form":"SubVegAXL_BC","expected":"RAW","value":"A"}`,
@@ -93,6 +95,7 @@ func TestVegetationSpeciesExplicitRawTransport(t *testing.T) {
 }
 
 func TestVegetationSpeciesAtomicMembershipSourceRowsAndHistoricalOmission(t *testing.T) {
+	t.Parallel()
 	s, db := vprotest.ChildFixture(t)
 	s.SetAuditStrength(3)
 	if _, err := db.Exec(`CREATE TABLE USysAllSpecs(Code TEXT,ScientificName TEXT,Lifeform INTEGER,EnglishName TEXT,Codetype TEXT);

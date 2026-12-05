@@ -17,6 +17,7 @@ import (
 )
 
 func TestSIVIParentDirectWriterAllDomainSubsetsAndRestorationAliases(t *testing.T) {
+	t.Parallel()
 	service, state, db, parent, all := sftest.SiviParentWriteFixture(t, true, 3)
 	for mask := 1; mask < 16; mask++ {
 		t.Run(strconv.Itoa(mask), func(t *testing.T) {
@@ -97,8 +98,10 @@ func TestSIVIParentDirectWriterAllDomainSubsetsAndRestorationAliases(t *testing.
 }
 
 func TestSIVIParentDirectWriterAuditStrengthRestoresOnlyAuditedCells(t *testing.T) {
+	t.Parallel()
 	for strength := 0; strength <= 3; strength++ {
 		t.Run(strconv.Itoa(strength), func(t *testing.T) {
+			t.Parallel()
 			service, state, db, _, _ := sftest.SiviParentWriteFixture(t, strength%2 == 0, strength)
 			if _, err := db.Exec(`UPDATE Sample_Env SET SV_AhorizonType=NULL WHERE PlotNumber='108050'`); err != nil {
 				t.Fatal(err)
@@ -150,6 +153,7 @@ func TestSIVIParentDirectWriterAuditStrengthRestoresOnlyAuditedCells(t *testing.
 }
 
 func TestSIVIParentDirectWriterExactUTF16BooleanOptionAndNullWrites(t *testing.T) {
+	t.Parallel()
 	service, state, _, parent, _ := sftest.SiviParentWriteFixture(t, false, 3)
 	polygon, canopy := strings.Repeat("\U0001f600", 12)+"a", strings.Repeat("\U0001f600", 25)
 	root, horizon := strings.Repeat("\U0001f600", 50), strings.Repeat("\U0001f600", 2)+"a"
@@ -193,6 +197,7 @@ func TestSIVIParentDirectWriterExactUTF16BooleanOptionAndNullWrites(t *testing.T
 }
 
 func TestSIVIParentDirectRestorationRejectsDriftCorruptHistoryAndTriggers(t *testing.T) {
+	t.Parallel()
 	service, state, db, parent, all := sftest.SiviParentWriteFixture(t, false, 3)
 	written, err := sourceform.WriteSIVIParentDirect(service, context.Background(), state.ContextID, "108050", parent, all)
 	if err != nil {
@@ -257,6 +262,7 @@ func TestSIVIParentDirectRestorationRejectsDriftCorruptHistoryAndTriggers(t *tes
 }
 
 func TestSIVIParentDirectRestorationCancellationAndReopenedOwner(t *testing.T) {
+	t.Parallel()
 	service, state, db, parent, all := sftest.SiviParentWriteFixture(t, true, 3)
 	written, err := sourceform.WriteSIVIParentDirect(service, context.Background(), state.ContextID, "108050", parent, all)
 	if err != nil {

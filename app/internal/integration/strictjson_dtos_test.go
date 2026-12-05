@@ -520,6 +520,7 @@ func unicodeFoldVariant(key string) (string, bool) {
 }
 
 func TestWave2To5DTOsEnforceStrictJSONWireAndDecoding(t *testing.T) {
+	t.Parallel()
 	for _, tc := range wave2To5StrictDTOTestCases() {
 		t.Run(tc.name, func(t *testing.T) {
 			// 1. Valid wire unmarshals cleanly.
@@ -585,6 +586,7 @@ func TestWave2To5DTOsEnforceStrictJSONWireAndDecoding(t *testing.T) {
 }
 
 func TestThreeWayMergeExecuteRequestCaseDistinctMapKeysVsStructDuplicateKeys(t *testing.T) {
+	t.Parallel()
 	var req projectops.ThreeWayMergeExecuteRequest
 	valid := []byte(`{
 		"sourcePath": "/tmp/Source.db",

@@ -14,6 +14,7 @@ import (
 )
 
 func TestTwoPageEntryRequiredReferenceSourceScope(t *testing.T) {
+	t.Parallel()
 	want := []sourceform.SourceParentSharedReferencePolicy{
 		{Column: "Exposure1", List: "Exposure", Reader: "site", Maximum: 2, Required: true},
 		{Column: "Exposure2", List: "Exposure", Reader: "site", Maximum: 2, Required: true},
@@ -40,6 +41,7 @@ func TestTwoPageEntryRequiredReferenceSourceScope(t *testing.T) {
 }
 
 func TestTwoPageEntryRequiredReferenceApprovalExactMembershipAndFailures(t *testing.T) {
+	t.Parallel()
 	parent := &sourceform.SourceParentProjection{Form: "FS882-8x6XL"}
 	tx := &sql.Tx{}
 	reader := func(context.Context, *sql.Tx, sourceform.SourceParentSharedReferencePolicy) (sourceform.SourceParentSharedReference, error) {
@@ -137,6 +139,7 @@ func TestTwoPageEntryRequiredReferenceApprovalExactMembershipAndFailures(t *test
 }
 
 func TestTwoPageEntryRequiredReferenceApprovalSharesAtomicRollbackAndRetry(t *testing.T) {
+	t.Parallel()
 	for _, form := range []string{"FS882-8x6XL", "FS882-8x6XL-CHARS"} {
 		contexts, state, db, parent, _ := twoPageWriteFixture(t, form, false)
 		if _, err := db.Exec(`CREATE TABLE EntryReferenceFixture (Code TEXT); INSERT INTO EntryReferenceFixture VALUES('XY')`); err != nil {

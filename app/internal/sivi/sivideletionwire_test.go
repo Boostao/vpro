@@ -10,6 +10,7 @@ import (
 )
 
 func TestSIVIDeletionAuditRealProducerFormat(t *testing.T) {
+	t.Parallel()
 	raw, err := os.ReadFile(resources.Path("resources", "sivi-audit-number-format.json"))
 	if err != nil {
 		t.Fatal(err)

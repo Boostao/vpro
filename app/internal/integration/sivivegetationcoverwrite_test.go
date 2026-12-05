@@ -16,8 +16,10 @@ import (
 )
 
 func TestSIVIOwnedCoverWritesAuditStrengthsAndRestoresDisappearedRows(t *testing.T) {
+	t.Parallel()
 	for strength := 0; strength <= 3; strength++ {
 		t.Run(strconv.Itoa(strength), func(t *testing.T) {
+			t.Parallel()
 			service, state, db, original, heights := sftest.SiviWriteFixture(t, strength%2 == 0, strength)
 			protected := vprotest.DatabaseBytes(t, service.Projects.Sqlite.Attachments)
 			for role, path := range service.Projects.Sqlite.Attachments {
@@ -100,6 +102,7 @@ func TestSIVIOwnedCoverWritesAuditStrengthsAndRestoresDisappearedRows(t *testing
 }
 
 func TestSIVIOwnedCoverRejectsInvalidBatchCollisionTriggerAndRetries(t *testing.T) {
+	t.Parallel()
 	service, state, db, original, heights := sftest.SiviWriteFixture(t, false, 3)
 	valid := sourceform.SiviHeightEdit{RowID: heights[0].RowID, Form: "SubVegA-SIVI_BC", Column: "Cover1", Expected: vprotest.SiviReal(0), Value: vprotest.SiviReal(3)}
 	before := vprotest.DatabaseBytes(t, service.Projects.Sqlite.Attachments)
@@ -156,6 +159,7 @@ func TestSIVIOwnedCoverRejectsInvalidBatchCollisionTriggerAndRetries(t *testing.
 }
 
 func TestSIVIOwnedCoverRestorationRejectsDriftAuditTamperingAndTrigger(t *testing.T) {
+	t.Parallel()
 	service, state, db, original, heights := sftest.SiviWriteFixture(t, false, 3)
 	edit := sourceform.SiviHeightEdit{RowID: heights[0].RowID, Form: "SubVegA-SIVI_BC", Column: "Cover1", Expected: vprotest.SiviReal(0), Value: vprotest.SiviReal(3)}
 	saved, err := sourceform.WriteSIVICovers(service, context.Background(), state.ContextID, "108050", false, original, []sourceform.SiviHeightEdit{edit})
@@ -204,6 +208,7 @@ func TestSIVIOwnedCoverRestorationRejectsDriftAuditTamperingAndTrigger(t *testin
 }
 
 func TestSIVIOwnedCoverAndHeightRestorationPoliciesRemainIsolated(t *testing.T) {
+	t.Parallel()
 	service, state, db, original, heights := sftest.SiviWriteFixture(t, false, 3)
 	edit := sourceform.SiviHeightEdit{RowID: heights[0].RowID, Form: "SubVegA-SIVI_BC", Column: "Cover1", Expected: vprotest.SiviReal(0), Value: vprotest.SiviReal(3)}
 	saved, err := sourceform.WriteSIVICovers(service, context.Background(), state.ContextID, "108050", false, original, []sourceform.SiviHeightEdit{edit})
@@ -247,6 +252,7 @@ func TestSIVIOwnedCoverAndHeightRestorationPoliciesRemainIsolated(t *testing.T) 
 }
 
 func TestSIVIOwnedCoverRejectsChangedFileOwnership(t *testing.T) {
+	t.Parallel()
 	service, state, _, original, heights := sftest.SiviWriteFixture(t, true, 3)
 	edit := sourceform.SiviHeightEdit{RowID: heights[0].RowID, Form: "SubVegA-SIVI_BC", Column: "Cover1", Expected: vprotest.SiviReal(0), Value: vprotest.SiviReal(3)}
 	owner := service.Projects.Sqlite
@@ -273,6 +279,7 @@ func TestSIVIOwnedCoverRejectsChangedFileOwnership(t *testing.T) {
 }
 
 func TestSIVIOwnedCoverBlockedCancellationAndRetry(t *testing.T) {
+	t.Parallel()
 	service, state, db, original, heights := sftest.SiviWriteFixture(t, true, 3)
 	edit := sourceform.SiviHeightEdit{RowID: heights[0].RowID, Form: "SubVegA-SIVI_BC", Column: "Cover1", Expected: vprotest.SiviReal(0), Value: vprotest.SiviReal(3)}
 	conn, err := db.Conn(context.Background())
@@ -308,6 +315,7 @@ func TestSIVIOwnedCoverBlockedCancellationAndRetry(t *testing.T) {
 }
 
 func TestSIVIOwnedCoverHistoricalNoopAndExtendedRestoration(t *testing.T) {
+	t.Parallel()
 	service, state, db, _, heights := sftest.SiviWriteFixture(t, false, 3)
 	if _, err := db.Exec(`UPDATE Sample_Veg SET Cover1=125,Cover5a=-1 WHERE ID=10000001`); err != nil {
 		t.Fatal(err)

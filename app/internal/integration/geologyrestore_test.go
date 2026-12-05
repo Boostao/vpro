@@ -11,10 +11,12 @@ import (
 )
 
 func TestGeologyPhysicalRestoreBoundariesAndRoutes(t *testing.T) {
+	t.Parallel()
 	for _, field := range vprocore.GeologyHeaderFields(vprocore.FS882Header{}) {
 		for i, invalid := range []string{"", "12345", "abc\U0001F600", string([]byte{0xff})} {
 			for _, route := range []string{"selection", "retain", "prune", "marked-retain", "marked-prune"} {
 				t.Run(field.Name+"/invalid/"+strconv.Itoa(i)+"/"+route, func(t *testing.T) {
+					t.Parallel()
 					s, db, plot, id := vprotest.SiteCodeRestoreFixture(t, field.Name, &invalid, vprotest.QualityString("AB"))
 					if strings.HasPrefix(route, "marked") {
 						if _, err := db.Exec(`UPDATE Sample_Audit SET Restore=-1 WHERE rowid=?`, id); err != nil {
@@ -72,6 +74,7 @@ func TestGeologyPhysicalRestoreBoundariesAndRoutes(t *testing.T) {
 }
 
 func TestGeologyPhysicalRestoreOwnershipCancelAndSchema(t *testing.T) {
+	t.Parallel()
 	for _, mutate := range []string{
 		`UPDATE Sample_Audit SET PlotNumber='foreign' WHERE rowid=?`,
 		`UPDATE Sample_Audit SET Project='foreign' WHERE rowid=?`,
@@ -118,11 +121,13 @@ func TestGeologyPhysicalRestoreOwnershipCancelAndSchema(t *testing.T) {
 }
 
 func TestGeologyPhysicalThreeRowRestoreAtomicAndDeterministic(t *testing.T) {
+	t.Parallel()
 	for _, trigger := range []string{
 		`CREATE TRIGGER geo_restore_reject BEFORE UPDATE OF BedrockGeology1 ON Sample_Env BEGIN SELECT RAISE(ABORT,'later restore rejected'); END`,
 		`CREATE TRIGGER geo_restore_reject BEFORE DELETE ON Sample_Audit BEGIN SELECT RAISE(ABORT,'prune rejected'); END`,
 	} {
 		t.Run(trigger, func(t *testing.T) {
+			t.Parallel()
 			s, db, plot, first := vprotest.SiteCodeRestoreFixture(t, "BedrockGeology1", vprotest.QualityString("aB"), vprotest.QualityString("AB"))
 			ids := []string{first}
 			for i, member := range []string{"BedrockGeology2", "BedrockGeology3"} {

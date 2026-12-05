@@ -22,6 +22,7 @@ import (
 const twoPageGoogleEarthRequest = `{"descriptionField":"PlotRepresenting","title":"A & B"}`
 
 func TestTwoPageGoogleEarthOwnedOptionsAndHistoricalValues(t *testing.T) {
+	t.Parallel()
 	service, state, _ := twoPageGoogleEarthFixture(t, false)
 	store := service.Contexts.Projects.Preferences
 	values, err := store.Snapshot()
@@ -64,6 +65,7 @@ func TestTwoPageGoogleEarthOwnedOptionsAndHistoricalValues(t *testing.T) {
 }
 
 func TestTwoPageGoogleEarthOptionsPersistenceErrorAndRetry(t *testing.T) {
+	t.Parallel()
 	service, state, _ := twoPageGoogleEarthFixture(t, false)
 	path := service.Contexts.Projects.Preferences.Path
 	before, err := os.ReadFile(path)
@@ -91,8 +93,10 @@ func TestTwoPageGoogleEarthOptionsPersistenceErrorAndRetry(t *testing.T) {
 }
 
 func TestTwoPageGoogleEarthSingleSavedPlotAndZeroWrites(t *testing.T) {
+	t.Parallel()
 	for _, external := range []bool{false, true} {
 		t.Run(map[bool]string{false: "embedded", true: "external"}[external], func(t *testing.T) {
+			t.Parallel()
 			service, state, _ := twoPageGoogleEarthFixture(t, external)
 			check := vprotest.AssertPlotLocationFacadeReadOnly(t, service.Contexts)
 			defer check()
@@ -152,6 +156,7 @@ func TestTwoPageGoogleEarthSingleSavedPlotAndZeroWrites(t *testing.T) {
 }
 
 func TestTwoPageGoogleEarthNullEmptyAndLiteralDescriptionColumn(t *testing.T) {
+	t.Parallel()
 	service, state, db := twoPageGoogleEarthFixture(t, false)
 	const field = `Description ] ; " café`
 	if _, err := db.Exec(`ALTER TABLE Sample_Env ADD COLUMN ` + vprocore.QuoteHeaderIdentifier(field)); err != nil {
@@ -183,9 +188,11 @@ func TestTwoPageGoogleEarthNullEmptyAndLiteralDescriptionColumn(t *testing.T) {
 }
 
 func TestTwoPageGoogleEarthLiteralParentStorageAcrossAffinities(t *testing.T) {
+	t.Parallel()
 	for _, parent := range []string{"Env", "Admin"} {
 		for _, affinity := range []string{"TEXT", "BLOB", "", "INTEGER", "NUMERIC", "REAL"} {
 			t.Run(parent+"-"+affinity, func(t *testing.T) {
+				t.Parallel()
 				service, state, db := twoPageGoogleEarthFixture(t, false)
 				sqlText := `ALTER TABLE Sample_Env RENAME TO Archived_Env;
 					CREATE TABLE Sample_Env(PlotNumber ` + affinity + `,Longitude,Latitude,PlotRepresenting);
@@ -211,6 +218,7 @@ func TestTwoPageGoogleEarthLiteralParentStorageAcrossAffinities(t *testing.T) {
 }
 
 func TestTwoPageGoogleEarthSelectedMembershipAndNoSUContext(t *testing.T) {
+	t.Parallel()
 	service, state, db := twoPageGoogleEarthFixture(t, false)
 	if _, err := db.Exec(`CREATE TEMP TABLE PeerEnv AS SELECT * FROM Sample_Env WHERE PlotNumber='108050';
 		UPDATE PeerEnv SET PlotNumber='outside';
@@ -244,6 +252,7 @@ func TestTwoPageGoogleEarthSelectedMembershipAndNoSUContext(t *testing.T) {
 }
 
 func TestTwoPageGoogleEarthCoordinateBoundariesAndIntegerStorage(t *testing.T) {
+	t.Parallel()
 	for _, test := range []struct {
 		name, coordinates   string
 		longitude, latitude any
@@ -258,6 +267,7 @@ func TestTwoPageGoogleEarthCoordinateBoundariesAndIntegerStorage(t *testing.T) {
 		{"integer-bc-west-north", "-125,55,0", int64(125), int64(55), true},
 	} {
 		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
 			service, state, db := twoPageGoogleEarthFixture(t, false)
 			if test.integer {
 				if _, err := db.Exec(`ALTER TABLE Sample_Env RENAME TO Archived_Env;
@@ -284,6 +294,7 @@ func TestTwoPageGoogleEarthCoordinateBoundariesAndIntegerStorage(t *testing.T) {
 }
 
 func TestTwoPageGoogleEarthRefusesInvalidPhysicalSourceAndRetries(t *testing.T) {
+	t.Parallel()
 	failures := map[string]string{
 		"null-longitude": `UPDATE Sample_Env SET Longitude=NULL WHERE PlotNumber='108050'`,
 		"null-latitude":  `UPDATE Sample_Env SET Latitude=NULL WHERE PlotNumber='108050'`,
@@ -305,6 +316,7 @@ func TestTwoPageGoogleEarthRefusesInvalidPhysicalSourceAndRetries(t *testing.T) 
 	}
 	for name, mutation := range failures {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			service, state, db := twoPageGoogleEarthFixture(t, false)
 			if _, err := db.Exec(mutation); err != nil {
 				t.Fatal(err)
@@ -327,6 +339,7 @@ func TestTwoPageGoogleEarthRefusesInvalidPhysicalSourceAndRetries(t *testing.T) 
 }
 
 func TestTwoPageGoogleEarthStrictRequests(t *testing.T) {
+	t.Parallel()
 	service, state, _ := twoPageGoogleEarthFixture(t, false)
 	for _, request := range []string{
 		`{}`, `{"descriptionField":"PlotRepresenting","title":null}`, `{"descriptionField":"","title":"x"}`,
@@ -366,6 +379,7 @@ func TestTwoPageGoogleEarthStrictRequests(t *testing.T) {
 }
 
 func TestTwoPageGoogleEarthInFlightCancellationAndOwnedRetry(t *testing.T) {
+	t.Parallel()
 	service, state, _ := twoPageGoogleEarthFixture(t, false)
 	owner := service.Contexts.Projects.Sqlite
 	ctx, cancel := context.WithCancel(context.Background())

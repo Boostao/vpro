@@ -27,6 +27,7 @@ func workingUnitCodes(rows []vprocore.WorkingUnitChoice) []string {
 }
 
 func TestWorkingUnitFrozenMasterChoicesAndReadOnly(t *testing.T) {
+	t.Parallel()
 	service, _, _ := vprotest.WorkingUnitServiceFixture(t)
 	p := workingUnitProvenanceFixture(t)
 	if p.Version != 2 ||
@@ -102,6 +103,7 @@ func TestWorkingUnitFrozenMasterChoicesAndReadOnly(t *testing.T) {
 }
 
 func TestWorkingUnitMasterNullableDuplicateAndLevelShape(t *testing.T) {
+	t.Parallel()
 	db, err := sql.Open("sqlite3", ":memory:")
 	if err != nil {
 		t.Fatal(err)
@@ -146,6 +148,7 @@ func TestWorkingUnitMasterNullableDuplicateAndLevelShape(t *testing.T) {
 }
 
 func TestWorkingUnitProjectAndWholeSUChoicesNoWrites(t *testing.T) {
+	t.Parallel()
 	service, projects, db := vprotest.WorkingUnitServiceFixture(t)
 	if _, err := db.Exec(`
  DELETE FROM Sample_Env; DELETE FROM Sample_Admin; DELETE FROM Sample_Audit;
@@ -194,6 +197,7 @@ func TestWorkingUnitProjectAndWholeSUChoicesNoWrites(t *testing.T) {
 }
 
 func TestWorkingUnitContextSchemaAndClosedGuards(t *testing.T) {
+	t.Parallel()
 	service, projects, db := vprotest.WorkingUnitServiceFixture(t)
 	if _, err := service.GetWorkingUnitChoices(context.Background(), "su"); err == nil {
 		t.Fatal("SU mode without active table silently returned master/empty")
@@ -253,6 +257,7 @@ func TestWorkingUnitContextSchemaAndClosedGuards(t *testing.T) {
 }
 
 func TestWorkingUnitCopiedCatalogueNeverOverwritesExistingFiles(t *testing.T) {
+	t.Parallel()
 	root := vprotest.BecTestDir(t)
 	projects, err := vprocore.NewProjectServiceWithConfig(root, root)
 	if err != nil {

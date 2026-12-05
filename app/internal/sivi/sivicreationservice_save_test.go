@@ -12,6 +12,7 @@ import (
 )
 
 func TestSIVICreationServiceOwnedReferencesCreateReceiptAndReplay(t *testing.T) {
+	t.Parallel()
 	_, contexts, state, _, original := siviSpeciesServiceFixture(t, false, 3)
 	service, err := NewSIVICreationService(contexts)
 	if err != nil {

@@ -15,6 +15,7 @@ import (
 )
 
 func TestTwoPageParentExtraServiceOwnedReadsAndCancellation(t *testing.T) {
+	t.Parallel()
 	contexts, state, _, parent, edits := twoPageWriteFixture(t, "FS882-8x6XL", false)
 	if _, err := twopage.NewTwoPageParentExtraService(nil); err == nil {
 		t.Fatal("nil owner accepted")
@@ -37,6 +38,7 @@ func TestTwoPageParentExtraServiceOwnedReadsAndCancellation(t *testing.T) {
 }
 
 func TestTwoPageParentExtraServiceTypedRawUnicodeAndStrictTransport(t *testing.T) {
+	t.Parallel()
 	_, _, _, parent, edits := twoPageWriteFixture(t, "FS882-8x6XL", false)
 	request := twopage.TwoPageParentExtraWrite{Original: parent, Edits: edits}
 	wire, err := json.Marshal(request)
@@ -79,6 +81,7 @@ func TestTwoPageParentExtraServiceTypedRawUnicodeAndStrictTransport(t *testing.T
 }
 
 func TestTwoPageParentExtraServiceEnabledSaveRestoreAndScopeDenial(t *testing.T) {
+	t.Parallel()
 	contexts, state, _, parent, edits := twoPageWriteFixture(t, "FS882-8x6XL-CHARS", true)
 	service, err := twopage.NewTwoPageParentExtraService(contexts)
 	if err != nil {

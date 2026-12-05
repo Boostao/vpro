@@ -19,6 +19,7 @@ import (
 // BEGIN IMMEDIATE without overwriting Instance A's committed values or writing
 // spurious audit rows.
 func TestW4ConcurrentSavePlotRejectsStaleBaseline(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	sharedDataDir := filepath.Join(root, "shared-data")
 	configDirA := filepath.Join(root, "config-a")
@@ -195,6 +196,7 @@ func TestW4ConcurrentSavePlotRejectsStaleBaseline(t *testing.T) {
 }
 
 func TestW4SavePlotBaselineDeletedPlotAndNegativeZeroFloat(t *testing.T) {
+	t.Parallel()
 	s, db := vprotest.HeaderFixture(t)
 	negZero := math.Copysign(0, -1)
 	posZero := 0.0

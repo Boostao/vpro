@@ -15,6 +15,7 @@ import (
 )
 
 func TestSIVIIdentityServiceUnavailableContext(t *testing.T) {
+	t.Parallel()
 	if service, err := NewSIVIIdentityService(nil); service != nil || err == nil {
 		t.Fatal("identity constructed without context ownership", service, err)
 	}
@@ -34,6 +35,7 @@ func TestSIVIIdentityServiceUnavailableContext(t *testing.T) {
 }
 
 func TestSIVIIdentityServiceStrictWireSaveAndRestoration(t *testing.T) {
+	t.Parallel()
 	contexts, state, db, original, heights := sftest.SiviWriteFixture(t, false, 0)
 	service, err := NewSIVIIdentityService(contexts)
 	if err != nil {

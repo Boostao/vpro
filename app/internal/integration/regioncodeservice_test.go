@@ -18,6 +18,7 @@ import (
 )
 
 func TestRegionCatalogueAll1640CellsShapeAndNativeOrder(t *testing.T) {
+	t.Parallel()
 	s, err := references.NewRegionCodeService(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
@@ -98,6 +99,7 @@ func TestRegionCatalogueAll1640CellsShapeAndNativeOrder(t *testing.T) {
 }
 
 func TestRegionCatalogueReadonlyNonoverwritingCorruptionAndRetry(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	path := filepath.Join(dir, "region-codes.db")
 	if err := os.WriteFile(path, []byte("owned corrupt catalogue"), 0600); err != nil {
@@ -158,6 +160,7 @@ func TestRegionCatalogueReadonlyNonoverwritingCorruptionAndRetry(t *testing.T) {
 }
 
 func TestRegionCatalogueConcurrentReadCloseAndProvenance(t *testing.T) {
+	t.Parallel()
 	s, err := references.NewRegionCodeService(t.TempDir())
 	if err != nil {
 		t.Fatal(err)

@@ -23,8 +23,10 @@ func seedLegacyHeaderClear(t *testing.T, service *vprocore.PlotService, db *sql.
 }
 
 func TestPlotHeader_RestoreAllMappedFields(t *testing.T) {
+	t.Parallel()
 	for _, qualified := range []bool{false, true} {
 		t.Run(map[bool]string{false: "suffix-table", true: "project-table"}[qualified], func(t *testing.T) {
+			t.Parallel()
 			s, db := vprotest.HeaderFixture(t)
 			h := fullHeader("HDRUNDO")
 			if err := s.SavePlot(h); err != nil {
@@ -55,6 +57,7 @@ func TestPlotHeader_RestoreAllMappedFields(t *testing.T) {
 }
 
 func TestPlotHeader_RestoreNullAndRetainAudit(t *testing.T) {
+	t.Parallel()
 	s, db := vprotest.HeaderFixture(t)
 	h := fullHeader("HDRNULL")
 	if err := s.SavePlot(h); err != nil {
@@ -78,8 +81,10 @@ func TestPlotHeader_RestoreNullAndRetainAudit(t *testing.T) {
 }
 
 func TestPlotHeader_RestoreRollbackAndAllowlist(t *testing.T) {
+	t.Parallel()
 	for _, failure := range []string{"env-trigger", "identity-field", "unverified-field", "missing-admin"} {
 		t.Run(failure, func(t *testing.T) {
+			t.Parallel()
 			s, db := vprotest.HeaderFixture(t)
 			h := fullHeader("HDRREST")
 			if err := s.SavePlot(h); err != nil {

@@ -36,6 +36,7 @@ func siviCoverRequestJSON(t *testing.T, original []sourceform.SiviVegetationProj
 }
 
 func TestSIVICoverServiceOwnerGuards(t *testing.T) {
+	t.Parallel()
 	contexts, _, _, _, _ := sftest.SiviWriteFixture(t, false, 3)
 	defaultCover := siviCoverServiceFixture(t, contexts, "", false)
 	if defaultCover == nil {
@@ -47,6 +48,7 @@ func TestSIVICoverServiceOwnerGuards(t *testing.T) {
 }
 
 func TestSIVICoverServiceValidOwnedWireAndHeightIsolation(t *testing.T) {
+	t.Parallel()
 	contexts, state, db, original, heights := sftest.SiviWriteFixture(t, true, 3)
 	service := siviCoverServiceFixture(t, contexts, "true", true)
 	read, err := service.GetOriginal(context.Background(), state.ContextID, "108050", false)
@@ -74,6 +76,7 @@ func TestSIVICoverServiceValidOwnedWireAndHeightIsolation(t *testing.T) {
 }
 
 func TestSIVICoverServiceRejectsRawMalformedTransportWithoutWrites(t *testing.T) {
+	t.Parallel()
 	contexts, state, _, original, heights := sftest.SiviWriteFixture(t, false, 3)
 	service := siviCoverServiceFixture(t, contexts, "true", true)
 	edit := sourceform.SiviHeightEdit{RowID: heights[0].RowID, Form: "SubVegA-SIVI_BC", Column: "Cover1", Expected: vprotest.SiviReal(0), Value: vprotest.SiviReal(3)}

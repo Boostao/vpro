@@ -13,6 +13,7 @@ import (
 )
 
 func TestSummarySpeciesListLifeformPhysicalWeightsAndNullableNames(t *testing.T) {
+	t.Parallel()
 	input := summaryLifeformCoverFixture(t)
 	got, err := planSiteUnitSpeciesList(context.Background(), input, siteUnitSpeciesListOptions{2, 1, 1, 0, 0})
 	if err != nil || len(got) != 3 {
@@ -56,6 +57,7 @@ func TestSummarySpeciesListLifeformPhysicalWeightsAndNullableNames(t *testing.T)
 }
 
 func TestSummarySpeciesListLayerRawNotCappedAndHiddenCoverEightNine(t *testing.T) {
+	t.Parallel()
 	input := summaryLifeformCoverFixture(t)
 	input.Quick.Entries = []reportcore.SiteUnitQuickVegetationEntry{
 		{PlotNumber: "P1", Species: vprotest.MetadataText("A"), Cover: 125, Layer: 1},
@@ -94,6 +96,7 @@ func TestSummarySpeciesListLayerRawNotCappedAndHiddenCoverEightNine(t *testing.T
 }
 
 func TestSummarySpeciesListRoundedStrictThresholdsAndEmptyHeaders(t *testing.T) {
+	t.Parallel()
 	input := summaryLifeformCoverFixture(t)
 	input.Environment.Report.Units = []SiteUnitSummaryUnit{{Code: "U", Plots: make([]SiteUnitSummaryPlot, 2001)}}
 	input.Quick.Memberships = make([]reportcore.VegetationReportMembership, 1001)
@@ -118,6 +121,7 @@ func TestSummarySpeciesListRoundedStrictThresholdsAndEmptyHeaders(t *testing.T) 
 }
 
 func TestSummarySpeciesListOptionsRefusalCancellationAndRetry(t *testing.T) {
+	t.Parallel()
 	input := summaryLifeformCoverFixture(t)
 	options := siteUnitSpeciesListOptions{2, 1, 1, 0, 0}
 	for _, invalid := range []siteUnitSpeciesListOptions{

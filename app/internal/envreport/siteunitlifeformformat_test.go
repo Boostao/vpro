@@ -8,6 +8,7 @@ import (
 )
 
 func TestSummaryLifeformSourceOneDecimalDAOFormat(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		number float64
 		text   string
@@ -28,6 +29,7 @@ func TestSummaryLifeformSourceOneDecimalDAOFormat(t *testing.T) {
 }
 
 func TestSummaryLifeformCaptionsGuardedMinimumAndBlankValues(t *testing.T) {
+	t.Parallel()
 	minimum, mean, maximum := 0.0, 0.25, 1.05
 	row := siteUnitLifeformCover{Lifeform: 13, PhysicalPlots: 2, DistinctPlots: 1, ValueCount: 1,
 		Minimum: &minimum, Mean: &mean, Maximum: &maximum}
@@ -49,6 +51,7 @@ func TestSummaryLifeformCaptionsGuardedMinimumAndBlankValues(t *testing.T) {
 }
 
 func TestSummaryLifeformFormattingRejectsInconsistentStatistics(t *testing.T) {
+	t.Parallel()
 	value := 1.0
 	for _, row := range []siteUnitLifeformCover{
 		{Lifeform: -1}, {Lifeform: 14},

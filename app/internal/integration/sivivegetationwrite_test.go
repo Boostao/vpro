@@ -17,6 +17,7 @@ import (
 )
 
 func TestSIVIWriteHooksRejectBeforeMutationAndRetry(t *testing.T) {
+	t.Parallel()
 	service, state, _, original, edits := sftest.SiviWriteFixture(t, false, 3)
 	before := vprotest.DatabaseBytes(t, service.Projects.Sqlite.Attachments)
 	rejected := errors.New("reviewed reference definitions changed")
@@ -71,6 +72,7 @@ func TestSIVIWriteHooksRejectBeforeMutationAndRetry(t *testing.T) {
 }
 
 func TestSIVIWriteHooksNoopOmitsReferenceValidationAndHistory(t *testing.T) {
+	t.Parallel()
 	service, state, _, original, edits := sftest.SiviWriteFixture(t, false, 3)
 	before := vprotest.DatabaseBytes(t, service.Projects.Sqlite.Attachments)
 	for index := range edits {
@@ -90,8 +92,10 @@ func TestSIVIWriteHooksNoopOmitsReferenceValidationAndHistory(t *testing.T) {
 }
 
 func TestSIVIOwnedHeightWritesAuditStrengthsAndTypedRestoration(t *testing.T) {
+	t.Parallel()
 	for strength := 0; strength <= 3; strength++ {
 		t.Run(strconv.Itoa(strength), func(t *testing.T) {
+			t.Parallel()
 			service, state, db, original, edits := sftest.SiviWriteFixture(t, strength%2 == 0, strength)
 			files := vprotest.DatabaseBytes(t, service.Projects.Sqlite.Attachments)
 			for role, path := range service.Projects.Sqlite.Attachments {
@@ -149,6 +153,7 @@ func TestSIVIOwnedHeightWritesAuditStrengthsAndTypedRestoration(t *testing.T) {
 }
 
 func TestSIVIOwnedHeightRejectsStaleCollisionTriggerAndRetries(t *testing.T) {
+	t.Parallel()
 	service, state, db, original, edits := sftest.SiviWriteFixture(t, false, 3)
 	before := vprotest.DatabaseBytes(t, service.Projects.Sqlite.Attachments)
 	for _, contextID := range []string{"stale", state.ContextID} {
@@ -193,6 +198,7 @@ func TestSIVIOwnedHeightRejectsStaleCollisionTriggerAndRetries(t *testing.T) {
 }
 
 func TestSIVIOwnedHeightBlockedCancellationAndRetry(t *testing.T) {
+	t.Parallel()
 	service, state, db, original, edits := sftest.SiviWriteFixture(t, false, 3)
 	conn, err := db.Conn(context.Background())
 	if err != nil {
@@ -228,6 +234,7 @@ func TestSIVIOwnedHeightBlockedCancellationAndRetry(t *testing.T) {
 }
 
 func TestSIVIOwnedHeightUnchangedHistoricalDraftIsWriteFree(t *testing.T) {
+	t.Parallel()
 	service, state, db, _, edits := sftest.SiviWriteFixture(t, false, 3)
 	historical := strings.Repeat("x", 256)
 	if _, err := db.Exec(`UPDATE Sample_Veg SET HeightB=? WHERE ID=10000001`, historical); err != nil {

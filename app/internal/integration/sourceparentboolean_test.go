@@ -16,6 +16,7 @@ import (
 )
 
 func TestSourceParentBooleanNullQualification(t *testing.T) {
+	t.Parallel()
 	for _, column := range []string{"SV_FloodPlain", "SpeciesListComplete"} {
 		for _, test := range []struct{ originalNull, nextNull, refuse bool }{
 			{false, false, false}, {false, true, true}, {true, false, false}, {true, true, false},
@@ -34,6 +35,7 @@ func TestSourceParentBooleanNullQualification(t *testing.T) {
 }
 
 func TestSourceParentBooleanTwoPageWriteBoundariesAndLegacyRestoration(t *testing.T) {
+	t.Parallel()
 	for _, form := range []string{"FS882-8x6XL", "FS882-8x6XL-CHARS"} {
 		for _, complete := range []bool{false, true} {
 			columns := []string{"SV_FloodPlain"}
@@ -42,6 +44,7 @@ func TestSourceParentBooleanTwoPageWriteBoundariesAndLegacyRestoration(t *testin
 			}
 			for _, column := range columns {
 				t.Run(form+map[bool]string{false: "-common-", true: "-entry-"}[complete]+column, func(t *testing.T) {
+					t.Parallel()
 					service, state, db, _, _ := twoPageWriteFixture(t, form, false)
 					setPhysical := func(value any) {
 						t.Helper()
@@ -156,8 +159,10 @@ func TestSourceParentBooleanTwoPageWriteBoundariesAndLegacyRestoration(t *testin
 	}
 }
 func TestSourceParentBooleanNormalWritersRefuseMixedNullAtomically(t *testing.T) {
+	t.Parallel()
 	for _, action := range []bool{false, true} {
 		t.Run(map[bool]string{false: "direct", true: "source-action"}[action], func(t *testing.T) {
+			t.Parallel()
 			service, state, db, _, _ := sftest.SiviParentWriteFixture(t, false, 3)
 			if _, err := db.Exec(`UPDATE Sample_Env SET SpeciesListComplete=0 WHERE PlotNumber='108050'`); err != nil {
 				t.Fatal(err)

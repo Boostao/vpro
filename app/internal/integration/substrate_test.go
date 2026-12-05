@@ -16,6 +16,7 @@ func setSubstrate(h *vprocore.FS882Header, column string, value *float64) {
 }
 
 func TestSubstrateAllFieldsWritePathsRoundtrip(t *testing.T) {
+	t.Parallel()
 	s, _ := vprotest.HeaderFixture(t)
 	values := []*float64{nil, vprotest.HeightFloat(0), vprotest.HeightFloat(-3.75), vprotest.HeightFloat(.125), vprotest.HeightFloat(99),
 		vprotest.HeightFloat(100), vprotest.HeightFloat(101), vprotest.HeightFloat(1.234567890123),
@@ -54,6 +55,7 @@ func TestSubstrateAllFieldsWritePathsRoundtrip(t *testing.T) {
 }
 
 func TestSubstrateAllFieldsRejectInvalidEveryWritePath(t *testing.T) {
+	t.Parallel()
 	s, db := vprotest.HeaderFixture(t)
 	h := vprocore.FS882Header{PlotNumber: "SUBINVALID"}
 	if err := s.CreatePlot(h); err != nil {
@@ -89,8 +91,10 @@ func TestSubstrateAllFieldsRejectInvalidEveryWritePath(t *testing.T) {
 }
 
 func TestSubstrateUnsupportedColumnsNullAndSupplied(t *testing.T) {
+	t.Parallel()
 	for _, field := range vprocore.SubstrateHeaderFields(vprocore.FS882Header{}) {
 		t.Run(field.Property, func(t *testing.T) {
+			t.Parallel()
 			s, db := vprotest.HeaderFixture(t)
 			if _, err := db.Exec(`ALTER TABLE Sample_Env DROP COLUMN ` + vprocore.QuoteHeaderIdentifier(field.Column)); err != nil {
 				t.Fatal(err)
@@ -121,6 +125,7 @@ func TestSubstrateUnsupportedColumnsNullAndSupplied(t *testing.T) {
 }
 
 func TestSubstrateHistoricalOverflowOmittedClearedAndActualRead(t *testing.T) {
+	t.Parallel()
 	s, db := vprotest.HeaderFixture(t)
 	h := vprocore.FS882Header{PlotNumber: "SUBHIST"}
 	if err := s.CreatePlot(h); err != nil {
@@ -207,6 +212,7 @@ func TestSubstrateHistoricalOverflowOmittedClearedAndActualRead(t *testing.T) {
 }
 
 func TestSubstrateSumsNoBalancingAndUnrelatedPreservation(t *testing.T) {
+	t.Parallel()
 	s, db := vprotest.HeaderFixture(t)
 	h := fullHeader("SUBSUMS")
 	if err := s.CreatePlot(h); err != nil {
@@ -245,6 +251,7 @@ func TestSubstrateSumsNoBalancingAndUnrelatedPreservation(t *testing.T) {
 }
 
 func TestSubstrateAuditLevelsRawValuesAndAtomicRollback(t *testing.T) {
+	t.Parallel()
 	s, db := vprotest.HeaderFixture(t)
 	if err := s.SetCurrentUser("HeaderTester"); err != nil {
 		t.Fatal(err)
@@ -334,6 +341,7 @@ func TestSubstrateAuditLevelsRawValuesAndAtomicRollback(t *testing.T) {
 }
 
 func TestSubstrateCreateAuditLevelsAndDataRollback(t *testing.T) {
+	t.Parallel()
 	s, db := vprotest.HeaderFixture(t)
 	for strength := 0; strength <= 3; strength++ {
 		s.SetAuditStrength(strength)
@@ -378,6 +386,7 @@ func TestSubstrateCreateAuditLevelsAndDataRollback(t *testing.T) {
 }
 
 func TestSubstrateSharedSingleGuardAndHeightCoverPolicy(t *testing.T) {
+	t.Parallel()
 	for _, invalid := range []float64{math.NaN(), math.Inf(1), math.Inf(-1)} {
 		if err := vprocore.ValidateSingleRangeChange("substrateWater", &invalid, &invalid); err == nil {
 			t.Fatal("unchanged nonfinite grandfathered")

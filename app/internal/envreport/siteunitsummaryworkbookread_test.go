@@ -18,8 +18,9 @@ import (
 )
 
 func TestSiteUnitSummaryWorkbookReadOwnedDetachedAndZeroWrites(t *testing.T) {
+	t.Parallel()
 	for _, external := range []bool{false, true} {
-		service, state := vprotest.ReportServiceFixture(t, external)
+		service, state := envReportServiceFixture(t, external)
 		before := vprotest.DatabaseBytes(t, service.Projects.Sqlite.Attachments)
 		config, err := os.ReadFile(service.Projects.Preferences.Path)
 		if err != nil {
@@ -59,7 +60,8 @@ func TestSiteUnitSummaryWorkbookReadOwnedDetachedAndZeroWrites(t *testing.T) {
 }
 
 func TestSiteUnitSummaryWorkbookReadCancellationCleanupOwnershipAndRetry(t *testing.T) {
-	service, state := vprotest.ReportServiceFixture(t, true)
+	t.Parallel()
+	service, state := envReportServiceFixture(t, true)
 	owner, zero := service.Projects.Sqlite, siteUnitSummaryWorkbookInput{}
 	owner.LockForTest()
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
@@ -107,7 +109,8 @@ func TestSiteUnitSummaryWorkbookReadCancellationCleanupOwnershipAndRetry(t *test
 }
 
 func TestSiteUnitSummaryWorkbookReadRefusesInvalidAndPartialSources(t *testing.T) {
-	service, state := vprotest.ReportServiceFixture(t, false)
+	t.Parallel()
+	service, state := envReportServiceFixture(t, false)
 	zero := siteUnitSummaryWorkbookInput{}
 	for _, method := range []int{0, 3} {
 		if input, err := ReadSiteUnitSummaryWorkbookInput(service, context.Background(), state.ContextID, method, vprocore.PublicationReadSnapshotHooks{}); err == nil || !reflect.DeepEqual(input, zero) {

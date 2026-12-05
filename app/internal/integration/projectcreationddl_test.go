@@ -14,6 +14,7 @@ import (
 )
 
 func TestNewProjectDDLExactEightTemplateMappingAndDetachedEvidence(t *testing.T) {
+	t.Parallel()
 	service, state := vprotest.ContextServiceFixture(t)
 	review, err := service.ReadNewProjectTemplates(context.Background(), state.ContextID)
 	if err != nil {
@@ -116,6 +117,7 @@ func ddlQueryRows(t *testing.T, db *sql.DB, query string, args ...any) [][]any {
 }
 
 func TestNewProjectDDLRewritesOnlyObservedHeaderNotBodyLiterals(t *testing.T) {
+	t.Parallel()
 	table := `CREATE TABLE "USysEnvTable" ("Value" TEXT DEFAULT 'USysEnvTable', "USysEnvTable" TEXT) -- "USysEnvTable"`
 	mapping, err := vprocore.MapNewProjectSchemaObject(vprocore.SqliteSchemaObject{Type: "table", Name: "USysEnvTable", Table: "USysEnvTable", SQL: &table},
 		"USysEnvTable", "MixedCase_Env")
@@ -137,6 +139,7 @@ func TestNewProjectDDLRewritesOnlyObservedHeaderNotBodyLiterals(t *testing.T) {
 }
 
 func TestNewProjectDDLRejectsIncompleteForeignUnsupportedAndCancelledPlans(t *testing.T) {
+	t.Parallel()
 	service, state := vprotest.ContextServiceFixture(t)
 	mutations := []func(*vprocore.NewProjectTemplateReview){
 		func(v *vprocore.NewProjectTemplateReview) { v.ContextID = "" },

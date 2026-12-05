@@ -45,6 +45,7 @@ func qualitySourceChoices() []references.PlotQualityChoice {
 }
 
 func TestQualityCatalogueAll50CellsAndProvenance(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	service, err := references.NewQualityService(dir)
 	if err != nil {
@@ -87,6 +88,7 @@ func TestQualityCatalogueAll50CellsAndProvenance(t *testing.T) {
 }
 
 func TestQualityCatalogueNonoverwritingCollisionAndConcurrency(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	target := filepath.Join(dir, "plot-quality-site.db")
 	bad := []byte("preexisting user file")
@@ -190,6 +192,7 @@ func qualityImportDB(t *testing.T) *sql.DB {
 }
 
 func TestQualityImportNullBooleanIEEE64AndSourceOrder(t *testing.T) {
+	t.Parallel()
 	want := qualitySourceChoices()
 	want[0] = references.PlotQualityChoice{RowID: "1"}
 	fraction, negativeZero, flag := math.Nextafter(1.2345678901234567, 2), math.Copysign(0, -1), true
@@ -225,6 +228,7 @@ func TestQualityImportNullBooleanIEEE64AndSourceOrder(t *testing.T) {
 }
 
 func TestQualityImportProvenanceAndTamperingFailClosed(t *testing.T) {
+	t.Parallel()
 	data, p := qualitySyntheticFixture(t, qualitySourceChoices())
 	for _, change := range []func(*references.QualityProvenance){
 		func(p *references.QualityProvenance) { p.SourceSHA256 = "bad" },
@@ -264,6 +268,7 @@ func TestQualityImportProvenanceAndTamperingFailClosed(t *testing.T) {
 }
 
 func TestQualityEmbeddedAndInstalledChecksumsFailClosed(t *testing.T) {
+	t.Parallel()
 	oldDB, oldProvenance := references.QualityDatabase, references.QualityProvenanceJSON
 	t.Cleanup(func() { references.QualityDatabase, references.QualityProvenanceJSON = oldDB, oldProvenance })
 	references.QualityDatabase = append(append([]byte(nil), oldDB...), 0)
@@ -311,6 +316,7 @@ func TestQualityEmbeddedAndInstalledChecksumsFailClosed(t *testing.T) {
 }
 
 func TestQualityImportRejectsMalformedSourceCells(t *testing.T) {
+	t.Parallel()
 	data, original := qualitySyntheticFixture(t, qualitySourceChoices())
 	for _, mutate := range []func(*references.QualityNativeSnapshot){
 		func(s *references.QualityNativeSnapshot) { s.ReadOnly = false },

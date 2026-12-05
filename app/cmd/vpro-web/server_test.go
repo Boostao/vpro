@@ -19,19 +19,24 @@ import (
 
 func newTestDevSampleServer(t *testing.T, mutateCfg func(*WebConfig)) *WebServer {
 	t.Helper()
+	shared, err := getSharedDevSampleFixture()
+	if err != nil {
+		t.Fatalf("shared dev-sample snapshot failed: %v", err)
+	}
 	exportDir := t.TempDir()
+	stageSharedRefCatalogs(t, exportDir, shared.refFiles)
 	cfg := WebConfig{
 		Env:               "dev",
 		ListenAddr:        ":0",
 		InternalAddr:      "127.0.0.1:0",
-		DevSample:         true,
+		DataDir:           shared.snapshotDir,
 		PMTilesDir:        t.TempDir(),
 		ExportDir:         exportDir,
 		ExportConcurrency: 3,
 		ExportTimeout:     60 * time.Second,
 		RConcurrency:      2,
 		RTimeout:          60 * time.Second,
-		PoolSlots:         6,
+		PoolSlots:         2,
 		MaxPools:          16,
 		CacheMaxMB:        32,
 	}
@@ -102,6 +107,7 @@ func decodeDownloadResponse(t *testing.T, rec *httptest.ResponseRecorder) (outco
 }
 
 func TestDirectImportsNoWailsOrAccessReader(t *testing.T) {
+	t.Parallel()
 	listArgs := []string{"list"}
 	if testBuildTags != "" {
 		listArgs = append(listArgs, "-tags", testBuildTags)
@@ -123,6 +129,7 @@ func TestDirectImportsNoWailsOrAccessReader(t *testing.T) {
 }
 
 func TestConfigEnvContract(t *testing.T) {
+	t.Parallel()
 	envMap := map[string]string{
 		"VPRO_WEB_ENV":                  "prod",
 		"VPRO_WEB_LISTEN_ADDR":          ":8081",
@@ -184,7 +191,8 @@ func TestConfigEnvContract(t *testing.T) {
 }
 
 func TestAllowlist100PercentCoverageAnd403Rejection(t *testing.T) {
-	srv := newTestDevSampleServer(t, nil)
+	t.Parallel()
+	srv := sharedTestDevSampleServer(t)
 	al, err := LoadWebRPCAllowlist()
 	if err != nil {
 		t.Fatalf("LoadWebRPCAllowlist: %v", err)
@@ -303,7 +311,8 @@ func TestAllowlist100PercentCoverageAnd403Rejection(t *testing.T) {
 }
 
 func TestExternalPathTraversalGuardsAndExportDestinationOverride(t *testing.T) {
-	srv := newTestDevSampleServer(t, nil)
+	t.Parallel()
+	srv := sharedTestDevSampleServer(t)
 	pub := srv.PublicHandler()
 
 	// Acquire a valid contextID via ContextService.GetState.
@@ -445,6 +454,7 @@ func TestExternalPathTraversalGuardsAndExportDestinationOverride(t *testing.T) {
 }
 
 func TestEndpointsMetaHealthReadyPMTilesSPAAndCacheETag(t *testing.T) {
+	t.Parallel()
 	staticDir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(staticDir, "index.html"), []byte("<!doctype html><title>VPro Web</title>"), 0o644); err != nil {
 		t.Fatal(err)
@@ -549,7 +559,8 @@ func TestEndpointsMetaHealthReadyPMTilesSPAAndCacheETag(t *testing.T) {
 }
 
 func TestSessionPreferenceIsolationAndDownloadSweeper(t *testing.T) {
-	srv := newTestDevSampleServer(t, nil)
+	t.Parallel()
+	srv := sharedTestDevSampleServer(t)
 	pub := srv.PublicHandler()
 
 	// Session A sets coordinate mode to "dms"; Session B keeps default ("dd") / sets "dm".
@@ -618,6 +629,7 @@ func TestSessionPreferenceIsolationAndDownloadSweeper(t *testing.T) {
 }
 
 func TestSemaphoreBackpressureReturns503WithRetryAfter(t *testing.T) {
+	t.Parallel()
 	srv := newTestDevSampleServer(t, func(c *WebConfig) {
 		c.ExportConcurrency = 1
 		c.ExportTimeout = 80 * time.Millisecond
@@ -659,7 +671,8 @@ func TestSemaphoreBackpressureReturns503WithRetryAfter(t *testing.T) {
 }
 
 func TestQuickRunWorkbookDownloadEndpointsUnderActiveSUNone(t *testing.T) {
-	srv := newTestDevSampleServer(t, nil)
+	t.Parallel()
+	srv := sharedTestDevSampleServer(t)
 	pub := srv.PublicHandler()
 
 	stateRec := doRPC(t, pub, "quickrun-sess", "ContextService", "GetState")
@@ -763,6 +776,7 @@ func TestQuickRunWorkbookDownloadEndpointsUnderActiveSUNone(t *testing.T) {
 
 	for _, tc := range cases {
 		t.Run(tc.service+"."+tc.method, func(t *testing.T) {
+			t.Parallel()
 			rec := doRPC(t, pub, "quickrun-sess", tc.service, tc.method, activeContextID, tc.req)
 			if rec.Code != http.StatusOK {
 				t.Fatalf("%s.%s expected 200, got %d: %s", tc.service, tc.method, rec.Code, rec.Body.String())
@@ -853,6 +867,7 @@ func (m *testWebResetMailer) waitCode(t *testing.T) string {
 }
 
 func TestAuthConfigEnvContractAndDSNRedaction(t *testing.T) {
+	t.Parallel()
 	envMap := map[string]string{
 		"VPRO_WEB_ENV":               "prod",
 		"VPRO_WEB_DATA_DIR":          "/srv/vpro/data/current",
@@ -903,19 +918,25 @@ func TestAuthConfigEnvContractAndDSNRedaction(t *testing.T) {
 	}
 
 	// Invalid/unreachable VPRO_AUTH_PG_DSN must redact DSN and password from returned error.
+	shared, err := getSharedDevSampleFixture()
+	if err != nil {
+		t.Fatalf("shared dev-sample snapshot failed: %v", err)
+	}
+	badExportDir := t.TempDir()
+	stageSharedRefCatalogs(t, badExportDir, shared.refFiles)
 	badDSN := "postgres://vpro_auth:TopSecretPassword999@127.0.0.1:1/vpro?sslmode=disable"
 	_, err = NewWebServer(context.Background(), WebConfig{
 		Env:               "dev",
 		ListenAddr:        ":0",
 		InternalAddr:      "127.0.0.1:0",
-		DevSample:         true,
+		DataDir:           shared.snapshotDir,
 		PMTilesDir:        t.TempDir(),
-		ExportDir:         t.TempDir(),
+		ExportDir:         badExportDir,
 		ExportConcurrency: 1,
 		ExportTimeout:     30 * time.Second,
 		RConcurrency:      1,
 		RTimeout:          30 * time.Second,
-		PoolSlots:         2,
+		PoolSlots:         1,
 		MaxPools:          4,
 		CacheMaxMB:        8,
 		Auth: AuthServerConfig{
@@ -931,8 +952,9 @@ func TestAuthConfigEnvContractAndDSNRedaction(t *testing.T) {
 }
 
 func TestWebServerAuthDisabledByDefaultAndEnabledEndpoints(t *testing.T) {
+	t.Parallel()
 	// 1. Default server without VPRO_AUTH_PG_DSN: authEnabled=false, /api/auth/* -> 404.
-	disabledSrv := newTestDevSampleServer(t, nil)
+	disabledSrv := sharedTestDevSampleServer(t)
 	disabledPub := disabledSrv.PublicHandler()
 
 	metaRec := httptest.NewRecorder()
@@ -1049,6 +1071,7 @@ func TestWebServerAuthDisabledByDefaultAndEnabledEndpoints(t *testing.T) {
 }
 
 func TestDownloadStoreHEADPreservesSingleUseTokenAndFile(t *testing.T) {
+	t.Parallel()
 	store, err := NewDownloadStore(t.TempDir(), time.Minute)
 	if err != nil {
 		t.Fatalf("NewDownloadStore: %v", err)

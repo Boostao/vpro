@@ -17,6 +17,7 @@ import (
 )
 
 func TestLongEnvironmentPreferencesStrictLiteralReadAndNoWrites(t *testing.T) {
+	t.Parallel()
 	data, config := vprotest.ConfigFixture(t)
 	store, err := vprocore.OpenDesktopConfig(data, config)
 	if err != nil {
@@ -80,6 +81,7 @@ func TestLongEnvironmentPreferencesStrictLiteralReadAndNoWrites(t *testing.T) {
 }
 
 func TestLongEnvironmentPreferencesCASNoopHistoricalAndRetry(t *testing.T) {
+	t.Parallel()
 	data, config := vprotest.ConfigFixture(t)
 	store, err := vprocore.OpenDesktopConfig(data, config)
 	if err != nil {
@@ -158,6 +160,7 @@ func TestLongEnvironmentPreferencesCASNoopHistoricalAndRetry(t *testing.T) {
 }
 
 func TestLongEnvironmentPreferencesCancellationAndCommittedReceipt(t *testing.T) {
+	t.Parallel()
 	data, config := vprotest.ConfigFixture(t)
 	store, err := vprocore.OpenDesktopConfig(data, config)
 	if err != nil {
@@ -223,6 +226,7 @@ func TestLongEnvironmentPreferencesCancellationAndCommittedReceipt(t *testing.T)
 }
 
 func TestReportStringPreferencesRejectsAmbiguousKeysAndReadsAllTypesBeforeCAS(t *testing.T) {
+	t.Parallel()
 	data, config := vprotest.ConfigFixture(t)
 	store, err := vprocore.OpenDesktopConfig(data, config)
 	if err != nil {

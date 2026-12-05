@@ -12,6 +12,7 @@ import (
 )
 
 func TestSoilDrainageScopedEditsRetainOwnedCatalogueFailures(t *testing.T) {
+	t.Parallel()
 	service, state := vprotest.ContextServiceFixture(t)
 	if err := service.CreatePlot(state.ContextID, vprocore.FS882Header{PlotNumber: "DRNSCOP"}); err != nil {
 		t.Fatal(err)
@@ -32,6 +33,7 @@ func TestSoilDrainageScopedEditsRetainOwnedCatalogueFailures(t *testing.T) {
 }
 
 func TestSoilDrainageCanonicalMembershipAllRoutesAndRawUnicode(t *testing.T) {
+	t.Parallel()
 	s, db := vprotest.HeaderFixture(t)
 	h := vprocore.FS882Header{PlotNumber: "DRAIN", SoilDrainage: vprotest.QualityString("w")}
 	if err := s.CreatePlot(h); err != nil {
@@ -75,6 +77,7 @@ func TestSoilDrainageCanonicalMembershipAllRoutesAndRawUnicode(t *testing.T) {
 }
 
 func TestSoilDrainageHistoricalOmissionAvailabilityAndAuditRollback(t *testing.T) {
+	t.Parallel()
 	s, db := vprotest.HeaderFixture(t)
 	h := vprocore.FS882Header{PlotNumber: "DRAIN-HISTORY"}
 	if err := s.CreatePlot(h); err != nil {
@@ -125,8 +128,10 @@ func TestSoilDrainageHistoricalOmissionAvailabilityAndAuditRollback(t *testing.T
 }
 
 func TestSoilDrainageRestoreAliasesEnforceMembershipAndNull(t *testing.T) {
+	t.Parallel()
 	for _, alias := range []string{"_Env", "Sample_Env"} {
 		t.Run(alias, func(t *testing.T) {
+			t.Parallel()
 			s, db := restoreFixture(t)
 			if _, err := db.Exec(`UPDATE Sample_Env SET SoilDrainage='r' WHERE PlotNumber='CHILD1'`); err != nil {
 				t.Fatal(err)

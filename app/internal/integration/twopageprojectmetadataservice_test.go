@@ -21,8 +21,10 @@ import (
 // Exercise Access-style independent rowid/nullable application ID, retaining every physical column/type.
 
 func TestTwoPageProjectMetadataSourceMatchingOriginalsAndNoWrites(t *testing.T) {
+	t.Parallel()
 	for _, external := range []bool{false, true} {
 		t.Run(map[bool]string{false: "embedded", true: "external"}[external], func(t *testing.T) {
+			t.Parallel()
 			service, state, db := twoPageProjectMetadataFixture(t, external)
 			for _, test := range []struct {
 				id   string
@@ -88,6 +90,7 @@ func TestTwoPageProjectMetadataSourceMatchingOriginalsAndNoWrites(t *testing.T) 
 }
 
 func TestTwoPageProjectMetadataUnsupportedSourceAndCorrection(t *testing.T) {
+	t.Parallel()
 	service, state, db := twoPageProjectMetadataFixture(t, false)
 	for _, expression := range []string{"NULL", "7", "'O''Neil'", "'Unicodeé'", "X'414c504841'", "CAST(X'FF' AS TEXT)"} {
 		if _, err := db.Exec(`UPDATE Sample_Env SET ProjectID=` + expression + ` WHERE PlotNumber='108050'`); err != nil {
@@ -133,6 +136,7 @@ func TestTwoPageProjectMetadataUnsupportedSourceAndCorrection(t *testing.T) {
 }
 
 func TestTwoPageProjectMetadataPlannerHistoricalStorageAndSchemas(t *testing.T) {
+	t.Parallel()
 	textID, blobID, flag, blob := "01", "ff00", "-1", "ff00"
 	source := vprocore.ProjectMetadataTable{
 		Columns: []vprocore.ProjectMetadataColumn{{Name: "ProjectID"}, {Name: "ID"}, {Name: "Notes"}, {Name: "Flag"}, {Name: "Extra"}},
@@ -171,6 +175,7 @@ func TestTwoPageProjectMetadataPlannerHistoricalStorageAndSchemas(t *testing.T) 
 }
 
 func TestTwoPageProjectMetadataPhysicalSourcesAndOwnership(t *testing.T) {
+	t.Parallel()
 	for _, test := range []struct{ name, sql string }{
 		{"missingMetadata", `DROP TABLE Sample_Metadata`},
 		{"metadataView", `ALTER TABLE Sample_Metadata RENAME TO Backup_Metadata;CREATE VIEW Sample_Metadata AS SELECT * FROM Backup_Metadata`},
@@ -216,6 +221,7 @@ func TestTwoPageProjectMetadataPhysicalSourcesAndOwnership(t *testing.T) {
 }
 
 func TestTwoPageProjectMetadataGateBoundsAndMasterIndependence(t *testing.T) {
+	t.Parallel()
 	service, state, db := twoPageProjectMetadataFixture(t, false)
 	if _, err := db.Exec(`DELETE FROM Sample_Metadata;
 		WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<201)
@@ -253,6 +259,7 @@ func TestTwoPageProjectMetadataGateBoundsAndMasterIndependence(t *testing.T) {
 }
 
 func TestTwoPageProjectMetadataMaximumPhysicalBound(t *testing.T) {
+	t.Parallel()
 	service, state, db := twoPageProjectMetadataFixture(t, false)
 	if _, err := db.Exec(`DELETE FROM Sample_Metadata;
 		WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<100000)
@@ -272,6 +279,7 @@ func TestTwoPageProjectMetadataMaximumPhysicalBound(t *testing.T) {
 }
 
 func TestTwoPageProjectMetadataInFlightCancellationAndRetry(t *testing.T) {
+	t.Parallel()
 	service, state, _ := twoPageProjectMetadataFixture(t, false)
 	owner := service.Contexts.Projects.Sqlite
 	//lint:ignore SA1012 intentional nil-context guard test

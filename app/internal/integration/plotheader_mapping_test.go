@@ -13,6 +13,7 @@ import (
 )
 
 func TestPlotHeader_SourceBindingsAndTypes(t *testing.T) {
+	t.Parallel()
 	data, err := os.ReadFile(resources.Path("resources", "fs882-xl-layout.json"))
 	if err != nil {
 		t.Fatal(err)
@@ -137,6 +138,7 @@ func TestPlotHeader_SourceBindingsAndTypes(t *testing.T) {
 }
 
 func TestPlotHeader_AllStoredColumnsAndAuditValues(t *testing.T) {
+	t.Parallel()
 	s, db := vprotest.HeaderFixture(t)
 	h := fullHeader("HDRCOLS")
 	if err := s.CreatePlot(h); err != nil {
@@ -182,11 +184,13 @@ func TestPlotHeader_AllStoredColumnsAndAuditValues(t *testing.T) {
 }
 
 func TestPlotHeader_NullableBooleans(t *testing.T) {
+	t.Parallel()
 	for _, field := range []vprocore.HeaderField{
 		{Property: "speciesListComplete", Member: "SpeciesListComplete", Table: "Env", Column: "SpeciesListComplete"},
 		{Property: "updatedFromCards", Member: "UpdatedFromCards", Table: "Admin", Column: "UpdatedFromCards"},
 	} {
 		t.Run(field.Property, func(t *testing.T) {
+			t.Parallel()
 			s, db := vprotest.HeaderFixture(t)
 			h := vprocore.FS882Header{PlotNumber: "HDRBOOL"}
 			if err := s.CreatePlot(h); err != nil {
@@ -288,6 +292,7 @@ func TestPlotHeader_NullableBooleans(t *testing.T) {
 func boolPointer(value bool) *bool { return &value }
 
 func TestPlotHeader_BooleanAuditStrengths(t *testing.T) {
+	t.Parallel()
 	for strength := 0; strength <= 3; strength++ {
 		s, db := vprotest.HeaderFixture(t)
 		if err := s.SetAuditStrength(strength); err != nil {
@@ -328,6 +333,7 @@ func TestPlotHeader_BooleanAuditStrengths(t *testing.T) {
 }
 
 func TestPlotHeader_NewFieldsAuditUpdateRollback(t *testing.T) {
+	t.Parallel()
 	s, db := vprotest.HeaderFixture(t)
 	h := fullHeader("HDRAUDR")
 	if err := s.CreatePlot(h); err != nil {

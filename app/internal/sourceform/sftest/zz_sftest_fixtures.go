@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"strings"
+	"sync"
 	"testing"
 
 	referencespkg "github.com/boostao/vpro/app/internal/references"
@@ -72,15 +73,273 @@ func EnvironmentReportFixture() (vprocore.ProjectMetadataTable, vprocore.Project
 	return env, admin, su, master
 }
 
-func SiviCreationFixture(t *testing.T, external bool, strength int) (*vprocore.ContextService, vprocore.ProjectState, *sql.DB, sourceform.SiviCreationRequest) {
-	t.Helper()
-	service, state, db, _, _ := SiviWriteFixture(t, external, strength)
-	vprotest.MutateContextFixture(t, service.Projects.Sqlite.Attachments["VLists"], `DELETE FROM USysAllSpecs;
+type sftestCachedTemplates struct {
+	baseSample          []byte
+	externalReportSU    []byte
+	compactVLists       []byte
+	parentVLists        []byte
+	writeSampleInt      []byte
+	writeSampleExt      []byte
+	creationVLists      []byte
+	creationVUser       []byte
+	parentSampleInt     []byte
+	parentSampleExt     []byte
+	projAssignMeta      []byte
+	projAssignSample    []byte
+	projAssignSampleOld []byte
+	projAssignSampleNil []byte
+	refDBFiles          map[string][]byte
+}
+
+var sftestTemplatesOnce = sync.OnceValues(buildSftestCachedTemplates)
+
+func buildSftestCachedTemplates() (*sftestCachedTemplates, error) {
+	tmpDir, err := os.MkdirTemp("", "vpro-sftest-templates-*")
+	if err != nil {
+		return nil, err
+	}
+	defer os.RemoveAll(tmpDir)
+
+	baseSample, err := vprotest.BaseSampleBytes()
+	if err != nil {
+		return nil, err
+	}
+	family, err := vprotest.BaseFamilyBytes()
+	if err != nil {
+		return nil, err
+	}
+	sampleInt, extReportSU, err := vprotest.ReportSUSampleBytes(false)
+	if err != nil {
+		return nil, err
+	}
+	sampleExt, extSU, err := vprotest.ReportSUSampleBytes(true)
+	if err != nil {
+		return nil, err
+	}
+	_ = extReportSU
+
+	const writeVegSQL = `
+		CREATE TEMP TABLE _keep_veg AS
+		SELECT * FROM Sample_Veg
+		WHERE PlotNumber IN ('108050', '108050x', '00337')
+		   OR ID IN (SELECT COALESCE(MAX(ID), 0) FROM Sample_Veg)
+		ORDER BY rowid;
+		DELETE FROM Sample_Veg;
+		INSERT INTO Sample_Veg SELECT * FROM _keep_veg;
+		DROP TABLE _keep_veg;
+		INSERT INTO Sample_Veg(PlotNumber,Species,ID,Cover1,HeightA,HeightB,Cover6,Height6)
+		VALUES ('108050','RAW',10000001,0,2,'before',0,-3);`
+	writeSampleInt, err := vprotest.ExecTempSQLiteScript(tmpDir, "sivi_write_int.db", sampleInt, nil, writeVegSQL, true)
+	if err != nil {
+		return nil, err
+	}
+	writeSampleExt, err := vprotest.ExecTempSQLiteScript(tmpDir, "sivi_write_ext.db", sampleExt, nil, writeVegSQL, true)
+	if err != nil {
+		return nil, err
+	}
+
+	// Compact VLists variants retaining exact schemas and required tables while dropping
+	// massive unused species/attribute tables (6.2 MB -> ~200 KB) so per-test staging
+	// and DatabaseBytes checks avoid gigabytes of redundant I/O.
+	compactVLists, err := vprotest.ExecTempSQLiteScript(tmpDir, "sivi_compact_vlists.db", family["VLists"], nil, `
+		DELETE FROM USysAllSpecs WHERE rowid NOT IN (SELECT rowid FROM USysAllSpecs ORDER BY rowid LIMIT 16);
+		DELETE FROM USysSppAttributes WHERE rowid NOT IN (SELECT rowid FROM USysSppAttributes ORDER BY rowid LIMIT 8);
+		DELETE FROM USysSiteSeriesNames WHERE rowid NOT IN (SELECT rowid FROM USysSiteSeriesNames ORDER BY rowid LIMIT 8);
+		DELETE FROM MasterSiteUnitList WHERE rowid NOT IN (SELECT rowid FROM MasterSiteUnitList ORDER BY rowid LIMIT 16);
+	`, true)
+	if err != nil {
+		return nil, err
+	}
+	parentVLists, err := vprotest.ExecTempSQLiteScript(tmpDir, "sivi_parent_vlists.db", family["VLists"], nil, `
+		DELETE FROM USysAllSpecs WHERE rowid NOT IN (SELECT rowid FROM USysAllSpecs ORDER BY rowid LIMIT 16);
+		DELETE FROM USysSppAttributes WHERE rowid NOT IN (SELECT rowid FROM USysSppAttributes ORDER BY rowid LIMIT 8);
+		DELETE FROM USysSiteSeriesNames WHERE rowid NOT IN (SELECT rowid FROM USysSiteSeriesNames ORDER BY rowid LIMIT 8);
+	`, true)
+	if err != nil {
+		return nil, err
+	}
+
+	creationVLists, err := vprotest.ExecTempSQLiteScript(tmpDir, "sivi_creation_vlists.db", compactVLists, nil, `
+		DELETE FROM USysAllSpecs;
 		INSERT INTO USysAllSpecs(Code,Lifeform,Codetype,OldCode) VALUES
 		('A',3,'U',NULL),('A',3,'U',NULL),('C',12,'x',NULL),('D',9,'u',NULL),
-		('NEW',99,'S','old'),('OTHER',3,'U','old')`)
-	vprotest.MutateContextFixture(t, service.Projects.Sqlite.Attachments["VUser"], `DELETE FROM USysUserSpp;
-		INSERT INTO USysUserSpp(Code,LifeForm,Codetype) VALUES ('Personal',99,'S'),('old',1,'U')`)
+		('NEW',99,'S','old'),('OTHER',3,'U','old');
+	`, true)
+	if err != nil {
+		return nil, err
+	}
+	creationVUser, err := vprotest.ExecTempSQLiteScript(tmpDir, "sivi_creation_vuser.db", family["VUser"], nil, `
+		DELETE FROM USysUserSpp;
+		INSERT INTO USysUserSpp(Code,LifeForm,Codetype) VALUES ('Personal',99,'S'),('old',1,'U');
+	`, true)
+	if err != nil {
+		return nil, err
+	}
+
+	const parentSQL = `DELETE FROM Sample_Env; DELETE FROM Sample_Admin;
+		INSERT INTO Sample_Env(PlotNumber,SV_StandHeight,SV_AhorizonDepth,SV_GleyingMottlingCM,SV_PercentCoarseFrags,
+			SV_SoilDepth,SV_FloodPlain,SV_StandAgeEstMeas,SV_StandHeightEstMeas,SV_PolygonNumber,SV_CanopyComposition,
+			SnowCoverregime,SV_RootZoneTexture,SV_AhorizonType)
+		VALUES('108050',2,2,2,2,2,0,'1','1','original polygon','original canopy','S','original texture','Ah');
+		INSERT INTO Sample_Admin(Plot,StrataCoverTotal) VALUES('108050',3);
+		INSERT INTO Sample_Env(PlotNumber) VALUES('108051'); INSERT INTO Sample_Admin(Plot) VALUES('108051');`
+	parentSampleInt, err := vprotest.ExecTempSQLiteScript(tmpDir, "sivi_parent_int.db", sampleInt, nil, parentSQL, false)
+	if err != nil {
+		return nil, err
+	}
+	parentSampleExt, err := vprotest.ExecTempSQLiteScript(tmpDir, "sivi_parent_ext.db", sampleExt, nil, parentSQL, false)
+	if err != nil {
+		return nil, err
+	}
+
+	projAssignMeta, err := vprotest.ExecTempSQLiteScript(tmpDir, "sivi_proj_vmetadata.db", family["VMetaData"], nil, `
+		DELETE FROM ProjectMetadata;
+		INSERT INTO ProjectMetadata(ProjectID,ProjectTitle) VALUES('other',''),('  Existing 🌱  ',NULL);
+	`, false)
+	if err != nil {
+		return nil, err
+	}
+	projAssignSample, err := vprotest.ExecTempSQLiteScript(tmpDir, "sivi_proj_sample.db", baseSample, nil, `
+		DELETE FROM Sample_Metadata;
+		INSERT INTO Sample_Metadata(ID,ProjectID,ProjectTitle) VALUES(1,'  Existing 🌱  ',''),(2,'  Existing 🌱  ',NULL);
+	`, false)
+	if err != nil {
+		return nil, err
+	}
+	projAssignSampleOld, err := vprotest.ExecTempSQLiteScript(tmpDir, "sivi_proj_sample_old.db", projAssignSample, nil, `
+		UPDATE Sample_Env SET ProjectID='old' WHERE PlotNumber='108050';
+	`, false)
+	if err != nil {
+		return nil, err
+	}
+	projAssignSampleNil, err := vprotest.ExecTempSQLiteScript(tmpDir, "sivi_proj_sample_nil.db", projAssignSample, nil, `
+		UPDATE Sample_Env SET ProjectID=NULL WHERE PlotNumber='108050';
+	`, false)
+	if err != nil {
+		return nil, err
+	}
+
+	// Pre-extract read-only reference DB files once so SharedReferenceFixture and
+	// TwoPageEntryBorrowedReferenceReaders avoid per-test fsync extraction.
+	refSeedDir := filepath.Join(tmpDir, "ref-seed")
+	if err := os.MkdirAll(refSeedDir, 0700); err != nil {
+		return nil, err
+	}
+	region, err := referencespkg.NewRegionCodeService(refSeedDir)
+	if err != nil {
+		return nil, err
+	}
+	_ = region.Close()
+	site, err := referencespkg.NewSiteCodeService(refSeedDir)
+	if err != nil {
+		return nil, err
+	}
+	_ = site.Close()
+	parent, err := referencespkg.NewParentCodeService(refSeedDir)
+	if err != nil {
+		return nil, err
+	}
+	_ = parent.Close()
+	geology, err := referencespkg.NewGeologyCodeService(refSeedDir)
+	if err != nil {
+		return nil, err
+	}
+	_ = geology.Close()
+	bec, err := referencespkg.NewBECService(refSeedDir)
+	if err != nil {
+		return nil, err
+	}
+	_ = bec.Close()
+
+	refDBFiles := map[string][]byte{}
+	entries, err := os.ReadDir(refSeedDir)
+	if err != nil {
+		return nil, err
+	}
+	for _, entry := range entries {
+		if entry.IsDir() {
+			continue
+		}
+		raw, err := os.ReadFile(filepath.Join(refSeedDir, entry.Name()))
+		if err != nil {
+			return nil, err
+		}
+		refDBFiles[entry.Name()] = raw
+	}
+
+	return &sftestCachedTemplates{
+		baseSample:          baseSample,
+		externalReportSU:    extSU,
+		compactVLists:       compactVLists,
+		parentVLists:        parentVLists,
+		writeSampleInt:      writeSampleInt,
+		writeSampleExt:      writeSampleExt,
+		creationVLists:      creationVLists,
+		creationVUser:       creationVUser,
+		parentSampleInt:     parentSampleInt,
+		parentSampleExt:     parentSampleExt,
+		projAssignMeta:      projAssignMeta,
+		projAssignSample:    projAssignSample,
+		projAssignSampleOld: projAssignSampleOld,
+		projAssignSampleNil: projAssignSampleNil,
+		refDBFiles:          refDBFiles,
+	}, nil
+}
+
+func stageRefDBFiles(t *testing.T, dir string, names ...string) {
+	t.Helper()
+	tpl, err := sftestTemplatesOnce()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(names) == 0 {
+		for name, raw := range tpl.refDBFiles {
+			if err := os.WriteFile(filepath.Join(dir, name), raw, 0600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return
+	}
+	for _, name := range names {
+		if raw, ok := tpl.refDBFiles[name]; ok {
+			if err := os.WriteFile(filepath.Join(dir, name), raw, 0600); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+}
+
+func SiviCreationFixture(t *testing.T, external bool, strength int) (*vprocore.ContextService, vprocore.ProjectState, *sql.DB, sourceform.SiviCreationRequest) {
+	t.Helper()
+	tpl, err := sftestTemplatesOnce()
+	if err != nil {
+		t.Fatal(err)
+	}
+	sampleBytes := tpl.writeSampleInt
+	var extSU []byte
+	if external {
+		sampleBytes = tpl.writeSampleExt
+		extSU = tpl.externalReportSU
+	}
+	service, state := vprotest.StageContextServiceFixture(t, vprotest.StagedFixtureOptions{
+		SampleBytes:     sampleBytes,
+		SUName:          "Report",
+		ExternalSUBytes: extSU,
+		FamilyOverrides: map[string][]byte{
+			"VLists": tpl.creationVLists,
+			"VUser":  tpl.creationVUser,
+		},
+		AuditStrength: &strength,
+	})
+	db, err := sqlutil.OpenSQLiteMode(service.Projects.Sqlite.Attachments["project"], "rw")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := db.Close(); err != nil {
+			t.Error(err)
+		}
+	})
 	return service, state, db, sourceform.SiviCreationRequest{RequestID: "creation-1", ContextID: state.ContextID,
 		Project: "Sample", Plot: "108050", Form: "SubVegA-SIVI", Species: "A",
 		Covers: []sourceform.SiviCreationCover{{Column: "Cover1", Value: vprotest.SiviReal(0)}}}
@@ -205,6 +464,7 @@ func SharedReferenceFixture(t *testing.T) (*sourceform.SourceParentSharedService
 	t.Helper()
 	service, state, original, _ := SharedServiceFixture(t)
 	dir := t.TempDir()
+	stageRefDBFiles(t, dir)
 	region, err := referencespkg.NewRegionCodeService(dir)
 	if err != nil {
 		t.Fatal(err)
@@ -280,10 +540,23 @@ func SiviStorageTextEdits(parent *sourceform.SourceParentProjection) []sourcefor
 
 func SiviParentWriteFixture(t *testing.T, external bool, strength int) (*vprocore.ContextService, vprocore.ProjectState, *sql.DB, *sourceform.SourceParentProjection, sourceform.SiviParentDirectEdits) {
 	t.Helper()
-	service, state := vprotest.ReportServiceFixture(t, external)
-	if err := service.Plots.SetAuditStrength(strength); err != nil {
+	tpl, err := sftestTemplatesOnce()
+	if err != nil {
 		t.Fatal(err)
 	}
+	sampleBytes := tpl.parentSampleInt
+	var extSU []byte
+	if external {
+		sampleBytes = tpl.parentSampleExt
+		extSU = tpl.externalReportSU
+	}
+	service, state := vprotest.StageContextServiceFixture(t, vprotest.StagedFixtureOptions{
+		SampleBytes:     sampleBytes,
+		SUName:          "Report",
+		ExternalSUBytes: extSU,
+		FamilyOverrides: map[string][]byte{"VLists": tpl.parentVLists},
+		AuditStrength:   &strength,
+	})
 	db, err := sqlutil.OpenSQLiteMode(state.ProjectPath, "rw")
 	if err != nil {
 		t.Fatal(err)
@@ -293,15 +566,6 @@ func SiviParentWriteFixture(t *testing.T, external bool, strength int) (*vprocor
 			t.Error(err)
 		}
 	})
-	if _, err := db.Exec(`DELETE FROM Sample_Env; DELETE FROM Sample_Admin;
-		INSERT INTO Sample_Env(PlotNumber,SV_StandHeight,SV_AhorizonDepth,SV_GleyingMottlingCM,SV_PercentCoarseFrags,
-			SV_SoilDepth,SV_FloodPlain,SV_StandAgeEstMeas,SV_StandHeightEstMeas,SV_PolygonNumber,SV_CanopyComposition,
-			SnowCoverregime,SV_RootZoneTexture,SV_AhorizonType)
-		VALUES('108050',2,2,2,2,2,0,'1','1','original polygon','original canopy','S','original texture','Ah');
-		INSERT INTO Sample_Admin(Plot,StrataCoverTotal) VALUES('108050',3);
-		INSERT INTO Sample_Env(PlotNumber) VALUES('108051'); INSERT INTO Sample_Admin(Plot) VALUES('108051')`); err != nil {
-		t.Fatal(err)
-	}
 	parent, err := sourceform.ReadSIVIParent(service, context.Background(), state.ContextID, "108050")
 	if err != nil {
 		t.Fatal(err)
@@ -333,29 +597,34 @@ func SiviParentCell(t *testing.T, parent *sourceform.SourceParentProjection, col
 
 func SiviProjectAssignmentWriteFixture(t *testing.T, external bool, source, strength int, before any) (*vprocore.ContextService, vprocore.ProjectState, *sql.DB, *sourceform.SourceParentProjection, sourceform.SourceProjectSelectionInternal) {
 	t.Helper()
-	service, state := vprotest.ContextServiceFixture(t)
+	tpl, err := sftestTemplatesOnce()
+	if err != nil {
+		t.Fatal(err)
+	}
+	needUpdateBefore := false
+	projSample := tpl.projAssignSample
+	if before == nil {
+		projSample = tpl.projAssignSampleNil
+	} else if s, ok := before.(string); ok && s == "old" {
+		projSample = tpl.projAssignSampleOld
+	} else {
+		needUpdateBefore = true
+	}
+	opts := vprotest.StagedFixtureOptions{
+		SampleBytes: projSample,
+		FamilyOverrides: map[string][]byte{
+			"VLists":    tpl.compactVLists,
+			"VMetaData": tpl.projAssignMeta,
+		},
+		AuditStrength:   &strength,
+		ProjectIDSource: &source,
+	}
 	if external {
-		path := filepath.Join(t.TempDir(), "external # assignment.db")
-		data, err := os.ReadFile(state.ProjectPath)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(path, data, 0600); err != nil {
-			t.Fatal(err)
-		}
-		selected := vprotest.ContextSelection(state)
-		selected.ProjectPath = path
-		state, err = service.SwitchContext(state.ContextID, selected)
-		if err != nil {
-			t.Fatal(err)
-		}
+		opts.SampleBytes = tpl.baseSample
+		opts.ExternalProjectName = "external # assignment.db"
+		opts.ExternalProjectData = projSample
 	}
-	if err := service.Plots.SetAuditStrength(strength); err != nil {
-		t.Fatal(err)
-	}
-	if err := service.Projects.Preferences.Update("Current", map[string]any{"ProjectIdSource": source}); err != nil {
-		t.Fatal(err)
-	}
+	service, state := vprotest.StageContextServiceFixture(t, opts)
 	db, err := sqlutil.OpenSQLiteMode(state.ProjectPath, "rw")
 	if err != nil {
 		t.Fatal(err)
@@ -365,13 +634,11 @@ func SiviProjectAssignmentWriteFixture(t *testing.T, external bool, source, stre
 			t.Error(err)
 		}
 	})
-	if _, err := db.Exec(`UPDATE Sample_Env SET ProjectID=? WHERE PlotNumber='108050';
-		DELETE FROM Sample_Metadata; INSERT INTO Sample_Metadata(ID,ProjectID,ProjectTitle)
-		VALUES(1,'  Existing 🌱  ',''),(2,'  Existing 🌱  ',NULL)`, before); err != nil {
-		t.Fatal(err)
+	if needUpdateBefore {
+		if _, err := db.Exec(`UPDATE Sample_Env SET ProjectID=? WHERE PlotNumber='108050'`, before); err != nil {
+			t.Fatal(err)
+		}
 	}
-	vprotest.MutateContextFixture(t, service.Projects.SupportPaths["VMetaData"], `DELETE FROM ProjectMetadata;
-		INSERT INTO ProjectMetadata(ProjectID,ProjectTitle) VALUES('other',''),('  Existing 🌱  ',NULL)`)
 	parent, selection := SiviProjectAssignmentWriteSelection(t, service, state)
 	return service, state, db, parent, selection
 }
@@ -431,10 +698,23 @@ func SiviSpeciesTestReferences(t *testing.T) sourceform.SIVISpeciesReferences {
 
 func SiviWriteFixture(t *testing.T, external bool, strength int) (*vprocore.ContextService, vprocore.ProjectState, *sql.DB, []sourceform.SiviVegetationProjection, []sourceform.SiviHeightEdit) {
 	t.Helper()
-	service, state := vprotest.ReportServiceFixture(t, external)
-	if err := service.Plots.SetAuditStrength(strength); err != nil {
+	tpl, err := sftestTemplatesOnce()
+	if err != nil {
 		t.Fatal(err)
 	}
+	sampleBytes := tpl.writeSampleInt
+	var extSU []byte
+	if external {
+		sampleBytes = tpl.writeSampleExt
+		extSU = tpl.externalReportSU
+	}
+	service, state := vprotest.StageContextServiceFixture(t, vprotest.StagedFixtureOptions{
+		SampleBytes:     sampleBytes,
+		SUName:          "Report",
+		ExternalSUBytes: extSU,
+		FamilyOverrides: map[string][]byte{"VLists": tpl.compactVLists},
+		AuditStrength:   &strength,
+	})
 	db, err := sqlutil.OpenSQLiteMode(service.Projects.Sqlite.Attachments["project"], "rw")
 	if err != nil {
 		t.Fatal(err)
@@ -444,10 +724,6 @@ func SiviWriteFixture(t *testing.T, external bool, strength int) (*vprocore.Cont
 			t.Error(err)
 		}
 	})
-	if _, err := db.Exec(`INSERT INTO Sample_Veg(PlotNumber,Species,ID,Cover1,HeightA,HeightB,Cover6,Height6)
-		VALUES ('108050','RAW',10000001,0,2,'before',0,-3)`); err != nil {
-		t.Fatal(err)
-	}
 	original, err := sourceform.ReadSIVIVegetation(service, context.Background(), state.ContextID, "108050", false)
 	if err != nil {
 		t.Fatal(err)
@@ -475,6 +751,7 @@ func TwoPageEntryReferenceChoice(value string) sourceform.SourceParentSharedRefe
 func TwoPageEntryBorrowedReferenceReaders(t *testing.T) sourceform.SourceParentSharedReferenceReaders {
 	t.Helper()
 	dir := t.TempDir()
+	stageRefDBFiles(t, dir, "site-codes.db", "parent-codes.db")
 	site, err := referencespkg.NewSiteCodeService(dir)
 	if err != nil {
 		t.Fatal(err)

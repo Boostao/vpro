@@ -27,6 +27,7 @@ func assertSIVICreationLookupRefused(t *testing.T, service *vprocore.ContextServ
 }
 
 func TestSIVICreationLookupUnresolvedHeldAndLostReceipt(t *testing.T) {
+	t.Parallel()
 	service, state, db, request := sftest.SiviCreationFixture(t, true, 3)
 	before := vprotest.DatabaseBytes(t, service.Projects.Sqlite.Attachments)
 	for i := 0; i < 2; i++ {
@@ -136,6 +137,7 @@ func TestSIVICreationLookupUnresolvedHeldAndLostReceipt(t *testing.T) {
 }
 
 func TestSIVICreationLookupCancellationDoesNotRetryMutation(t *testing.T) {
+	t.Parallel()
 	service, state, _, request := sftest.SiviCreationFixture(t, false, 3)
 	before := vprotest.DatabaseBytes(t, service.Projects.Sqlite.Attachments)
 	ctx, cancel := context.WithCancel(context.Background())
@@ -160,6 +162,7 @@ func TestSIVICreationLookupCancellationDoesNotRetryMutation(t *testing.T) {
 }
 
 func TestSIVICreationTwoProjectsShareLibraryHistoryWithoutIdentityReuse(t *testing.T) {
+	t.Parallel()
 	service, state, db, firstRequest := sftest.SiviCreationFixture(t, false, 3)
 	for _, suffix := range vprocore.CoreTables {
 		if _, err := db.Exec(`CREATE TABLE ` + vprocore.QuoteHeaderIdentifier("Second_"+suffix) +
@@ -249,6 +252,7 @@ func TestSIVICreationTwoProjectsShareLibraryHistoryWithoutIdentityReuse(t *testi
 }
 
 func TestSIVICreationAll21SourceFieldsAndNumericDomains(t *testing.T) {
+	t.Parallel()
 	service, _, db, request := sftest.SiviCreationFixture(t, false, 3)
 	veg, err := vprocore.ReadSQLiteStorageRows(context.Background(), db, "main", "Sample_Veg", "", nil, "")
 	if err != nil {
@@ -338,6 +342,7 @@ func TestSIVICreationAll21SourceFieldsAndNumericDomains(t *testing.T) {
 }
 
 func TestSIVICreationStrictRawJSON(t *testing.T) {
+	t.Parallel()
 	request := sourceform.SiviCreationRequest{RequestID: "r", ContextID: "c", Project: "Sample", Plot: "108050",
 		Form: "SubVegC-SIVI", Species: "C", Covers: []sourceform.SiviCreationCover{{Column: "Cover6", Value: vprotest.SiviReal(0)}}}
 	data, err := json.Marshal(request)
@@ -379,8 +384,10 @@ func TestSIVICreationStrictRawJSON(t *testing.T) {
 }
 
 func TestSIVICreationOwnedFormsHistoryAndMutationFreeReplay(t *testing.T) {
+	t.Parallel()
 	for strength := 0; strength <= 3; strength++ {
 		t.Run(strconv.Itoa(strength), func(t *testing.T) {
+			t.Parallel()
 			service, state, db, request := sftest.SiviCreationFixture(t, strength%2 == 0, strength)
 			for i, form := range []string{"SubVegA-SIVI", "SubVegA-SIVI_BC", "SubVegC-SIVI", "SubVegD-SIVI"} {
 				request.RequestID, request.Form = "request-"+strconv.Itoa(i), form
@@ -417,6 +424,7 @@ func TestSIVICreationOwnedFormsHistoryAndMutationFreeReplay(t *testing.T) {
 }
 
 func TestSIVICreationSpeciesDecisionsAndExactOwnership(t *testing.T) {
+	t.Parallel()
 	service, state, _, request := sftest.SiviCreationFixture(t, false, 3)
 	selected := "NEW"
 	personal := "Personal"
@@ -481,6 +489,7 @@ func TestSIVICreationSpeciesDecisionsAndExactOwnership(t *testing.T) {
 }
 
 func TestSIVICreationAllocationDeletedReservationsAndNoMatchingValueInference(t *testing.T) {
+	t.Parallel()
 	service, state, db, request := sftest.SiviCreationFixture(t, false, 0)
 	if _, err := db.Exec(`INSERT INTO Sample_Veg(PlotNumber,Species,ID,Cover1) VALUES('108050','A',1,0);
 		INSERT INTO Sample_Audit("Table",ID) VALUES('_vEg',2),('SAMPLE_VEG',3);
@@ -504,6 +513,7 @@ func TestSIVICreationAllocationDeletedReservationsAndNoMatchingValueInference(t 
 }
 
 func TestSIVICreationRollbackCancellationAndRetry(t *testing.T) {
+	t.Parallel()
 	service, state, db, request := sftest.SiviCreationFixture(t, true, 3)
 	for _, trigger := range []string{
 		`CREATE TRIGGER fail_creation AFTER INSERT ON Sample_Veg BEGIN UPDATE Sample_Veg SET HeightA=1 WHERE rowid=NEW.rowid; END`,
@@ -565,6 +575,7 @@ func TestSIVICreationRollbackCancellationAndRetry(t *testing.T) {
 }
 
 func TestSIVICreationFreshParentsSchemaAndReservationCorruption(t *testing.T) {
+	t.Parallel()
 	service, state, db, request := sftest.SiviCreationFixture(t, false, 3)
 	for _, statements := range []struct{ breakSQL, repairSQL string }{
 		{`UPDATE Sample_Admin SET Plot='other' WHERE Plot='108050'`, `UPDATE Sample_Admin SET Plot='108050' WHERE Plot='other'`},
@@ -596,6 +607,7 @@ func TestSIVICreationFreshParentsSchemaAndReservationCorruption(t *testing.T) {
 }
 
 func TestSIVICreationDurableReopenedOwnerAndFreshSUMembership(t *testing.T) {
+	t.Parallel()
 	service, state, db, request := sftest.SiviCreationFixture(t, true, 3)
 	result, err := sourceform.CreateSIVIVegetation(service, context.Background(), state.ContextID, request)
 	if err != nil || result == nil {
@@ -640,6 +652,7 @@ func TestSIVICreationDurableReopenedOwnerAndFreshSUMembership(t *testing.T) {
 }
 
 func TestSIVICreationRequestHistoryCorruption(t *testing.T) {
+	t.Parallel()
 	service, state, db, request := sftest.SiviCreationFixture(t, false, 3)
 	result, err := sourceform.CreateSIVIVegetation(service, context.Background(), state.ContextID, request)
 	if err != nil || result == nil {

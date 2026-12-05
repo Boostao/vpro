@@ -61,10 +61,12 @@ func assertSIVIDeletionRestorationRefused(t *testing.T, service *vprocore.Contex
 }
 
 func TestSIVIDeletionRestorationRetainPruneAllStrengthsAliasesAndReceipt(t *testing.T) {
+	t.Parallel()
 	for _, external := range []bool{false, true} {
 		for _, strength := range []int{0, 1, 2, 3} {
 			for _, action := range []vprocore.AuditRestoreAction{vprocore.AuditRestoreRetain, vprocore.AuditRestorePrune} {
 				t.Run(fmt.Sprintf("%t/%d/%s", external, strength, action), func(t *testing.T) {
+					t.Parallel()
 					service, state, db, request, deletion := siviDeletionRestorationFixture(t, external, strength)
 					request.Action = action
 					if _, err := db.Exec(`UPDATE Sample_Audit SET "Table"='sAmPlE_vEg' WHERE ID=?`, deletion.ID); err != nil {
@@ -184,6 +186,7 @@ func TestSIVIDeletionRestorationRetainPruneAllStrengthsAliasesAndReceipt(t *test
 }
 
 func TestSIVIDeletionRestorationCancelAndUnresolvedAreReadOnly(t *testing.T) {
+	t.Parallel()
 	service, state, db, request, _ := siviDeletionRestorationFixture(t, true, 3)
 	files := vprotest.DatabaseBytes(t, service.Projects.Sqlite.Attachments)
 	if receipt, err := LookupSIVIDeletionRestorationReceipt(service, context.Background(), state.ContextID, request); receipt != nil || err != nil {
@@ -226,6 +229,7 @@ func TestSIVIDeletionRestorationCancelAndUnresolvedAreReadOnly(t *testing.T) {
 }
 
 func TestSIVIDeletionRestorationStrictRawRequest(t *testing.T) {
+	t.Parallel()
 	request := siviDeletionRestorationRequest{RequestID: "abcdef00-0000-4000-8000-000000000011",
 		ContextID: "owner", Project: "Sample", Plot: "108050", HistoryID: "00000000-0000-4000-8000-000000000001",
 		Action: vprocore.AuditRestoreRetain, Expected: strings.Repeat("ab", 32)}
@@ -266,6 +270,7 @@ func TestSIVIDeletionRestorationStrictRawRequest(t *testing.T) {
 }
 
 func TestSIVIDeletionRestorationDriftCollisionOwnershipAndAuditRejections(t *testing.T) {
+	t.Parallel()
 	for _, change := range []string{
 		`INSERT INTO Sample_Veg(rowid,PlotNumber,Species,ID,Cover1) VALUES(%s,'108050','new',9,0)`,
 		`INSERT INTO Sample_Veg(PlotNumber,Species,ID,Cover1) VALUES('108050','new',10000001,0)`,
@@ -286,6 +291,7 @@ func TestSIVIDeletionRestorationDriftCollisionOwnershipAndAuditRejections(t *tes
 		`UPDATE "__VPRO_SIVIDeletionHistory" SET Proposal=Proposal||' '`,
 	} {
 		t.Run(change, func(t *testing.T) {
+			t.Parallel()
 			service, state, db, request, deletion := siviDeletionRestorationFixture(t, false, 3)
 			query := strings.ReplaceAll(change, "%s", deletion.RowID)
 			if _, err := db.Exec(query); err != nil {
@@ -317,6 +323,7 @@ func TestSIVIDeletionRestorationDriftCollisionOwnershipAndAuditRejections(t *tes
 }
 
 func TestSIVIDeletionRestorationRollbackCancellationAndRetry(t *testing.T) {
+	t.Parallel()
 	service, state, db, request, _ := siviDeletionRestorationFixture(t, true, 3)
 	for _, trigger := range []string{
 		`CREATE TRIGGER fail_restore AFTER INSERT ON Sample_Veg BEGIN UPDATE Sample_Veg SET Flag=-1 WHERE rowid=NEW.rowid; END`,
@@ -388,6 +395,7 @@ func TestSIVIDeletionRestorationRollbackCancellationAndRetry(t *testing.T) {
 }
 
 func TestSIVIDeletionRestorationConcurrentOneWinnerAndReopen(t *testing.T) {
+	t.Parallel()
 	service, state, db, request, _ := siviDeletionRestorationFixture(t, true, 3)
 	type outcome struct {
 		receipt *siviDeletionRestorationResult
@@ -450,6 +458,7 @@ func TestSIVIDeletionRestorationConcurrentOneWinnerAndReopen(t *testing.T) {
 }
 
 func TestSIVIDeletionRestorationHistoryTamperAndReplayDrift(t *testing.T) {
+	t.Parallel()
 	for _, change := range []string{
 		`UPDATE "__VPRO_SIVIDeletionRestorationHistory" SET Created='invalid'`,
 		`UPDATE "__VPRO_SIVIDeletionRestorationHistory" SET DeletionID='00000000-0000-4000-8000-000000000099'`,
@@ -463,6 +472,7 @@ func TestSIVIDeletionRestorationHistoryTamperAndReplayDrift(t *testing.T) {
 		`DELETE FROM "__VPRO_SIVIDeletionHistory"`,
 	} {
 		t.Run(change, func(t *testing.T) {
+			t.Parallel()
 			service, state, db, request, _ := siviDeletionRestorationFixture(t, false, 3)
 			if _, err := db.Exec(`UPDATE Sample_Audit SET "Table"='Sample_Veg' WHERE ID=10000001`); err != nil {
 				t.Fatal(err)
@@ -513,6 +523,7 @@ func TestSIVIDeletionRestorationHistoryTamperAndReplayDrift(t *testing.T) {
 }
 
 func TestSIVIDeletionRestorationSharedProjectsAndForeignCorruption(t *testing.T) {
+	t.Parallel()
 	service, state, db, deletionRequest := sftest.SiviDeletionFixture(t, false, 3)
 	for _, suffix := range vprocore.CoreTables {
 		if _, err := db.Exec(`CREATE TABLE ` + vprocore.QuoteHeaderIdentifier("Second_"+suffix) + ` AS SELECT * FROM ` + vprocore.QuoteHeaderIdentifier("Sample_"+suffix)); err != nil {
@@ -597,6 +608,7 @@ func TestSIVIDeletionRestorationSharedProjectsAndForeignCorruption(t *testing.T)
 }
 
 func TestSIVIDeletionRestorationAll44HistoricalCellsAndPhysicalExtremes(t *testing.T) {
+	t.Parallel()
 	for _, rowID := range []string{"-9223372036854775808", "9223372036854775807"} {
 		service, state, db, deletion := sftest.SiviDeletionFixture(t, false, 3)
 		if _, err := db.Exec(`UPDATE Sample_Veg SET rowid=? WHERE rowid=?`, rowID, deletion.Original.RowID); err != nil {
@@ -639,6 +651,7 @@ func TestSIVIDeletionRestorationAll44HistoricalCellsAndPhysicalExtremes(t *testi
 }
 
 func TestSIVIDeletionRestorationNewContextAuthorityAndReadonlyLeaseCancellation(t *testing.T) {
+	t.Parallel()
 	service, state, _, request, _ := siviDeletionRestorationFixture(t, true, 3)
 	reopened, err := service.SwitchContext(state.ContextID, vprotest.ContextSelection(state))
 	if err != nil {
@@ -673,6 +686,7 @@ func TestSIVIDeletionRestorationNewContextAuthorityAndReadonlyLeaseCancellation(
 }
 
 func TestSIVIDeletionRestorationTechnicalSchemaAndPrunedAuditReuse(t *testing.T) {
+	t.Parallel()
 	service, state, db, request, deletion := siviDeletionRestorationFixture(t, false, 3)
 	if _, err := db.Exec(`CREATE TABLE "__VPRO_SIVIDeletionRestorationHistory"(RequestID TEXT NOT NULL PRIMARY KEY,DeletionID TEXT NOT NULL,Created TEXT NOT NULL,Proposal TEXT NOT NULL)`); err != nil {
 		t.Fatal(err)
@@ -701,8 +715,10 @@ func TestSIVIDeletionRestorationTechnicalSchemaAndPrunedAuditReuse(t *testing.T)
 }
 
 func TestSIVIDeletionRestorationReviewCASRejectsValidReplacedHistoricalEvidence(t *testing.T) {
+	t.Parallel()
 	for _, strength := range []int{0, 1, 2, 3} {
 		t.Run(fmt.Sprint(strength), func(t *testing.T) {
+			t.Parallel()
 			service, state, db, request, _ := siviDeletionRestorationFixture(t, true, strength)
 			var proposal string
 			if err := db.QueryRow(`SELECT Proposal FROM "__VPRO_SIVIDeletionHistory" WHERE RequestID=?`, request.HistoryID).Scan(&proposal); err != nil {
@@ -768,6 +784,7 @@ func TestSIVIDeletionRestorationReviewCASRejectsValidReplacedHistoricalEvidence(
 }
 
 func TestSIVIDeletionRestorationReviewCASBindsEveryTypedCellAndLiteralCase(t *testing.T) {
+	t.Parallel()
 	service, state, db, request, _ := siviDeletionRestorationFixture(t, false, 0)
 	var proposal string
 	if err := db.QueryRow(`SELECT Proposal FROM "__VPRO_SIVIDeletionHistory" WHERE RequestID=?`, request.HistoryID).Scan(&proposal); err != nil {
