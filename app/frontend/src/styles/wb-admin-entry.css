@@ -1,0 +1,21 @@
+/* === Project Admin & FS882 Split-Dock Workstation Layout === */
+.vpro-project-admin {
+  font-variant-numeric: tabular-nums;
+}
+.vpro-project-admin fieldset {
+  min-width: 0;
+}
+@media (pointer: coarse) {
+  .vpro-project-admin button,
+  .vpro-project-admin input:not([type="checkbox"]),
+  .vpro-project-admin select {
+    min-height: 44px;
+  }
+}
+
+.fs882-workspace-split { min-width: 0; }
+.fs882-dock-pane { width: min(46%, 720px); min-width: 520px; max-width: 52%; height: 100%; flex: none; }
+@media (max-width: 1759px) {
+  [data-tour="fs882-form-root"] .dock-field-card-btn { display: none; }
+  .fs882-dock-pane { display: none; }
+}

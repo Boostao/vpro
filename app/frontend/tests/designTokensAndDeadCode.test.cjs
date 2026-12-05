@@ -2,6 +2,7 @@ const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const fs = require('node:fs');
 const path = require('node:path');
+const { readCssBundle } = require('./helpers/srcResolver.cjs');
 
 const FE_ROOT = path.resolve(__dirname, '..');
 const SRC_ROOT = path.join(FE_ROOT, 'src');
@@ -76,11 +77,13 @@ test('ENG-FE-010: package.json has zero unreferenced direct dependencies and zer
 
 test('ENG-FE-010 & ENG-FE-011: tokens.css, vpro.css @theme, and workbenches.css enforce semantic vpro-* tokens with zero dead selectors', () => {
   const tokensCss = fs.readFileSync(path.join(SRC_ROOT, 'tokens.css'), 'utf8');
-  const vproCss = fs.readFileSync(path.join(SRC_ROOT, 'vpro.css'), 'utf8');
-  const wbCss = fs.readFileSync(path.join(SRC_ROOT, 'styles', 'workbenches.css'), 'utf8');
+  const vproCss = readCssBundle('vpro.css');
+  const wbCss = readCssBundle('styles/workbenches.css');
+  const allStyleFiles = walkFiles(path.join(SRC_ROOT, 'styles'), (n) => n.endsWith('.css'));
 
   assert.doesNotMatch(tokensCss, /--bcgov-/);
   assert.doesNotMatch(vproCss, /--bcgov-/);
+  assert.doesNotMatch(wbCss, /--bcgov-/);
 
   const colorTokens = [...tokensCss.matchAll(/^\s*(--vpro-(?!font-|radius-|shadow-)[a-z0-9-]+)\s*:/gm)].map((m) => m[1]);
   assert.ok(colorTokens.length >= 29, `Expected >= 29 color tokens in tokens.css, found ${colorTokens.length}`);
@@ -114,4 +117,10 @@ test('ENG-FE-010 & ENG-FE-011: tokens.css, vpro.css @theme, and workbenches.css 
 
   assert.doesNotMatch(vproCss, /#[0-9a-fA-F]{3,8}\b/, 'vpro.css must use var(--vpro-*) rather than raw hex literals');
   assert.doesNotMatch(wbCss, /#[0-9a-fA-F]{3,8}\b/, 'workbenches.css must use var(--vpro-*) rather than raw hex literals');
+  for (const cssFile of allStyleFiles) {
+    const text = fs.readFileSync(cssFile, 'utf8');
+    const rel = path.relative(FE_ROOT, cssFile);
+    assert.doesNotMatch(text, /--bcgov-/, `${rel} must not use legacy --bcgov-* variables`);
+    assert.doesNotMatch(text, /#[0-9a-fA-F]{3,8}\b/, `${rel} must use var(--vpro-*) rather than raw hex literals`);
+  }
 });

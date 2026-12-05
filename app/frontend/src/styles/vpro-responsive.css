@@ -1,0 +1,137 @@
+/* Responsive Breakpoints, Touch Ergonomics & Print Overrides */
+
+/* QHD & Ultrawide (>= 1920px): Cap single-pane prose/forms while letting split-dock, map & grids fill width */
+@media (min-width: 1920px) {
+  .content > .fs882-container:not([data-split-open="true"]) {
+    max-width: 1480px;
+  }
+}
+
+/* Mobile & Tablet (< 1200px): Off-canvas slide-over drawers + full-bleed primary content */
+@media (max-width: 1199px) {
+  .workspace,
+  .workspace.context-collapsed,
+  .workspace.inspector-collapsed {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .sidebar,
+  .detail {
+    position: fixed;
+    top: 0;
+    bottom: 0;
+    z-index: 45;
+    width: min(300px, 88vw);
+    max-width: min(300px, 88vw);
+    height: 100vh;
+    height: 100dvh;
+    overflow-y: auto;
+    box-shadow: var(--vpro-shadow-lg);
+  }
+
+  .sidebar {
+    left: 0;
+  }
+
+  .detail {
+    right: 0;
+  }
+
+  .drawer-backdrop {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 44;
+    background: rgba(0, 22, 46, 0.38);
+    border: 0;
+    padding: 0;
+  }
+}
+
+@media (max-width: 1560px) {
+  .topbar {
+    height: auto;
+    min-height: 50px;
+    flex-wrap: wrap;
+    gap: 0.3rem 0.55rem;
+    padding: 0.45rem 0.75rem;
+  }
+  .main-nav {
+    order: 3;
+    width: 100%;
+    height: auto;
+    min-height: 36px;
+    margin: 0;
+    flex-wrap: wrap;
+    border-top: 1px solid rgba(255, 255, 255, 0.14);
+    padding-top: 0.25rem;
+  }
+  .topbar-actions {
+    margin-left: auto;
+  }
+  .topbar-context {
+    display: none;
+  }
+}
+
+@media (max-width: 760px) {
+  .content {
+    padding: 0.75rem;
+  }
+  .cmd-trigger-label,
+  .cmd-trigger kbd {
+    display: none;
+  }
+}
+
+@media (max-width: 640px) {
+  .context-toggle {
+    padding: 0.3rem 0.5rem;
+    font-size: 0.74rem;
+  }
+  .main-nav > button,
+  .nav-menu > summary {
+    padding: 0.4rem 0.5rem;
+    font-size: 0.77rem;
+  }
+  .nav-menu-content,
+  .nav-menu:last-child .nav-menu-content,
+  .nav-menu[data-nav-group="Interchange"] .nav-menu-content {
+    position: fixed;
+    top: 96px;
+    left: 12px;
+    right: 12px;
+    width: auto;
+    max-width: calc(100vw - 24px);
+    max-height: min(72dvh, 520px);
+  }
+}
+
+/* Touch & Field Tablet Ergonomics (44x44px hit targets) */
+@media (pointer: coarse) {
+  .context-toggle,
+  .cmd-trigger,
+  .notif-bell,
+  .main-nav > button,
+  .nav-menu > summary,
+  .nav-menu-content button,
+  .sidebar nav button,
+  .icon-button,
+  .form-field input:not([type="checkbox"]):not([type="radio"]),
+  .form-field select,
+  .form-field button,
+  .fs882-actions button,
+  .fs882-tabs button {
+    min-height: 44px;
+    min-width: 44px;
+  }
+}
+
+@media print {
+  .app-shell,
+  .workspace,
+  .content {
+    height: auto;
+    overflow: visible;
+  }
+}

@@ -7,6 +7,7 @@ const { compile } = require('svelte/compiler');
 const { render } = require('svelte/server');
 const {
   loadTypeScript,
+  readCssBundle,
   serverComponent,
   componentFunctions,
   srcPath,
@@ -458,7 +459,7 @@ test('UX-ENV-007: Ctrl+K Quick Jump indexes all scoped plots beyond the 25-row f
 });
 
 test('UX-SHELL-003 + UX-SHELL-005: responsive topbar wrap, narrow-viewport Esc drawer close, Tour 1 backdrop restore, and Tour 2 scroll containment', async () => {
-  const css = readSrc('vpro.css');
+  const css = readCssBundle('vpro.css');
 
   // UX-SHELL-003: .main-nav does not shrink below intrinsic content width and .topbar wraps at <= 1560px
   const mainNavRule = css.match(/\.main-nav\s*\{([^}]*)\}/)?.[1] ?? '';

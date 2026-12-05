@@ -5,7 +5,7 @@ const { test } = require('node:test');
 const ts = require('typescript');
 const { compile } = require('svelte/compiler');
 const { render } = require('svelte/server');
-const { componentFunctions, serverComponent, srcPath } = require('./svelteTestHelpers.cjs');
+const { componentFunctions, readCssBundle, serverComponent, srcPath } = require('./svelteTestHelpers.cjs');
 
 const read = name => readFileSync(srcPath(name), 'utf8');
 
@@ -18,7 +18,7 @@ function splitSvelte(source) {
 }
 
 test('vpro.css defines .vpro-sticky-bar and .vpro-sticky-subbar and all Stage 2A entry components compile cleanly with theme invariants', () => {
-  const css = read('vpro.css');
+  const css = readCssBundle('vpro.css');
   assert.match(css, /\.vpro-sticky-bar\s*\{[^}]*position:\s*sticky;[^}]*top:\s*0;[^}]*z-index:\s*20;/s);
   assert.match(css, /\.vpro-sticky-bar\s*\{[^}]*backdrop-filter:\s*blur\(4px\)/s);
   assert.match(css, /\.vpro-sticky-subbar\s*\{[^}]*position:\s*sticky;[^}]*top:\s*0;[^}]*z-index:\s*15;/s);

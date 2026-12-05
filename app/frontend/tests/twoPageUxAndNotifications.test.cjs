@@ -5,7 +5,7 @@ const { test } = require('node:test');
 const { runInNewContext } = require('node:vm');
 const { compile } = require('svelte/compiler');
 const { render } = require('svelte/server');
-const { componentFunctions, loadTypeScript, serverComponent, srcPath } = require('./svelteTestHelpers.cjs');
+const { componentFunctions, loadTypeScript, readCssBundle, serverComponent, srcPath } = require('./svelteTestHelpers.cjs');
 
 const read = name => readFileSync(srcPath(name), 'utf8');
 
@@ -151,7 +151,7 @@ test('WorkspaceSidebar routes Data on Disk and SQLite picker messages to notific
 
 test('App and shell panels route operational errors and startup recovery notices to notifications with zero duplicate inline error banners', async () => {
   const appSrc = read('App.svelte');
-  const cssSrc = read('vpro.css');
+  const cssSrc = readCssBundle('vpro.css');
   const { readTwoPageComposite } = require('./svelteTestHelpers.cjs');
   const twoPageSrc = readTwoPageComposite();
   const plotsPanelSrc = read('shell/PlotsBrowserPanel.svelte');

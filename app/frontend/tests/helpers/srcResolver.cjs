@@ -53,6 +53,32 @@ function readSrc(name) {
   return readFileSync(srcPath(name), 'utf8');
 }
 
+const LOCAL_CSS_IMPORT_RE = /^\s*@import\s+(?:url\()?\s*(['"])(\.[^'"]+)\1\s*\)?\s*;/gm;
+
+function readCssBundle(name, seen = new Set()) {
+  const filePath = srcPath(name);
+  if (seen.has(filePath)) return '';
+  seen.add(filePath);
+  const raw = readFileSync(filePath, 'utf8');
+  const dir = path.dirname(filePath);
+  return raw.replace(LOCAL_CSS_IMPORT_RE, (_match, _quote, spec) =>
+    readCssBundle(path.resolve(dir, spec), seen)
+  );
+}
+
+function listCssBundleFiles(name, seen = new Set()) {
+  const filePath = srcPath(name);
+  if (seen.has(filePath)) return [];
+  seen.add(filePath);
+  const files = [filePath];
+  const raw = readFileSync(filePath, 'utf8');
+  const dir = path.dirname(filePath);
+  for (const match of raw.matchAll(LOCAL_CSS_IMPORT_RE)) {
+    files.push(...listCssBundleFiles(path.resolve(dir, match[2]), seen));
+  }
+  return files;
+}
+
 function srcFiles() {
   const out = [];
   function walk(dir) {
@@ -140,6 +166,8 @@ module.exports = {
   buildSrcIndex,
   srcPath,
   readSrc,
+  readCssBundle,
+  listCssBundleFiles,
   srcFiles,
   canonicalLocalSpecifier,
   resolveDependency,

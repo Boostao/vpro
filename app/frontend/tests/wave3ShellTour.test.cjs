@@ -6,7 +6,9 @@ const { compile } = require('svelte/compiler');
 const { render } = require('svelte/server');
 const {
   componentFunctions,
+  listCssBundleFiles,
   loadTypeScript,
+  readCssBundle,
   serverComponent,
   srcPath,
 } = require('./svelteTestHelpers.cjs');
@@ -36,7 +38,7 @@ test('Unified BC Gov tokens, offline fonts, Surface background, and zero Forest 
   assert.doesNotMatch(mainTs, /@fontsource\//);
 
   const tokensCss = readFileSync(path.join(SRC_DIR, 'tokens.css'), 'utf8');
-  const vproCss = readFileSync(path.join(SRC_DIR, 'vpro.css'), 'utf8');
+  const vproCss = readCssBundle('vpro.css');
   const css = `${tokensCss}\n${vproCss}`;
   assert.match(css, /font-family:\s*"BC Sans"/);
   assert.match(css, /url\("\/fonts\/BCSans-Regular\.woff2"\)/);
@@ -80,7 +82,7 @@ test('Unified BC Gov tokens, offline fonts, Surface background, and zero Forest 
   const emojiPattern = /[\u{1F300}-\u{1FAFF}]/u;
   const ownedFiles = [
     path.join(REPO_ROOT, 'app', 'frontend', 'index.html'),
-    path.join(SRC_DIR, 'vpro.css'),
+    ...listCssBundleFiles('vpro.css'),
     path.join(SRC_DIR, 'App.svelte'),
     ...listFilesRecursive(path.join(SRC_DIR, 'shell'), (n) => /\.(svelte|ts)$/.test(n)),
     ...listFilesRecursive(path.join(SRC_DIR, 'help'), (n) => /\.(svelte|ts)$/.test(n)),
