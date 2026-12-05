@@ -976,10 +976,10 @@ test('UX-SHELL-008: shell modals/hubs/guides eliminate internal DB/schema/route 
     assert.doesNotMatch(src, forbidden, `${file} must not expose ${forbidden}`);
   }
 
-  // 3. docs-src/guides.json uses "Projects & context" instead of "Session Context bar"
+  // 3. docs-src/guides.json uses "Work Space" (D-15) instead of "Session Context bar"
   const guidesJson = readFileSync(path.resolve(__dirname, '../../../docs-src/guides.json'), 'utf8');
   assert.doesNotMatch(guidesJson, /Session Context bar/i);
-  assert.match(guidesJson, /Projects & context/i);
+  assert.match(guidesJson, /Work Space/i);
 
   // 4. switchContext failure emits a single error notification (setting lastPushedError so $effect does not duplicate)
   const pushed = [];
