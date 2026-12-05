@@ -260,17 +260,17 @@
           </div>
         </label>
       {/if}
-      <label class="vpro-cls-check"
-        ><input type="checkbox" bind:checked={populateAllPlots} /><span>Include all project plots</span></label
-      >
-      <label class="vpro-cls-check"
-        ><input type="checkbox" bind:checked={seedFromUserSU} disabled={!populateAllPlots} /><span
-          >Seed from Admin.UserSiteUnit</span
-        ></label
-      >
-      <button type="button" class="vpro-btn-primary" disabled={mutating} onclick={onSubmitCreateSU}
-        >Create &amp; Activate</button
-      >
+      <label class="vpro-cls-check">
+        <input type="checkbox" bind:checked={populateAllPlots} /><span>Include all project plots</span>
+      </label>
+      <label class="vpro-cls-check">
+        <input type="checkbox" bind:checked={seedFromUserSU} disabled={!populateAllPlots} /><span>
+          Seed from Admin.UserSiteUnit
+        </span>
+      </label>
+      <button type="button" class="vpro-btn-primary" disabled={mutating} onclick={onSubmitCreateSU}>
+        Create &amp; Activate
+      </button>
       <button type="button" class="vpro-btn-secondary" onclick={onClose}>Cancel</button>
     </div>
   </section>
@@ -278,13 +278,9 @@
   <section class="vpro-cls-dialog" aria-label="Save Site Unit Table As">
     <h3>Save Active SU Table Under New Name</h3>
     <div class="vpro-cls-dialog-row">
-      <label
-        ><span>New SU Name</span><input
-          type="text"
-          bind:value={saveAsNewName}
-          placeholder="e.g. RegionalSubset"
-        /></label
-      >
+      <label>
+        <span>New SU Name</span><input type="text" bind:value={saveAsNewName} placeholder="e.g. RegionalSubset" />
+      </label>
       <label>
         <span>Destination</span>
         <select bind:value={saveAsDestination}>
@@ -312,9 +308,9 @@
           </div>
         </label>
       {/if}
-      <button type="button" class="vpro-btn-primary" disabled={mutating} onclick={submitSaveSUAs}
-        >Save Copy &amp; Activate</button
-      >
+      <button type="button" class="vpro-btn-primary" disabled={mutating} onclick={submitSaveSUAs}>
+        Save Copy &amp; Activate
+      </button>
       <button type="button" class="vpro-btn-secondary" onclick={onClose}>Cancel</button>
     </div>
   </section>
@@ -331,13 +327,9 @@
         </select>
       </label>
       {#if envConcatMode === 'new_table'}
-        <label
-          ><span>New SU Table Name</span><input
-            type="text"
-            bind:value={envNewSUName}
-            placeholder="e.g. FieldBEC"
-          /></label
-        >
+        <label>
+          <span>New SU Table Name</span><input type="text" bind:value={envNewSUName} placeholder="e.g. FieldBEC" />
+        </label>
         <label>
           <span>Destination</span>
           <select bind:value={envDestination}>
@@ -367,17 +359,15 @@
         {/if}
       {/if}
       <label><span>Separator</span><input type="text" class="vpro-cls-sep-input" bind:value={envSeparator} /></label>
-      <label class="vpro-cls-check"
-        ><input type="checkbox" bind:checked={envUseBECSlash} /><span>BEC format (Zone+SubZone + "/" + SiteSeries)</span
-        ></label
-      >
-      <label class="vpro-cls-check"
-        ><input type="checkbox" bind:checked={envScopeToExistingOnly} /><span>Limit to plots already in SU table</span
-        ></label
-      >
-      <label class="vpro-cls-check"
-        ><input type="checkbox" bind:checked={envSkipIncomplete} /><span>Skip incomplete rows</span></label
-      >
+      <label class="vpro-cls-check">
+        <input type="checkbox" bind:checked={envUseBECSlash} /><span>BEC format (Zone+SubZone + "/" + SiteSeries)</span>
+      </label>
+      <label class="vpro-cls-check">
+        <input type="checkbox" bind:checked={envScopeToExistingOnly} /><span>Limit to plots already in SU table</span>
+      </label>
+      <label class="vpro-cls-check">
+        <input type="checkbox" bind:checked={envSkipIncomplete} /><span>Skip incomplete rows</span>
+      </label>
     </div>
 
     <div class="vpro-cls-field-chips" aria-label="Selected Env/Admin Columns">
@@ -403,14 +393,18 @@
         type="button"
         class="vpro-btn-secondary"
         disabled={mutating || envConcatFields.length === 0}
-        onclick={() => runSUFromEnv(true)}>Preview Assignments</button
+        onclick={() => runSUFromEnv(true)}
       >
+        Preview Assignments
+      </button>
       <button
         type="button"
         class="vpro-btn-primary"
         disabled={mutating || envConcatFields.length === 0}
-        onclick={() => runSUFromEnv(false)}>Apply to SU</button
+        onclick={() => runSUFromEnv(false)}
       >
+        Apply to SU
+      </button>
       <button type="button" class="vpro-btn-secondary" onclick={onClose}>Close</button>
     </div>
 
@@ -428,13 +422,13 @@
   <section class="vpro-cls-dialog" aria-label="Create New Hierarchy Table">
     <h3>Create Standalone *_Hierarchy Table</h3>
     <div class="vpro-cls-dialog-row">
-      <label
-        ><span>Hierarchy Name (without _Hierarchy)</span><input
+      <label>
+        <span>Hierarchy Name (without _Hierarchy)</span><input
           type="text"
           bind:value={newHierarchyTableName}
           placeholder="e.g. Coast2026"
-        /></label
-      >
+        />
+      </label>
       <label>
         <span>Destination</span>
         <select bind:value={newHierarchyDestination}>
@@ -462,9 +456,9 @@
           </div>
         </label>
       {/if}
-      <button type="button" class="vpro-btn-primary" disabled={mutating} onclick={submitCreateHierarchyTable}
-        >Create &amp; Activate</button
-      >
+      <button type="button" class="vpro-btn-primary" disabled={mutating} onclick={submitCreateHierarchyTable}>
+        Create &amp; Activate
+      </button>
       <button type="button" class="vpro-btn-secondary" onclick={onClose}>Cancel</button>
     </div>
   </section>
@@ -472,13 +466,13 @@
   <section class="vpro-cls-dialog" aria-label="Save Hierarchy Table As">
     <h3>Save Active Hierarchy Table As</h3>
     <div class="vpro-cls-dialog-row">
-      <label
-        ><span>New Hierarchy Name</span><input
+      <label>
+        <span>New Hierarchy Name</span><input
           type="text"
           bind:value={saveHierarchyAsName}
           placeholder="e.g. CoastBackup"
-        /></label
-      >
+        />
+      </label>
       <label>
         <span>Destination</span>
         <select bind:value={saveHierarchyAsDestination}>
@@ -510,8 +504,10 @@
         type="button"
         class="vpro-btn-primary"
         disabled={mutating || !saveHierarchyAsName.trim()}
-        onclick={submitSaveHierarchyAs}>Save Copy &amp; Activate</button
+        onclick={submitSaveHierarchyAs}
       >
+        Save Copy &amp; Activate
+      </button>
       <button type="button" class="vpro-btn-secondary" onclick={onClose}>Cancel</button>
     </div>
   </section>

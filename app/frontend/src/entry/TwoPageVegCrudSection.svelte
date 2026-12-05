@@ -107,9 +107,9 @@
         />
       </div>
       <div class="min-w-0">
-        <label class="block text-xs font-medium text-vpro-ink" for={`${s.form}-create-collected`}
-          >Collected (optional)</label
-        >
+        <label class="block text-xs font-medium text-vpro-ink" for={`${s.form}-create-collected`}>
+          Collected (optional)
+        </label>
         <input
           id={`${s.form}-create-collected`}
           type="text"
@@ -126,14 +126,18 @@
         data-veg-create-submit
         class="rounded bg-vpro-navy px-3 py-1 text-xs font-medium text-white disabled:opacity-50"
         disabled={s.crudBusy || !createSpecies.trim()}
-        onclick={h.onsubmitcreate}>Create row</button
+        onclick={h.onsubmitcreate}
       >
+        Create row
+      </button>
       <button
         type="button"
         class="rounded border border-vpro-border bg-white px-3 py-1 text-xs text-vpro-ink"
         disabled={s.crudBusy}
-        onclick={h.oncancelcreate}>Cancel</button
+        onclick={h.oncancelcreate}
       >
+        Cancel
+      </button>
     </div>
   </div>
 {/if}
@@ -143,27 +147,31 @@
     class="rounded border border-vpro-error bg-vpro-error-bg p-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-vpro-ink"
     data-veg-delete-confirm
   >
-    <span
-      >Delete vegetation row {twoPageVegetationStoredText(s.original, s.currentRowId, 'ID')} ({twoPageVegetationStoredText(
+    <span>
+      Delete vegetation row {twoPageVegetationStoredText(s.original, s.currentRowId, 'ID')} ({twoPageVegetationStoredText(
         s.original,
         s.currentRowId,
         'Species'
-      )})? Can be restored from Deleted rows.</span
-    >
+      )})? Can be restored from Deleted rows.
+    </span>
     <div class="flex gap-2">
       <button
         type="button"
         data-veg-delete-confirm-btn
         class="rounded bg-vpro-error px-2.5 py-1 text-xs font-medium text-white disabled:opacity-50"
         disabled={s.crudBusy}
-        onclick={h.onconfirmdelete}>Confirm delete</button
+        onclick={h.onconfirmdelete}
       >
+        Confirm delete
+      </button>
       <button
         type="button"
         class="rounded border border-vpro-border bg-white px-2.5 py-1 text-xs text-vpro-ink"
         disabled={s.crudBusy}
-        onclick={h.oncanceldelete}>Cancel</button
+        onclick={h.oncanceldelete}
       >
+        Cancel
+      </button>
     </div>
   </div>
 {/if}
@@ -179,10 +187,10 @@
           <div
             class="flex flex-wrap items-center justify-between gap-2 rounded border border-vpro-border bg-white p-2 text-xs"
           >
-            <span
-              >ID {entry.deletedId} · <strong>{entry.species}</strong>
-              {entry.layer ? `(${entry.layer})` : ''} · Deleted {entry.deletedAt} by {entry.deletedBy}</span
-            >
+            <span>
+              ID {entry.deletedId} · <strong>{entry.species}</strong>
+              {entry.layer ? `(${entry.layer})` : ''} · Deleted {entry.deletedAt} by {entry.deletedBy}
+            </span>
             {#if entry.restored}
               <span class="rounded bg-vpro-success-bg px-2 py-0.5 text-vpro-forest">Restored</span>
             {:else}
@@ -191,8 +199,10 @@
                 data-veg-restore-btn={entry.deleteRequestId}
                 class="rounded border border-vpro-navy bg-vpro-navy px-2.5 py-1 text-xs font-medium text-white disabled:opacity-50"
                 disabled={s.crudBusy || s.fieldsDisabled || s.unsaved || s.closeBlocked}
-                onclick={() => h.onrestore(entry.deleteRequestId)}>Restore row</button
+                onclick={() => h.onrestore(entry.deleteRequestId)}
               >
+                Restore row
+              </button>
             {/if}
           </div>
         {/each}

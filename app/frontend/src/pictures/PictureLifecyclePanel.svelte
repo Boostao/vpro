@@ -157,9 +157,9 @@
     <p class="safety">
       Mutation outcome is unknown. The exact original/request is retained; do not repeat Delete or Restore.
     </p>
-    <button data-picture-lifecycle-recover disabled={view.busy} onclick={() => resolveLifecycle()}
-      >Recover picture receipt read-only</button
-    >
+    <button data-picture-lifecycle-recover disabled={view.busy} onclick={() => resolveLifecycle()}>
+      Recover picture receipt read-only
+    </button>
   {/if}
   {#if original && columns}
     <p data-picture-lifecycle-row>
@@ -192,9 +192,9 @@
       <button data-picture-lifecycle-save disabled={disabled || !close.canSave} onclick={() => saveLifecycle()}>
         {view.restoration ? 'Restore historical picture reference' : 'Delete reviewed picture reference'}
       </button>
-      <button data-picture-lifecycle-discard disabled={blocked} onclick={() => run(() => session.discard())}
-        >Discard uncommitted review</button
-      >
+      <button data-picture-lifecycle-discard disabled={blocked} onclick={() => run(() => session.discard())}>
+        Discard uncommitted review
+      </button>
     </div>
     {#if !close.canSave}<p class="safety">{close.saveReason}</p>{/if}
   {/if}
@@ -215,8 +215,10 @@
     <button
       data-picture-lifecycle-history-load
       disabled={blocked || !!original}
-      onclick={() => run(() => session.loadHistory())}>Load deletion history</button
+      onclick={() => run(() => session.loadHistory())}
     >
+      Load deletion history
+    </button>
     {#if view.history}
       {#if view.history.events.length === 0}<p>No owned deletion history was returned.</p>{/if}
       {#each view.history.events as event}
@@ -230,8 +232,9 @@
             disabled={blocked || !!original || event.restoration !== null}
             aria-label={`Review picture restoration history ${event.deletion.historyId}`}
             onclick={() => run(() => session.reviewRestoration(event.deletion.historyId))}
-            >Review historical restoration</button
           >
+            Review historical restoration
+          </button>
         </div>
       {/each}
     {/if}

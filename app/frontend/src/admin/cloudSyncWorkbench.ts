@@ -297,7 +297,7 @@ export function formatCloudRoleLabel(
 export function isVproCustodianAccount(authSession: CloudAuthSessionLike | null | undefined): boolean {
   return Boolean(
     authSession?.signedIn &&
-      (authSession.canManageUsers || (authSession.role || '').trim().toLowerCase() === 'custodian')
+    (authSession.canManageUsers || (authSession.role || '').trim().toLowerCase() === 'custodian')
   );
 }
 
@@ -325,11 +325,7 @@ export function resolveDefaultCloudRoleMode(opts: {
   if (opts.configStatus?.sessionOverride || opts.configStatus?.activeRoleMode === 'custodian') {
     return opts.configStatus.activeRoleMode;
   }
-  if (
-    opts.configStatus?.configured &&
-    opts.configStatus.hasContributorCreds &&
-    !opts.configStatus.hasCustodianCreds
-  ) {
+  if (opts.configStatus?.configured && opts.configStatus.hasContributorCreds && !opts.configStatus.hasCustodianCreds) {
     return opts.configStatus.activeRoleMode;
   }
   if (isVproCustodianAccount(opts.authSession)) {

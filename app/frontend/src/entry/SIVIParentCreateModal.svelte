@@ -235,9 +235,9 @@
 
       <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
         <div class="space-y-1">
-          <label class="block text-xs font-semibold text-vpro-ink-secondary" for="sivi-create-plot"
-            >PlotNumber (required, max 7 characters)</label
-          >
+          <label class="block text-xs font-semibold text-vpro-ink-secondary" for="sivi-create-plot">
+            PlotNumber (required, max 7 characters)
+          </label>
           <input
             id="sivi-create-plot"
             type="text"
@@ -252,8 +252,9 @@
         </div>
 
         <div class="space-y-1">
-          <label class="block text-xs font-semibold text-vpro-ink-secondary" for="sivi-create-type">SIVI PlotType</label
-          >
+          <label class="block text-xs font-semibold text-vpro-ink-secondary" for="sivi-create-type">
+            SIVI PlotType
+          </label>
           <select
             id="sivi-create-type"
             class="w-full rounded border border-vpro-border p-2 text-sm"
@@ -267,9 +268,9 @@
         </div>
 
         <div class="space-y-1">
-          <label class="block text-xs font-semibold text-vpro-ink-secondary" for="sivi-create-polygon"
-            >SV_PolygonNumber (max 25)</label
-          >
+          <label class="block text-xs font-semibold text-vpro-ink-secondary" for="sivi-create-polygon">
+            SV_PolygonNumber (max 25)
+          </label>
           <input
             id="sivi-create-polygon"
             type="text"
@@ -283,9 +284,9 @@
         </div>
 
         <div class="space-y-1">
-          <label class="block text-xs font-semibold text-vpro-ink-secondary" for="sivi-create-fieldnum"
-            >FieldNumber (max 50)</label
-          >
+          <label class="block text-xs font-semibold text-vpro-ink-secondary" for="sivi-create-fieldnum">
+            FieldNumber (max 50)
+          </label>
           <input
             id="sivi-create-fieldnum"
             type="text"
@@ -296,9 +297,9 @@
         </div>
 
         <div class="space-y-1">
-          <label class="block text-xs font-semibold text-vpro-ink-secondary" for="sivi-create-date"
-            >Survey Date (YYYY-MM-DD)</label
-          >
+          <label class="block text-xs font-semibold text-vpro-ink-secondary" for="sivi-create-date">
+            Survey Date (YYYY-MM-DD)
+          </label>
           <input
             id="sivi-create-date"
             type="text"
@@ -313,9 +314,9 @@
         </div>
 
         <div class="space-y-1">
-          <label class="block text-xs font-semibold text-vpro-ink-secondary" for="sivi-create-surveyor"
-            >SiteSurveyor (max 30)</label
-          >
+          <label class="block text-xs font-semibold text-vpro-ink-secondary" for="sivi-create-surveyor">
+            SiteSurveyor (max 30)
+          </label>
           <input
             id="sivi-create-surveyor"
             type="text"
@@ -326,9 +327,9 @@
         </div>
 
         <div class="space-y-1">
-          <label class="block text-xs font-semibold text-vpro-ink-secondary" for="sivi-create-zone"
-            >BEC Zone (max 4)</label
-          >
+          <label class="block text-xs font-semibold text-vpro-ink-secondary" for="sivi-create-zone">
+            BEC Zone (max 4)
+          </label>
           <input
             id="sivi-create-zone"
             type="text"
@@ -339,9 +340,9 @@
         </div>
 
         <div class="space-y-1">
-          <label class="block text-xs font-semibold text-vpro-ink-secondary" for="sivi-create-subzone"
-            >SubZone (max 8)</label
-          >
+          <label class="block text-xs font-semibold text-vpro-ink-secondary" for="sivi-create-subzone">
+            SubZone (max 8)
+          </label>
           <input
             id="sivi-create-subzone"
             type="text"
@@ -352,9 +353,9 @@
         </div>
 
         <div class="space-y-1">
-          <label class="block text-xs font-semibold text-vpro-ink-secondary" for="sivi-create-series"
-            >SiteSeries (max 5)</label
-          >
+          <label class="block text-xs font-semibold text-vpro-ink-secondary" for="sivi-create-series">
+            SiteSeries (max 5)
+          </label>
           <input
             id="sivi-create-series"
             type="text"
@@ -365,9 +366,9 @@
         </div>
 
         <div class="space-y-1">
-          <label class="block text-xs font-semibold text-vpro-ink-secondary" for="sivi-create-pid"
-            >ProjectID (max 30, optional)</label
-          >
+          <label class="block text-xs font-semibold text-vpro-ink-secondary" for="sivi-create-pid">
+            ProjectID (max 30, optional)
+          </label>
           <input
             id="sivi-create-pid"
             type="text"
@@ -379,9 +380,9 @@
         </div>
 
         <div class="space-y-1 sm:col-span-2">
-          <label class="block text-xs font-semibold text-vpro-ink-secondary" for="sivi-create-usu"
-            >UserSiteUnit (max 100, optional)</label
-          >
+          <label class="block text-xs font-semibold text-vpro-ink-secondary" for="sivi-create-usu">
+            UserSiteUnit (max 100, optional)
+          </label>
           <input
             id="sivi-create-usu"
             type="text"

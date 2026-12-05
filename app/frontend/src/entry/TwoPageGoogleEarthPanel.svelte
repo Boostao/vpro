@@ -156,18 +156,18 @@
   </div>
   {#if options}
     <div class="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2">
-      <label class="min-w-0"
-        >Place Name (preview only)
+      <label class="min-w-0">
+        Place Name (preview only)
         <textarea class="box-border w-full min-w-0" rows="2" value={title} disabled={busy} oninput={editTitle}
         ></textarea>
       </label>
-      <label class="min-w-0"
-        >Description Field (preview only)
+      <label class="min-w-0">
+        Description Field (preview only)
         <select class="box-border w-full min-w-0" value={descriptionField} disabled={busy} onchange={editField}>
           {#if !options.fields.some((field) => field.name === descriptionField)}
-            <option value={descriptionField} disabled
-              >Unavailable saved field: {JSON.stringify(descriptionField)}</option
-            >
+            <option value={descriptionField} disabled>
+              Unavailable saved field: {JSON.stringify(descriptionField)}
+            </option>
           {/if}
           {#each options.fields as field (field.name)}<option value={field.name}>{field.name}</option>{/each}
         </select>
@@ -189,8 +189,8 @@
         </div>
       {/each}
     </dl>
-    <label class="block min-w-0"
-      >Saved-plot KML (read only)
+    <label class="block min-w-0">
+      Saved-plot KML (read only)
       <textarea class="box-border w-full min-w-0" rows="10" readonly value={review.kml} data-saved-plot-kml></textarea>
     </label>
   {/if}

@@ -10,7 +10,7 @@
   import SourceChild from './SourceChild.svelte';
   import SourcePage from './SourcePage.svelte';
   import type { FS882SoilHorizonSectionProps } from './fs882SoilTypes';
-  import { embeddedForm } from './paperLayout';
+  import { embeddedForm, type PaperControl } from './paperLayout';
 
   let {
     draft = $bindable(),
@@ -53,6 +53,27 @@
   }: FS882SoilHorizonSectionProps & { headerRevision?: number } = $props();
 </script>
 
+{#snippet embedded(control: PaperControl)}
+  {@const child = embeddedForm(control.controlId)}
+  {#if ordinarySoilUnavailable}
+    <p role="status" data-soil-ordinary-unavailable={child.form}>{ordinarySoilUnavailable}</p>
+  {:else if historicalSoilUnavailable}
+    <p role="status" data-soil-historical-unavailable={child.form}>{historicalSoilUnavailable}</p>
+  {:else}
+    <SourceChild
+      name={child.form}
+      rows={sourceRows(child.form)}
+      revision={childRevision}
+      disabled={soilEditingDisabled}
+      deleteDisabled={soilUnsaved}
+      onsoilstage={stageSoilCell}
+      {soilDrafts}
+      {soilSuggestions}
+      ondelete={IS_WEB_READONLY ? undefined : deleteSourceChild}
+    />
+  {/if}
+{/snippet}
+
 {#if ordinarySoilUnavailable}<p role="status" data-soil-ordinary-unavailable>{ordinarySoilUnavailable}</p>{/if}
 {#if historicalSoilUnavailable}<p role="status" data-soil-historical-unavailable>{historicalSoilUnavailable}</p>{/if}
 {#if !ordinarySoilUnavailable}
@@ -62,17 +83,19 @@
     <button
       type="button"
       disabled={busy || soilReferenceBusy || headerWorkflowBusy}
-      onclick={() => void loadSoilSuggestions()}>Retry soil references</button
+      onclick={() => void loadSoilSuggestions()}
     >
+      Retry soil references
+    </button>
   {/if}
 {/if}
 {#if showSoilCodeReference}<SoilCodeReference disabled={busy || headerWorkflowBusy} />{/if}
 {#if !IS_WEB_READONLY}
   <div class="flex gap-2 mb-3 text-xs">
     <button disabled={soilEditingDisabled || soilUnsaved} onclick={() => openNewChild('humus')}>Add Humus Layer</button>
-    <button disabled={soilEditingDisabled || soilUnsaved} onclick={() => openNewChild('mineral')}
-      >Add Mineral Layer</button
-    >
+    <button disabled={soilEditingDisabled || soilUnsaved} onclick={() => openNewChild('mineral')}>
+      Add Mineral Layer
+    </button>
   </div>
 {/if}
 <OrdinaryFields
@@ -157,28 +180,8 @@
                           ...(ordinaryEditor ? [ordinaryEditor] : []),
                           ...(drainageEditor ? [drainageEditor] : []),
                         ]}
-                      >
-                        {#snippet embedded(control)}
-                          {@const child = embeddedForm(control.controlId)}
-                          {#if ordinarySoilUnavailable}
-                            <p role="status" data-soil-ordinary-unavailable={child.form}>{ordinarySoilUnavailable}</p>
-                          {:else if historicalSoilUnavailable}
-                            <p role="status" data-soil-historical-unavailable={child.form}>{historicalSoilUnavailable}</p>
-                          {:else}
-                            <SourceChild
-                              name={child.form}
-                              rows={sourceRows(child.form)}
-                              revision={childRevision}
-                              disabled={soilEditingDisabled}
-                              deleteDisabled={soilUnsaved}
-                              onsoilstage={stageSoilCell}
-                              {soilDrafts}
-                              {soilSuggestions}
-                              ondelete={IS_WEB_READONLY ? undefined : deleteSourceChild}
-                            />
-                          {/if}
-                        {/snippet}
-                      </SourcePage>
+                        {embedded}
+                      />
                     {/key}
                   {/snippet}
                 </ParentCodeFields>
@@ -199,8 +202,10 @@
       type="button"
       class="mt-2 px-2 py-1 border rounded"
       disabled={busy || soilReferenceBusy || headerWorkflowBusy}
-      onclick={() => void loadSoilSuggestions()}>Reload soil references</button
+      onclick={() => void loadSoilSuggestions()}
     >
+      Reload soil references
+    </button>
   </div>
   <details class="mt-4 border border-vpro-border rounded p-3">
     <summary class="text-xs font-semibold cursor-pointer">Humus &amp; mineral horizon records</summary>
@@ -253,11 +258,11 @@
                   </td>
                 </tr>
               {:else}
-                <tr
-                  ><td colspan="6" class="p-4 text-center text-vpro-ink-muted"
-                    >{historicalSoilUnavailable ?? 'No humus layers recorded.'}</td
-                  ></tr
-                >
+                <tr>
+                  <td colspan="6" class="p-4 text-center text-vpro-ink-muted">
+                    {historicalSoilUnavailable ?? 'No humus layers recorded.'}
+                  </td>
+                </tr>
               {/each}
             </tbody>
           </table>
@@ -291,11 +296,11 @@
                   <td class="p-2">{m.comments ?? '—'}</td>
                 </tr>
               {:else}
-                <tr
-                  ><td colspan="6" class="p-4 text-center text-vpro-ink-muted"
-                    >{historicalSoilUnavailable ?? 'No mineral layers recorded.'}</td
-                  ></tr
-                >
+                <tr>
+                  <td colspan="6" class="p-4 text-center text-vpro-ink-muted">
+                    {historicalSoilUnavailable ?? 'No mineral layers recorded.'}
+                  </td>
+                </tr>
               {/each}
             </tbody>
           </table>

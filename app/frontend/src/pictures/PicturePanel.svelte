@@ -409,9 +409,9 @@
 <section class="pictures" data-picture-panel aria-label="Linked plot pictures">
   <h3>Pictures</h3>
   <div class="actions">
-    <button onclick={load} disabled={disabled || busy || metadataPending || lifecyclePending}
-      >Load linked pictures</button
-    >
+    <button onclick={load} disabled={disabled || busy || metadataPending || lifecyclePending}>
+      Load linked pictures
+    </button>
     {#if busy}<button onclick={cancel}>Cancel picture read</button>{/if}
   </div>
 

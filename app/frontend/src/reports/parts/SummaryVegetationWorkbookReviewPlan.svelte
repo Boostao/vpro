@@ -164,9 +164,9 @@
           <button data-summary-units-previous disabled={held || unitPage === 0} onclick={() => unitPage--}>
             Previous units
           </button>
-          <span
-            >{`${summary.units.length} units; page ${unitPage + 1} of ${Math.max(1, Math.ceil(summary.units.length / unitPageSize))}.`}</span
-          >
+          <span>
+            {`${summary.units.length} units; page ${unitPage + 1} of ${Math.max(1, Math.ceil(summary.units.length / unitPageSize))}.`}
+          </span>
           <button
             data-summary-units-next
             disabled={held || (unitPage + 1) * unitPageSize >= summary.units.length}

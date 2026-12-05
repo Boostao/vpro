@@ -124,11 +124,9 @@
       }
       appPrefLoaded = true;
       appPopoverOpen = false;
-      notifications.success('Spreadsheet app saved', `Exported reports will use ${formatSpreadsheetAppLabel(appPref)}.`, {
-        category: 'reports',
-        source: title,
-        contextTag: project || undefined,
-      });
+      const msg = `Exported reports will use ${formatSpreadsheetAppLabel(appPref)}.`;
+      const opts = { category: 'reports' as const, source: title, contextTag: project || undefined };
+      notifications.success('Spreadsheet app saved', msg, opts);
     } catch (cause) {
       appPrefError = formatCompactReportError(cause, 'Save spreadsheet preference');
     } finally {
@@ -207,11 +205,7 @@
   </header>
 
   {#if !IS_WEB_READONLY && appPopoverOpen}
-    <section
-      class="spreadsheet-popover"
-      data-spreadsheet-app-popover
-      aria-label="Spreadsheet Application Settings"
-    >
+    <section class="spreadsheet-popover" data-spreadsheet-app-popover aria-label="Spreadsheet Application Settings">
       <div class="popover-head">
         <strong>Designated Spreadsheet Program</strong>
         <button type="button" class="btn-link" onclick={() => (appPopoverOpen = false)}>Close</button>
@@ -275,7 +269,12 @@
     </section>
   {/if}
 
-  <div class="scope-strip" class:fallback={scopeInfo.mode === 'fallback'} class:warn={scopeInfo.mode === 'missing-hierarchy'} data-compact-scope-badge>
+  <div
+    class="scope-strip"
+    class:fallback={scopeInfo.mode === 'fallback'}
+    class:warn={scopeInfo.mode === 'missing-hierarchy'}
+    data-compact-scope-badge
+  >
     <span class="scope-pill">{scopeInfo.badge}</span>
     <span class="scope-detail">{scopeInfo.detail}</span>
   </div>
@@ -301,7 +300,8 @@
           {exportResult.unitCount} unit{exportResult.unitCount === 1 ? '' : 's'} ·
           {exportResult.plotCount} plot{exportResult.plotCount === 1 ? '' : 's'} ·
           {formatBytesCompact(exportResult.bytes)}
-          {#if exportResult.preferencesSaved} · Settings saved{/if}
+          {#if exportResult.preferencesSaved}
+            · Settings saved{/if}
         </span>
         {#if !IS_WEB_READONLY && exportResult.path}
           <span class="receipt-path">File: <code>{exportResult.path}</code></span>
@@ -340,11 +340,7 @@
     {@render results()}
   {/if}
 
-  <HTMLReportPreviewModal
-    open={Boolean(htmlReport)}
-    report={htmlReport}
-    onClose={onCloseHtmlReport}
-  />
+  <HTMLReportPreviewModal open={Boolean(htmlReport)} report={htmlReport} onClose={onCloseHtmlReport} />
 </div>
 
 <style>

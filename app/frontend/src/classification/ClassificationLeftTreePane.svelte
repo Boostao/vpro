@@ -189,7 +189,9 @@
       {#if !IS_WEB_READONLY}
         <button type="button" class="vpro-btn-secondary" onclick={() => onOpenDialog('new_su')}>New SU</button>
         <button type="button" class="vpro-btn-secondary" onclick={() => onOpenDialog('save_su_as')}>Save As</button>
-        <button type="button" class="vpro-btn-secondary" onclick={() => onOpenDialog('su_from_env')}>SU from Env</button>
+        <button type="button" class="vpro-btn-secondary" onclick={() => onOpenDialog('su_from_env')}>
+          SU from Env
+        </button>
         {#if lastHistoryId > 0}
           <button type="button" class="vpro-btn-secondary" disabled={mutating} onclick={onUndoLast}>Undo</button>
         {/if}
@@ -325,27 +327,31 @@
   {:else}
     <div class="vpro-cls-subtoolbar">
       {#if !IS_WEB_READONLY}
-        <button type="button" class="vpro-btn-secondary" onclick={() => onOpenDialog('new_hierarchy')}
-          >New Hierarchy</button
-        >
-        <button type="button" class="vpro-btn-secondary" onclick={() => onOpenDialog('save_hierarchy_as')}
-          >Save Hierarchy As</button
-        >
+        <button type="button" class="vpro-btn-secondary" onclick={() => onOpenDialog('new_hierarchy')}>
+          New Hierarchy
+        </button>
+        <button type="button" class="vpro-btn-secondary" onclick={() => onOpenDialog('save_hierarchy_as')}>
+          Save Hierarchy As
+        </button>
       {/if}
       <button
         type="button"
         class="vpro-btn-secondary"
         onclick={() => {
           expandedHierarchyIds = (hierarchyView?.flatNodes ?? []).map((n) => n.id);
-        }}>Expand All</button
+        }}
       >
+        Expand All
+      </button>
       <button
         type="button"
         class="vpro-btn-secondary"
         onclick={() => {
           expandedHierarchyIds = [];
-        }}>Collapse All</button
+        }}
       >
+        Collapse All
+      </button>
     </div>
 
     {#if hierarchyView}

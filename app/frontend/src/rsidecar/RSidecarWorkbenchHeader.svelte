@@ -32,14 +32,14 @@
     {#if standaloneQuartoMode && activeTab === 'quarto'}
       <h2 data-quarto-standalone-heading>Quarto Unit &amp; BGC Ecosystem Report</h2>
       <p class="subtitle">
-        Active Project: <strong>{activeProject}</strong> | Active SU: <strong>{activeSu}</strong> | Publish a
-        Quarto HTML/PDF unit guide or display an instant built-in HTML report
+        Active Project: <strong>{activeProject}</strong> | Active SU: <strong>{activeSu}</strong> | Publish a Quarto HTML/PDF
+        unit guide or display an instant built-in HTML report
       </p>
     {:else}
       <h2>R Companion: Climate, Clustering &amp; Ecosystem Guides</h2>
       <p class="subtitle">
-        Active Project: <strong>{activeProject}</strong> | Active SU: <strong>{activeSu}</strong> | R / climr /
-        vegclust / Quarto
+        Active Project: <strong>{activeProject}</strong> | Active SU: <strong>{activeSu}</strong> | R / climr / vegclust /
+        Quarto
       </p>
     {/if}
   </div>

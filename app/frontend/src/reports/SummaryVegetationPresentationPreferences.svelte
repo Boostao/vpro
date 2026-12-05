@@ -310,9 +310,9 @@
     {/if}
   </fieldset>
   <div class="actions">
-    <button data-summary-presentation-load disabled={busy || operationHeld || view.busy || view.blocked} onclick={load}
-      >Load saved presentation</button
-    >
+    <button data-summary-presentation-load disabled={busy || operationHeld || view.busy || view.blocked} onclick={load}>
+      Load saved presentation
+    </button>
     <button
       data-summary-presentation-save
       disabled={busy ||
@@ -323,22 +323,28 @@
         !!view.draftError ||
         !!view.readError ||
         !view.saved}
-      onclick={save}>Save presentation draft</button
+      onclick={save}
     >
+      Save presentation draft
+    </button>
     <button
       data-summary-presentation-undo
       disabled={busy || mutationHeld || view.busy || view.blocked || !view.saved}
       onclick={() => {
         cancel();
         preferences.undo();
-      }}>Undo presentation draft</button
+      }}
     >
+      Undo presentation draft
+    </button>
     {#if view.blocked && !view.busy}
       <button
         data-summary-presentation-acknowledge
         disabled={busy || mutationHeld}
-        onclick={() => preferences.acknowledge()}>Acknowledge presentation outcome</button
+        onclick={() => preferences.acknowledge()}
       >
+        Acknowledge presentation outcome
+      </button>
     {/if}
     {#if busy}<button data-summary-presentation-cancel onclick={cancel}>Cancel presentation read</button>{/if}
   </div>

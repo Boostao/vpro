@@ -183,8 +183,10 @@
             data-sivi-standalone-open
             class="mt-2 w-full py-2 px-3 border border-vpro-navy text-vpro-navy hover:bg-vpro-navy-tint rounded text-xs font-semibold"
             disabled={busy || editorBusy || transitionWorking || pendingTransition !== null}
-            onclick={onopensivi}>{IS_WEB_READONLY ? 'View SIVI / FS1333' : 'Open SIVI / FS1333'}</button
+            onclick={onopensivi}
           >
+            {IS_WEB_READONLY ? 'View SIVI / FS1333' : 'Open SIVI / FS1333'}
+          </button>
         {/if}
 
         {#if !IS_WEB_READONLY && (oncopyplot || onremoveplot)}
@@ -324,8 +326,10 @@
       {/if}
       <p class="mt-4 text-xs text-vpro-ink-secondary leading-relaxed">
         Select a plot row to inspect BEC attributes, or press <kbd
-          class="px-1 py-0.5 rounded border border-vpro-border bg-vpro-surface-subtle font-mono text-[11px]">Ctrl+K</kbd
-        > to jump directly to any plot, report, or LMH25 topic.
+          class="px-1 py-0.5 rounded border border-vpro-border bg-vpro-surface-subtle font-mono text-[11px]"
+        >
+          Ctrl+K
+        </kbd> to jump directly to any plot, report, or LMH25 topic.
       </p>
     </aside>
   {/if}
@@ -349,8 +353,10 @@
         title="Refresh hierarchy"
         aria-label="Refresh hierarchy"
         disabled={busy}
-        onclick={onrefresh}><RefreshCw size={18} strokeWidth={1.8} /></button
+        onclick={onrefresh}
       >
+        <RefreshCw size={18} strokeWidth={1.8} />
+      </button>
     </div>
   </div>
   <div class="table-bar">
@@ -361,10 +367,9 @@
       <thead><tr><th>Unit</th><th>ID</th><th>Parent ID</th><th>Level</th></tr></thead>
       <tbody>
         {#each hierarchyNodes as node (node.id)}
-          <tr
-            ><td>{node.name ?? 'Unnamed'}</td><td>{node.id}</td><td>{node.parent ?? '—'}</td><td>{node.level ?? '—'}</td
-            ></tr
-          >
+          <tr>
+            <td>{node.name ?? 'Unnamed'}</td><td>{node.id}</td><td>{node.parent ?? '—'}</td><td>{node.level ?? '—'}</td>
+          </tr>
         {:else}
           <tr><td colspan="4" class="empty-row">No hierarchy selected.</td></tr>
         {/each}
@@ -394,16 +399,18 @@
         title="Refresh projects and plots"
         aria-label="Refresh projects and plots"
         disabled={busy}
-        onclick={onrefresh}><RefreshCw size={18} strokeWidth={1.8} /></button
+        onclick={onrefresh}
       >
+        <RefreshCw size={18} strokeWidth={1.8} />
+      </button>
     </div>
   </div>
   <div class="table-bar">
-    <span
-      >{trimmedFilter
+    <span>
+      {trimmedFilter
         ? `${displayedPlots.length} matching of ${page?.total ?? allPlots.length} plots`
-        : `${page?.total ?? 0} plots`}</span
-    >
+        : `${page?.total ?? 0} plots`}
+    </span>
     <div class="flex flex-wrap items-center gap-2">
       <input
         bind:this={filterInputEl}
@@ -419,64 +426,70 @@
   </div>
   <div class="table-scroll">
     <table>
-      <thead
-        ><tr
-          ><th>Plot number</th><th>Field number</th><th>Representing</th><th>Zone</th><th>Subzone</th><th
-            >Site series</th
-          ></tr
-        ></thead
-      >
+      <thead>
+        <tr>
+          <th>Plot number</th><th>Field number</th><th>Representing</th><th>Zone</th><th>Subzone</th><th>
+            Site series
+          </th>
+        </tr>
+      </thead>
       <tbody>
         {#each displayedPlots as plot (plot.plotNumber)}
           <tr class:selected={selected?.plotNumber === plot.plotNumber}>
-            <td
-              ><button
+            <td>
+              <button
                 class="plot-link tabular-nums"
                 onclick={() => {
                   selected = plot;
                   onselectplot(plot);
-                }}>{plot.plotNumber}</button
-              ></td
-            >
+                }}
+              >
+                {plot.plotNumber}
+              </button>
+            </td>
             <td class="tabular-nums">{plot.fieldNumber ?? '—'}</td><td>{plot.plotRepresenting ?? '—'}</td>
-            <td>{plot.zone ?? '—'}</td><td>{plot.subZone ?? '—'}</td><td class="tabular-nums"
-              >{plot.siteSeries ?? '—'}</td
-            >
+            <td>{plot.zone ?? '—'}</td><td>{plot.subZone ?? '—'}</td><td class="tabular-nums">
+              {plot.siteSeries ?? '—'}
+            </td>
           </tr>
         {:else}
-          <tr
-            ><td colspan="6" class="empty-row"
-              >{busy
+          <tr>
+            <td colspan="6" class="empty-row">
+              {busy
                 ? 'Loading plots...'
                 : trimmedFilter
                   ? `No plots matched "${plotFilter.trim()}".`
-                  : 'No plots in this project.'}</td
-            ></tr
-          >
+                  : 'No plots in this project.'}
+            </td>
+          </tr>
         {/each}
       </tbody>
     </table>
   </div>
   {#if !trimmedFilter}
     <div class="table-footer">
-      <span class="tabular-nums"
-        >{page?.total ? `${offset + 1}–${Math.min(offset + pageSize, page.total)} of ${page.total}` : '0 of 0'}</span
-      >
+      <span class="tabular-nums">
+        {page?.total ? `${offset + 1}–${Math.min(offset + pageSize, page.total)} of ${page.total}` : '0 of 0'}
+      </span>
       <div class="page-controls">
         <button
           class="icon-button"
           title="Previous page"
           aria-label="Previous page"
           disabled={busy || offset === 0}
-          onclick={() => onloadpage(Math.max(0, offset - pageSize))}><ChevronLeft size={18} /></button
+          onclick={() => onloadpage(Math.max(0, offset - pageSize))}
         >
+          <ChevronLeft size={18} />
+        </button>
         <button
           class="icon-button"
           title="Next page"
           aria-label="Next page"
           disabled={busy || offset + pageSize >= (page?.total ?? 0)}
-          onclick={() => onloadpage(offset + pageSize)}><ChevronRight size={18} /></button
+          onclick={() => onloadpage(offset + pageSize)}
         >
+          <ChevronRight size={18} />
+        </button>
       </div>
     </div>
   {/if}

@@ -159,8 +159,10 @@
                   href="https://github.com/Boostao/vpro/issues"
                   target="_blank"
                   rel="noreferrer"
-                  class="font-semibold text-vpro-info underline">github.com/Boostao/vpro/issues</a
-                >.
+                  class="font-semibold text-vpro-info underline"
+                >
+                  github.com/Boostao/vpro/issues
+                </a>.
               </p>
             </section>
           {/if}

@@ -264,7 +264,9 @@
       if (s.outcome?.status === 'published' && !s.error) {
         notifications.success(
           webReadOnly ? 'Summary Vegetation workbook downloaded' : 'Summary Vegetation workbook exported',
-          webReadOnly ? s.requestedDestination || viewState.destination : s.outcome.path || s.requestedDestination || viewState.destination,
+          webReadOnly
+            ? s.requestedDestination || viewState.destination
+            : s.outcome.path || s.requestedDestination || viewState.destination,
           opts
         );
       } else if (s.error || s.outcome) {

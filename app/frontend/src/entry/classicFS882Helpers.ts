@@ -1,4 +1,8 @@
-import type { HumusRecord, MineralRecord, VegRecord } from '../../bindings/github.com/boostao/vpro/app/internal/vprocore/models';
+import type {
+  HumusRecord,
+  MineralRecord,
+  VegRecord,
+} from '../../bindings/github.com/boostao/vpro/app/internal/vprocore/models';
 import type { SoilDrafts } from './fs882FormChildren';
 
 export type ClassicLayoutMode = 'single' | 'side-by-side' | 'top-down' | 'grid';
@@ -51,7 +55,11 @@ function effectiveHumusDepth(row: HumusRecord, drafts: SoilDrafts, field: 'upper
   return parseDepthNumber(row[field]);
 }
 
-function effectiveMineralDepth(row: MineralRecord, drafts: SoilDrafts, field: 'upperDepth' | 'lowerDepth'): number | null {
+function effectiveMineralDepth(
+  row: MineralRecord,
+  drafts: SoilDrafts,
+  field: 'upperDepth' | 'lowerDepth'
+): number | null {
   const staged = drafts[`Mineral/${row.id}`]?.cells?.[field];
   if (staged !== undefined) {
     return staged.raw.trim() === '' ? null : parseDepthNumber(staged.value ?? staged.raw);
@@ -174,7 +182,10 @@ export function formatRecordJumpInput(raw: string, totalCount: number): { index:
   if (!Number.isSafeInteger(parsed) || parsed < 1 || (totalCount > 0 && parsed > totalCount)) {
     return {
       index: null,
-      error: totalCount > 0 ? `Record number must be between 1 and ${totalCount.toLocaleString()}.` : 'No records available.',
+      error:
+        totalCount > 0
+          ? `Record number must be between 1 and ${totalCount.toLocaleString()}.`
+          : 'No records available.',
     };
   }
   return { index: parsed, error: null };

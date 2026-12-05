@@ -80,9 +80,9 @@
       </select>
     </div>
     <div class="space-y-1">
-      <label class="block text-[11px] font-semibold text-vpro-ink-secondary" for="inbox-submitter-filter"
-        >Submitted By</label
-      >
+      <label class="block text-[11px] font-semibold text-vpro-ink-secondary" for="inbox-submitter-filter">
+        Submitted By
+      </label>
       <input
         id="inbox-submitter-filter"
         type="text"
@@ -93,9 +93,9 @@
       />
     </div>
     <div class="space-y-1">
-      <label class="block text-[11px] font-semibold text-vpro-ink-secondary" for="merge-base-db-path"
-        >Optional Base .db Path</label
-      >
+      <label class="block text-[11px] font-semibold text-vpro-ink-secondary" for="merge-base-db-path">
+        Optional Base .db Path
+      </label>
       <input
         id="merge-base-db-path"
         type="text"
@@ -118,9 +118,9 @@
 
   {#if submissions.length === 0}
     <p class="text-xs text-vpro-ink-secondary">
-      No staging submissions loaded. Click Refresh Staging Queue to query <span class="font-mono"
-        >staging.submissions</span
-      >.
+      No staging submissions loaded. Click Refresh Staging Queue to query <span class="font-mono">
+        staging.submissions
+      </span>.
     </p>
   {:else}
     <div class="overflow-x-auto rounded border border-vpro-border">
@@ -153,9 +153,9 @@
               </td>
               <td class="p-2">
                 {#if sub.userSpeciesCount > 0}
-                  <span class="rounded bg-amber-100 px-1.5 py-0.5 font-mono font-semibold text-amber-950"
-                    >{sub.userSpeciesCount} USysUserSpp</span
-                  >
+                  <span class="rounded bg-amber-100 px-1.5 py-0.5 font-mono font-semibold text-amber-950">
+                    {sub.userSpeciesCount} USysUserSpp
+                  </span>
                 {:else}
                   <span class="text-vpro-ink-muted">0</span>
                 {/if}
@@ -224,9 +224,9 @@
                   <td class="p-1.5">{diff.scientificName ?? '—'}</td>
                   <td class="p-1.5 font-mono">{diff.lifeForm ?? '—'}</td>
                   <td class="p-1.5 font-semibold">{diff.status}</td>
-                  <td class="p-1.5 font-mono"
-                    >{diff.officialCode ? `${diff.officialCode} (${diff.officialScientific ?? ''})` : '—'}</td
-                  >
+                  <td class="p-1.5 font-mono">
+                    {diff.officialCode ? `${diff.officialCode} (${diff.officialScientific ?? ''})` : '—'}
+                  </td>
                 </tr>
               {/each}
             </tbody>
@@ -270,8 +270,10 @@
 
       <p class="text-xs text-vpro-ink-secondary">
         Digest: <span class="font-mono">{mergePreview.previewDigest}</span> &middot; Protected BEC fields (<span
-          class="font-mono">{CUSTODIAN_PROTECTED_FIELDS.join(', ')}</span
-        >) default to keeping canonical BECMaster values unless explicitly overridden below.
+          class="font-mono"
+        >
+          {CUSTODIAN_PROTECTED_FIELDS.join(', ')}
+        </span>) default to keeping canonical BECMaster values unless explicitly overridden below.
       </p>
 
       {#if mergePreview.plots.length > 0}
@@ -359,10 +361,9 @@
                       onchange={(e) => onSetFieldResolution(item.conflictId, e.currentTarget.value)}
                     >
                       {#if !protectedField}
-                        <option value=""
-                          >Follow Plot / Default ({mergePlotResolutions[item.plotNumber] ??
-                            mergeDefaultResolution})</option
-                        >
+                        <option value="">
+                          Follow Plot / Default ({mergePlotResolutions[item.plotNumber] ?? mergeDefaultResolution})
+                        </option>
                       {/if}
                       <option value="keep_target">Keep BECMaster</option>
                       <option value="accept_source">Accept Staging</option>
@@ -378,9 +379,9 @@
 
     <div class="grid grid-cols-1 gap-2 sm:grid-cols-3">
       <div class="space-y-1">
-        <label class="block text-xs font-semibold text-vpro-ink-secondary" for="merge-default-res"
-          >Default Conflict Policy</label
-        >
+        <label class="block text-xs font-semibold text-vpro-ink-secondary" for="merge-default-res">
+          Default Conflict Policy
+        </label>
         <select
           id="merge-default-res"
           class="w-full rounded border border-vpro-border p-2 text-xs"
@@ -392,9 +393,9 @@
         </select>
       </div>
       <div class="space-y-1">
-        <label class="block text-xs font-semibold text-vpro-ink-secondary" for="merge-actor"
-          >Custodian Reviewer ID (opt)</label
-        >
+        <label class="block text-xs font-semibold text-vpro-ink-secondary" for="merge-actor">
+          Custodian Reviewer ID (opt)
+        </label>
         <input
           id="merge-actor"
           type="text"
@@ -405,9 +406,9 @@
         />
       </div>
       <div class="space-y-1">
-        <label class="block text-xs font-semibold text-vpro-ink-secondary" for="merge-reviewer-notes"
-          >Reviewer Notes (required to reject)</label
-        >
+        <label class="block text-xs font-semibold text-vpro-ink-secondary" for="merge-reviewer-notes">
+          Reviewer Notes (required to reject)
+        </label>
         <input
           id="merge-reviewer-notes"
           type="text"

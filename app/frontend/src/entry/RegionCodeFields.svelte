@@ -158,8 +158,8 @@
       {#each warnings as warning}<li>{warning}</li>{/each}
     </ul>
     {#if changed && !lookupBusy && !invalid}
-      <label
-        ><input
+      <label>
+        <input
           id="region-code-acknowledgement"
           type="checkbox"
           checked={acknowledged}
@@ -189,23 +189,23 @@
           <button
             type="button"
             disabled={disabled || lookupBusy || capabilities[key] !== true}
-            onclick={() => setCode(key, suggestion.code)}>Use {suggestion.code} for {regionCodeLabels[key]}</button
+            onclick={() => setCode(key, suggestion.code)}
           >
+            Use {suggestion.code} for {regionCodeLabels[key]}
+          </button>
         {/each}
       </details>
     {/if}
     {#if definitions.length}
       <details>
-        <summary
-          >{regionCodeLabels[key]}: {definitions.length} reference definition{definitions.length === 1
-            ? ''
-            : 's'}</summary
-        >
+        <summary>
+          {regionCodeLabels[key]}: {definitions.length} reference definition{definitions.length === 1 ? '' : 's'}
+        </summary>
         {#each definitions as definition (definition.rowId)}
           <details>
-            <summary
-              >{definition.description ?? '(description unavailable)'} | Note: {definition.note ?? 'NULL'}</summary
-            >
+            <summary>
+              {definition.description ?? '(description unavailable)'} | Note: {definition.note ?? 'NULL'}
+            </summary>
             {@render metadata(definition)}
           </details>
         {/each}
@@ -213,16 +213,16 @@
     {/if}
   {/each}
   <details class="region-code-reference">
-    <summary
-      >All frozen reference rows ({region.choices.length + ecosection.choices.length}); NULL and empty Items are not
-      choices</summary
-    >
+    <summary>
+      All frozen reference rows ({region.choices.length + ecosection.choices.length}); NULL and empty Items are not
+      choices
+    </summary>
     {#each [...region.choices, ...ecosection.choices] as definition (`${definition.listName}:${definition.rowId}`)}
       <details data-reference-row={definition.rowId} data-reference-list={definition.listName}>
-        <summary
-          >{definition.listName}: {definition.code === null ? 'NULL' : definition.code === '' ? '""' : definition.code}
-          {definition.selectable ? '' : ` - ${definition.diagnostic}`}</summary
-        >
+        <summary>
+          {definition.listName}: {definition.code === null ? 'NULL' : definition.code === '' ? '""' : definition.code}
+          {definition.selectable ? '' : ` - ${definition.diagnostic}`}
+        </summary>
         {@render metadata(definition)}
       </details>
     {/each}
@@ -232,11 +232,11 @@
   {@const name = list === 'Region' ? 'Region' : 'Ecosection'}
   <datalist id={`${listId}-${list}`}>
     {#each regionCodeGroups(views[name].choices, name) as group (group.code)}
-      <option value={group.code}
-        >{group.records.length === 1
+      <option value={group.code}>
+        {group.records.length === 1
           ? (group.records[0].description ?? group.code)
-          : `${group.records.length} source definitions`}</option
-      >
+          : `${group.records.length} source definitions`}
+      </option>
     {/each}
   </datalist>
 {/each}

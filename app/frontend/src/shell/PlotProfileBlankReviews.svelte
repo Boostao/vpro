@@ -75,8 +75,8 @@
       descriptions or legacy population values are invented.
     </p>
     <div class="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-3">
-      <label for="profile-file-name" class="flex flex-col gap-1"
-        >New profile name
+      <label for="profile-file-name" class="flex flex-col gap-1">
+        New profile name
         <input
           id="profile-file-name"
           class="px-2 py-1 border rounded min-w-0"
@@ -84,8 +84,8 @@
           disabled={inputDisabled || profileFileCommitted}
         />
       </label>
-      <label for="profile-file-path" class="flex flex-col gap-1"
-        >New VPro file (absolute .db path)
+      <label for="profile-file-path" class="flex flex-col gap-1">
+        New VPro file (absolute .db path)
         <input
           id="profile-file-path"
           class="px-2 py-1 border rounded min-w-0"
@@ -137,8 +137,8 @@
         Current ownership, selected rules/descriptions and the original empty nine-field template are reviewed
         independently.
       </p>
-      <label for="profile-table-name" class="mt-3 flex flex-col gap-1"
-        >New profile table name
+      <label for="profile-table-name" class="mt-3 flex flex-col gap-1">
+        New profile table name
         <input
           id="profile-table-name"
           class="px-2 py-1 border rounded min-w-0"

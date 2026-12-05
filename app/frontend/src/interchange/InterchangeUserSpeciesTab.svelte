@@ -170,92 +170,93 @@
   {#if !IS_WEB_READONLY}
     <div class="hub-card">
       <h3>Import Crew Provisional Species with Collision Review</h3>
-    <div class="form-stack">
-      <label>
-        <span>Source File Path (.json or .csv, optional if pasting below)</span>
-        <div class="input-with-browse">
-          <input
-            type="text"
-            class="grow"
-            bind:value={userSppImportPath}
-            placeholder="/path/to/crew_species.json"
-            disabled={busy || operationHeld}
-          />
+      <div class="form-stack">
+        <label>
+          <span>Source File Path (.json or .csv, optional if pasting below)</span>
+          <div class="input-with-browse">
+            <input
+              type="text"
+              class="grow"
+              bind:value={userSppImportPath}
+              placeholder="/path/to/crew_species.json"
+              disabled={busy || operationHeld}
+            />
+            <button
+              type="button"
+              class="btn-secondary"
+              data-browse-userspp-import
+              disabled={busy || operationHeld}
+              onclick={() =>
+                onPickFilePath(
+                  'open',
+                  'Choose User Species File',
+                  '',
+                  [{ DisplayName: 'Species List (*.json, *.csv)', Pattern: '*.json;*.csv' }],
+                  (p) => {
+                    userSppImportPath = p;
+                  }
+                )}
+            >
+              Browse...
+            </button>
+          </div>
+        </label>
+        <label>
+          <span>Or Paste JSON / CSV Payload</span>
+          <textarea
+            bind:value={userSppImportContent}
+            rows={4}
+            placeholder="Code,ScientificName,LifeForm,EnglishName"
+            disabled={busy || operationHeld}></textarea>
+        </label>
+        <label>
+          <span>Collision Policy for Existing VUser.USysUserSpp Codes</span>
+          <select bind:value={userSppPolicy} disabled={busy || operationHeld}>
+            <option value="skip">Skip existing user codes (preserve local definitions)</option>
+            <option value="overwrite">Overwrite existing user codes (provincial VLists always protected)</option>
+          </select>
+        </label>
+        <div class="form-row">
           <button
             type="button"
             class="btn-secondary"
-            data-browse-userspp-import
-            disabled={busy || operationHeld}
-            onclick={() =>
-              onPickFilePath(
-                'open',
-                'Choose User Species File',
-                '',
-                [{ DisplayName: 'Species List (*.json, *.csv)', Pattern: '*.json;*.csv' }],
-                (p) => {
-                  userSppImportPath = p;
-                }
-              )}
+            disabled={busy || operationHeld || !contextId}
+            onclick={runUserSpeciesPreview}
           >
-            Browse...
+            Review Collisions
+          </button>
+          <button
+            type="button"
+            class="btn-primary"
+            disabled={busy || operationHeld || !contextId}
+            onclick={runUserSpeciesImport}
+          >
+            Import User Species
           </button>
         </div>
-      </label>
-      <label>
-        <span>Or Paste JSON / CSV Payload</span>
-        <textarea
-          bind:value={userSppImportContent}
-          rows={4}
-          placeholder="Code,ScientificName,LifeForm,EnglishName"
-          disabled={busy || operationHeld}></textarea>
-      </label>
-      <label>
-        <span>Collision Policy for Existing VUser.USysUserSpp Codes</span>
-        <select bind:value={userSppPolicy} disabled={busy || operationHeld}>
-          <option value="skip">Skip existing user codes (preserve local definitions)</option>
-          <option value="overwrite">Overwrite existing user codes (provincial VLists always protected)</option>
-        </select>
-      </label>
-      <div class="form-row">
-        <button
-          type="button"
-          class="btn-secondary"
-          disabled={busy || operationHeld || !contextId}
-          onclick={runUserSpeciesPreview}
-        >
-          Review Collisions
-        </button>
-        <button
-          type="button"
-          class="btn-primary"
-          disabled={busy || operationHeld || !contextId}
-          onclick={runUserSpeciesImport}
-        >
-          Import User Species
-        </button>
       </div>
-    </div>
 
-    {#if userSppPreview}
-      <div class="receipt-box">
-        <p>
-          <strong>Total:</strong>
-          {userSppPreview.totalRows} | <strong>New:</strong>
-          {userSppPreview.newCount} |
-          <strong>User Collisions:</strong>
-          {userSppPreview.userCollisions} |
-          <strong>Protected Master Collisions:</strong>
-          {userSppPreview.masterCollisions}
-        </p>
-      </div>
-    {/if}
-    {#if userSppImportResult}
-      <div class="receipt-box success">
-        <strong>
-          Inserted: {userSppImportResult.insertedCount} | Overwritten: {userSppImportResult.overwrittenCount} | Skipped: {userSppImportResult.skippedCount}
-        </strong>
-      </div>
-    {/if}
+      {#if userSppPreview}
+        <div class="receipt-box">
+          <p>
+            <strong>Total:</strong>
+            {userSppPreview.totalRows} | <strong>New:</strong>
+            {userSppPreview.newCount} |
+            <strong>User Collisions:</strong>
+            {userSppPreview.userCollisions} |
+            <strong>Protected Master Collisions:</strong>
+            {userSppPreview.masterCollisions}
+          </p>
+        </div>
+      {/if}
+      {#if userSppImportResult}
+        <div class="receipt-box success">
+          <strong>
+            Inserted: {userSppImportResult.insertedCount} | Overwritten: {userSppImportResult.overwrittenCount} | Skipped:
+            {userSppImportResult.skippedCount}
+          </strong>
+        </div>
+      {/if}
     </div>
   {/if}
 </div>

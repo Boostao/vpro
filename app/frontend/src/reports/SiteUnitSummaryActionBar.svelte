@@ -38,8 +38,10 @@
         !!model.preferenceView?.busy ||
         !!model.preferenceView?.blocked ||
         !model.preferenceView?.saved}
-      onclick={handlers.onUndoPreferences}>Undo summary options</button
+      onclick={handlers.onUndoPreferences}
     >
+      Undo summary options
+    </button>
     {#if model.siteUnitType !== 1}
       <button
         data-summary-preferences-normal
@@ -48,22 +50,28 @@
           !!model.preferenceView?.blocked ||
           !model.preferenceView?.draft ||
           model.su === 'None'}
-        onclick={handlers.onSelectNormalSU}>Select Site Unit Table</button
+        onclick={handlers.onSelectNormalSU}
       >
+        Select Site Unit Table
+      </button>
     {/if}
     {#if model.preferenceView?.blocked}
       <button
         data-summary-preferences-acknowledge
         disabled={model.workbookBusy || !!model.preferenceView.busy}
-        onclick={handlers.onAcknowledgePreferences}>Acknowledge summary preference outcome</button
+        onclick={handlers.onAcknowledgePreferences}
       >
+        Acknowledge summary preference outcome
+      </button>
     {/if}
     {#if model.hasFullPreferences}
       <button
         data-summary-full-preferences-load
         disabled={model.workbookBusy || !!model.fullPreferenceView?.busy || !!model.fullPreferenceView?.blocked}
-        onclick={handlers.onLoadFullPreferences}>Load all saved options</button
+        onclick={handlers.onLoadFullPreferences}
       >
+        Load all saved options
+      </button>
       <button
         data-summary-full-preferences-save
         disabled={model.busy ||
@@ -73,14 +81,18 @@
           !!model.fullPreferenceView?.blocked ||
           !!model.fullPreferenceView?.draftError ||
           !model.fullPreferenceView?.saved}
-        onclick={handlers.onSaveFullPreferences}>Save all options</button
+        onclick={handlers.onSaveFullPreferences}
       >
+        Save all options
+      </button>
       {#if model.fullPreferenceView?.blocked}
         <button
           data-summary-full-preferences-acknowledge
           disabled={model.workbookBusy || !!model.fullPreferenceView.busy}
-          onclick={handlers.onAcknowledgeFullPreferences}>Acknowledge full preference outcome</button
+          onclick={handlers.onAcknowledgeFullPreferences}
         >
+          Acknowledge full preference outcome
+        </button>
       {/if}
     {/if}
   </div>

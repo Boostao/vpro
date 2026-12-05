@@ -136,11 +136,11 @@
         <div class="overflow-x-auto rounded border border-vpro-border">
           <table class="w-full text-left text-xs">
             <thead class="bg-vpro-canvas text-vpro-ink">
-              <tr
-                ><th class="p-2">Plot</th><th class="p-2">Field</th><th class="p-2">ListName</th><th class="p-2"
-                  >Invalid Value</th
-                ></tr
-              >
+              <tr>
+                <th class="p-2">Plot</th><th class="p-2">Field</th><th class="p-2">ListName</th><th class="p-2">
+                  Invalid Value
+                </th>
+              </tr>
             </thead>
             <tbody>
               {#each complianceReport.envCodeFindings as item}
@@ -189,10 +189,11 @@
         <div class="overflow-x-auto rounded border border-vpro-border">
           <table class="w-full text-left text-xs">
             <thead class="bg-vpro-canvas text-vpro-ink">
-              <tr
-                ><th class="p-2">Table</th><th class="p-2">Plot</th><th class="p-2">Field</th><th class="p-2">Value</th
-                ><th class="p-2">Rule</th></tr
-              >
+              <tr>
+                <th class="p-2">Table</th><th class="p-2">Plot</th><th class="p-2">Field</th><th class="p-2">
+                  Value
+                </th><th class="p-2">Rule</th>
+              </tr>
             </thead>
             <tbody>
               {#each complianceReport.boundsFindings as b}
@@ -287,11 +288,11 @@
         <div class="overflow-x-auto rounded border border-vpro-border">
           <table class="w-full text-left text-xs">
             <thead class="bg-vpro-canvas text-vpro-ink">
-              <tr
-                ><th class="p-2">Plot</th><th class="p-2">Species</th><th class="p-2">Row Count</th><th class="p-2"
-                  >Overlapping Layers</th
-                ></tr
-              >
+              <tr>
+                <th class="p-2">Plot</th><th class="p-2">Species</th><th class="p-2">Row Count</th><th class="p-2">
+                  Overlapping Layers
+                </th>
+              </tr>
             </thead>
             <tbody>
               {#each complianceReport.duplicateVegFindings as dup}
@@ -316,11 +317,11 @@
         <div class="overflow-x-auto rounded border border-vpro-border">
           <table class="w-full text-left text-xs">
             <thead class="bg-vpro-canvas text-vpro-ink">
-              <tr
-                ><th class="p-2">Plot</th><th class="p-2">Veg ID</th><th class="p-2">Species</th><th class="p-2"
-                  >Status</th
-                ><th class="p-2">Suggested Code</th></tr
-              >
+              <tr>
+                <th class="p-2">Plot</th><th class="p-2">Veg ID</th><th class="p-2">Species</th><th class="p-2">
+                  Status
+                </th><th class="p-2">Suggested Code</th>
+              </tr>
             </thead>
             <tbody>
               {#each complianceReport.taxonomyFindings as tax}

@@ -107,23 +107,27 @@
         records.
       </p>
     {/if}
-    <span
-      >Species drafts are unsubmitted. Switching tabs or cover/height views never saves them; other editing waits.</span
-    >
+    <span>
+      Species drafts are unsubmitted. Switching tabs or cover/height views never saves them; other editing waits.
+    </span>
     {#each speciesNotices as message}<p class="mt-2 font-medium" role="status">{message}</p>{/each}
     <div class="flex flex-wrap gap-2 mt-2">
       <button
         type="button"
         class="px-2 py-1 border border-vpro-navy rounded bg-vpro-navy hover:bg-vpro-navy-dark text-white disabled:opacity-50"
         disabled={speciesEditingDisabled || speciesInvalid.length > 0}
-        onclick={() => void saveSpeciesDrafts()}>Save species drafts</button
+        onclick={() => void saveSpeciesDrafts()}
       >
+        Save species drafts
+      </button>
       <button
         type="button"
         class="px-2 py-1 border border-vpro-border rounded bg-white disabled:opacity-50"
         disabled={busy || headerWorkflowBusy || personalDraft !== null}
-        onclick={() => void cancelSpeciesDrafts()}>Cancel species drafts</button
+        onclick={() => void cancelSpeciesDrafts()}
       >
+        Cancel species drafts
+      </button>
     </div>
     {#each speciesInvalid as message}<p role="alert">{message}</p>{/each}
     {#if speciesDecisionBusy}<p role="status">Looking up source species choices...</p>{/if}
@@ -140,16 +144,18 @@
             type="button"
             class="mt-1 px-2 py-1 border rounded bg-white"
             disabled={speciesEditingDisabled}
-            onclick={() => void reviewSpeciesChoices(Number(id))}>Review species code, row {id}</button
+            onclick={() => void reviewSpeciesChoices(Number(id))}
           >
+            Review species code, row {id}
+          </button>
           {#if choices && choices.entered === cell.raw && choices.form === cell.form}
             {@const hasAlias = choices.aliases.some((option) => option.code !== null)}
             {#each choices.aliases as option, index (index)}
               <div class="mt-1">
-                <span
-                  >{option.code ?? 'NULL'} | {option.scientificName ?? 'NULL'} | {option.englishName ?? 'NULL'} | Lifeform
-                  {option.lifeform ?? 'NULL'} | {option.codeType ?? 'NULL'}</span
-                >
+                <span>
+                  {option.code ?? 'NULL'} | {option.scientificName ?? 'NULL'} | {option.englishName ?? 'NULL'} | Lifeform
+                  {option.lifeform ?? 'NULL'} | {option.codeType ?? 'NULL'}
+                </span>
                 <button
                   type="button"
                   class="ml-2 px-2 py-1 border rounded bg-white"
@@ -160,8 +166,9 @@
                     speciesEventError(option.code) ??
                     'Stage the explicit replacement; Save remains separate'}
                   onclick={() => option.code !== null && chooseSpeciesCode(Number(id), 'replace', option.code)}
-                  >Use replacement {option.code ?? 'NULL'}, row {id}</button
                 >
+                  Use replacement {option.code ?? 'NULL'}, row {id}
+                </button>
               </div>
             {/each}
             {#if hasAlias}
@@ -170,15 +177,17 @@
                 class="mt-1 px-2 py-1 border rounded bg-white"
                 disabled={speciesEditingDisabled || speciesEventError(cell.raw) !== null}
                 title={speciesEventError(cell.raw) ?? 'Stage the entered code using the source UCase event'}
-                onclick={() => chooseSpeciesCode(Number(id), 'keep')}>Keep entered code, row {id}</button
+                onclick={() => chooseSpeciesCode(Number(id), 'keep')}
               >
+                Keep entered code, row {id}
+              </button>
             {:else}
               {#each choices.users as option, index (index)}
                 <div class="mt-1">
-                  <span
-                    >{option.code ?? 'NULL'} | {option.scientificName ?? 'NULL'} | {option.englishName ?? 'NULL'} | Lifeform
-                    {option.lifeform ?? 'NULL'} | {option.codeType ?? 'NULL'}</span
-                  >
+                  <span>
+                    {option.code ?? 'NULL'} | {option.scientificName ?? 'NULL'} | {option.englishName ?? 'NULL'} | Lifeform
+                    {option.lifeform ?? 'NULL'} | {option.codeType ?? 'NULL'}
+                  </span>
                   <button
                     type="button"
                     class="ml-2 px-2 py-1 border rounded bg-white"
@@ -189,8 +198,9 @@
                       speciesEventError(option.code) ??
                       'Stage the existing personal-list code; no personal-list write'}
                     onclick={() => option.code !== null && chooseSpeciesCode(Number(id), 'user', option.code)}
-                    >Use personal code {option.code ?? 'NULL'}, row {id}</button
                   >
+                    Use personal code {option.code ?? 'NULL'}, row {id}
+                  </button>
                 </div>
               {:else}
                 <button
@@ -198,8 +208,10 @@
                   class="mt-2 rounded border bg-white px-2 py-1"
                   data-personal-create-row={id}
                   disabled={speciesEditingDisabled || speciesEventError(cell.raw) !== null}
-                  onclick={() => startPersonalSpecies(Number(id))}>Create personal definition, row {id}</button
+                  onclick={() => startPersonalSpecies(Number(id))}
                 >
+                  Create personal definition, row {id}
+                </button>
               {/each}
             {/if}
             {#if speciesEventError(cell.raw)}<p role="alert">{speciesEventError(cell.raw)}</p>{/if}
@@ -233,14 +245,18 @@
         type="button"
         class="rounded border bg-white px-2 py-1 disabled:opacity-50"
         disabled={busy || headerWorkflowBusy || personalInvalid.length > 0}
-        onclick={() => void savePersonalSpecies()}>Save personal definition only</button
+        onclick={() => void savePersonalSpecies()}
       >
+        Save personal definition only
+      </button>
       <button
         type="button"
         class="rounded border bg-white px-2 py-1 disabled:opacity-50"
         disabled={busy || headerWorkflowBusy}
-        onclick={cancelPersonalSpecies}>Cancel personal definition entry</button
+        onclick={cancelPersonalSpecies}
       >
+        Cancel personal definition entry
+      </button>
     </div>
     <p class="mt-2">
       Names preserve case and spacing, with a 255-UTF-16-unit bound. NULL and empty text remain distinct. Report,
@@ -261,8 +277,8 @@
       </p>{/if}
     {#if creationInvalid.length}<p class="mb-2 text-red-700" role="alert">{creationInvalid[0]}</p>{/if}
     {#if creationNotice}<p class="mb-2 font-medium" role="status">{creationNotice}</p>{/if}
-    <label class="mb-2 flex flex-col gap-1" for="creation-species"
-      >Species code
+    <label class="mb-2 flex flex-col gap-1" for="creation-species">
+      Species code
       <input
         id="creation-species"
         class="rounded border bg-white px-2 py-2"
@@ -276,10 +292,9 @@
     </label>
     <datalist id="creation-species-list">
       {#each speciesLists[creationDraft.form] ?? [] as option, index (index)}
-        {#if option.code !== null}<option value={option.code}
-            >{option.scientificName ?? 'NULL'} | {option.englishName ?? 'NULL'} | Lifeform {option.lifeform ??
-              'NULL'}</option
-          >{/if}
+        {#if option.code !== null}<option value={option.code}>
+            {option.scientificName ?? 'NULL'} | {option.englishName ?? 'NULL'} | Lifeform {option.lifeform ?? 'NULL'}
+          </option>{/if}
       {/each}
     </datalist>
     {#if creationDraft.decision}
@@ -299,17 +314,19 @@
             speciesReferenceBusy ||
             speciesEventError(creationDraft.species) !== null}
           title={speciesEventError(creationDraft.species) ?? 'Review source definitions without saving'}
-          onclick={() => void reviewCreationSpeciesChoices()}>Review new vegetation species code</button
+          onclick={() => void reviewCreationSpeciesChoices()}
         >
+          Review new vegetation species code
+        </button>
         {#if speciesDecisionBusy}<p role="status">Looking up source species choices...</p>{/if}
         {#if creationChoices && creationChoices.form === creationDraft.form && creationChoices.entered === creationDraft.species}
           {@const hasAlias = creationChoices.aliases.some((option) => option.code !== null)}
           {#each creationChoices.aliases as option, index (index)}
             <div class="mt-1">
-              <span
-                >{option.code ?? 'NULL'} | {option.scientificName ?? 'NULL'} | {option.englishName ?? 'NULL'} | Lifeform {option.lifeform ??
-                  'NULL'} | {option.codeType ?? 'NULL'}</span
-              >
+              <span>
+                {option.code ?? 'NULL'} | {option.scientificName ?? 'NULL'} | {option.englishName ?? 'NULL'} | Lifeform {option.lifeform ??
+                  'NULL'} | {option.codeType ?? 'NULL'}
+              </span>
               <button
                 type="button"
                 class="ml-2 rounded border bg-white px-2 py-1"
@@ -319,8 +336,9 @@
                   speciesEventError(option.code) !== null}
                 title={speciesEventError(option.code) ?? 'Stage explicit replacement; Save remains separate'}
                 onclick={() => option.code !== null && chooseCreationSpecies('replace', option.code)}
-                >Use replacement {option.code ?? 'NULL'} for new row</button
               >
+                Use replacement {option.code ?? 'NULL'} for new row
+              </button>
             </div>
           {/each}
           {#if hasAlias}
@@ -328,15 +346,17 @@
               type="button"
               class="mt-1 rounded border bg-white px-2 py-1"
               disabled={busy || headerWorkflowBusy || personalDraft !== null}
-              onclick={() => chooseCreationSpecies('keep')}>Keep entered code for new row</button
+              onclick={() => chooseCreationSpecies('keep')}
             >
+              Keep entered code for new row
+            </button>
           {:else}
             {#each creationChoices.users as option, index (index)}
               <div class="mt-1">
-                <span
-                  >{option.code ?? 'NULL'} | {option.scientificName ?? 'NULL'} | {option.englishName ?? 'NULL'} | Lifeform
-                  {option.lifeform ?? 'NULL'} | {option.codeType ?? 'NULL'}</span
-                >
+                <span>
+                  {option.code ?? 'NULL'} | {option.scientificName ?? 'NULL'} | {option.englishName ?? 'NULL'} | Lifeform
+                  {option.lifeform ?? 'NULL'} | {option.codeType ?? 'NULL'}
+                </span>
                 <button
                   type="button"
                   class="ml-2 rounded border bg-white px-2 py-1"
@@ -346,8 +366,9 @@
                     speciesEventError(option.code) !== null}
                   title={speciesEventError(option.code) ?? 'Stage an existing personal code; no user-database write'}
                   onclick={() => option.code !== null && chooseCreationSpecies('user', option.code)}
-                  >Use personal code {option.code ?? 'NULL'} for new row</button
                 >
+                  Use personal code {option.code ?? 'NULL'} for new row
+                </button>
               </div>
             {:else}
               <button
@@ -358,8 +379,10 @@
                   headerWorkflowBusy ||
                   personalDraft !== null ||
                   speciesEventError(creationDraft.species) !== null}
-                onclick={startCreationPersonalSpecies}>Create personal definition for new row</button
+                onclick={startCreationPersonalSpecies}
               >
+                Create personal definition for new row
+              </button>
             {/each}
           {/if}
         {/if}
@@ -370,8 +393,8 @@
         {@const control = paperChild(creationDraft.form).controls.find(
           (c) => c.column?.toLowerCase() === column.toLowerCase()
         )}
-        <label class="flex flex-col gap-1" for={`creation-${column}`}
-          >{control ? controlLabel(control) : column}
+        <label class="flex flex-col gap-1" for={`creation-${column}`}>
+          {control ? controlLabel(control) : column}
           <input
             id={`creation-${column}`}
             class="rounded border bg-white px-2 py-2"
@@ -396,14 +419,18 @@
           creationInvalid.length > 0 ||
           !speciesReferenceReady ||
           speciesReferenceBusy}
-        onclick={() => void saveVegetationCreation()}>Save new vegetation record</button
+        onclick={() => void saveVegetationCreation()}
       >
+        Save new vegetation record
+      </button>
       <button
         type="button"
         class="rounded border bg-white px-2 py-1 disabled:opacity-50"
         disabled={busy || headerWorkflowBusy || personalDraft !== null}
-        onclick={() => void cancelVegetationCreation()}>Cancel vegetation creation</button
+        onclick={() => void cancelVegetationCreation()}
       >
+        Cancel vegetation creation
+      </button>
     </div>
     <p class="mt-2">
       Select an exact canonical code or explicitly review replacement, keep or existing personal-code decisions. Enter
@@ -432,14 +459,18 @@
         type="button"
         class="rounded border bg-red-700 px-2 py-1 text-white disabled:opacity-50"
         disabled={busy || headerWorkflowBusy}
-        onclick={() => void confirmVegetationDeletion()}>Confirm deletion of row {deletionReview.id}</button
+        onclick={() => void confirmVegetationDeletion()}
       >
+        Confirm deletion of row {deletionReview.id}
+      </button>
       <button
         type="button"
         class="rounded border bg-white px-2 py-1 disabled:opacity-50"
         disabled={busy || headerWorkflowBusy}
-        onclick={() => void cancelVegetationDeletion()}>Cancel deletion review</button
+        onclick={() => void cancelVegetationDeletion()}
       >
+        Cancel deletion review
+      </button>
     </div>
   </section>
 {/if}

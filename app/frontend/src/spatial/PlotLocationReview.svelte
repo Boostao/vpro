@@ -113,26 +113,25 @@
     <div class="table-scroll">
       <table>
         <caption>Source location report fields: latitude then signed decimal longitude</caption>
-        <thead
-          ><tr
-            >{#each review.report.fields as field}<th id={`location-${field.key}`} scope="col">{field.label}</th
-              >{/each}</tr
-          ></thead
-        >
-        <tbody
-          >{#each rows as row (row.envRowId)}
-            <tr data-plot-location-row={row.envRowId}
-              >{#each review.report.fields as field, i}
+        <thead>
+          <tr>
+            {#each review.report.fields as field}<th id={`location-${field.key}`} scope="col">{field.label}</th>{/each}
+          </tr>
+        </thead>
+        <tbody>
+          {#each rows as row (row.envRowId)}
+            <tr data-plot-location-row={row.envRowId}>
+              {#each review.report.fields as field, i}
                 <td
                   headers={`location-${field.key}`}
                   aria-label={`${field.label} for plot ${reportCellText(row.values[0])}, Env row ${row.envRowId}`}
-                  >{reportCellText(row.values[i])}</td
                 >
-              {/each}</tr
-            >
-          {:else}<tr><td colspan="8">No qualifying coordinate rows. No coordinates were inferred.</td></tr
-            >{/each}</tbody
-        >
+                  {reportCellText(row.values[i])}
+                </td>
+              {/each}
+            </tr>
+          {:else}<tr><td colspan="8">No qualifying coordinate rows. No coordinates were inferred.</td></tr>{/each}
+        </tbody>
       </table>
     </div>
     <div class="actions" aria-label="Location review pages">
@@ -141,19 +140,23 @@
         disabled={offset === 0}
         onclick={() => {
           offset = Math.max(0, offset - pageSize);
-        }}>Previous locations</button
+        }}
       >
-      <span
-        >{review.report.rows.length ? offset + 1 : 0}-{Math.min(offset + pageSize, review.report.rows.length)} of {review
-          .report.rows.length}</span
-      >
+        Previous locations
+      </button>
+      <span>
+        {review.report.rows.length ? offset + 1 : 0}-{Math.min(offset + pageSize, review.report.rows.length)} of {review
+          .report.rows.length}
+      </span>
       <button
         type="button"
         disabled={offset + pageSize >= review.report.rows.length}
         onclick={() => {
           offset += pageSize;
-        }}>Next locations</button
+        }}
       >
+        Next locations
+      </button>
     </div>
     <details>
       <summary>Physical provenance for the displayed rows</summary>

@@ -249,7 +249,11 @@
       pendingJump = null;
       jumpedRecordIndex = knownIndex ?? null;
       navPlotOverride = targetPlot;
-      if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function' && typeof CustomEvent === 'function') {
+      if (
+        typeof window !== 'undefined' &&
+        typeof window.dispatchEvent === 'function' &&
+        typeof CustomEvent === 'function'
+      ) {
         window.dispatchEvent(new CustomEvent('vpro:select-plot', { detail: { plotNumber: targetPlot } }));
       }
     }
@@ -432,22 +436,38 @@
             mode === 'top-down' ||
             mode === 'grid' ||
             (mode === 'single' && ctrl.activeTab === 'mensuration') ||
-            (mode === 'side-by-side' && (ctrl.splitLeftCard === 'mensuration' || ctrl.splitRightCard === 'mensuration'));
-          if (!guardMensurationUnmount(showsMensuration, 'Save or discard unsaved Card 4 mensuration edits before changing layout.')) {
+            (mode === 'side-by-side' &&
+              (ctrl.splitLeftCard === 'mensuration' || ctrl.splitRightCard === 'mensuration'));
+          if (
+            !guardMensurationUnmount(
+              showsMensuration,
+              'Save or discard unsaved Card 4 mensuration edits before changing layout.'
+            )
+          ) {
             return;
           }
           ctrl.layoutMode = mode;
         }}
         onLeftCardChange={(card) => {
           const showsMensuration = card === 'mensuration' || ctrl.splitRightCard === 'mensuration';
-          if (!guardMensurationUnmount(showsMensuration, 'Save or discard unsaved Card 4 mensuration edits before hiding Card 4.')) {
+          if (
+            !guardMensurationUnmount(
+              showsMensuration,
+              'Save or discard unsaved Card 4 mensuration edits before hiding Card 4.'
+            )
+          ) {
             return;
           }
           ctrl.splitLeftCard = card;
         }}
         onRightCardChange={(card) => {
           const showsMensuration = ctrl.splitLeftCard === 'mensuration' || card === 'mensuration';
-          if (!guardMensurationUnmount(showsMensuration, 'Save or discard unsaved Card 4 mensuration edits before hiding Card 4.')) {
+          if (
+            !guardMensurationUnmount(
+              showsMensuration,
+              'Save or discard unsaved Card 4 mensuration edits before hiding Card 4.'
+            )
+          ) {
             return;
           }
           ctrl.splitRightCard = card;
@@ -518,16 +538,20 @@
               disabled={ctrl.busy || headerWorkflowBusy}
               onclick={() => {
                 if (ctrl.original) void ctrl.load(ctrl.original.plotNumber, { force: true });
-              }}>Reload Latest Plot</button
+              }}
             >
+              Reload Latest Plot
+            </button>
             <button
               type="button"
               data-fs882-conflict-review
               class="rounded border border-red-300 bg-white px-2 py-0.5 text-[11px] font-medium text-red-800 hover:bg-red-100"
               onclick={() => {
                 ctrl.error = null;
-              }}>Keep Draft to Review</button
+              }}
             >
+              Keep Draft to Review
+            </button>
           </div>
         {:else}
           <button
@@ -535,8 +559,10 @@
             class="ml-auto rounded border border-red-300 bg-white px-2 py-0.5 text-[11px] font-medium text-red-800 hover:bg-red-100"
             onclick={() => {
               ctrl.error = null;
-            }}>Dismiss</button
+            }}
           >
+            Dismiss
+          </button>
         {/if}
       </div>
     {/if}
@@ -576,8 +602,10 @@
             }
             ctrl.activeTab = tab.id;
             if (tab.sivi) ctrl.sivi.parentOpen = true;
-          }}>{tab.label}</button
+          }}
         >
+          {tab.label}
+        </button>
       {/each}
     </nav>
 

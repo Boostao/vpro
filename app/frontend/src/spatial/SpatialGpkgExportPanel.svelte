@@ -81,8 +81,9 @@
   </div>
   {#if gpkgOutcome}
     <div class="wb-alert wb-alert-ok">
-      {IS_WEB_READONLY ? 'Downloaded' : 'Exported'} {gpkgOutcome.featureCount} features ({gpkgOutcome.crs}) | Flipped West
-      Lons: {gpkgOutcome.normalizedWestLongitudes}{#if !IS_WEB_READONLY} | {gpkgOutcome.path}{/if}
+      {IS_WEB_READONLY ? 'Downloaded' : 'Exported'}
+      {gpkgOutcome.featureCount} features ({gpkgOutcome.crs}) | Flipped West Lons: {gpkgOutcome.normalizedWestLongitudes}{#if !IS_WEB_READONLY}
+        | {gpkgOutcome.path}{/if}
     </div>
   {/if}
 </div>

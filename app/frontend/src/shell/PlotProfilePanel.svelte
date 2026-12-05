@@ -610,17 +610,19 @@
 
 {#if profileNavigation}
   <section class="m-2 p-2 border rounded flex flex-wrap items-center gap-3" aria-label="Active profile navigation">
-    <span
-      >{profileNavigation.plots.length} of {profileNavigation.result.totalPlots} stored plots in reviewed profile navigation.</span
-    >
+    <span>
+      {profileNavigation.plots.length} of {profileNavigation.result.totalPlots} stored plots in reviewed profile navigation.
+    </span>
     {#if view === 'fs882'}
       <span>Record {profileIndex + 1} of {profileNavigation.plots.length}</span>
       <button
         type="button"
         class="px-3 py-1 border rounded disabled:opacity-50"
         disabled={busy || editorBusy || transitionWorking || pendingTransition !== null || profileIndex <= 0}
-        onclick={() => void navigateProfilePlot(-1)}>Previous profile plot</button
+        onclick={() => void navigateProfilePlot(-1)}
       >
+        Previous profile plot
+      </button>
       <button
         type="button"
         class="px-3 py-1 border rounded disabled:opacity-50"
@@ -630,14 +632,18 @@
           pendingTransition !== null ||
           profileIndex < 0 ||
           profileIndex >= profileNavigation.plots.length - 1}
-        onclick={() => void navigateProfilePlot(1)}>Next profile plot</button
+        onclick={() => void navigateProfilePlot(1)}
       >
+        Next profile plot
+      </button>
     {/if}
     <button
       type="button"
       class="px-3 py-1 border rounded disabled:opacity-50"
       disabled={busy || editorBusy || transitionWorking || pendingTransition !== null}
-      onclick={() => void clearProfileNavigation()}>Clear profile navigation</button
+      onclick={() => void clearProfileNavigation()}
     >
+      Clear profile navigation
+    </button>
   </section>
 {/if}

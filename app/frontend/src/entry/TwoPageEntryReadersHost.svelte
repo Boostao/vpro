@@ -59,8 +59,10 @@
       class="rounded border border-vpro-error-border bg-white px-2 py-0.5 text-[11px] font-medium text-vpro-error-ink hover:bg-vpro-error-bg"
       onclick={() => {
         error = null;
-      }}>Dismiss</button
+      }}
     >
+      Dismiss
+    </button>
   </div>
 {/if}
 {#if view.error && view.error !== error}<p role="alert" class="text-sm text-vpro-error">{view.error}</p>{/if}
@@ -95,16 +97,20 @@
       type="button"
       class="rounded border border-vpro-border bg-white px-3 py-1.5 text-xs text-vpro-ink"
       disabled={readers.profilingBusy}
-      onclick={readers.returnFromProfiling}>Back to Two-Page Form</button
+      onclick={readers.returnFromProfiling}
     >
+      Back to Two-Page Form
+    </button>
     {#if onOpenProfileSU}
       <button
         type="button"
         data-two-page-create-su-link
         class="rounded bg-vpro-navy px-3 py-1.5 text-xs font-medium text-white disabled:opacity-50"
         disabled={readers.profilingBusy || childBlocked || close.unsaved || close.busy || close.blocked}
-        onclick={onOpenProfileSU}>Manage Plot Profile / Save as Site Unit</button
+        onclick={onOpenProfileSU}
       >
+        Manage Plot Profile / Save as Site Unit
+      </button>
     {/if}
   </div>
 {:else if readers.projectMetadataOpen === 'edit'}
@@ -145,8 +151,10 @@
     type="button"
     class="rounded border border-vpro-border bg-white px-3 py-1 text-xs font-medium text-vpro-ink hover:bg-vpro-surface-subtle disabled:opacity-50"
     disabled={readers.projectMetadataBusy}
-    onclick={readers.returnFromProjectMetadata}>Back to Two-Page Form</button
+    onclick={readers.returnFromProjectMetadata}
   >
+    Back to Two-Page Form
+  </button>
 {:else if readers.environmentTableOpen}
   <p role="status" class="text-xs font-semibold text-vpro-navy">Plot {owner.plot} — Environment Table</p>
   <TwoPageEnvironmentTablePanel
@@ -165,8 +173,10 @@
     type="button"
     class="rounded border border-vpro-border bg-white px-3 py-1 text-xs font-medium text-vpro-ink hover:bg-vpro-surface-subtle disabled:opacity-50"
     disabled={readers.environmentTableBusy}
-    onclick={readers.returnFromEnvironmentTable}>Back to Two-Page Form</button
+    onclick={readers.returnFromEnvironmentTable}
   >
+    Back to Two-Page Form
+  </button>
 {:else if readers.vegetationTableOpen}
   <p role="status" class="text-xs font-semibold text-vpro-navy">Plot {owner.plot} — Vegetation Table</p>
   <TwoPageVegetationTablePanel
@@ -185,8 +195,10 @@
     type="button"
     class="rounded border border-vpro-border bg-white px-3 py-1 text-xs font-medium text-vpro-ink hover:bg-vpro-surface-subtle disabled:opacity-50"
     disabled={readers.vegetationTableBusy}
-    onclick={readers.returnFromVegetationTable}>Back to Two-Page Form</button
+    onclick={readers.returnFromVegetationTable}
   >
+    Back to Two-Page Form
+  </button>
 {:else if readers.googleEarthOpen}
   <p role="status" class="text-xs font-semibold text-vpro-navy">Plot {owner.plot} — Google Earth KML</p>
   <TwoPageGoogleEarthPanel
@@ -203,8 +215,10 @@
     type="button"
     class="rounded border border-vpro-border bg-white px-3 py-1 text-xs font-medium text-vpro-ink hover:bg-vpro-surface-subtle disabled:opacity-50"
     disabled={readers.googleEarthBusy}
-    onclick={readers.returnFromGoogleEarth}>Back to Two-Page Form</button
+    onclick={readers.returnFromGoogleEarth}
   >
+    Back to Two-Page Form
+  </button>
 {:else if readers.auditOpen}
   <p role="status" class="text-xs font-semibold text-vpro-navy">Plot {owner.plot} — Audit Trail</p>
   <TwoPageAuditPanel
@@ -221,8 +235,10 @@
     type="button"
     class="rounded border border-vpro-border bg-white px-3 py-1 text-xs font-medium text-vpro-ink hover:bg-vpro-surface-subtle disabled:opacity-50"
     disabled={readers.auditBusy}
-    onclick={readers.returnFromAudit}>Back to Two-Page Form</button
+    onclick={readers.returnFromAudit}
   >
+    Back to Two-Page Form
+  </button>
 {:else if readers.externalOpen && readers.sourceScope?.projectPath && readers.sourceScope.suPath}
   <p role="status" class="text-xs font-semibold text-vpro-navy">Site Unit Transfer ({owner.plot})</p>
   <ExternalSUEnvironmentTransfer

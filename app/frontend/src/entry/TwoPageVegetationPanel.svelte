@@ -387,20 +387,26 @@
         type="button"
         class="rounded border border-vpro-border bg-white px-2.5 py-1 text-xs font-medium text-vpro-ink disabled:opacity-50"
         disabled={parentBlocked || close.unsaved || view.busy || close.blocked || crudBusy}
-        onclick={() => operation('load')}>Load vegetation</button
+        onclick={() => operation('load')}
       >
+        Load vegetation
+      </button>
       <button
         type="button"
         class="rounded border border-vpro-border bg-white px-2.5 py-1 text-xs font-medium text-vpro-ink disabled:opacity-50"
         disabled={parentBlocked || view.busy || view.blocked || view.acknowledgementRequired || crudBusy}
-        onclick={() => operation('references')}>Review Species definitions (read only)</button
+        onclick={() => operation('references')}
       >
+        Review Species definitions (read only)
+      </button>
       <button
         type="button"
         class="rounded border border-vpro-navy bg-vpro-navy px-2.5 py-1 text-xs font-medium text-white disabled:opacity-50"
         disabled={parentBlocked || !close.canSave || crudBusy}
-        onclick={() => operation('save')}>Save vegetation</button
+        onclick={() => operation('save')}
       >
+        Save vegetation
+      </button>
       <button
         type="button"
         class="rounded border border-vpro-border bg-white px-2.5 py-1 text-xs font-medium text-vpro-ink disabled:opacity-50"
@@ -409,8 +415,10 @@
           view.acknowledgementRequired ||
           !Object.keys(view.drafts).length ||
           crudBusy}
-        onclick={() => operation('undo')}>Undo vegetation drafts</button
+        onclick={() => operation('undo')}
       >
+        Undo vegetation drafts
+      </button>
       <button
         type="button"
         data-veg-create-toggle
@@ -419,8 +427,10 @@
         onclick={() => {
           createOpen = !createOpen;
           error = null;
-        }}>{createOpen ? 'Cancel Add Row' : 'Add species row'}</button
+        }}
       >
+        {createOpen ? 'Cancel Add Row' : 'Add species row'}
+      </button>
       <button
         type="button"
         data-veg-delete-btn
@@ -428,8 +438,10 @@
         disabled={fieldsDisabled || close.unsaved || close.blocked || crudBusy || !row}
         onclick={() => {
           if (row) deleteConfirmRowId = deleteConfirmRowId === row.rowId ? null : row.rowId;
-        }}>Delete selected row</button
+        }}
       >
+        Delete selected row
+      </button>
       <button
         type="button"
         data-veg-deleted-list-btn
@@ -438,17 +450,21 @@
         onclick={() => {
           if (deletedHistoryOpen) deletedHistoryOpen = false;
           else void loadDeletedRows();
-        }}>{deletedHistoryOpen ? 'Hide deleted rows' : 'Deleted rows'}</button
+        }}
       >
+        {deletedHistoryOpen ? 'Hide deleted rows' : 'Deleted rows'}
+      </button>
       {#if view.busy}<button type="button" onclick={() => operation('cancel')}>Cancel vegetation operation</button>{/if}
-      {#if view.blocked}<button type="button" disabled={view.busy} onclick={() => operation('recover')}
-          >Recover vegetation outcome (read only)</button
-        >{/if}
+      {#if view.blocked}<button type="button" disabled={view.busy} onclick={() => operation('recover')}>
+          Recover vegetation outcome (read only)
+        </button>{/if}
       {#if view.acknowledgementRequired}<button
           type="button"
           disabled={view.busy}
-          onclick={() => operation('acknowledge')}>Acknowledge committed vegetation receipt</button
-        >{/if}
+          onclick={() => operation('acknowledge')}
+        >
+          Acknowledge committed vegetation receipt
+        </button>{/if}
     </div>
   </div>
   <TwoPageVegCrudSection

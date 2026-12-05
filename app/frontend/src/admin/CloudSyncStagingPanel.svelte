@@ -141,9 +141,9 @@
 
   <div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
     <div class="space-y-1">
-      <label class="block text-xs font-semibold text-vpro-ink-secondary" for="staging-submitted-by"
-        >Submitter Name / ID</label
-      >
+      <label class="block text-xs font-semibold text-vpro-ink-secondary" for="staging-submitted-by">
+        Submitter Name / ID
+      </label>
       <input
         id="staging-submitted-by"
         type="text"
@@ -154,9 +154,9 @@
       />
     </div>
     <div class="space-y-1">
-      <label class="block text-xs font-semibold text-vpro-ink-secondary" for="staging-base-tag"
-        >Base Snapshot Tag (optional)</label
-      >
+      <label class="block text-xs font-semibold text-vpro-ink-secondary" for="staging-base-tag">
+        Base Snapshot Tag (optional)
+      </label>
       <input
         id="staging-base-tag"
         type="text"

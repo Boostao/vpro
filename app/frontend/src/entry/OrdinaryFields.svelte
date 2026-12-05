@@ -107,8 +107,10 @@
         onclick={() => {
           draft[field.key] = null;
           onchange();
-        }}>Clear</button
+        }}
       >
+        Clear
+      </button>
       {#if nullDiagnostic}<p class="text-xs">{nullDiagnostic} Unchanged historical NULL is retained.</p>{/if}
     </div>
   {:else if field && field.kind !== 'flag' && control.type === 'TextBox'}

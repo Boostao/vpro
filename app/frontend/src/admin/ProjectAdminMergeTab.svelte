@@ -103,9 +103,9 @@
       </div>
     </div>
     <div class="space-y-1">
-      <label class="block text-xs font-semibold text-vpro-ink" for="cmp-source-path"
-        >Source .db Path (blank = active)</label
-      >
+      <label class="block text-xs font-semibold text-vpro-ink" for="cmp-source-path">
+        Source .db Path (blank = active)
+      </label>
       <input
         id="cmp-source-path"
         type="text"
@@ -159,11 +159,11 @@
         <div class="max-h-60 overflow-auto rounded border border-vpro-border">
           <table class="w-full text-left text-xs">
             <thead class="bg-vpro-canvas text-vpro-ink">
-              <tr
-                ><th class="p-2">Plot</th><th class="p-2">Table</th><th class="p-2">Key / Field</th><th class="p-2"
-                  >Source</th
-                ><th class="p-2">Target</th></tr
-              >
+              <tr>
+                <th class="p-2">Plot</th><th class="p-2">Table</th><th class="p-2">Key / Field</th><th class="p-2">
+                  Source
+                </th><th class="p-2">Target</th>
+              </tr>
             </thead>
             <tbody>
               {#each cmpAllDiffs as d}
@@ -192,9 +192,9 @@
     <legend class="px-1 text-sm font-semibold text-vpro-navy">Controlled 3-Way Project Merge</legend>
     <div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
       <div class="space-y-1">
-        <label class="block text-xs font-semibold text-vpro-ink" for="merge-source-path"
-          >Staging Source .db Path (required)</label
-        >
+        <label class="block text-xs font-semibold text-vpro-ink" for="merge-source-path">
+          Staging Source .db Path (required)
+        </label>
         <input
           id="merge-source-path"
           type="text"
@@ -204,9 +204,9 @@
         />
       </div>
       <div class="space-y-1">
-        <label class="block text-xs font-semibold text-vpro-ink" for="merge-source-proj"
-          >Source Project (optional)</label
-        >
+        <label class="block text-xs font-semibold text-vpro-ink" for="merge-source-proj">
+          Source Project (optional)
+        </label>
         <input
           id="merge-source-proj"
           type="text"
@@ -216,9 +216,9 @@
         />
       </div>
       <div class="space-y-1">
-        <label class="block text-xs font-semibold text-vpro-ink" for="merge-base-path"
-          >Base Ancestor .db Path (optional)</label
-        >
+        <label class="block text-xs font-semibold text-vpro-ink" for="merge-base-path">
+          Base Ancestor .db Path (optional)
+        </label>
         <input
           id="merge-base-path"
           type="text"
@@ -238,9 +238,9 @@
         />
       </div>
       <div class="space-y-1">
-        <label class="block text-xs font-semibold text-vpro-ink" for="merge-target-path"
-          >Target .db Path (blank = active)</label
-        >
+        <label class="block text-xs font-semibold text-vpro-ink" for="merge-target-path">
+          Target .db Path (blank = active)
+        </label>
         <input
           id="merge-target-path"
           type="text"
@@ -250,9 +250,9 @@
         />
       </div>
       <div class="space-y-1">
-        <label class="block text-xs font-semibold text-vpro-ink" for="merge-target-proj"
-          >Target Project (optional)</label
-        >
+        <label class="block text-xs font-semibold text-vpro-ink" for="merge-target-proj">
+          Target Project (optional)
+        </label>
         <input
           id="merge-target-proj"
           type="text"
@@ -310,11 +310,11 @@
           <div class="max-h-56 overflow-auto rounded border border-vpro-border">
             <table class="w-full text-left text-xs">
               <thead class="bg-vpro-canvas text-vpro-ink">
-                <tr
-                  ><th class="p-2">Plot</th><th class="p-2">Category</th><th class="p-2">Items</th><th class="p-2"
-                    >Plot Resolution</th
-                  ></tr
-                >
+                <tr>
+                  <th class="p-2">Plot</th><th class="p-2">Category</th><th class="p-2">Items</th><th class="p-2">
+                    Plot Resolution
+                  </th>
+                </tr>
               </thead>
               <tbody>
                 {#each mergePreview.plots as plot (plot.plotNumber)}
@@ -338,9 +338,9 @@
                           onSetPlotResolution(plot.plotNumber, e.currentTarget.value as MergeResolutionChoice)}
                       >
                         <option value="keep_target">Keep Target</option>
-                        <option value="accept_source"
-                          >{plot.category === 'SourceDelete' ? 'Delete Plot (Accept Source)' : 'Accept Source'}</option
-                        >
+                        <option value="accept_source">
+                          {plot.category === 'SourceDelete' ? 'Delete Plot (Accept Source)' : 'Accept Source'}
+                        </option>
                       </select>
                     </td>
                   </tr>

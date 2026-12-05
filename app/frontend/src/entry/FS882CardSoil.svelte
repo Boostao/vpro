@@ -208,7 +208,12 @@
           oninput={(e) => setText('humusFormPhase', e.currentTarget.value, 15, 'Humus Phase')}
         />
       </div>
-      <div class="classic-cell" class:is-draft={isFieldDraft('humusThickness')} class:is-error={Boolean(ctrl.headerValidation.humusThickness)} style="grid-column: span 2;">
+      <div
+        class="classic-cell"
+        class:is-draft={isFieldDraft('humusThickness')}
+        class:is-error={Boolean(ctrl.headerValidation.humusThickness)}
+        style="grid-column: span 2;"
+      >
         <label class="classic-label" for="classic-humusThickness">Humus Thick. (cm)</label>
         <input
           id="classic-humusThickness"
@@ -296,7 +301,11 @@
           oninput={(e) => setText('waterSource', e.currentTarget.value, 10, 'Water Source')}
         />
       </div>
-      <div class="classic-cell" class:is-draft={isFieldDraft('floodingRegimeFreq') || isFieldDraft('floodingRegimeDur')} style="grid-column: span 3;">
+      <div
+        class="classic-cell"
+        class:is-draft={isFieldDraft('floodingRegimeFreq') || isFieldDraft('floodingRegimeDur')}
+        style="grid-column: span 3;"
+      >
         <label class="classic-label" for="classic-floodingRegimeFreq">Flooding (Freq / Dur)</label>
         <div class="flex gap-1">
           <input
@@ -331,16 +340,7 @@
       <span>2. Bedrock Geology &amp; Parent Material (Surface / Subsurface)</span>
     </div>
     <div class="classic-grid">
-      {#each [
-        ['terrainTextureSurf', 'TerrainTextureSurf', 'Surf. Texture'],
-        ['surficialMaterialSurf', 'SurficialMaterialSurf', 'Surf. Material'],
-        ['surfaceExpSurf', 'SurfaceExpSurf', 'Surf. Expression'],
-        ['geoMorProSurf', 'GeoMorProSurf', 'Surf. Geomorph.'],
-        ['terrainTextureSubSurf', 'TerrainTextureSubSurf', 'Subsurf. Texture'],
-        ['surficialMaterialSubSurf', 'SurficialMaterialSubSurf', 'Subsurf. Material'],
-        ['surfaceExpSubSurf', 'SurfaceExpSubSurf', 'Subsurf. Expr.'],
-        ['geoMorProSubSurf', 'GeoMorProSubSurf', 'Subsurf. Geomorph.'],
-      ] as const as [key, col, label] (key)}
+      {#each [['terrainTextureSurf', 'TerrainTextureSurf', 'Surf. Texture'], ['surficialMaterialSurf', 'SurficialMaterialSurf', 'Surf. Material'], ['surfaceExpSurf', 'SurfaceExpSurf', 'Surf. Expression'], ['geoMorProSurf', 'GeoMorProSurf', 'Surf. Geomorph.'], ['terrainTextureSubSurf', 'TerrainTextureSubSurf', 'Subsurf. Texture'], ['surficialMaterialSubSurf', 'SurficialMaterialSubSurf', 'Subsurf. Material'], ['surfaceExpSubSurf', 'SurfaceExpSubSurf', 'Subsurf. Expr.'], ['geoMorProSubSurf', 'GeoMorProSubSurf', 'Subsurf. Geomorph.']] as const as [key, col, label] (key)}
         <div class="classic-cell" class:is-draft={isFieldDraft(key)} style="grid-column: span 3;">
           <label class="classic-label" for={`classic-${key}`}>{label}</label>
           <input
@@ -354,14 +354,7 @@
           />
         </div>
       {/each}
-      {#each [
-        ['bedrockGeology1', 'BedrockGeology1', 'Bedrock 1'],
-        ['bedrockGeology2', 'BedrockGeology2', 'Bedrock 2'],
-        ['bedrockGeology3', 'BedrockGeology3', 'Bedrock 3'],
-        ['coarseFragLith1', 'CoarseFragLith1', 'CF Lith 1'],
-        ['coarseFragLith2', 'CoarseFragLith2', 'CF Lith 2'],
-        ['coarseFragLith3', 'CoarseFragLith3', 'CF Lith 3'],
-      ] as const as [key, col, label] (key)}
+      {#each [['bedrockGeology1', 'BedrockGeology1', 'Bedrock 1'], ['bedrockGeology2', 'BedrockGeology2', 'Bedrock 2'], ['bedrockGeology3', 'BedrockGeology3', 'Bedrock 3'], ['coarseFragLith1', 'CoarseFragLith1', 'CF Lith 1'], ['coarseFragLith2', 'CoarseFragLith2', 'CF Lith 2'], ['coarseFragLith3', 'CoarseFragLith3', 'CF Lith 3']] as const as [key, col, label] (key)}
         <div class="classic-cell" class:is-draft={isFieldDraft(key)} style="grid-column: span 2;">
           <label class="classic-label" for={`classic-${key}`}>{label}</label>
           <input
@@ -381,7 +374,9 @@
   <!-- Section 3: Organic Horizons (_Humus) — LMH25 Upward/Downward Ordering -->
   <section class="classic-block" data-classic-organic-horizons data-help-id="humus.upper_lower_depth">
     <div class="classic-block-header">
-      <span>3. Organic Horizons ({sortedHumus.length}) — Upland L/F/H Upward (DESC) · Wetland Of/Om/Oh Downward (ASC)</span>
+      <span>
+        3. Organic Horizons ({sortedHumus.length}) — Upland L/F/H Upward (DESC) · Wetland Of/Om/Oh Downward (ASC)
+      </span>
       <div class="flex items-center gap-1">
         {#if !IS_WEB_READONLY}
           <button
@@ -462,7 +457,8 @@
                   aria-label={`Humus structure degree ${row.id}`}
                   value={humusCellVal(row, 'humusStructureDegree', 'humusStructureDegree')}
                   disabled={soilDisabled}
-                  oninput={(e) => ctrl.children.stageSoilCell('Humus', row.id, 'HumusStructureDegree', e.currentTarget.value)}
+                  oninput={(e) =>
+                    ctrl.children.stageSoilCell('Humus', row.id, 'HumusStructureDegree', e.currentTarget.value)}
                 />
               </td>
               <td style="width: 52px;">
@@ -472,7 +468,8 @@
                   aria-label={`Humus structure kind ${row.id}`}
                   value={humusCellVal(row, 'humusStructureKind', 'humusStructureKind')}
                   disabled={soilDisabled}
-                  oninput={(e) => ctrl.children.stageSoilCell('Humus', row.id, 'HumusStructureKind', e.currentTarget.value)}
+                  oninput={(e) =>
+                    ctrl.children.stageSoilCell('Humus', row.id, 'HumusStructureKind', e.currentTarget.value)}
                 />
               </td>
               <td style="width: 48px;">
@@ -504,7 +501,8 @@
                     placeholder="Ab"
                     value={humusCellVal(row, 'rootsAbundance', 'rootsAbundance')}
                     disabled={soilDisabled}
-                    oninput={(e) => ctrl.children.stageSoilCell('Humus', row.id, 'RootsAbundance', e.currentTarget.value)}
+                    oninput={(e) =>
+                      ctrl.children.stageSoilCell('Humus', row.id, 'RootsAbundance', e.currentTarget.value)}
                   />
                   <input
                     type="text"
@@ -689,7 +687,12 @@
                     value={mineralCellVal(row, 'percentCoarseFragsCobbles', 'percentCoarseFragsCobbles')}
                     disabled={soilDisabled}
                     oninput={(e) =>
-                      ctrl.children.stageSoilCell('Mineral', row.id, 'PercentCoarseFragsCobbles', e.currentTarget.value)}
+                      ctrl.children.stageSoilCell(
+                        'Mineral',
+                        row.id,
+                        'PercentCoarseFragsCobbles',
+                        e.currentTarget.value
+                      )}
                   />
                   <input
                     type="text"
@@ -725,7 +728,8 @@
                     placeholder="Ab"
                     value={mineralCellVal(row, 'rootsAbundance', 'rootsAbundance')}
                     disabled={soilDisabled}
-                    oninput={(e) => ctrl.children.stageSoilCell('Mineral', row.id, 'RootsAbundance', e.currentTarget.value)}
+                    oninput={(e) =>
+                      ctrl.children.stageSoilCell('Mineral', row.id, 'RootsAbundance', e.currentTarget.value)}
                   />
                   <input
                     type="text"
@@ -746,7 +750,8 @@
                   aria-label={`Mineral pH ${row.id}`}
                   value={mineralCellVal(row, 'mineralFormpH', 'mineralFormpH')}
                   disabled={soilDisabled}
-                  oninput={(e) => ctrl.children.stageSoilCell('Mineral', row.id, 'MineralFormpH', e.currentTarget.value)}
+                  oninput={(e) =>
+                    ctrl.children.stageSoilCell('Mineral', row.id, 'MineralFormpH', e.currentTarget.value)}
                 />
               </td>
               <td style="min-width: 100px;">
@@ -801,8 +806,7 @@
           class="classic-textarea"
           value={ctrl.draft.soilNotes ?? ''}
           disabled={fieldDisabled('soilNotes')}
-          oninput={(e) => setText('soilNotes', e.currentTarget.value, 0, 'Soil Notes')}
-        ></textarea>
+          oninput={(e) => setText('soilNotes', e.currentTarget.value, 0, 'Soil Notes')}></textarea>
       </div>
     </div>
   </section>

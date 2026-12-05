@@ -45,7 +45,7 @@
   let preview = $state<LongEnvironmentPreview | null>(null);
   let workbookReview = $state.raw<ValidatedEnvironmentWorkbookReview | null>(null);
   let destination = $state('');
-  let quickDraft = $state<quick.LongEnvQuickDraft>(quick.loadInitialQuickDraft('long_env', quick.DEFAULT_LONG_ENV_QUICK));
+  let quickDraft = $state(quick.loadInitialQuickDraft('long_env', quick.DEFAULT_LONG_ENV_QUICK));
   let quickExporting = $state(false);
   let quickRendering = $state(false);
   let quickError = $state('');
@@ -71,6 +71,12 @@
   let lastPrefError = '';
   let notifiedPrefReceipts = 0;
 
+  const toastOpts = () => ({
+    category: 'reports' as const,
+    source: 'Long Environment',
+    contextTag: (typeof project === 'string' && project) || undefined,
+  });
+
   function syncWorkbookNotifications() {
     const settled = workbookSession.view();
     if (settled.busy) {
@@ -78,28 +84,32 @@
       return;
     }
     if (!settled.outcome && !settled.error) return;
-    const key = JSON.stringify([settled.outcome?.status ?? '', settled.outcome?.path ?? '', settled.outcome?.sha256 ?? '', settled.error ?? '', settled.requestedDestination ?? '']);
+    const o = settled.outcome;
+    const dest = settled.requestedDestination || destination;
+    const key = JSON.stringify([o?.status ?? '', o?.path ?? '', o?.sha256 ?? '', settled.error ?? '', dest]);
     if (key === lastPubKey) return;
     lastPubKey = key;
-    const opts = { category: 'reports' as const, source: 'Long Environment', contextTag: (typeof project === 'string' && project) || undefined };
-    if (settled.outcome?.status === 'published' && !settled.error) {
-      notifications.success('Long Environment workbook exported', settled.outcome.path || settled.requestedDestination || destination, opts);
-    } else if (settled.error || settled.outcome) {
-      notifications.error('Long Environment workbook export failed', settled.error || `Publication ${settled.outcome?.status ?? 'failed'} for ${settled.requestedDestination || destination}`, opts);
+    const opts = toastOpts();
+    if (o?.status === 'published' && !settled.error) {
+      notifications.success('Long Environment workbook exported', o.path || dest, opts);
+    } else if (settled.error || o) {
+      const msg = settled.error || `Publication ${o?.status ?? 'failed'} for ${dest}`;
+      notifications.error('Long Environment workbook export failed', msg, opts);
     }
   }
 
   function syncPreferenceNotifications() {
     const view = preferences?.view();
     if (!view) return;
-    const opts = { category: 'reports' as const, source: 'Long Environment', contextTag: (typeof project === 'string' && project) || undefined };
+    const opts = toastOpts();
     const receipts = view.receipts ?? [];
     if (receipts.length < notifiedPrefReceipts) notifiedPrefReceipts = 0;
     for (let i = notifiedPrefReceipts; i < receipts.length; i++) {
       const receipt = receipts[i];
       if (receipt.kind === 'known') {
         if (receipt.outcome.committed && !receipt.outcome.errorMessage) {
-          notifications.success('Long Environment title saved', receipt.outcome.changed ? 'Saved report title preference.' : 'No title changes.', opts);
+          const msg = receipt.outcome.changed ? 'Saved report title preference.' : 'No title changes.';
+          notifications.success('Long Environment title saved', msg, opts);
         } else if (receipt.outcome.committed) {
           notifications.warning('Long Environment title saved with warning', receipt.outcome.errorMessage, opts);
           lastPrefError = receipt.outcome.errorMessage;
@@ -113,7 +123,8 @@
     }
     notifiedPrefReceipts = receipts.length;
     const prefErr = view.error ?? '';
-    if (prefErr && prefErr !== lastPrefError) notifications.error('Long Environment title preference failed', prefErr, opts);
+    if (prefErr && prefErr !== lastPrefError)
+      notifications.error('Long Environment title preference failed', prefErr, opts);
     lastPrefError = prefErr;
   }
 
@@ -129,14 +140,8 @@
     preview = null;
     workbookReview = null;
     syncPreferenceNotifications();
-    onBusyChange(
-      busy ||
-        preferenceView.busy ||
-        preferenceView.blocked ||
-        preferenceView.authorityUnknown ||
-        !!preferenceView.draftError ||
-        workbookBarrier
-    );
+    const pv = preferenceView;
+    onBusyChange(busy || pv.busy || pv.blocked || pv.authorityUnknown || !!pv.draftError || workbookBarrier);
   });
   syncWorkbookNotifications();
   syncPreferenceNotifications();
@@ -195,11 +200,7 @@
     } catch (cause) {
       if (request === generation) {
         error = `Saved title unavailable; no defaults applied: ${formatError(cause)}`;
-        notifications.error('Long Environment title load failed', error, {
-          category: 'reports',
-          source: 'Long Environment',
-          contextTag: (typeof project === 'string' && project) || undefined,
-        });
+        notifications.error('Long Environment title load failed', error, toastOpts());
       }
     } finally {
       if (request === generation) {
@@ -220,11 +221,7 @@
       if (typeof syncPreferenceNotifications === 'function') syncPreferenceNotifications();
     } catch (cause) {
       error = formatError(cause);
-      notifications.error('Long Environment title save failed', error, {
-        category: 'reports',
-        source: 'Long Environment',
-        contextTag: (typeof project === 'string' && project) || undefined,
-      });
+      notifications.error('Long Environment title save failed', error, toastOpts());
     }
   }
   function editTitle(value: string) {
@@ -239,7 +236,8 @@
     if (!reportTitleError(title)) error = '';
   }
   async function reviewWorkbook() {
-    if (busy || preferenceBarrier || workbookBarrier || !ready || titleError || su === 'None' || su === 'USysSuTableDynamic') return;
+    const blocked = busy || preferenceBarrier || workbookBarrier || !ready || !!titleError;
+    if (blocked || su === 'None' || su === 'USysSuTableDynamic') return;
     cancel();
     const request = generation;
     const requestedTitle = title;
@@ -255,9 +253,7 @@
     } catch (cause) {
       if (request === generation) {
         error = `Workbook review unavailable; no file published: ${formatError(cause)}`;
-        notifications.error('Long Environment workbook review failed', error, {
-          category: 'reports', source: 'Long Environment', contextTag: (typeof project === 'string' && project) || undefined,
-        });
+        notifications.error('Long Environment workbook review failed', error, toastOpts());
       }
     } finally {
       if (request === generation) {
@@ -278,6 +274,7 @@
     cancel();
     error = '';
     const ctxTag = (typeof project === 'string' && project) || undefined;
+    const opts = { category: 'reports' as const, source: 'Long Environment', contextTag: ctxTag };
     try {
       await workbookSession.publish(workbookReview, destination, (request) =>
         EnvironmentReportService.ExportReviewedEnvironmentWorkbook(contextId, JSON.stringify(request))
@@ -286,19 +283,13 @@
         syncWorkbookNotifications();
       } else {
         const s = workbookSession.view();
-        const opts = { category: 'reports' as const, source: 'Long Environment', contextTag: ctxTag };
+        const dest = s.requestedDestination || destination;
         if (s.outcome?.status === 'published' && !s.error) {
-          notifications.success(
-            webReadOnly ? 'Long Environment workbook downloaded' : 'Long Environment workbook exported',
-            webReadOnly ? destination : s.outcome.path || s.requestedDestination || destination,
-            opts
-          );
+          const titleMsg = webReadOnly ? 'Long Environment workbook downloaded' : 'Long Environment workbook exported';
+          notifications.success(titleMsg, webReadOnly ? destination : s.outcome.path || dest, opts);
         } else if (s.error || s.outcome) {
-          notifications.error(
-            'Long Environment workbook export failed',
-            s.error || `Publication ${s.outcome?.status ?? 'failed'} for ${s.requestedDestination || destination}`,
-            opts
-          );
+          const errMsg = s.error || `Publication ${s.outcome?.status ?? 'failed'} for ${dest}`;
+          notifications.error('Long Environment workbook export failed', errMsg, opts);
         }
       }
     } catch (cause) {
@@ -306,11 +297,7 @@
         webReadOnly && typeof formatWebDownloadFeedback === 'function'
           ? formatWebDownloadFeedback(cause, 'Long Environment workbook download')
           : formatError(cause);
-      notifications.error('Long Environment workbook export failed', error, {
-        category: 'reports',
-        source: 'Long Environment',
-        contextTag: ctxTag,
-      });
+      notifications.error('Long Environment workbook export failed', error, opts);
     }
   }
   function acknowledgeWorkbook() {
@@ -331,16 +318,12 @@
     const snap = $state.snapshot(quickDraft);
     quick.persistQuickDraft('long_env', snap);
     const req = quick.buildLongEnvQuickRequest(snap, project, false);
-    const out = await quick.runQuickHTMLDisplay({
-      source: 'Long Environment', project,
-      invoke: () => EnvironmentReportService.RenderLongEnvironmentHTMLReport(contextId, req),
-    });
+    const invoke = () => EnvironmentReportService.RenderLongEnvironmentHTMLReport(contextId, req);
+    const out = await quick.runQuickHTMLDisplay({ source: 'Long Environment', project, invoke });
     [quickHtmlReport, quickError, quickRendering] = [out.report, out.error, false];
   }
   onMount(() => {
-    void quick.hydrateLongEnvQuickDraft(contextId, $state.snapshot(quickDraft)).then((next) => {
-      quickDraft = next;
-    });
+    void quick.hydrateLongEnvQuickDraft(contextId, $state.snapshot(quickDraft)).then((n) => (quickDraft = n));
   });
   onDestroy(() => {
     unsubscribe?.();
@@ -422,7 +405,13 @@
       {/if}
       <div class="actions">
         <button
-          disabled={busy || preferenceBarrier || workbookBarrier || !ready || !!titleError || su === 'None' || su === 'USysSuTableDynamic'}
+          disabled={busy ||
+            preferenceBarrier ||
+            workbookBarrier ||
+            !ready ||
+            !!titleError ||
+            su === 'None' ||
+            su === 'USysSuTableDynamic'}
           onclick={reviewWorkbook}
         >
           Review XLSX workbook (no file yet)
@@ -442,13 +431,17 @@
         rows="2"
         value={title}
         disabled={!!preferenceView?.busy || !!preferenceView?.blocked || workbookBarrier}
-        oninput={(event) => editTitle(event.currentTarget.value)}
-      ></textarea>
+        oninput={(event) => editTitle(event.currentTarget.value)}></textarea>
       <div class="actions">
         {#if !IS_WEB_READONLY}
           <button
             data-long-environment-preferences-save
-            disabled={busy || !!preferenceView?.busy || !!preferenceView?.blocked || !!preferenceView?.draftError || !preferenceView?.saved || workbookBarrier}
+            disabled={busy ||
+              !!preferenceView?.busy ||
+              !!preferenceView?.blocked ||
+              !!preferenceView?.draftError ||
+              !preferenceView?.saved ||
+              workbookBarrier}
             onclick={saveTitle}
           >
             Save reviewed title
@@ -490,11 +483,13 @@
             id="environment-workbook-destination"
             rows="2"
             disabled={busy || preferenceBarrier || workbookBarrier}
-            bind:value={destination}
-          ></textarea>
+            bind:value={destination}></textarea>
         {/if}
         <button
-          disabled={busy || preferenceBarrier || workbookBarrier || (!IS_WEB_READONLY && (!destination || !/\.xlsx$/i.test(destination)))}
+          disabled={busy ||
+            preferenceBarrier ||
+            workbookBarrier ||
+            (!IS_WEB_READONLY && (!destination || !/\.xlsx$/i.test(destination)))}
           onclick={publishWorkbook}
         >
           {IS_WEB_READONLY ? 'Download reviewed XLSX workbook' : 'Publish reviewed XLSX workbook'}
@@ -515,29 +510,84 @@
     {/snippet}
   </CompactReportShell>
   <p class="guidance">
-    Previewing, typing or viewing the report does not alter saved preferences. This report preparation made no data/configuration writes.
+    Previewing, typing or viewing the report does not alter saved preferences. This report preparation made no
+    data/configuration writes.
   </p>
 </section>
 
 <style>
-  .report { display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; overflow-wrap: anywhere; gap: 0.75rem; }
-  .quick-env-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 0.65rem; }
-  .quick-env-grid label { display: grid; gap: 0.22rem; font-size: 0.8rem; font-weight: 600; }
-  .field-wide { grid-column: span 2; }
-  @media (max-width: 720px) { .field-wide { grid-column: span 1; } }
-  .quick-env-grid input, .quick-env-grid select {
-    box-sizing: border-box; min-width: 0; border: 1px solid var(--vpro-border-strong); border-radius: 0.25rem;
-    padding: 0.42rem 0.55rem; width: 100%; background: var(--vpro-surface); color: var(--vpro-ink);
+  .report {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    min-width: 0;
+    overflow-wrap: anywhere;
+    gap: 0.75rem;
+  }
+  .quick-env-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+    gap: 0.65rem;
+  }
+  .quick-env-grid label {
+    display: grid;
+    gap: 0.22rem;
+    font-size: 0.8rem;
+    font-weight: 600;
+  }
+  .field-wide {
+    grid-column: span 2;
+  }
+  @media (max-width: 720px) {
+    .field-wide {
+      grid-column: span 1;
+    }
+  }
+  .quick-env-grid input,
+  .quick-env-grid select {
+    box-sizing: border-box;
+    min-width: 0;
+    border: 1px solid var(--vpro-border-strong);
+    border-radius: 0.25rem;
+    padding: 0.42rem 0.55rem;
+    width: 100%;
+    background: var(--vpro-surface);
+    color: var(--vpro-ink);
   }
   textarea {
-    box-sizing: border-box; min-width: 0; border: 1px solid var(--vpro-border-strong); border-radius: 0.25rem;
-    padding: 0.42rem 0.55rem; width: 100%; background: var(--vpro-surface); color: var(--vpro-ink);
+    box-sizing: border-box;
+    min-width: 0;
+    border: 1px solid var(--vpro-border-strong);
+    border-radius: 0.25rem;
+    padding: 0.42rem 0.55rem;
+    width: 100%;
+    background: var(--vpro-surface);
+    color: var(--vpro-ink);
   }
-  .guidance { color: var(--vpro-ink-secondary); font-size: 0.85rem; margin: 0; }
-  .actions { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; }
-  .btn-secondary, button {
-    border: 1px solid var(--vpro-navy); border-radius: 0.25rem; padding: 0.42rem 0.75rem; min-height: 2.35rem;
-    background: var(--vpro-surface); color: var(--vpro-navy); font-weight: 600; font-size: 0.82rem; cursor: pointer;
+  .guidance {
+    color: var(--vpro-ink-secondary);
+    font-size: 0.85rem;
+    margin: 0;
   }
-  button:disabled { opacity: 0.5; cursor: not-allowed; }
+  .actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    align-items: center;
+  }
+  .btn-secondary,
+  button {
+    border: 1px solid var(--vpro-navy);
+    border-radius: 0.25rem;
+    padding: 0.42rem 0.75rem;
+    min-height: 2.35rem;
+    background: var(--vpro-surface);
+    color: var(--vpro-navy);
+    font-weight: 600;
+    font-size: 0.82rem;
+    cursor: pointer;
+  }
+  button:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
 </style>

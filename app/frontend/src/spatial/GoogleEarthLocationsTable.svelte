@@ -39,8 +39,9 @@
             <td
               headers={`earth-field-${i}`}
               aria-label={`${review.fields[i].label} for plot record ${row.envRowId}, Site Unit record ${row.membershipRowId || 'not selected'}`}
-              >{formatCell(cell)}</td
             >
+              {formatCell(cell)}
+            </td>
           {/each}
         </tr>
       {:else}
@@ -50,17 +51,19 @@
   </table>
 </div>
 <div class="actions" aria-label="Google Earth preparation pages">
-  <button type="button" disabled={locked || review.offset === 0} onclick={() => onShowPage(previousOffset)}
-    >Previous pairs</button
-  >
-  <span
-    >{review.rows.length ? review.offset + 1 : 0}-{review.rows.length ? review.offset + review.rows.length : 0} of {review.totalRows}</span
-  >
+  <button type="button" disabled={locked || review.offset === 0} onclick={() => onShowPage(previousOffset)}>
+    Previous pairs
+  </button>
+  <span>
+    {review.rows.length ? review.offset + 1 : 0}-{review.rows.length ? review.offset + review.rows.length : 0} of {review.totalRows}
+  </span>
   <button
     type="button"
     disabled={locked || review.offset + review.rows.length >= review.totalRows}
-    onclick={() => onShowPage(nextOffset)}>Next pairs</button
+    onclick={() => onShowPage(nextOffset)}
   >
+    Next pairs
+  </button>
 </div>
 <details>
   <summary>Plot record details for this page</summary>

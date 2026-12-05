@@ -43,24 +43,30 @@
       data-sivi-deletion-resolve
       class="rounded border px-3 py-2 disabled:opacity-50"
       disabled={recoveryDisabled || view.busy}
-      onclick={() => onoperation('resolve')}>Resolve deletion history (read-only)</button
+      onclick={() => onoperation('resolve')}
     >
+      Resolve deletion history (read-only)
+    </button>
   {/if}
   {#if view.busy}
     <button
       type="button"
       data-sivi-deletion-cancel
       class="rounded border px-3 py-2"
-      onclick={() => onoperation('cancel')}>Cancel operation acknowledgement</button
+      onclick={() => onoperation('cancel')}
     >
+      Cancel operation acknowledgement
+    </button>
   {/if}
   <button
     type="button"
     data-sivi-deletion-load
     class="rounded border px-3 py-2 disabled:opacity-50"
     disabled={unavailable || view.original !== null}
-    onclick={() => onoperation('load')}>Load owned source rows (read-only)</button
+    onclick={() => onoperation('load')}
   >
+    Load owned source rows (read-only)
+  </button>
   <div class="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
     {#each targets as target (`${target.form}:${target.rowId}`)}
       <button
@@ -71,10 +77,11 @@
         disabled={unavailable || view.original !== null || target.unavailable !== null}
         title={target.unavailable ?? 'Read the complete fresh original before confirming any deletion.'}
         onclick={() => onreview(target.form, target.rowId)}
-        >{target.unavailable !== null ? 'Deletion unavailable:' : 'Review deletion:'}
-        {target.label}
-        {#if target.unavailable}<span class="block text-sm">{target.unavailable}</span>{/if}</button
       >
+        {target.unavailable !== null ? 'Deletion unavailable:' : 'Review deletion:'}
+        {target.label}
+        {#if target.unavailable}<span class="block text-sm">{target.unavailable}</span>{/if}
+      </button>
     {/each}
   </div>
   {#if view.original}
@@ -102,15 +109,19 @@
         data-sivi-deletion-save
         class="rounded border border-red-700 px-3 py-2 text-red-800 disabled:opacity-50"
         disabled={unavailable || !close.canSave}
-        onclick={() => onoperation('save')}>Delete reviewed vegetation row</button
+        onclick={() => onoperation('save')}
       >
+        Delete reviewed vegetation row
+      </button>
       <button
         type="button"
         data-sivi-deletion-undo
         class="rounded border px-3 py-2 disabled:opacity-50"
         disabled={view.busy || view.blocked || recoveryDisabled}
-        onclick={() => onoperation('undo')}>Undo unsubmitted deletion review</button
+        onclick={() => onoperation('undo')}
       >
+        Undo unsubmitted deletion review
+      </button>
     </div>
   {/if}
   {#if view.receipt}

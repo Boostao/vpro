@@ -84,25 +84,31 @@
       <div>
         <strong class="font-semibold text-vpro-navy">What's New in VPro v{whatsNewStatus.latestVersion}:</strong>
         <span>
-          {whatsNewStatus.unreadCount} unread release update{whatsNewStatus.unreadCount === 1 ? '' : 's'} available.</span
-        >
+          {whatsNewStatus.unreadCount} unread release update{whatsNewStatus.unreadCount === 1 ? '' : 's'} available.
+        </span>
       </div>
       <div class="flex flex-wrap items-center gap-2">
         <button
           type="button"
           class="rounded bg-vpro-navy px-2.5 py-1 text-xs font-semibold text-white hover:bg-vpro-navy-dark"
-          onclick={onopenwhatsnew}>Read Release Notes</button
+          onclick={onopenwhatsnew}
         >
+          Read Release Notes
+        </button>
         <button
           type="button"
           class="rounded border border-vpro-navy bg-white px-2.5 py-1 text-xs font-semibold text-vpro-navy hover:bg-vpro-surface-subtle"
-          onclick={onacknowledgewhatsnew}>Mark as Read</button
+          onclick={onacknowledgewhatsnew}
         >
+          Mark as Read
+        </button>
         <button
           type="button"
           class="rounded border border-vpro-border bg-white px-2 py-1 text-xs text-vpro-ink-secondary hover:bg-vpro-surface-subtle"
-          onclick={ondismisswhatsnew}>Dismiss</button
+          onclick={ondismisswhatsnew}
         >
+          Dismiss
+        </button>
       </div>
     </section>
   {/if}

@@ -43,24 +43,30 @@
       data-sivi-restoration-resolve
       class="rounded border px-3 py-2 disabled:opacity-50"
       disabled={recoveryDisabled || view.busy}
-      onclick={() => onoperation('resolve')}>Resolve restoration history (read-only)</button
+      onclick={() => onoperation('resolve')}
     >
+      Resolve restoration history (read-only)
+    </button>
   {/if}
   {#if view.busy}
     <button
       type="button"
       data-sivi-restoration-cancel
       class="rounded border px-3 py-2"
-      onclick={() => onoperation('cancel')}>Cancel operation acknowledgement</button
+      onclick={() => onoperation('cancel')}
     >
+      Cancel operation acknowledgement
+    </button>
   {/if}
   <button
     type="button"
     data-sivi-restoration-history
     class="rounded border px-3 py-2 disabled:opacity-50"
     disabled={unavailable || view.review !== null}
-    onclick={() => onoperation('history')}>Load owned deletion history (read-only)</button
+    onclick={() => onoperation('history')}
   >
+    Load owned deletion history (read-only)
+  </button>
   {#if view.history}
     <p class="break-words text-sm" data-sivi-restoration-history-status>
       {#if !view.history.historyPresent}
@@ -81,8 +87,10 @@
         class="min-w-0 break-words rounded border px-3 py-2 text-left disabled:opacity-50"
         disabled={unavailable || view.review !== null || target.restored}
         onclick={() => onreview(target.historyId)}
-        >{target.restored ? 'Already restored:' : 'Review restoration:'} {target.label}</button
       >
+        {target.restored ? 'Already restored:' : 'Review restoration:'}
+        {target.label}
+      </button>
     {/each}
   </div>
   {#if view.review}
@@ -135,15 +143,19 @@
         data-sivi-restoration-save
         class="rounded border px-3 py-2 disabled:opacity-50"
         disabled={unavailable || !close.canSave}
-        onclick={() => onoperation('save')}>Restore reviewed deleted row</button
+        onclick={() => onoperation('save')}
       >
+        Restore reviewed deleted row
+      </button>
       <button
         type="button"
         data-sivi-restoration-undo
         class="rounded border px-3 py-2 disabled:opacity-50"
         disabled={view.busy || view.blocked || recoveryDisabled}
-        onclick={() => onoperation('undo')}>Undo unsubmitted restoration review</button
+        onclick={() => onoperation('undo')}
       >
+        Undo unsubmitted restoration review
+      </button>
     </div>
   {/if}
   {#if view.receipt}

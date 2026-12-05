@@ -120,10 +120,10 @@
         <div
           class="flex flex-wrap items-center justify-between gap-2 border-t border-vpro-border pt-3 text-[11px] text-vpro-ink-secondary"
         >
-          <span
-            >Tip: Press <kbd class="rounded border border-vpro-border bg-vpro-canvas px-1.5 py-0.5 font-mono">F1</kbd> inside
-            any FS882, Two-Page, Soil, or SIVI field to inspect its LMH25 rule.</span
-          >
+          <span>
+            Tip: Press <kbd class="rounded border border-vpro-border bg-vpro-canvas px-1.5 py-0.5 font-mono">F1</kbd> inside
+            any FS882, Two-Page, Soil, or SIVI field to inspect its LMH25 rule.
+          </span>
           <button
             type="button"
             class="rounded bg-vpro-navy px-3 py-1.5 text-xs font-semibold text-white hover:bg-vpro-navy-dark"

@@ -223,9 +223,9 @@
   <fieldset class="space-y-3 rounded border border-vpro-border border-t-[3px] border-t-vpro-gold p-4">
     <legend class="px-1 text-sm font-semibold text-vpro-navy">Export Splinter Project</legend>
     <div class="space-y-1">
-      <label class="block text-xs font-semibold text-vpro-ink-secondary" for="splinter-name"
-        >Splinter Project Name</label
-      >
+      <label class="block text-xs font-semibold text-vpro-ink-secondary" for="splinter-name">
+        Splinter Project Name
+      </label>
       <input
         id="splinter-name"
         type="text"

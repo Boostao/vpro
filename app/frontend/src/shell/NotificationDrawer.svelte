@@ -194,9 +194,9 @@
                         <span class="vpro-notif-context tabular-nums" data-notification-context>{item.contextTag}</span>
                       {/if}
                     </span>
-                    <time class="vpro-notif-time tabular-nums" datetime={item.timestampIso}
-                      >{formatTimestamp(item.timestampIso)}</time
-                    >
+                    <time class="vpro-notif-time tabular-nums" datetime={item.timestampIso}>
+                      {formatTimestamp(item.timestampIso)}
+                    </time>
                   </div>
                   <div class="vpro-notif-item-heading">
                     <strong>{item.title}</strong>

@@ -162,9 +162,9 @@
 </script>
 
 {#if projectIds.length}
-  <datalist id="header-projectId-options"
-    >{#each projectIds as pid (pid)}<option value={pid}></option>{/each}</datalist
-  >
+  <datalist id="header-projectId-options">
+    {#each projectIds as pid (pid)}<option value={pid}></option>{/each}
+  </datalist>
 {/if}
 
 <WorkingUnitFields
@@ -264,9 +264,9 @@
                                 control.type === 'CommandButton' ||
                                 control.type === 'ToggleButton' ||
                                 control.type === 'Subform'}
-                              {#if !action}<label class="field-label" for={inputId(control)}
-                                  >{controlLabel(control, Boolean(sourcePage))}</label
-                                >{/if}
+                              {#if !action}<label class="field-label" for={inputId(control)}>
+                                  {controlLabel(control, Boolean(sourcePage))}
+                                </label>{/if}
                               {#if isCoordinateControl(control.controlName)}{@render coordinateInputs(control)}
                               {:else if isWorkingUnitControl(control.controlName)}
                                 {#if control.controlName === 'UserSiteUnit' || control.controlName === 'BECSiteUnit'}
@@ -274,8 +274,9 @@
                                     class="su-context-wrap"
                                     use:attachSuContextMenu
                                     title="Right-click to copy BEC Master Site Unit to Working Unit"
-                                    >{@render workingUnitInputs(control)}</span
                                   >
+                                    {@render workingUnitInputs(control)}
+                                  </span>
                                 {:else}{@render workingUnitInputs(control)}{/if}
                               {:else if becKey(control.column)}{@render becInputs(control)}
                               {:else if qualityKey(control.column)}{@render qualityInputs(control)}
@@ -297,8 +298,10 @@
                                     class="paper-control"
                                     data-source-control={control.controlName}
                                     disabled={metadataDisabled}
-                                    onclick={onMetadata}>{controlLabel(control)}</button
+                                    onclick={onMetadata}
                                   >
+                                    {controlLabel(control)}
+                                  </button>
                                 {:else if control.controlName === 'btnManagePictures' && onOpenPictureManager}
                                   <button
                                     type="button"
@@ -310,8 +313,10 @@
                                       : 'Select or enter a Plot Number first'}
                                     onclick={() => {
                                       if (draft.plotNumber.trim()) onOpenPictureManager(draft.plotNumber.trim());
-                                    }}>{controlLabel(control)}</button
+                                    }}
                                   >
+                                    {controlLabel(control)}
+                                  </button>
                                 {:else}
                                   <button
                                     type="button"
@@ -321,8 +326,9 @@
                                     title={control.controlName === 'Toggle408' || control.controlName === 'Toggle409'
                                       ? 'Legacy Access paper-form display toggle (not used in VPro 2.0 web layout)'
                                       : 'Legacy Access paper-form action; use the corresponding VPro 2.0 workflow'}
-                                    >{controlLabel(control)}</button
                                   >
+                                    {controlLabel(control)}
+                                  </button>
                                 {/if}
                               {:else if control.type === 'Subform'}
                                 {#if pictureEditor && control.controlName === 'frmVPics' && control.properties.SourceObject?.value === 'Form.frmVPicsXL'}
@@ -395,9 +401,9 @@
                                       <legend>Arctic / extended site fields</legend>
                                       <div class="field-grid">
                                         <div class="form-field" data-col-span={6} data-help-id="site.realm_class">
-                                          <label class="field-label" for="header-snowCoverregime"
-                                            >Snow cover regime</label
-                                          >
+                                          <label class="field-label" for="header-snowCoverregime">
+                                            Snow cover regime
+                                          </label>
                                           <input
                                             class="paper-control"
                                             id="header-snowCoverregime"
@@ -419,9 +425,9 @@
                                             </p>{/if}
                                         </div>
                                         <div class="form-field" data-col-span={6} data-help-id="site.realm_class">
-                                          <label class="field-label" for="header-activeLayerDepth"
-                                            >Active layer depth (cm)</label
-                                          >
+                                          <label class="field-label" for="header-activeLayerDepth">
+                                            Active layer depth (cm)
+                                          </label>
                                           <input
                                             class="paper-control numeric-control"
                                             id="header-activeLayerDepth"
@@ -449,20 +455,20 @@
                                 {/snippet}
                               </HeaderGroupGrid>
                             {/key}
-                          {/snippet}</CoordinateFields
-                        >
-                      {/snippet}</BECFields
-                    >
-                  {/snippet}</SubstrateFields
-                >
-              {/snippet}</RegionCodeFields
-            >
-          {/snippet}</SiteCodeFields
-        >
-      {/snippet}</QualityFields
-    >
-  {/snippet}</WorkingUnitFields
->
+                          {/snippet}
+                        </CoordinateFields>
+                      {/snippet}
+                    </BECFields>
+                  {/snippet}
+                </SubstrateFields>
+              {/snippet}
+            </RegionCodeFields>
+          {/snippet}
+        </SiteCodeFields>
+      {/snippet}
+    </QualityFields>
+  {/snippet}
+</WorkingUnitFields>
 
 <style>
   .su-context-wrap {

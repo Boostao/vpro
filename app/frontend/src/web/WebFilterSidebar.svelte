@@ -1,5 +1,13 @@
 <script lang="ts">
-  import { ChevronLeft, ChevronRight, Crosshair, Filter, RotateCcw, Search, SquareDashedMousePointer } from '@lucide/svelte';
+  import {
+    ChevronLeft,
+    ChevronRight,
+    Crosshair,
+    Filter,
+    RotateCcw,
+    Search,
+    SquareDashedMousePointer,
+  } from '@lucide/svelte';
   import {
     computeAvailableSubzones,
     countActiveFilters,
@@ -47,9 +55,7 @@
     const list = options?.projects ?? [];
     const q = projectSearch.trim().toLowerCase();
     if (!q) return list;
-    return list.filter(
-      (p) => p.projectId.toLowerCase().includes(q) || (p.title ?? '').toLowerCase().includes(q)
-    );
+    return list.filter((p) => p.projectId.toLowerCase().includes(q) || (p.title ?? '').toLowerCase().includes(q));
   });
 
   function toggleValue(list: readonly string[], value: string): string[] {
@@ -86,12 +92,7 @@
   }
 </script>
 
-<aside
-  class="web-filter-sidebar"
-  class:collapsed
-  aria-label="Select and Filter Plots"
-  data-web-filter-sidebar
->
+<aside class="web-filter-sidebar" class:collapsed aria-label="Select and Filter Plots" data-web-filter-sidebar>
   <div class="web-filter-header">
     {#if !collapsed}
       <div class="web-filter-title-row">
@@ -144,12 +145,7 @@
       <fieldset class="web-filter-section" data-filter-section="select-plots">
         <legend class="web-section-legend">1. Select Plots</legend>
         <div class="web-mode-radios" role="radiogroup" aria-label="Plot selection method">
-          {#each [
-            { id: 'all', label: 'All' },
-            { id: 'region', label: 'Region' },
-            { id: 'project', label: 'Project' },
-            { id: 'bbox', label: 'Bounding Box' },
-          ] as modeOpt (modeOpt.id)}
+          {#each [{ id: 'all', label: 'All' }, { id: 'region', label: 'Region' }, { id: 'project', label: 'Project' }, { id: 'bbox', label: 'Bounding Box' }] as modeOpt (modeOpt.id)}
             <label class="web-mode-radio" class:active={filter.mode === modeOpt.id}>
               <input
                 type="radio"
@@ -341,7 +337,10 @@
             </div>
           </div>
         {:else}
-          <p class="web-all-hint">Showing all plots in the active dataset. Narrow results using attributes below or choose Region, Project, or Bounding Box.</p>
+          <p class="web-all-hint">
+            Showing all plots in the active dataset. Narrow results using attributes below or choose Region, Project, or
+            Bounding Box.
+          </p>
         {/if}
       </fieldset>
 
@@ -475,11 +474,7 @@
         </div>
 
         <label class="web-pub-only-check">
-          <input
-            type="checkbox"
-            bind:checked={filter.inPublicationsOnly}
-            data-filter-published-only
-          />
+          <input type="checkbox" bind:checked={filter.inPublicationsOnly} data-filter-published-only />
           <span>Plots used in published classification only</span>
         </label>
       </fieldset>
@@ -587,22 +582,10 @@
     </div>
 
     <div class="web-filter-footer">
-      <button
-        type="button"
-        class="web-apply-btn"
-        disabled={applying}
-        onclick={onApply}
-        data-filter-apply-btn
-      >
+      <button type="button" class="web-apply-btn" disabled={applying} onclick={onApply} data-filter-apply-btn>
         {applying ? 'Applying...' : 'Apply'}
       </button>
-      <button
-        type="button"
-        class="web-clear-btn"
-        disabled={applying}
-        onclick={onClear}
-        data-filter-clear-btn
-      >
+      <button type="button" class="web-clear-btn" disabled={applying} onclick={onClear} data-filter-clear-btn>
         <RotateCcw size={13} aria-hidden="true" />
         <span>Clear Selections</span>
       </button>

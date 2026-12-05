@@ -124,9 +124,7 @@ export function formatSnapshotProvenance(
   const redactedPlotCount = activeDs?.redactedPlotCount ?? meta?.redactedPlotCount ?? 0;
   const notice =
     meta?.redactionNotice ||
-    (redacted
-      ? 'Sensitive species plot coordinates are generalized to 10 km for rare-plant protection.'
-      : '');
+    (redacted ? 'Sensitive species plot coordinates are generalized to 10 km for rare-plant protection.' : '');
   const bec = meta?.standards?.becVersion || 'BECdb v13';
   const tax = meta?.standards?.taxonomyVersion || 'BCPlantTaxonomy v19';
   return {

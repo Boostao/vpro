@@ -265,9 +265,9 @@
     class="wb-opacity-item"
     class:wb-opacity-muted={!visibility.ecosections && !visibility.nrDistricts && !visibility.forestRegions}
   >
-    <label for="wb-opacity-admin" title="Opacity for Ecosections, BC Forest Regions, and NR Districts boundaries"
-      >Boundaries</label
-    >
+    <label for="wb-opacity-admin" title="Opacity for Ecosections, BC Forest Regions, and NR Districts boundaries">
+      Boundaries
+    </label>
     <input
       id="wb-opacity-admin"
       class="wb-opacity-slider"

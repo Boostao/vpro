@@ -82,14 +82,7 @@
 
 {#if plotNumber}
   {#if viewModel}
-    <FieldCardPreviewModal
-      open={true}
-      mode="modal"
-      {viewModel}
-      initialSide="both"
-      initialTheme="classic"
-      {onclose}
-    />
+    <FieldCardPreviewModal open={true} mode="modal" {viewModel} initialSide="both" initialTheme="classic" {onclose} />
   {:else}
     <!-- svelte-ignore a11y_click_events_have_key_events -->
     <div
@@ -108,12 +101,7 @@
           <div class="web-plot-drawer-title">
             FS882 Field Card — Plot <span class="font-mono">{plotNumber}</span>
           </div>
-          <button
-            type="button"
-            class="web-plot-drawer-close"
-            aria-label="Close plot card"
-            onclick={onclose}
-          >
+          <button type="button" class="web-plot-drawer-close" aria-label="Close plot card" onclick={onclose}>
             <X size={16} aria-hidden="true" />
           </button>
         </header>

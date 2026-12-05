@@ -181,9 +181,9 @@
           {#if allVerified}
             <strong class="verified-flag" data-lmh25-verified-badge>LMH25 Verified</strong>
           {:else}
-            <strong class="error-flag" data-lmh25-alert-badge
-              >{counts.errors} Errors / {counts.warnings} Warnings</strong
-            >
+            <strong class="error-flag" data-lmh25-alert-badge>
+              {counts.errors} Errors / {counts.warnings} Warnings
+            </strong>
           {/if}
         </span>
 

@@ -94,13 +94,17 @@
       <button
         type="button"
         disabled={busy || review.offset === 0}
-        onclick={() => load(Math.max(0, review!.offset - pageSize))}>Previous vegetation page</button
+        onclick={() => load(Math.max(0, review!.offset - pageSize))}
       >
+        Previous vegetation page
+      </button>
       <button
         type="button"
         disabled={busy || review.offset + review.rows.length >= review.totalRows}
-        onclick={() => load(review!.offset + pageSize)}>Next vegetation page</button
+        onclick={() => load(review!.offset + pageSize)}
       >
+        Next vegetation page
+      </button>
     {/if}
   </div>
   {#if review}
@@ -111,21 +115,20 @@
     </p>
     <div class="max-w-full overflow-x-auto" role="region" aria-label="Saved vegetation projected columns">
       <table class="w-full border-collapse text-sm">
-        <thead
-          ><tr
-            >{#each review.columns as column}<th scope="col" class="border p-2 text-left">{column.caption}</th
-              >{/each}</tr
-          ></thead
-        >
+        <thead>
+          <tr>
+            {#each review.columns as column}<th scope="col" class="border p-2 text-left">{column.caption}</th>{/each}
+          </tr>
+        </thead>
         <tbody>
           {#each review.rows as row, index (`${row.vegRowId}:${row.suRowId}`)}
             <tr
               aria-label={`Joined row ${review.offset + index + 1}; Veg physical row ${row.vegRowId}; SU physical row ${row.suRowId ?? 'none'}`}
               data-vegetation-table-row={index}
             >
-              {#each row.cells as cell}<td class="whitespace-pre-wrap border p-2"
-                  >{twoPageVegetationTableCellLabel(cell)}</td
-                >{/each}
+              {#each row.cells as cell}<td class="whitespace-pre-wrap border p-2">
+                  {twoPageVegetationTableCellLabel(cell)}
+                </td>{/each}
             </tr>
           {/each}
         </tbody>

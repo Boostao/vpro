@@ -145,13 +145,17 @@
       type="button"
       class="rounded border border-vpro-navy bg-vpro-navy px-3 py-1 text-xs font-medium text-white disabled:opacity-50"
       disabled={busy || restoreBusy}
-      onclick={load}>Load source audit history</button
+      onclick={load}
     >
+      Load source audit history
+    </button>
     {#if busy}<button
         type="button"
         class="rounded border border-vpro-border bg-white px-3 py-1 text-xs text-vpro-ink"
-        onclick={cancel}>Cancel audit read</button
+        onclick={cancel}
       >
+        Cancel audit read
+      </button>
       <p role="status">Reading owned history...</p>{/if}
     {#if review && review.records.rows.length > 0}
       <button

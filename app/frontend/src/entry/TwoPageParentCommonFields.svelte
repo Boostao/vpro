@@ -71,25 +71,33 @@
     <button
       type="button"
       disabled={readDisabled || view.busy || view.blocked || dirty}
-      onclick={() => onoperation('load')}>Load common fields</button
+      onclick={() => onoperation('load')}
     >
+      Load common fields
+    </button>
     <button
       type="button"
       disabled={disabled || !canSave || view.busy || view.blocked}
-      onclick={() => onoperation('save')}>Save common fields</button
+      onclick={() => onoperation('save')}
     >
+      Save common fields
+    </button>
     <button type="button" disabled={view.busy} onclick={() => onoperation('undo')}>Undo / reload</button>
     {#if view.historyId}
       <button
         type="button"
         disabled={disabled || !canSave || view.busy || view.blocked || dirty}
-        onclick={() => onoperation('retain')}>Restore (retain audits)</button
+        onclick={() => onoperation('retain')}
       >
+        Restore (retain audits)
+      </button>
       <button
         type="button"
         disabled={disabled || !canSave || view.busy || view.blocked || dirty}
-        onclick={() => onoperation('prune')}>Restore (prune audits)</button
+        onclick={() => onoperation('prune')}
       >
+        Restore (prune audits)
+      </button>
     {/if}
     {#if view.busy && view.operation === 'read'}
       <button type="button" onclick={oncancel}>Cancel common-field read</button>
@@ -189,8 +197,10 @@
             )}
         >
           <option value="" disabled={originalCell.storage !== 'null'}>Retain historical NULL</option><option
-            value="true">Yes</option
-          ><option value="false">No</option>
+            value="true"
+          >
+            Yes
+          </option><option value="false">No</option>
           {#if selected === 'historical'}<option value="historical" disabled>Historical {raw}</option>{/if}
         </select>
       {:else}
@@ -211,28 +221,30 @@
           </datalist>
           {#if choicesError}<p role="alert" class="text-sm text-red-700">{choicesError}</p>{/if}
           {#if choicesBusy}<p role="status">Loading PlotType choices...</p>{/if}
-          <button type="button" disabled={readDisabled || choicesBusy} onclick={onchoices}
-            >Reload PlotType choices</button
-          >
+          <button type="button" disabled={readDisabled || choicesBusy} onclick={onchoices}>
+            Reload PlotType choices
+          </button>
         {/if}
       {/if}
       <div class="flex flex-wrap gap-2 text-xs">
         <button
           type="button"
           disabled={unavailable || (field.policy.kind === 'boolean' && originalCell.storage !== 'null')}
-          onclick={() => onstage(field.column, { kind: 'clear' })}>Clear to NULL</button
+          onclick={() => onstage(field.column, { kind: 'clear' })}
         >
+          Clear to NULL
+        </button>
         {#if field.policy.kind === 'categorical'}
-          <button type="button" disabled={unavailable} onclick={() => onstage(field.column, { kind: 'empty' })}
-            >Set empty TEXT</button
-          >
+          <button type="button" disabled={unavailable} onclick={() => onstage(field.column, { kind: 'empty' })}>
+            Set empty TEXT
+          </button>
         {/if}
-        <button type="button" disabled={unavailable} onclick={() => onstage(field.column, { kind: 'original' })}
-          >Retain original</button
-        >
-        <span data-storage={value.storage}
-          >{value.storage === 'text' && value.text === '' ? 'empty text' : value.storage}</span
-        >
+        <button type="button" disabled={unavailable} onclick={() => onstage(field.column, { kind: 'original' })}>
+          Retain original
+        </button>
+        <span data-storage={value.storage}>
+          {value.storage === 'text' && value.text === '' ? 'empty text' : value.storage}
+        </span>
       </div>
       {#if field.policy.kind === 'boolean'}<p class="text-xs">
           Source Yes/No converts NULL to No; choose No explicitly. Unchanged historical NULL is retained.

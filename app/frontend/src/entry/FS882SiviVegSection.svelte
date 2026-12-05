@@ -199,8 +199,10 @@
       type="button"
       class="rounded border px-3 py-1"
       data-sivi-identity-cancel-read
-      onclick={sivi.cancelIdentityRead}>Cancel ID source read</button
+      onclick={sivi.cancelIdentityRead}
     >
+      Cancel ID source read
+    </button>
   {/if}
   {#await import('./SIVIIdentityPanel.svelte')}
     <p role="status" class="p-2 text-xs">Loading SIVI ID panel...</p>
@@ -225,8 +227,10 @@
       type="button"
       class="rounded border px-3 py-1"
       data-sivi-species-cancel-read
-      onclick={sivi.cancelSpeciesRead}>Cancel Species source/reference read</button
+      onclick={sivi.cancelSpeciesRead}
     >
+      Cancel Species source/reference read
+    </button>
   {/if}
   {#await import('./SIVISpeciesPanel.svelte')}
     <p role="status" class="p-2 text-xs">Loading SIVI Species panel...</p>
@@ -253,8 +257,10 @@
       type="button"
       class="mb-3 rounded border px-3 py-1"
       data-sivi-collected-cancel-read
-      onclick={sivi.cancelCollectedRead}>Cancel Collected source read</button
+      onclick={sivi.cancelCollectedRead}
     >
+      Cancel Collected source read
+    </button>
   {/if}
   {#await import('./SIVICollectedPanel.svelte')}
     <p role="status" class="p-2 text-xs">Loading SIVI Collected panel...</p>
@@ -279,8 +285,10 @@
       type="button"
       class="mb-3 rounded border px-3 py-1"
       data-sivi-combined-cancel-read
-      onclick={sivi.cancelCombinedRead}>Cancel combined source read</button
+      onclick={sivi.cancelCombinedRead}
     >
+      Cancel combined source read
+    </button>
   {/if}
   {#await import('./SIVICombinedPanel.svelte')}
     <p role="status" class="p-2 text-xs">Loading SIVI combined panel...</p>
@@ -323,8 +331,10 @@
       type="button"
       class="mb-3 rounded border px-3 py-1"
       data-sivi-cover-cancel-read
-      onclick={sivi.cancelCoverRead}>Cancel source cover read</button
+      onclick={sivi.cancelCoverRead}
     >
+      Cancel source cover read
+    </button>
   {/if}
   {#await import('./SIVICoverPanel.svelte')}
     <p role="status" class="p-2 text-xs">Loading SIVI cover panel...</p>

@@ -374,8 +374,10 @@
                             onclick={() =>
                               void mutateActiveRows((o) =>
                                 port.deleteLumpRow(o, selectedTable, row.sppCode).then(() => {})
-                              )}>Delete</button
+                              )}
                           >
+                            Delete
+                          </button>
                         {:else}
                           <span>Read-only external</span>
                         {/if}

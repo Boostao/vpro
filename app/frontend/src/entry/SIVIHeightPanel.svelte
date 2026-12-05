@@ -75,37 +75,47 @@
       class="rounded border px-3 py-1 disabled:opacity-50"
       data-sivi-save
       disabled={disabled || !dirty || !canSave}
-      onclick={onsave}>Save SIVI heights</button
+      onclick={onsave}
     >
+      Save SIVI heights
+    </button>
     <button
       type="button"
       class="rounded border px-3 py-1 disabled:opacity-50"
       data-sivi-undo
       disabled={view.busy || (!dirty && !view.blocked)}
-      onclick={onundo}>Undo / reload heights</button
+      onclick={onundo}
     >
+      Undo / reload heights
+    </button>
     <button
       type="button"
       class="rounded border px-3 py-1 disabled:opacity-50"
       data-sivi-reload
       disabled={disabled || dirty || view.blocked}
-      onclick={onreload}>Reload source rows</button
+      onclick={onreload}
     >
+      Reload source rows
+    </button>
     {#if view.historyId}
       <button
         type="button"
         class="rounded border px-3 py-1 disabled:opacity-50"
         data-sivi-restore="retain"
         disabled={disabled || dirty || view.blocked}
-        onclick={() => onrestore(AuditRestoreAction.AuditRestoreRetain)}>Restore heights, retain audit</button
+        onclick={() => onrestore(AuditRestoreAction.AuditRestoreRetain)}
       >
+        Restore heights, retain audit
+      </button>
       <button
         type="button"
         class="rounded border px-3 py-1 disabled:opacity-50"
         data-sivi-restore="prune"
         disabled={disabled || dirty || view.blocked}
-        onclick={() => onrestore(AuditRestoreAction.AuditRestorePrune)}>Restore heights, prune selected audit</button
+        onclick={() => onrestore(AuditRestoreAction.AuditRestorePrune)}
       >
+        Restore heights, prune selected audit
+      </button>
     {/if}
   </div>
   {#if view.review}
@@ -139,9 +149,9 @@
                 {@const raw = draft?.raw ?? metadataCellText(original)}
                 {@const id = `sivi-${row.rowId}-${column}`}
                 <div class="min-w-0">
-                  <label for={id} class="mb-1 block text-sm font-medium"
-                    >{heightLabels[column]}{column === 'HeightB' ? ' (literal text)' : ''}</label
-                  >
+                  <label for={id} class="mb-1 block text-sm font-medium">
+                    {heightLabels[column]}{column === 'HeightB' ? ' (literal text)' : ''}
+                  </label>
                   {#if column === 'HeightB'}
                     <textarea
                       {id}

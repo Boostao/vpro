@@ -155,8 +155,10 @@
                   childUnsaved ||
                   !childCtrl.speciesReferenceReady ||
                   childCtrl.speciesReferenceBusy}
-                onclick={() => childCtrl.startVegetationCreation(child.form)}>New vegetation record - {child.form}</button
+                onclick={() => childCtrl.startVegetationCreation(child.form)}
               >
+                New vegetation record - {child.form}
+              </button>
             {/if}
             <SourceChild
               name={child.form}

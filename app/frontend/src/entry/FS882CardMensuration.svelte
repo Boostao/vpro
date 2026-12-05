@@ -55,9 +55,7 @@
   let loadGeneration = 0;
 
   const isReadOnly = $derived(IS_WEB_READONLY || locked || Boolean(data?.readOnly));
-  const hasUnsavedChanges = $derived(
-    !isReadOnly && (headerDirty || Object.values(dirtyTreeKeys).some(Boolean))
-  );
+  const hasUnsavedChanges = $derived(!isReadOnly && (headerDirty || Object.values(dirtyTreeKeys).some(Boolean)));
   const isBusy = $derived(loading || saving);
   const sortedHeaders = $derived(sortTreePlots(data?.treePlots ?? []));
   const activeSubPlot = $derived(headerEdit?.subPlot ?? sortedHeaders[0]?.subPlot ?? 'A');
@@ -200,11 +198,15 @@
       if (saved) {
         selectedHeaderKey = treePlotKey(saved);
       }
-      notifications.success('Mensuration header saved', `Saved SubPlot ${snapshot.subPlot} (#${snapshot.measurementId}).`, {
-        category: 'entry',
-        source: 'FS882 Mensuration',
-        contextTag: plotNumber ? `Plot ${plotNumber}` : undefined,
-      });
+      notifications.success(
+        'Mensuration header saved',
+        `Saved SubPlot ${snapshot.subPlot} (#${snapshot.measurementId}).`,
+        {
+          category: 'entry',
+          source: 'FS882 Mensuration',
+          contextTag: plotNumber ? `Plot ${plotNumber}` : undefined,
+        }
+      );
       await loadMensuration(contextId, plotNumber);
     } catch (cause) {
       errorMsg = `Could not save mensuration header: ${formatError(cause)}`;
@@ -226,11 +228,15 @@
     errorMsg = null;
     try {
       await PlotEntryService.DeleteTreePlot(contextId, plotNumber, headerEdit.subPlot, headerEdit.measurementId);
-      notifications.success('Mensuration header deleted', `Removed SubPlot ${headerEdit.subPlot} (#${headerEdit.measurementId}).`, {
-        category: 'entry',
-        source: 'FS882 Mensuration',
-        contextTag: plotNumber ? `Plot ${plotNumber}` : undefined,
-      });
+      notifications.success(
+        'Mensuration header deleted',
+        `Removed SubPlot ${headerEdit.subPlot} (#${headerEdit.measurementId}).`,
+        {
+          category: 'entry',
+          source: 'FS882 Mensuration',
+          contextTag: plotNumber ? `Plot ${plotNumber}` : undefined,
+        }
+      );
       selectedHeaderKey = '';
       await loadMensuration(contextId, plotNumber);
     } catch (cause) {
@@ -362,7 +368,25 @@
 
   function setTreeNumeric(
     draftIdx: number,
-    key: 'treeNum' | 'countAge' | 'totalAge' | 'treeHealth' | 'conks' | 'blindConks' | 'scars' | 'forkOrCrook' | 'frostCrack' | 'mistletoe' | 'rottenBranch' | 'deadOrBrokenTop' | 'appearance' | 'crownCondition' | 'barkRetention' | 'woodCondition' | 'lichenLoading' | 'mossLoading',
+    key:
+      | 'treeNum'
+      | 'countAge'
+      | 'totalAge'
+      | 'treeHealth'
+      | 'conks'
+      | 'blindConks'
+      | 'scars'
+      | 'forkOrCrook'
+      | 'frostCrack'
+      | 'mistletoe'
+      | 'rottenBranch'
+      | 'deadOrBrokenTop'
+      | 'appearance'
+      | 'crownCondition'
+      | 'barkRetention'
+      | 'woodCondition'
+      | 'lichenLoading'
+      | 'mossLoading',
     raw: string,
     label: string,
     byteField = false
@@ -408,14 +432,19 @@
   </header>
 
   {#if errorMsg}
-    <div role="alert" class="mb-2 px-2.5 py-1.5 rounded bg-red-50 border border-red-200 text-red-800 text-xs flex items-center justify-between gap-2">
+    <div
+      role="alert"
+      class="mb-2 px-2.5 py-1.5 rounded bg-red-50 border border-red-200 text-red-800 text-xs flex items-center justify-between gap-2"
+    >
       <span>{errorMsg}</span>
       <button type="button" class="classic-mini-btn" onclick={() => (errorMsg = null)}>Dismiss</button>
     </div>
   {/if}
 
   {#if !plotNumber.trim()}
-    <div class="p-4 text-center text-xs text-vpro-ink-secondary border border-dashed border-vpro-border rounded bg-white/60">
+    <div
+      class="p-4 text-center text-xs text-vpro-ink-secondary border border-dashed border-vpro-border rounded bg-white/60"
+    >
       Save the new plot on Card 1 before recording Card 4 mensuration measurements.
     </div>
   {:else if loading && !data}
@@ -423,10 +452,7 @@
       Loading mensuration records for plot {plotNumber}...
     </p>
   {:else if !data?.hasTables}
-    <div
-      class="p-4 text-center border border-vpro-border rounded bg-white/75 space-y-2"
-      data-mensuration-empty-tables
-    >
+    <div class="p-4 text-center border border-vpro-border rounded bg-white/75 space-y-2" data-mensuration-empty-tables>
       {#if isReadOnly}
         <p class="text-xs font-medium text-vpro-ink-secondary" data-mensuration-no-tables>
           No mensuration tables in this project.
@@ -581,13 +607,7 @@
 
         <!-- 5 Plot-Type Checkboxes -->
         <div class="classic-check-row" data-mens-plot-types>
-          {#each [
-            ['cruisePlot', 'Cruise Plot'],
-            ['cwdPlot', 'CWD Plot'],
-            ['wildlifePlot', 'Wildlife Plot'],
-            ['informalPlot', 'Informal Plot'],
-            ['siteIndexPlot', 'Site Index Plot'],
-          ] as const as [key, label] (key)}
+          {#each [['cruisePlot', 'Cruise Plot'], ['cwdPlot', 'CWD Plot'], ['wildlifePlot', 'Wildlife Plot'], ['informalPlot', 'Informal Plot'], ['siteIndexPlot', 'Site Index Plot']] as const as [key, label] (key)}
             <label class="classic-check-label">
               <input
                 type="checkbox"
@@ -699,8 +719,7 @@
               oninput={(e) => {
                 headerEdit = { ...headerEdit!, comment: e.currentTarget.value || null };
                 headerDirty = true;
-              }}
-            ></textarea>
+              }}></textarea>
           </div>
         </div>
       {/if}
@@ -892,7 +911,10 @@
                     }}
                   >
                     <span class="truncate max-w-[82px]">{formatPathologySummary(row)}</span>
-                    {#if isExpanded}<ChevronDown size={11} aria-hidden="true" />{:else}<ChevronRight size={11} aria-hidden="true" />{/if}
+                    {#if isExpanded}<ChevronDown size={11} aria-hidden="true" />{:else}<ChevronRight
+                        size={11}
+                        aria-hidden="true"
+                      />{/if}
                   </button>
                 </td>
                 <td style="width: 50px;">
@@ -953,22 +975,7 @@
                       Tree #{row.treeNum ?? '—'} — Pathology, Damage &amp; Wildlife Attributes
                     </div>
                     <div class="classic-grid border border-vpro-border">
-                      {#each [
-                        ['conks', 'Conks'],
-                        ['blindConks', 'Blind Conks'],
-                        ['scars', 'Scars'],
-                        ['forkOrCrook', 'Fork / Crook'],
-                        ['frostCrack', 'Frost Crack'],
-                        ['mistletoe', 'Mistletoe'],
-                        ['rottenBranch', 'Rotten Br.'],
-                        ['deadOrBrokenTop', 'Dead/Brk Top'],
-                        ['appearance', 'Appearance'],
-                        ['crownCondition', 'Crown Cond.'],
-                        ['barkRetention', 'Bark Ret.'],
-                        ['woodCondition', 'Wood Cond.'],
-                        ['lichenLoading', 'Lichen Load'],
-                        ['mossLoading', 'Moss Load'],
-                      ] as const as [bKey, bLabel] (bKey)}
+                      {#each [['conks', 'Conks'], ['blindConks', 'Blind Conks'], ['scars', 'Scars'], ['forkOrCrook', 'Fork / Crook'], ['frostCrack', 'Frost Crack'], ['mistletoe', 'Mistletoe'], ['rottenBranch', 'Rotten Br.'], ['deadOrBrokenTop', 'Dead/Brk Top'], ['appearance', 'Appearance'], ['crownCondition', 'Crown Cond.'], ['barkRetention', 'Bark Ret.'], ['woodCondition', 'Wood Cond.'], ['lichenLoading', 'Lichen Load'], ['mossLoading', 'Moss Load']] as const as [bKey, bLabel] (bKey)}
                         <div class="classic-cell" style="grid-column: span 2;">
                           <label class="classic-label" for={`mens-${rKey}-${bKey}`}>{bLabel}</label>
                           <input

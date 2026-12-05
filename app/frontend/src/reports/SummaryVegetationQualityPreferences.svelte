@@ -219,8 +219,8 @@
   {/each}
   <fieldset>
     <legend>Data Quality Filter</legend>
-    <label class="flag" for="summary-quality-enforce"
-      ><input
+    <label class="flag" for="summary-quality-enforce">
+      <input
         id="summary-quality-enforce"
         type="checkbox"
         checked={view.draft ? view.draft.enforce : false}
@@ -232,8 +232,8 @@
           preferences.editEnforce(raw);
         }}
         data-source-control="optEnforceQC"
-      />Enforce QC (DataQuality &amp; BEC_Use filtering)</label
-    >
+      />Enforce QC (DataQuality &amp; BEC_Use filtering)
+    </label>
     <div class="fields">
       {#each summaryVegetationQualityMinimumFields as field}
         <label for={'summary-quality-' + field.key}>
@@ -284,9 +284,9 @@
     {/each}
   </fieldset>
   <div class="actions">
-    <button data-summary-quality-load disabled={busy || operationHeld || view.busy || view.blocked} onclick={load}
-      >Load saved quality options</button
-    >
+    <button data-summary-quality-load disabled={busy || operationHeld || view.busy || view.blocked} onclick={load}>
+      Load saved quality options
+    </button>
     <button
       data-summary-quality-save
       disabled={busy ||
@@ -297,20 +297,28 @@
         !!view.draftError ||
         !!view.readError ||
         !view.saved}
-      onclick={save}>Save quality options</button
+      onclick={save}
     >
+      Save quality options
+    </button>
     <button
       data-summary-quality-undo
       disabled={busy || mutationHeld || view.busy || view.blocked || !view.saved}
       onclick={() => {
         cancel();
         preferences.undo();
-      }}>Undo quality draft</button
+      }}
     >
+      Undo quality draft
+    </button>
     {#if view.blocked && !view.busy}
-      <button data-summary-quality-acknowledge disabled={busy || mutationHeld} onclick={() => preferences.acknowledge()}
-        >Acknowledge quality outcome</button
+      <button
+        data-summary-quality-acknowledge
+        disabled={busy || mutationHeld}
+        onclick={() => preferences.acknowledge()}
       >
+        Acknowledge quality outcome
+      </button>
     {/if}
     {#if busy}<button data-summary-quality-cancel onclick={cancel}>Cancel quality read</button>{/if}
   </div>

@@ -168,12 +168,12 @@
     >
       <option value="" disabled>Load actual saved Unit Groups</option>
       <option value="1" disabled={view.saved?.unitGroups !== 1}>Site unit table (saved value only)</option>
-      <option value="2" disabled={view.scope?.sourceKind !== 'project-selected-fields' && view.saved?.unitGroups !== 2}
-        >Selected fields</option
-      >
-      <option value="3" disabled={view.scope?.sourceKind !== 'project-all-plots' && view.saved?.unitGroups !== 3}
-        >None (All plots)</option
-      >
+      <option value="2" disabled={view.scope?.sourceKind !== 'project-selected-fields' && view.saved?.unitGroups !== 2}>
+        Selected fields
+      </option>
+      <option value="3" disabled={view.scope?.sourceKind !== 'project-all-plots' && view.saved?.unitGroups !== 3}>
+        None (All plots)
+      </option>
     </select>
   </label>
   {#if view.saved}<p data-project-unit-actual>

@@ -79,7 +79,9 @@
 
   const isVProAccountMode = $derived(isVProAccountCloudMode(configStatus));
 
-  const vproServerLabel = $derived(formatCloudServerLabel(configStatus?.serverUrl ?? effectiveAuthSession?.authServerUrl));
+  const vproServerLabel = $derived(
+    formatCloudServerLabel(configStatus?.serverUrl ?? effectiveAuthSession?.authServerUrl)
+  );
 
   const effectiveVProRole = $derived(
     (connectionReport?.connected ? connectionReport.activeRoleMode : undefined) ||
@@ -349,8 +351,8 @@
       <p class="m-0">
         <strong class="text-vpro-navy">VPro Account Cloud Sync</strong>
         (<span class="font-mono text-[11px]">{vproServerLabel}</span> &middot;
-        <strong class="text-vpro-navy">{headerRoleLabel}</strong>):
-        Cloud BECMaster Sync uses your signed-in VPro Account automatically — no
+        <strong class="text-vpro-navy">{headerRoleLabel}</strong>): Cloud BECMaster Sync uses your signed-in VPro
+        Account automatically — no
         <code class="font-mono text-[11px]">becmaster.env</code> file or separate database password is needed.
         {#if !connectionReport?.connected}
           Click <strong class="text-vpro-navy">Test Connection / Refresh Cloud Status</strong> to check live server status.
@@ -365,8 +367,8 @@
     >
       <p class="m-0">
         <strong class="text-vpro-navy">Signed in with your VPro Account:</strong>
-        Your VPro Account manages app sign-in, local editing, and Users &amp; Roles. Cloud BECMaster Sync currently
-        requires separate PostgreSQL database credentials — enter your server and database login under
+        Your VPro Account manages app sign-in, local editing, and Users &amp; Roles. Cloud BECMaster Sync currently requires
+        separate PostgreSQL database credentials — enter your server and database login under
         <strong class="text-vpro-navy">Session Credential Override</strong> below, or save them in
         <code class="font-mono text-[11px]">becmaster.env</code>.
       </p>
@@ -385,7 +387,7 @@
           here if you need to connect to a separate database server for this desktop session.
         {:else if configStatus?.sessionOverride && effectiveAuthSession?.signedIn}
           Direct PostgreSQL session override is active. Click <strong>Clear Session Override</strong> to return to
-          automatic VPro Account Cloud Sync.
+          {'automatic VPro Account Cloud Sync.'}
         {:else}
           Credentials entered here apply strictly to the current desktop session and are never written to local
           configuration files or echoed after submission.

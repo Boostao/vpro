@@ -204,8 +204,10 @@
               {#each row.cells as cell, index}
                 <td
                   class="border p-2 whitespace-pre-wrap min-w-24"
-                  aria-label={`${item.table.columns[index].name}, record ${row.rowId}`}>{profileCellLabel(cell)}</td
+                  aria-label={`${item.table.columns[index].name}, record ${row.rowId}`}
                 >
+                  {profileCellLabel(cell)}
+                </td>
               {/each}
             </tr>
           {/each}

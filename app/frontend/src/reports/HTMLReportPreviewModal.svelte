@@ -32,9 +32,7 @@
   function handleSaveHtml() {
     if (!report) return;
     const saved = triggerBrowserHTMLDownload(report);
-    saveStatus = saved
-      ? 'Saved standalone HTML report.'
-      : 'Browser download is unavailable in this environment.';
+    saveStatus = saved ? 'Saved standalone HTML report.' : 'Browser download is unavailable in this environment.';
   }
 </script>
 
@@ -62,15 +60,9 @@
           </div>
         </div>
         <div class="html-modal-actions">
-          <button type="button" class="btn-gold" data-html-report-print onclick={handlePrint}>
-            Print
-          </button>
-          <button type="button" class="btn-outline" data-html-report-save onclick={handleSaveHtml}>
-            Save HTML
-          </button>
-          <button type="button" class="btn-outline" data-html-report-close onclick={onClose}>
-            Close
-          </button>
+          <button type="button" class="btn-gold" data-html-report-print onclick={handlePrint}> Print </button>
+          <button type="button" class="btn-outline" data-html-report-save onclick={handleSaveHtml}> Save HTML </button>
+          <button type="button" class="btn-outline" data-html-report-close onclick={onClose}> Close </button>
         </div>
       </header>
 

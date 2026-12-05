@@ -84,9 +84,9 @@
       <div class="flex flex-wrap items-center justify-between gap-2">
         <div class="flex items-center gap-2 font-bold text-vpro-navy">
           <ShieldCheck size={16} class="text-vpro-navy" aria-hidden="true" />
-          <span
-            >VPro Alpha Preview{appVersion ? ` (v${appVersion})` : ''} — B.C. Ministry of Forests BEC Evaluation</span
-          >
+          <span>
+            VPro Alpha Preview{appVersion ? ` (v${appVersion})` : ''} — B.C. Ministry of Forests BEC Evaluation
+          </span>
         </div>
         <a
           href="https://github.com/Boostao/vpro/issues"
@@ -99,9 +99,9 @@
       </div>
       <p class="mt-1.5 leading-relaxed text-vpro-ink">
         Keep backup copies of archival databases before running bulk Access conversions or multi-project merges. Preview
-        packages are unsigned — verify installer checksums against <code class="font-mono text-vpro-navy"
-          >SHA256SUMS.txt</code
-        >.
+        packages are unsigned — verify installer checksums against <code class="font-mono text-vpro-navy">
+          SHA256SUMS.txt
+        </code>.
       </p>
     </section>
   {:else if buildMode === 'dev'}
@@ -192,7 +192,9 @@
                   {entry.channel}
                 </span>
                 {#if isEntryUnread(index)}
-                  <span class="rounded bg-vpro-gold px-2 py-0.5 font-mono text-[10px] font-bold uppercase text-vpro-navy">
+                  <span
+                    class="rounded bg-vpro-gold px-2 py-0.5 font-mono text-[10px] font-bold uppercase text-vpro-navy"
+                  >
                     New
                   </span>
                 {/if}

@@ -30,11 +30,7 @@
     </span>
   </span>
   {#if snapshotProvenance.redacted}
-    <span
-      class="ctx-status-pill ctx-status-dirty"
-      data-redaction-provenance-badge
-      title={snapshotProvenance.notice}
-    >
+    <span class="ctx-status-pill ctx-status-dirty" data-redaction-provenance-badge title={snapshotProvenance.notice}>
       10 km Rare-Plant Protection
     </span>
   {/if}
@@ -47,7 +43,7 @@
     <div class="font-mono text-[10px] font-bold uppercase tracking-wide text-vpro-navy">Read-Only Snapshot</div>
     <div class="mt-0.5 font-semibold text-vpro-ink break-words">{snapshotProvenance.snapshotId}</div>
     <div class="mt-0.5 text-vpro-ink-secondary tabular-nums">
-      {#if snapshotProvenance.publishedDate}{snapshotProvenance.publishedDate}{/if}{#if snapshotProvenance.publishedDate && snapshotProvenance.plotCount > 0}{' · '}{/if}{#if snapshotProvenance.plotCount > 0}{snapshotProvenance.plotCount.toLocaleString()} plots{/if}
+      {#if snapshotProvenance.publishedDate}{snapshotProvenance.publishedDate}{/if}{#if snapshotProvenance.publishedDate && snapshotProvenance.plotCount > 0}{' · '}{/if}{#if snapshotProvenance.plotCount > 0}{`${snapshotProvenance.plotCount.toLocaleString()} plots`}{/if}
     </div>
     {#if snapshotProvenance.redacted}
       <p

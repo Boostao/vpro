@@ -92,27 +92,27 @@
     >
       <div class="flex flex-col">
         <span class="text-vpro-ink-muted font-medium">Tree Layer (A)</span>
-        <span class="font-bold text-vpro-ink text-sm" data-stratum-total="A"
-          >{effectiveTreeCover === null ? 'unavailable' : `${effectiveTreeCover.toFixed(1)}%`}</span
-        >
+        <span class="font-bold text-vpro-ink text-sm" data-stratum-total="A">
+          {effectiveTreeCover === null ? 'unavailable' : `${effectiveTreeCover.toFixed(1)}%`}
+        </span>
       </div>
       <div class="flex flex-col">
         <span class="text-vpro-ink-muted font-medium">Shrub Layer (B)</span>
-        <span class="font-bold text-vpro-ink text-sm" data-stratum-total="B"
-          >{effectiveShrubCover === null ? 'unavailable' : `${effectiveShrubCover.toFixed(1)}%`}</span
-        >
+        <span class="font-bold text-vpro-ink text-sm" data-stratum-total="B">
+          {effectiveShrubCover === null ? 'unavailable' : `${effectiveShrubCover.toFixed(1)}%`}
+        </span>
       </div>
       <div class="flex flex-col">
         <span class="text-vpro-ink-muted font-medium">Herb Layer (C)</span>
-        <span class="font-bold text-vpro-ink text-sm" data-stratum-total="C"
-          >{effectiveHerbCover === null ? 'unavailable' : `${effectiveHerbCover.toFixed(1)}%`}</span
-        >
+        <span class="font-bold text-vpro-ink text-sm" data-stratum-total="C">
+          {effectiveHerbCover === null ? 'unavailable' : `${effectiveHerbCover.toFixed(1)}%`}
+        </span>
       </div>
       <div class="flex flex-col">
         <span class="text-vpro-ink-muted font-medium">Moss/Lichen (D)</span>
-        <span class="font-bold text-vpro-ink text-sm" data-stratum-total="D"
-          >{effectiveMossCover === null ? 'unavailable' : `${effectiveMossCover.toFixed(1)}%`}</span
-        >
+        <span class="font-bold text-vpro-ink text-sm" data-stratum-total="D">
+          {effectiveMossCover === null ? 'unavailable' : `${effectiveMossCover.toFixed(1)}%`}
+        </span>
       </div>
     </div>
 
@@ -153,79 +153,81 @@
             {@const dispTotalB = rowShrubCover(row)}
             <tr class="hover:bg-vpro-canvas">
               <td class="p-2 font-mono font-bold text-vpro-navy">{row.species}</td>
-              <td class="p-2"
-                ><input
+              <td class="p-2">
+                <input
                   type="text"
                   aria-label={`Layer for ${row.species}`}
                   value={row.layer ?? ''}
                   disabled
                   class="w-10 border border-vpro-border rounded px-1 py-0.5 text-xs text-center"
-                /></td
-              >
-              <td class="p-2"
-                ><input
+                />
+              </td>
+              <td class="p-2">
+                <input
                   type="number"
                   step="0.1"
                   aria-label={`Cover 1 for ${row.species}`}
                   value={row.cover1 ?? ''}
                   disabled
                   class="w-14 border border-vpro-border rounded px-1 py-0.5 text-xs text-right"
-                /></td
-              >
-              <td class="p-2"
-                ><input
+                />
+              </td>
+              <td class="p-2">
+                <input
                   type="number"
                   step="0.1"
                   aria-label={`Cover 2 for ${row.species}`}
                   value={row.cover2 ?? ''}
                   disabled
                   class="w-14 border border-vpro-border rounded px-1 py-0.5 text-xs text-right"
-                /></td
-              >
-              <td class="p-2 font-bold text-vpro-ink text-right">{dispTotalA !== null ? dispTotalA.toFixed(1) : '—'}</td
-              >
-              <td class="p-2"
-                ><input
+                />
+              </td>
+              <td class="p-2 font-bold text-vpro-ink text-right">
+                {dispTotalA !== null ? dispTotalA.toFixed(1) : '—'}
+              </td>
+              <td class="p-2">
+                <input
                   type="number"
                   step="0.1"
                   aria-label={`Cover 4 for ${row.species}`}
                   value={row.cover4 ?? ''}
                   disabled
                   class="w-14 border border-vpro-border rounded px-1 py-0.5 text-xs text-right"
-                /></td
-              >
-              <td class="p-2"
-                ><input
+                />
+              </td>
+              <td class="p-2">
+                <input
                   type="number"
                   step="0.1"
                   aria-label={`Cover 5 for ${row.species}`}
                   value={row.cover5 ?? ''}
                   disabled
                   class="w-14 border border-vpro-border rounded px-1 py-0.5 text-xs text-right"
-                /></td
-              >
-              <td class="p-2 font-bold text-vpro-ink text-right">{dispTotalB !== null ? dispTotalB.toFixed(1) : '—'}</td
-              >
-              <td class="p-2"
-                ><input
+                />
+              </td>
+              <td class="p-2 font-bold text-vpro-ink text-right">
+                {dispTotalB !== null ? dispTotalB.toFixed(1) : '—'}
+              </td>
+              <td class="p-2">
+                <input
                   type="number"
                   step="0.1"
                   aria-label={`Cover 6 for ${row.species}`}
                   value={row.cover6 ?? ''}
                   disabled
                   class="w-14 border border-vpro-border rounded px-1 py-0.5 text-xs text-right"
-                /></td
-              >
-              <td class="p-2"
-                ><input
+                />
+              </td>
+              <td class="p-2">
+                <input
                   type="number"
                   step="0.1"
                   aria-label={`Cover 7 for ${row.species}`}
                   value={row.cover7 ?? ''}
                   disabled
                   class="w-14 border border-vpro-border rounded px-1 py-0.5 text-xs text-right"
-                /></td
-              >
+                />
+              </td>
               <td class="p-2">
                 <button
                   type="button"

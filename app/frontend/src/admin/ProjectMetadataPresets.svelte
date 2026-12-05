@@ -157,9 +157,9 @@
 
     <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
       <div class="space-y-1">
-        <label class="block text-xs font-semibold text-vpro-ink-secondary" for="auto-meta-pid"
-          >Target ProjectID (max 20 characters)</label
-        >
+        <label class="block text-xs font-semibold text-vpro-ink-secondary" for="auto-meta-pid">
+          Target ProjectID (max 20 characters)
+        </label>
         <input
           id="auto-meta-pid"
           type="text"
@@ -169,9 +169,9 @@
         />
       </div>
       <div class="space-y-1">
-        <label class="block text-xs font-semibold text-vpro-ink-secondary" for="auto-meta-preset"
-          >Standards Preset Template</label
-        >
+        <label class="block text-xs font-semibold text-vpro-ink-secondary" for="auto-meta-preset">
+          Standards Preset Template
+        </label>
         <select
           id="auto-meta-preset"
           class="w-full rounded border border-vpro-border p-2 text-sm"
@@ -217,9 +217,9 @@
     <div class="grid grid-cols-1 gap-4 lg:grid-cols-2">
       {#if derivedPreview}
         <fieldset class="space-y-2 rounded border border-vpro-border border-t-[3px] border-t-vpro-gold p-3">
-          <legend class="px-1 text-xs font-semibold text-vpro-navy"
-            >Non-Destructive Plot Aggregation Preview ({derivedPreview.totalPlotsInScope} plots)</legend
-          >
+          <legend class="px-1 text-xs font-semibold text-vpro-navy">
+            Non-Destructive Plot Aggregation Preview ({derivedPreview.totalPlotsInScope} plots)
+          </legend>
           <dl class="grid grid-cols-2 gap-x-3 gap-y-1 text-xs">
             <dt class="text-vpro-ink-secondary">Survey Years (StartDate..EndDate)</dt>
             <dd class="font-mono font-semibold">

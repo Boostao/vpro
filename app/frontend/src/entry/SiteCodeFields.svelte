@@ -158,8 +158,8 @@
       {#each warnings as warning}<li>{warning}</li>{/each}
     </ul>
     {#if changed && !lookupBusy && !invalid}
-      <label
-        ><input
+      <label>
+        <input
           id="site-code-acknowledgement"
           type="checkbox"
           checked={acknowledged}
@@ -189,18 +189,18 @@
           <button
             type="button"
             disabled={disabled || lookupBusy || capabilities[key] !== true}
-            onclick={() => setCode(key, suggestion.code)}>Use {suggestion.code} for {siteCodeLabels[key]}</button
+            onclick={() => setCode(key, suggestion.code)}
           >
+            Use {suggestion.code} for {siteCodeLabels[key]}
+          </button>
         {/each}
       </details>
     {/if}
     {#if definitions.length}
       <details>
-        <summary
-          >{siteCodeLabels[key]}: {definitions.length} reference definition{definitions.length === 1
-            ? ''
-            : 's'}</summary
-        >
+        <summary>
+          {siteCodeLabels[key]}: {definitions.length} reference definition{definitions.length === 1 ? '' : 's'}
+        </summary>
         <ul>
           {#each definitions as definition (definition.rowId)}
             <li>
@@ -213,16 +213,16 @@
     {/if}
   {/each}
   <details class="site-code-reference">
-    <summary
-      >All frozen reference rows ({disturbance.choices.length + exposure.choices.length}); NULL and empty Items are not
-      choices</summary
-    >
+    <summary>
+      All frozen reference rows ({disturbance.choices.length + exposure.choices.length}); NULL and empty Items are not
+      choices
+    </summary>
     {#each [...disturbance.choices, ...exposure.choices] as definition (`${definition.listName}:${definition.rowId}`)}
       <details data-reference-row={definition.rowId} data-reference-list={definition.listName}>
-        <summary
-          >{definition.listName}: {definition.code === null ? 'NULL' : definition.code === '' ? '""' : definition.code}
-          {definition.selectable ? '' : ` - ${definition.diagnostic}`}</summary
-        >
+        <summary>
+          {definition.listName}: {definition.code === null ? 'NULL' : definition.code === '' ? '""' : definition.code}
+          {definition.selectable ? '' : ` - ${definition.diagnostic}`}
+        </summary>
         {@render metadata(definition)}
       </details>
     {/each}
@@ -232,11 +232,11 @@
   {@const name = list === 'Exposure' ? 'Exposure' : 'SiteDisturbance'}
   <datalist id={`${listId}-${list}`}>
     {#each siteCodeGroups(views[name].choices, name) as group (group.code)}
-      <option value={group.code}
-        >{group.records.length === 1
+      <option value={group.code}>
+        {group.records.length === 1
           ? (group.records[0].description ?? group.code)
-          : `${group.records.length} source definitions`}</option
-      >
+          : `${group.records.length} source definitions`}
+      </option>
     {/each}
   </datalist>
 {/each}

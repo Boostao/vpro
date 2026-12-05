@@ -85,11 +85,11 @@
 {:else}
   <section class="fc-block">
     <div class="fc-block-header">
-      <span
-        >13. TREE &amp; SHRUB STRATA (LAYERS A &amp; B{viewModel.back.showExtendedShrubColumns
+      <span>
+        13. TREE &amp; SHRUB STRATA (LAYERS A &amp; B{viewModel.back.showExtendedShrubColumns
           ? ' + EXTENDED B3–B5'
-          : ''})</span
-      >
+          : ''})
+      </span>
       <span class="fc-mono">{viewModel.back.treeShrubRows.length} spp.</span>
     </div>
     <table class="fc-ruled-table">

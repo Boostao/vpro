@@ -489,7 +489,10 @@
         const rec = evt as { sourceId?: string; error?: { message?: string } };
         const sourceId = String(rec?.sourceId ?? '');
         const errMsg = String(rec?.error?.message ?? '');
-        if (!forceLiveBgcFallback && (sourceId === 'bc_bgc_live' || /tileserver\.thebeczone\.ca|BC_BGC_v13_26/i.test(errMsg))) {
+        if (
+          !forceLiveBgcFallback &&
+          (sourceId === 'bc_bgc_live' || /tileserver\.thebeczone\.ca|BC_BGC_v13_26/i.test(errMsg))
+        ) {
           forceLiveBgcFallback = true;
           updateStyle();
           return;
@@ -527,12 +530,7 @@
     <div class="web-map-toolbar-group">
       <label class="web-map-control">
         <span class="web-map-control-label">Basemap</span>
-        <select
-          class="web-map-select"
-          bind:value={basemap}
-          onchange={() => updateStyle()}
-          data-web-basemap-select
-        >
+        <select class="web-map-select" bind:value={basemap} onchange={() => updateStyle()} data-web-basemap-select>
           {#each WEB_MAP_BASEMAPS as opt (opt.id)}
             <option value={opt.id}>{opt.label}</option>
           {/each}

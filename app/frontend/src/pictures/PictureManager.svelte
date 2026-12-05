@@ -271,7 +271,10 @@
           >
             Use Workspace Defaults
           </button>
-          <button type="submit" disabled={optionsBusy || busy || metadataBlocked || creationBlocked || lifecycleBlocked}>
+          <button
+            type="submit"
+            disabled={optionsBusy || busy || metadataBlocked || creationBlocked || lifecycleBlocked}
+          >
             {optionsBusy ? 'Saving…' : 'Save Picture Paths'}
           </button>
         </div>

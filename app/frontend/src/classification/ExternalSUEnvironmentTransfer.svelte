@@ -158,15 +158,15 @@
     <div class="table-scroll">
       <table>
         <thead><tr><th>Plot / field</th><th>Current value</th><th>Reviewed value / source</th></tr></thead>
-        <tbody
-          >{#each review.review.changes ?? [] as change (`${change.adminRowId}/${change.field}`)}
-            <tr
-              ><th scope="row">{change.plotNumber} / {change.field}</th><td>{cell(change.before)}</td><td
-                >{cell(change.after)} / {change.origin}</td
-              ></tr
-            >
-          {/each}</tbody
-        >
+        <tbody>
+          {#each review.review.changes ?? [] as change (`${change.adminRowId}/${change.field}`)}
+            <tr>
+              <th scope="row">{change.plotNumber} / {change.field}</th><td>{cell(change.before)}</td><td>
+                {cell(change.after)} / {change.origin}
+              </td>
+            </tr>
+          {/each}
+        </tbody>
       </table>
     </div>
   {/if}
@@ -190,21 +190,23 @@
     <button
       type="button"
       disabled={reading || activity.busy || activity.blocked || !review?.review.changes?.length}
-      onclick={transfer}>Confirm selected SU into environment</button
+      onclick={transfer}
     >
+      Confirm selected SU into environment
+    </button>
     <button type="button" disabled={!reading && !activity.busy} onclick={cancel}>Cancel request wait</button>
-    <button type="button" disabled={activity.busy || !activity.blocked} onclick={recover}
-      >Recover transfer outcome readonly</button
-    >
-    <button type="button" disabled={activity.busy || !activity.blocked || !activity.outcome} onclick={acknowledge}
-      >Acknowledge retained transfer outcome</button
-    >
-    <button type="button" disabled={reading || activity.busy || activity.blocked} onclick={undo}
-      >Dismiss transfer review</button
-    >
-    <button type="button" disabled={reading || activity.busy || activity.blocked} onclick={reload}
-      >Reload transfer review</button
-    >
+    <button type="button" disabled={activity.busy || !activity.blocked} onclick={recover}>
+      Recover transfer outcome readonly
+    </button>
+    <button type="button" disabled={activity.busy || !activity.blocked || !activity.outcome} onclick={acknowledge}>
+      Acknowledge retained transfer outcome
+    </button>
+    <button type="button" disabled={reading || activity.busy || activity.blocked} onclick={undo}>
+      Dismiss transfer review
+    </button>
+    <button type="button" disabled={reading || activity.busy || activity.blocked} onclick={reload}>
+      Reload transfer review
+    </button>
     <button
       type="button"
       disabled={reading ||
@@ -212,8 +214,10 @@
         activity.blocked ||
         Boolean(error) ||
         Boolean(review?.review.changes?.length)}
-      onclick={close}>Return to plot</button
+      onclick={close}
     >
+      Return to plot
+    </button>
   </div>
   <p>
     Copies only reviewed selected-SU values and uniquely resolved names into the project Admin table. Personal

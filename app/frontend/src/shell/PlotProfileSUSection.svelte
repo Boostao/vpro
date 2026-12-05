@@ -64,8 +64,8 @@
       : 'remain NULL because no SU is selected'}.
   </p>
   <div class="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-3">
-    <label for="profile-su-name" class="flex flex-col gap-1"
-      >New SU name
+    <label for="profile-su-name" class="flex flex-col gap-1">
+      New SU name
       <input
         id="profile-su-name"
         class="px-2 py-1 border rounded min-w-0"
@@ -73,8 +73,8 @@
         disabled={inputDisabled || suCommitted}
       />
     </label>
-    <label for="profile-su-path" class="flex flex-col gap-1"
-      >New VPro SU file (absolute .db path)
+    <label for="profile-su-path" class="flex flex-col gap-1">
+      New VPro SU file (absolute .db path)
       <input
         id="profile-su-path"
         class="px-2 py-1 border rounded min-w-0"
@@ -139,8 +139,8 @@
         {suProjectReview.su.plots.length} stored plots and {suProjectReview.metadata.rows.length} original table descriptions
         reviewed. No descriptions are synthesized or removed.
       </p>
-      <label for="profile-su-project-name" class="mt-3 flex flex-col gap-1"
-        >New project-file SU name
+      <label for="profile-su-project-name" class="mt-3 flex flex-col gap-1">
+        New project-file SU name
         <input
           id="profile-su-project-name"
           class="px-2 py-1 border rounded min-w-0"

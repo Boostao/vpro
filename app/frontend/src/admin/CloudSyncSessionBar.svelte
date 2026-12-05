@@ -69,7 +69,9 @@
       {stickyRoleLabel}
     </span>
     {#if vproAccountMode}
-      <span class="rounded border border-vpro-border bg-vpro-surface-subtle px-2 py-0.5 text-[11px] font-medium text-vpro-navy">
+      <span
+        class="rounded border border-vpro-border bg-vpro-surface-subtle px-2 py-0.5 text-[11px] font-medium text-vpro-navy"
+      >
         VPro Account
       </span>
     {/if}

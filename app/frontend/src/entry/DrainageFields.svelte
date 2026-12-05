@@ -82,9 +82,9 @@
   {#if view.busy}<p role="status">Refreshing soil drainage choices...</p>{/if}
   {#if view.error}
     <p role="alert">{view.error}</p>
-    <button type="button" disabled={disabled || view.busy} onclick={() => void lookup.refresh(true)}
-      >Retry soil drainage choices</button
-    >
+    <button type="button" disabled={disabled || view.busy} onclick={() => void lookup.refresh(true)}>
+      Retry soil drainage choices
+    </button>
   {/if}
   {#if validation}<p role="alert">{validation}</p>{/if}
 </div>

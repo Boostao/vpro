@@ -49,7 +49,11 @@
 
 <div class="panel" data-quarto-unit-report-panel>
   <div class="card">
-    <h3>{standaloneQuartoMode ? 'Quarto Unit & BGC Ecosystem Report' : 'Automated Quarto Single-Unit & BGC Guide Publisher'}</h3>
+    <h3>
+      {standaloneQuartoMode
+        ? 'Quarto Unit & BGC Ecosystem Report'
+        : 'Automated Quarto Single-Unit & BGC Guide Publisher'}
+    </h3>
 
     <div class="readiness-strip" data-quarto-readiness-strip>
       {#if runtimeStatus}
@@ -123,7 +127,9 @@
     <div class="form-row">
       <label class="checkbox-label">
         <input type="checkbox" bind:checked={quartoUseSu} disabled={!hasActiveSu} />
-        {hasActiveSu ? `Scope to Active SU (${activeSu})` : 'Scope to Active SU (None attached — using all project plots)'}
+        {hasActiveSu
+          ? `Scope to Active SU (${activeSu})`
+          : 'Scope to Active SU (None attached — using all project plots)'}
       </label>
       <label class="checkbox-label">
         <input type="checkbox" bind:checked={quartoApplyLump} />

@@ -96,8 +96,10 @@
         type="button"
         class="rounded border px-2 py-1"
         disabled={disabled || speciesEventError(draft.species) !== null}
-        onclick={() => choose('keep')}>Keep entered code (source uppercase)</button
+        onclick={() => choose('keep')}
       >
+        Keep entered code (source uppercase)
+      </button>
       {#each choices.aliases.filter((option) => option.code !== null) as option}
         <button
           type="button"
@@ -131,9 +133,9 @@
         {@const cell = draft.cells[column]}
         {@const id = `sivi-creation-${draft.form}-${column}`}
         <div class="min-w-0">
-          <label for={id} class="mb-1 block text-sm font-medium"
-            >{siviCoverLabels[column]}{column.startsWith('Total') ? ' total' : ' cover'}</label
-          >
+          <label for={id} class="mb-1 block text-sm font-medium">
+            {siviCoverLabels[column]}{column.startsWith('Total') ? ' total' : ' cover'}
+          </label>
           <input
             {id}
             class="w-full min-w-0 rounded border px-3 py-2"

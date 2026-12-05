@@ -166,35 +166,37 @@
     <div class="table-scroll">
       <table>
         <thead><tr><th>Plot / field</th><th>Current value</th><th>Reviewed value / source</th></tr></thead>
-        <tbody
-          >{#each review.changes ?? [] as change (`${change.adminRowId}/${change.suRowId}/${'field' in change ? change.field : ''}`)}
-            <tr
-              ><th scope="row"
-                >{change.plotNumber}{#if 'field' in change}
-                  / {change.field}{/if}</th
-              ><td>{cell(change.before)}</td><td
-                >{cell(change.after)}{#if 'origin' in change}
-                  / {change.origin}{/if}</td
-              ></tr
-            >
-          {/each}</tbody
-        >
+        <tbody>
+          {#each review.changes ?? [] as change (`${change.adminRowId}/${change.suRowId}/${'field' in change ? change.field : ''}`)}
+            <tr>
+              <th scope="row">
+                {change.plotNumber}{#if 'field' in change}
+                  / {change.field}{/if}
+              </th><td>{cell(change.before)}</td><td>
+                {cell(change.after)}{#if 'origin' in change}
+                  / {change.origin}{/if}
+              </td>
+            </tr>
+          {/each}
+        </tbody>
       </table>
     </div>
   {/if}
   <div class="toolbar">
-    <button type="button" disabled={busy || committedFailure || !review?.changes?.length} onclick={transfer}
-      >{direction === 'reverse' ? 'Confirm SU into environment' : 'Confirm environmental units into SU'}</button
-    >
+    <button type="button" disabled={busy || committedFailure || !review?.changes?.length} onclick={transfer}>
+      {direction === 'reverse' ? 'Confirm SU into environment' : 'Confirm environmental units into SU'}
+    </button>
     <button type="button" disabled={busy || committedFailure} onclick={undo}>Dismiss SU transfer review</button>
-    <button type="button" disabled={busy || Boolean(review?.changes?.length)} onclick={reload}
-      >Reload SU transfer review</button
-    >
+    <button type="button" disabled={busy || Boolean(review?.changes?.length)} onclick={reload}>
+      Reload SU transfer review
+    </button>
     <button
       type="button"
       disabled={busy || error !== null || committedFailure || Boolean(review?.changes?.length)}
-      onclick={close}>Return to plot</button
+      onclick={close}
     >
+      Return to plot
+    </button>
   </div>
   <p class="guidance">
     {#if direction === 'reverse'}Copies selected SU values to Admin.UserSiteUnit and uniquely resolved short/long names.

@@ -105,27 +105,35 @@
             type="button"
             class="rounded bg-vpro-navy hover:bg-vpro-navy-dark px-3 py-1 text-xs font-medium text-white disabled:opacity-50"
             disabled={s.childBlocked || !s.close.canSave || s.close.busy || s.close.blocked}
-            onclick={() => h.onoperation('save')}>Save</button
+            onclick={() => h.onoperation('save')}
           >
+            Save
+          </button>
           <button
             type="button"
             class="rounded border border-vpro-border bg-white px-2.5 py-1 text-xs font-medium text-vpro-ink hover:bg-vpro-surface-subtle disabled:opacity-50"
             disabled={s.close.busy}
-            onclick={() => h.onoperation('undo')}>Undo</button
+            onclick={() => h.onoperation('undo')}
           >
+            Undo
+          </button>
         {/if}
         <button
           type="button"
           class="rounded border border-vpro-border bg-white px-2.5 py-1 text-xs font-medium text-vpro-ink hover:bg-vpro-surface-subtle disabled:opacity-50"
           disabled={s.childBlocked || s.close.unsaved || s.close.busy || s.close.blocked}
-          onclick={() => h.onoperation('load')}>Reload Plot</button
+          onclick={() => h.onoperation('load')}
         >
+          Reload Plot
+        </button>
         <button
           type="button"
           class="rounded border border-vpro-border bg-white px-2.5 py-1 text-xs font-medium text-vpro-ink hover:bg-vpro-surface-subtle disabled:opacity-50"
           disabled={s.close.busy || !s.view.original || s.view.blocked}
-          onclick={() => h.onoperation('references')}>Refresh Lists</button
+          onclick={() => h.onoperation('references')}
         >
+          Refresh Lists
+        </button>
         {@render shrubToggle()}
         <button
           type="button"
@@ -139,22 +147,28 @@
           <button
             type="button"
             class="rounded border border-vpro-border bg-white px-2.5 py-1 text-xs font-medium text-vpro-ink hover:bg-vpro-surface-subtle"
-            onclick={h.oncancel}>Cancel Read</button
+            onclick={h.oncancel}
           >
+            Cancel Read
+          </button>
         {/if}
         {#if !IS_WEB_READONLY && s.view.historyId}
           <button
             type="button"
             class="rounded border border-vpro-border bg-white px-2.5 py-1 text-xs font-medium text-vpro-ink hover:bg-vpro-surface-subtle disabled:opacity-50"
             disabled={s.childBlocked || s.close.unsaved || s.close.busy || s.close.blocked}
-            onclick={() => h.onoperation('retain')}>Restore (retain audits)</button
+            onclick={() => h.onoperation('retain')}
           >
+            Restore (retain audits)
+          </button>
           <button
             type="button"
             class="rounded border border-vpro-border bg-white px-2.5 py-1 text-xs font-medium text-vpro-ink hover:bg-vpro-surface-subtle disabled:opacity-50"
             disabled={s.childBlocked || s.close.unsaved || s.close.busy || s.close.blocked}
-            onclick={() => h.onoperation('prune')}>Restore (prune audits)</button
+            onclick={() => h.onoperation('prune')}
           >
+            Restore (prune audits)
+          </button>
         {/if}
       </div>
       <div class="flex flex-wrap items-center gap-1.5">
@@ -165,8 +179,10 @@
             data-two-page-project-metadata-edit-open
             data-source-control={s.projection.metadataAction.controlId}
             disabled={!s.canOpenMetadataEditor}
-            onclick={h.onopenmetadataeditor}>{s.projection.metadataAction.caption}</button
+            onclick={h.onopenmetadataeditor}
           >
+            {s.projection.metadataAction.caption}
+          </button>
         {/if}
         {#if s.availabilities.profiling}
           <button
@@ -179,8 +195,10 @@
               !readers.profileSource.path ||
               scopeBad ||
               readerBlocked}
-            onclick={readers.openProfiling}>{s.projection.profilingAction.caption}</button
+            onclick={readers.openProfiling}
           >
+            {s.projection.profilingAction.caption}
+          </button>
         {/if}
         {#if h.onopenprofilesu}
           <button
@@ -201,8 +219,10 @@
             class="rounded border border-vpro-border bg-white px-2.5 py-1 text-xs font-medium text-vpro-ink hover:bg-vpro-surface-subtle disabled:opacity-50"
             data-two-page-project-metadata-open
             disabled={scopeBad || readerBlocked}
-            onclick={readers.openProjectMetadata}>View Project Metadata</button
+            onclick={readers.openProjectMetadata}
           >
+            View Project Metadata
+          </button>
         {/if}
         {#if s.availabilities.environmentTable}
           <button
@@ -211,8 +231,10 @@
             data-two-page-environment-table-open
             data-source-control={s.projection.environmentTableAction.controlId}
             disabled={scopeBad || readerBlocked}
-            onclick={readers.openEnvironmentTable}>{s.projection.environmentTableAction.caption}</button
+            onclick={readers.openEnvironmentTable}
           >
+            {s.projection.environmentTableAction.caption}
+          </button>
         {/if}
         {#if s.availabilities.vegetationTable}
           <button
@@ -221,8 +243,10 @@
             data-two-page-vegetation-table-open
             data-source-control={s.projection.vegetationTableAction.controlId}
             disabled={scopeBad || readerBlocked}
-            onclick={readers.openVegetationTable}>{s.projection.vegetationTableAction.caption}</button
+            onclick={readers.openVegetationTable}
           >
+            {s.projection.vegetationTableAction.caption}
+          </button>
         {/if}
         {#if s.availabilities.googleEarth}
           <button
@@ -231,8 +255,10 @@
             data-two-page-google-earth-open
             data-source-control={s.projection.googleEarthAction.controlId}
             disabled={!readers.googleEarthPath || readerBlocked}
-            onclick={readers.openGoogleEarth}>{s.projection.googleEarthAction.caption} (KML)</button
+            onclick={readers.openGoogleEarth}
           >
+            {s.projection.googleEarthAction.caption} (KML)
+          </button>
         {/if}
         {#if !IS_WEB_READONLY && s.availabilities.audit}
           <button
@@ -241,8 +267,10 @@
             data-two-page-audit-open
             data-source-control={s.projection.auditAction.controlId}
             disabled={readerBlocked}
-            onclick={readers.openAudit}>{s.projection.auditAction.caption}</button
+            onclick={readers.openAudit}
           >
+            {s.projection.auditAction.caption}
+          </button>
         {/if}
         {#if !IS_WEB_READONLY && readers.sourceScope}
           <button
@@ -251,8 +279,10 @@
             data-source-control={s.projection.reverseAction.controlId}
             data-two-page-su-environment-open
             disabled={readerBlocked}
-            onclick={readers.openExternalTransfer}>{s.projection.reverseAction.caption} (External SU)</button
+            onclick={readers.openExternalTransfer}
           >
+            {s.projection.reverseAction.caption} (External SU)
+          </button>
         {/if}
       </div>
     </div>

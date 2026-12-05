@@ -169,8 +169,7 @@
     const curBasemap = typeof basemap !== 'undefined' ? basemap : 'offline-neutral';
     const curWmsLayer = typeof wmsLayer !== 'undefined' ? wmsLayer : 'bc-parks';
     const curOpacity = typeof layerOpacity !== 'undefined' ? $state.snapshot(layerOpacity) : undefined;
-    const curGoogleCfg =
-      typeof googleHybridConfig !== 'undefined' ? $state.snapshot(googleHybridConfig) : undefined;
+    const curGoogleCfg = typeof googleHybridConfig !== 'undefined' ? $state.snapshot(googleHybridConfig) : undefined;
     const curBgcRev = typeof bgcTileRevision !== 'undefined' ? bgcTileRevision : '';
     if (!visibility.bcOpenMapsWMS) wmsOfflineWarning = '';
     else if (isOffline) {
@@ -283,8 +282,7 @@
       const curBasemap = typeof basemap !== 'undefined' ? basemap : 'offline-neutral';
       const curWmsLayer = typeof wmsLayer !== 'undefined' ? wmsLayer : 'bc-parks';
       const curOpacity = typeof layerOpacity !== 'undefined' ? $state.snapshot(layerOpacity) : undefined;
-      const curGoogleCfg =
-        typeof googleHybridConfig !== 'undefined' ? $state.snapshot(googleHybridConfig) : undefined;
+      const curGoogleCfg = typeof googleHybridConfig !== 'undefined' ? $state.snapshot(googleHybridConfig) : undefined;
       const curBgcRev = typeof bgcTileRevision !== 'undefined' ? bgcTileRevision : '';
       const webPmtilesBase =
         typeof IS_WEB_READONLY !== 'undefined' && IS_WEB_READONLY && typeof resolveWebPMTilesBaseUrl === 'function'

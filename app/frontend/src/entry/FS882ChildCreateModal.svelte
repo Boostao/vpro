@@ -101,24 +101,28 @@
           class="collected-draft-toolbar mb-3 p-2 border border-amber-300 bg-amber-50 text-xs"
           aria-label="Collected draft controls"
         >
-          <span
-            >Collected drafts are unsubmitted. Switching tabs or cover/height views never saves them; other editing
-            waits.</span
-          >
+          <span>
+            Collected drafts are unsubmitted. Switching tabs or cover/height views never saves them; other editing
+            waits.
+          </span>
           {#each c?.collectedNotices ?? [] as message}<p class="mt-2 font-medium" role="status">{message}</p>{/each}
           <div class="flex flex-wrap gap-2 mt-2">
             <button
               type="button"
               class="px-2 py-1 border border-vpro-navy rounded bg-vpro-navy hover:bg-vpro-navy-dark text-white disabled:opacity-50"
               disabled={c?.collectedEditingDisabled ?? false}
-              onclick={() => void c?.saveCollectedDrafts()}>Save Collected drafts</button
+              onclick={() => void c?.saveCollectedDrafts()}
             >
+              Save Collected drafts
+            </button>
             <button
               type="button"
               class="px-2 py-1 border border-vpro-border rounded bg-white disabled:opacity-50"
               disabled={busy || headerWorkflowBusy}
-              onclick={() => void c?.cancelCollectedDrafts()}>Cancel Collected drafts</button
+              onclick={() => void c?.cancelCollectedDrafts()}
             >
+              Cancel Collected drafts
+            </button>
           </div>
         </div>
       {/if}
@@ -128,21 +132,26 @@
           class="attribute-draft-toolbar mb-3 p-2 border border-amber-300 bg-amber-50 text-xs"
           aria-label="Vegetation attribute draft controls"
         >
-          <span>Vegetation attribute drafts are unsubmitted. Switching tabs never saves them; other editing waits.</span
-          >
+          <span>
+            Vegetation attribute drafts are unsubmitted. Switching tabs never saves them; other editing waits.
+          </span>
           <div class="flex flex-wrap gap-2 mt-2">
             <button
               type="button"
               class="px-2 py-1 border border-vpro-navy rounded bg-vpro-navy hover:bg-vpro-navy-dark text-white disabled:opacity-50"
               disabled={(c?.attributeEditingDisabled ?? false) || (c?.attributeInvalid.length ?? 0) > 0}
-              onclick={() => void c?.saveAttributeDrafts()}>Save vegetation attributes</button
+              onclick={() => void c?.saveAttributeDrafts()}
             >
+              Save vegetation attributes
+            </button>
             <button
               type="button"
               class="px-2 py-1 border border-vpro-border rounded bg-white disabled:opacity-50"
               disabled={busy || headerWorkflowBusy}
-              onclick={() => void c?.cancelAttributeDrafts()}>Cancel vegetation attributes</button
+              onclick={() => void c?.cancelAttributeDrafts()}
             >
+              Cancel vegetation attributes
+            </button>
           </div>
           {#each c?.attributeInvalid ?? [] as message}<p role="alert">{message}</p>{/each}
         </div>
@@ -159,14 +168,18 @@
               type="button"
               class="px-2 py-1 border border-vpro-navy rounded bg-vpro-navy hover:bg-vpro-navy-dark text-white disabled:opacity-50"
               disabled={(c?.soilEditingDisabled ?? false) || (c?.soilInvalid.length ?? 0) > 0}
-              onclick={() => void c?.saveSoilDrafts()}>Save soil drafts</button
+              onclick={() => void c?.saveSoilDrafts()}
             >
+              Save soil drafts
+            </button>
             <button
               type="button"
               class="px-2 py-1 border border-vpro-border rounded bg-white disabled:opacity-50"
               disabled={busy || headerWorkflowBusy}
-              onclick={() => void c?.cancelSoilDrafts()}>Cancel soil drafts</button
+              onclick={() => void c?.cancelSoilDrafts()}
             >
+              Cancel soil drafts
+            </button>
           </div>
           {#each c?.soilInvalid ?? [] as message}<p role="alert">{message}</p>{/each}
         </div>
@@ -177,22 +190,26 @@
           class="other-draft-toolbar mb-3 p-2 border border-amber-300 bg-amber-50 text-xs"
           aria-label="Other draft controls"
         >
-          <span
-            >Other drafts are unsubmitted. Switching tabs never saves them; header and other child editing wait.</span
-          >
+          <span>
+            Other drafts are unsubmitted. Switching tabs never saves them; header and other child editing wait.
+          </span>
           <div class="flex flex-wrap gap-2 mt-2">
             <button
               type="button"
               class="px-2 py-1 border border-vpro-navy rounded bg-vpro-navy hover:bg-vpro-navy-dark text-white disabled:opacity-50"
               disabled={(c?.otherEditingDisabled ?? false) || (c?.otherInvalid.length ?? 0) > 0}
-              onclick={() => void c?.saveOtherDrafts()}>Save Other drafts</button
+              onclick={() => void c?.saveOtherDrafts()}
             >
+              Save Other drafts
+            </button>
             <button
               type="button"
               class="px-2 py-1 border border-vpro-border rounded bg-white disabled:opacity-50"
               disabled={busy || headerWorkflowBusy}
-              onclick={() => void c?.cancelOtherDrafts()}>Cancel Other drafts</button
+              onclick={() => void c?.cancelOtherDrafts()}
             >
+              Cancel Other drafts
+            </button>
           </div>
           {#each c?.otherInvalid ?? [] as message}<p role="alert">{message}</p>{/each}
         </div>
@@ -203,23 +220,27 @@
           class="height-draft-toolbar mb-3 p-2 border border-amber-300 bg-amber-50 text-xs"
           aria-label="Height draft controls"
         >
-          <span
-            >Height/cover drafts are unsubmitted. Switching views never saves them; header and other child editing wait.</span
-          >
+          <span>
+            Height/cover drafts are unsubmitted. Switching views never saves them; header and other child editing wait.
+          </span>
           {#each c?.heightNotices ?? [] as message}<p class="mt-2 font-medium" role="status">{message}</p>{/each}
           <div class="flex flex-wrap gap-2 mt-2">
             <button
               type="button"
               class="px-2 py-1 border border-vpro-navy rounded bg-vpro-navy hover:bg-vpro-navy-dark text-white disabled:opacity-50"
               disabled={(c?.heightEditingDisabled ?? false) || (c?.heightInvalid.length ?? 0) > 0}
-              onclick={() => void c?.saveHeightDrafts()}>Save height/cover drafts</button
+              onclick={() => void c?.saveHeightDrafts()}
             >
+              Save height/cover drafts
+            </button>
             <button
               type="button"
               class="px-2 py-1 border border-vpro-border rounded bg-white disabled:opacity-50"
               disabled={busy || headerWorkflowBusy}
-              onclick={() => void c?.cancelHeightDrafts()}>Cancel height/cover drafts</button
+              onclick={() => void c?.cancelHeightDrafts()}
             >
+              Cancel height/cover drafts
+            </button>
           </div>
           {#each c?.heightInvalid ?? [] as message}<p role="alert">{message}</p>{/each}
           {#if Object.values(c?.heightDrafts ?? {}).some((row) => row.cover6?.value === null && row.cover6?.expected !== null)}
@@ -253,8 +274,10 @@
           onclick={() => {
             if (c) c.showSpeciesModal = false;
           }}
-          class="text-vpro-ink-muted hover:text-vpro-ink p-1"><X size={16} /></button
+          class="text-vpro-ink-muted hover:text-vpro-ink p-1"
         >
+          <X size={16} />
+        </button>
       </div>
       <div class="p-3 border-b border-vpro-border flex flex-wrap gap-2">
         <input
@@ -268,8 +291,10 @@
         <button
           type="button"
           onclick={() => void c.searchSpecies()}
-          class="px-3 py-1.5 bg-vpro-navy text-white rounded text-xs font-medium hover:bg-vpro-navy-dark">Search</button
+          class="px-3 py-1.5 bg-vpro-navy text-white rounded text-xs font-medium hover:bg-vpro-navy-dark"
         >
+          Search
+        </button>
       </div>
       <div class="p-2 overflow-y-auto flex-1 divide-y divide-vpro-canvas">
         {#if c.searchingSpecies}
@@ -283,16 +308,16 @@
             >
               <div>
                 <div class="flex items-center gap-2">
-                  <span class="font-mono font-bold text-xs text-vpro-navy bg-vpro-info-bg px-1.5 py-0.5 rounded"
-                    >{sp.code}</span
-                  >
+                  <span class="font-mono font-bold text-xs text-vpro-navy bg-vpro-info-bg px-1.5 py-0.5 rounded">
+                    {sp.code}
+                  </span>
                   <span class="font-medium text-xs text-vpro-ink italic">{sp.scientificName}</span>
                 </div>
                 {#if sp.englishName}<div class="text-[11px] text-vpro-ink-muted mt-0.5">{sp.englishName}</div>{/if}
               </div>
-              <span class="px-2 py-1 bg-vpro-navy hover:bg-vpro-navy-dark text-white text-[11px] rounded font-medium"
-                >Select</span
-              >
+              <span class="px-2 py-1 bg-vpro-navy hover:bg-vpro-navy-dark text-white text-[11px] rounded font-medium">
+                Select
+              </span>
             </button>
           {/each}
         {:else if c.speciesSearchQuery.trim()}

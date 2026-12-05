@@ -188,7 +188,12 @@
       <label class="field-block">
         <span>Create New Lump Table</span>
         <div class="inline-row">
-          <input type="text" bind:value={newTableName} placeholder="e.g. Regional2026" disabled={busy || operationHeld} />
+          <input
+            type="text"
+            bind:value={newTableName}
+            placeholder="e.g. Regional2026"
+            disabled={busy || operationHeld}
+          />
           <button
             type="button"
             class="bcgov-btn-primary"

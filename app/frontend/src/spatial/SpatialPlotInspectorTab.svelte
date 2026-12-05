@@ -79,9 +79,9 @@
         <p class="wb-muted" role="status">Looking up local BGC &amp; boundary overlay...</p>
       {:else if selectedSuggestion}
         <div class="wb-suggestion-box">
-          <strong
-            >Map Overlay Suggestion ({selectedSuggestion.bgcSource || 'overview'} z{selectedSuggestion.bgcZoom}):</strong
-          >
+          <strong>
+            Map Overlay Suggestion ({selectedSuggestion.bgcSource || 'overview'} z{selectedSuggestion.bgcZoom}):
+          </strong>
           <div>BGC: {selectedSuggestion.gisBgc || '-'} ({selectedSuggestion.zoneName || 'BC'})</div>
           {#if selectedSuggestion.utmZone > 0}
             <div>

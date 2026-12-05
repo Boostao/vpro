@@ -59,16 +59,20 @@
       data-sivi-creation-resolve
       class="rounded border px-3 py-2 disabled:opacity-50"
       disabled={recoveryDisabled || view.busy}
-      onclick={() => onoperation('resolve')}>Resolve creation history (read-only)</button
+      onclick={() => onoperation('resolve')}
     >
+      Resolve creation history (read-only)
+    </button>
   {/if}
   {#if view.busy}
     <button
       type="button"
       data-sivi-creation-cancel
       class="rounded border px-3 py-2"
-      onclick={() => onoperation('cancel')}>Cancel operation acknowledgement</button
+      onclick={() => onoperation('cancel')}
     >
+      Cancel operation acknowledgement
+    </button>
   {/if}
   <div class="flex flex-wrap gap-2">
     <button
@@ -76,16 +80,20 @@
       data-sivi-creation-references
       class="rounded border px-3 py-2 disabled:opacity-50"
       disabled={disabled || view.busy || view.blocked}
-      onclick={() => onoperation('load')}>Load creation Species definitions</button
+      onclick={() => onoperation('load')}
     >
+      Load creation Species definitions
+    </button>
     {#each availableForms as source}
       <button
         type="button"
         data-sivi-creation-start={source.form}
         class="rounded border px-3 py-2 disabled:opacity-50"
         disabled={disabled || view.busy || view.blocked || !view.references || view.draft !== null}
-        onclick={() => onoperation('start', source.form)}>New {source.label} row</button
+        onclick={() => onoperation('start', source.form)}
       >
+        New {source.label} row
+      </button>
     {/each}
   </div>
   {#if view.draft && view.references}
@@ -104,15 +112,19 @@
         data-sivi-creation-save
         class="rounded border px-3 py-2 disabled:opacity-50"
         disabled={disabled || !draftAllowed || !close.canSave}
-        onclick={() => onoperation('save')}>Create reviewed row</button
+        onclick={() => onoperation('save')}
       >
+        Create reviewed row
+      </button>
       <button
         type="button"
         data-sivi-creation-undo
         class="rounded border px-3 py-2 disabled:opacity-50"
         disabled={view.busy || view.blocked || recoveryDisabled}
-        onclick={() => onoperation('undo')}>Undo unsubmitted creation draft</button
+        onclick={() => onoperation('undo')}
       >
+        Undo unsubmitted creation draft
+      </button>
     </div>
   {/if}
   {#if view.receipt}

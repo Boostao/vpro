@@ -12,8 +12,8 @@ import (
 	"github.com/boostao/vpro/app/internal/vprocore/vprotest"
 )
 
-func mensInt64Ptr(n int64) *int64      { return &n }
-func mensFloatPtr(f float64) *float64  { return &f }
+func mensInt64Ptr(n int64) *int64     { return &n }
+func mensFloatPtr(f float64) *float64 { return &f }
 
 func TestMensurationBackwardsCompatibilityAndOptionalViews(t *testing.T) {
 	ctx := context.Background()
@@ -216,31 +216,31 @@ func TestMensurationCRUDValidationAuditAndExactTextPlot(t *testing.T) {
 
 	// Save two TreeRowRecords on '00337', update one, then delete one.
 	tree1 := vprocore.TreeRowRecord{
-		PlotNumber:      "00337",
-		SubPlot:         strPtr("1"),
-		MeasurementID:   intPtr(1),
-		TreeNum:         intPtr(1),
-		TreeSpp:         strPtr("Hw"),
-		DBH:             mensFloatPtr(36.3),
-		TotalHtCalc:     mensFloatPtr(26.5),
-		CountAge:        intPtr(87),
-		CountHT:         mensFloatPtr(1.3),
-		TreeHealth:      intPtr(1),
-		TreeOrigin:      strPtr("N"),
-		Conks:           intPtr(0),
-		DamageType:      strPtr("P"),
-		DamageSeverity:  strPtr("L"),
-		CrownClass:      strPtr("C"),
-		WildLifeUse:     strPtr("Cavity"),
-		TreeNotes:       strPtr("Healthy codominant"),
-		LiveDead:        strPtr("L"),
-		CuVolume:        mensFloatPtr(1.2345),
-		SPH:             mensFloatPtr(250.5),
-		BasalArea:       mensFloatPtr(0.1035),
-		SiteIndexID:     mensInt64Ptr(42001),
-		SiteIndex:       mensFloatPtr(22.4),
-		SiteIndex24:     mensFloatPtr(21.8),
-		SI50:            mensFloatPtr(21.8),
+		PlotNumber:     "00337",
+		SubPlot:        strPtr("1"),
+		MeasurementID:  intPtr(1),
+		TreeNum:        intPtr(1),
+		TreeSpp:        strPtr("Hw"),
+		DBH:            mensFloatPtr(36.3),
+		TotalHtCalc:    mensFloatPtr(26.5),
+		CountAge:       intPtr(87),
+		CountHT:        mensFloatPtr(1.3),
+		TreeHealth:     intPtr(1),
+		TreeOrigin:     strPtr("N"),
+		Conks:          intPtr(0),
+		DamageType:     strPtr("P"),
+		DamageSeverity: strPtr("L"),
+		CrownClass:     strPtr("C"),
+		WildLifeUse:    strPtr("Cavity"),
+		TreeNotes:      strPtr("Healthy codominant"),
+		LiveDead:       strPtr("L"),
+		CuVolume:       mensFloatPtr(1.2345),
+		SPH:            mensFloatPtr(250.5),
+		BasalArea:      mensFloatPtr(0.1035),
+		SiteIndexID:    mensInt64Ptr(42001),
+		SiteIndex:      mensFloatPtr(22.4),
+		SiteIndex24:    mensFloatPtr(21.8),
+		SI50:           mensFloatPtr(21.8),
 	}
 	var savedTree *vprocore.TreeRowRecord
 	if err := owner.WithImmediateWriteTx(ctx, func(wtx *vprocore.WriteTx) error {

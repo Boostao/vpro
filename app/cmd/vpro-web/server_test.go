@@ -124,22 +124,22 @@ func TestDirectImportsNoWailsOrAccessReader(t *testing.T) {
 
 func TestConfigEnvContract(t *testing.T) {
 	envMap := map[string]string{
-		"VPRO_WEB_ENV":                 "prod",
-		"VPRO_WEB_LISTEN_ADDR":         ":8081",
-		"VPRO_WEB_INTERNAL_ADDR":       "127.0.0.1:9091",
-		"VPRO_WEB_DATA_DIR":            "/srv/vpro/data/current",
-		"VPRO_WEB_PMTILES_DIR":         "/pmtiles",
+		"VPRO_WEB_ENV":                  "prod",
+		"VPRO_WEB_LISTEN_ADDR":          ":8081",
+		"VPRO_WEB_INTERNAL_ADDR":        "127.0.0.1:9091",
+		"VPRO_WEB_DATA_DIR":             "/srv/vpro/data/current",
+		"VPRO_WEB_PMTILES_DIR":          "/pmtiles",
 		"VPRO_WEB_PMTILES_CDN_BASE_URL": "https://cdn.example.com/pmtiles/",
-		"VPRO_WEB_PICTURES_DIR":        "/pictures",
-		"VPRO_WEB_VPICS_PATH":          "/pictures/VPics.db",
-		"VPRO_WEB_EXPORT_DIR":          "/tmp/vpro-exports",
-		"VPRO_WEB_EXPORT_CONCURRENCY":  "4",
-		"VPRO_WEB_EXPORT_TIMEOUT":      "90s",
-		"VPRO_WEB_R_CONCURRENCY":       "2",
-		"VPRO_WEB_R_TIMEOUT":           "180s",
-		"VPRO_WEB_POOL_SLOTS":          "8",
-		"VPRO_WEB_MAX_POOLS":           "20",
-		"VPRO_WEB_CACHE_MAX_MB":        "128",
+		"VPRO_WEB_PICTURES_DIR":         "/pictures",
+		"VPRO_WEB_VPICS_PATH":           "/pictures/VPics.db",
+		"VPRO_WEB_EXPORT_DIR":           "/tmp/vpro-exports",
+		"VPRO_WEB_EXPORT_CONCURRENCY":   "4",
+		"VPRO_WEB_EXPORT_TIMEOUT":       "90s",
+		"VPRO_WEB_R_CONCURRENCY":        "2",
+		"VPRO_WEB_R_TIMEOUT":            "180s",
+		"VPRO_WEB_POOL_SLOTS":           "8",
+		"VPRO_WEB_MAX_POOLS":            "20",
+		"VPRO_WEB_CACHE_MAX_MB":         "128",
 	}
 	lookup := func(k string) (string, bool) { v, ok := envMap[k]; return v, ok }
 	cfg, err := LoadWebConfig(lookup, false)

@@ -65,37 +65,47 @@
       class="rounded border px-3 py-1 disabled:opacity-50"
       data-sivi-cover-save
       disabled={unavailable || !dirty || hidden || errors.length > 0 || !canSave}
-      onclick={onsave}>Save SIVI covers</button
+      onclick={onsave}
     >
+      Save SIVI covers
+    </button>
     <button
       type="button"
       class="rounded border px-3 py-1 disabled:opacity-50"
       data-sivi-cover-undo
       disabled={view.busy || (!dirty && !view.blocked)}
-      onclick={onundo}>Undo / reload covers</button
+      onclick={onundo}
     >
+      Undo / reload covers
+    </button>
     <button
       type="button"
       class="rounded border px-3 py-1 disabled:opacity-50"
       data-sivi-cover-reload
       disabled={unavailable || dirty}
-      onclick={onreload}>Reload source rows</button
+      onclick={onreload}
     >
+      Reload source rows
+    </button>
     {#if view.historyId}
       <button
         type="button"
         class="rounded border px-3 py-1 disabled:opacity-50"
         data-sivi-cover-restore="retain"
         disabled={unavailable || dirty}
-        onclick={() => onrestore(AuditRestoreAction.AuditRestoreRetain)}>Restore covers, retain audit</button
+        onclick={() => onrestore(AuditRestoreAction.AuditRestoreRetain)}
       >
+        Restore covers, retain audit
+      </button>
       <button
         type="button"
         class="rounded border px-3 py-1 disabled:opacity-50"
         data-sivi-cover-restore="prune"
         disabled={unavailable || dirty}
-        onclick={() => onrestore(AuditRestoreAction.AuditRestorePrune)}>Restore covers, prune selected audit</button
+        onclick={() => onrestore(AuditRestoreAction.AuditRestorePrune)}
       >
+        Restore covers, prune selected audit
+      </button>
     {/if}
   </div>
   {#if view.review}
@@ -107,9 +117,9 @@
           <article class="min-w-0 space-y-3 rounded border border-vpro-border p-3" data-sivi-cover-row={row.rowId}>
             <header class="flex flex-wrap items-baseline justify-between gap-2">
               <h4 class="font-medium">{groups[index]}: {text(group, row, 'Species')}</h4>
-              <span class="text-xs text-vpro-ink-muted"
-                >Physical row {row.rowId}; application ID {text(group, row, 'ID')}</span
-              >
+              <span class="text-xs text-vpro-ink-muted">
+                Physical row {row.rowId}; application ID {text(group, row, 'ID')}
+              </span>
             </header>
             <dl>
               <dt class="text-xs text-vpro-ink-secondary">Collected (?)</dt>
@@ -123,9 +133,9 @@
                   {@const raw = draft?.raw ?? metadataCellText(original)}
                   {@const id = `sivi-cover-${row.rowId}-${column}`}
                   <div class="min-w-0">
-                    <label for={id} class="mb-1 block text-sm font-medium"
-                      >{siviCoverLabels[column]}{column.startsWith('Total') ? ' total' : ' cover'}</label
-                    >
+                    <label for={id} class="mb-1 block text-sm font-medium">
+                      {siviCoverLabels[column]}{column.startsWith('Total') ? ' total' : ' cover'}
+                    </label>
                     <input
                       {id}
                       type="text"
