@@ -42,7 +42,7 @@
   } = $props();
 
   const IS_WEB_READONLY = typeof __VPRO_WEB_READONLY__ !== 'undefined' && __VPRO_WEB_READONLY__ === true;
-  const owned = untrack(() => structuredClone(owner));
+  const owned = untrack(() => structuredClone($state.snapshot(owner)));
   const session = summaryVegetationWorkbookSession(owned);
   const workbookReads = new ReadRequests();
   const environmentEnabled = summaryEnvironmentalLifeformEnabled;
@@ -159,7 +159,7 @@
     unitPage = 0;
     referencePage = 0;
     try {
-      const ok = await session.review(calculation, {
+      const ok = await session.review($state.snapshot(calculation), {
         review: (contextId, options) =>
           trackIfCancellable(
             workbookReads,
@@ -252,7 +252,7 @@
         const defaultName = `${(owned.project || 'vpro').replace(/[^A-Za-z0-9._-]+/g, '_')}_summary_vegetation.xlsx`;
         session.edit('destination', defaultName);
       }
-      await session.publish(calculation, (request) =>
+      await session.publish($state.snapshot(calculation), (request) =>
         VegetationReportService.ExportReviewedSummaryVegetationWorkbook(owned.contextId, JSON.stringify(request))
       );
       const s = session.view().publication;

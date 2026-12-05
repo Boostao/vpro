@@ -255,10 +255,12 @@
         if (useExcl && typeof VegetationReportService?.PreviewLongVegetationWithExclusions === 'function') {
           const res = await reads.track(
             VegetationReportService.PreviewLongVegetationWithExclusions(contextId, {
-              rules: exclusionRules.map((r) => ({ ...r })),
+              rules: $state.snapshot(exclusionRules),
               useDefaultPresets: false,
               useHierarchyBreakpoints,
-              breakpointOptions: breakpointOptions ? { ...breakpointOptions } : createDefaultBreakpointOptions(),
+              breakpointOptions: breakpointOptions
+                ? $state.snapshot(breakpointOptions)
+                : createDefaultBreakpointOptions(),
             })
           );
           if (req !== generation) return;

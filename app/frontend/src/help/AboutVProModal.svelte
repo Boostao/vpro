@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { untrack } from 'svelte';
+  import { onDestroy, untrack } from 'svelte';
   import { CheckCircle2, Copy, FileCheck2, ShieldCheck, X } from '@lucide/svelte';
   import ModalDialogTrap from '../shared/ModalDialogTrap.svelte';
   import { formatError } from '../shared/readRequests';
@@ -65,6 +65,9 @@
       copiedDigest = '';
     }
   }
+  onDestroy(() => {
+    loadGen++;
+  });
 </script>
 
 {#if open}
@@ -277,6 +280,9 @@
                           type="button"
                           class="inline-flex items-center gap-1 rounded border border-vpro-border px-1.5 py-0.5 hover:bg-vpro-canvas"
                           title={art.sha256}
+                          aria-label={copiedDigest === art.sha256
+                            ? `Copied SHA-256 digest for ${art.path}`
+                            : `Copy SHA-256 digest for ${art.path}`}
                           onclick={() => void copyDigest(art.sha256)}
                         >
                           {#if copiedDigest === art.sha256}

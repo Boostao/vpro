@@ -101,8 +101,12 @@
       clearTimeout(retryTimer);
       retryTimer = null;
     }
-    if (rafId && typeof cancelAnimationFrame === 'function') {
-      cancelAnimationFrame(rafId);
+    if (rafId) {
+      if (typeof cancelAnimationFrame === 'function') {
+        cancelAnimationFrame(rafId);
+      } else {
+        clearTimeout(rafId);
+      }
       rafId = 0;
     }
     if (typeof window !== 'undefined') {
@@ -115,7 +119,7 @@
     syncViewport();
     const step = activeTour?.steps[stepIndex];
     if (!open || !step) return;
-    if (rafId && typeof cancelAnimationFrame === 'function') return;
+    if (rafId) return;
     const schedule =
       typeof requestAnimationFrame === 'function'
         ? requestAnimationFrame
@@ -252,7 +256,9 @@
         disconnectMutationObserver();
         if (attempts < 2 && typeof requestAnimationFrame === 'function') {
           attempts++;
-          requestAnimationFrame(() => {
+          if (rafId && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(rafId);
+          rafId = requestAnimationFrame(() => {
+            rafId = 0;
             if (trackingActive && expectedGen === trackGen && open) {
               measureResolvedElement(selector, false);
             }
@@ -270,7 +276,11 @@
       retryTimer = setTimeout(() => {
         retryTimer = null;
         if (typeof requestAnimationFrame === 'function') {
-          requestAnimationFrame(probe);
+          if (rafId && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(rafId);
+          rafId = requestAnimationFrame(() => {
+            rafId = 0;
+            probe();
+          });
         } else {
           probe();
         }
