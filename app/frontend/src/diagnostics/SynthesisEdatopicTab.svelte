@@ -100,17 +100,23 @@
                   </th>
                   {#each rowCells as cell (cell.snr)}
                     {@const heat = edatopicHeatLevel(cell.prominence, cell.plotCount)}
-                    <td
-                      class="eda-cell eda-heat-{heat}"
-                      class:eda-selected={inspectedEdatopicCell?.smr === cell.smr &&
-                        inspectedEdatopicCell?.snr === cell.snr}
-                      onclick={() => onSelectCell(cell)}
-                      title={`rSMR ${cell.smr} / rSNR ${cell.snr}: ${cell.plotCount} plots (${cell.prominence.toFixed(1)}% prominence)`}
-                    >
-                      {#if cell.plotCount > 0}
-                        <div class="eda-count">{cell.plotCount}</div>
-                        <div class="eda-prom">{cell.prominence.toFixed(0)}%</div>
-                      {/if}
+                    {@const isSelected =
+                      inspectedEdatopicCell?.smr === cell.smr && inspectedEdatopicCell?.snr === cell.snr}
+                    {@const plotWord = cell.plotCount === 1 ? 'plot' : 'plots'}
+                    <td class="eda-cell eda-heat-{heat}" class:eda-selected={isSelected}>
+                      <button
+                        type="button"
+                        class="eda-cell-btn"
+                        aria-pressed={isSelected}
+                        aria-label={`rSMR ${cell.smr} (${SMR_DESCRIPTIONS[cell.smr]}), rSNR ${cell.snr} (${SNR_DESCRIPTIONS[cell.snr]}): ${cell.plotCount} ${plotWord} (${cell.prominence.toFixed(1)}% prominence)`}
+                        title={`rSMR ${cell.smr} / rSNR ${cell.snr}: ${cell.plotCount} ${plotWord} (${cell.prominence.toFixed(1)}% prominence)`}
+                        onclick={() => onSelectCell(cell)}
+                      >
+                        {#if cell.plotCount > 0}
+                          <span class="eda-count">{cell.plotCount}</span>
+                          <span class="eda-prom">{cell.prominence.toFixed(0)}%</span>
+                        {/if}
+                      </button>
                     </td>
                   {/each}
                 </tr>
@@ -148,3 +154,30 @@
     {/if}
   {/if}
 </div>
+
+<style>
+  .edatopic-table td.eda-cell {
+    padding: 0;
+  }
+
+  .eda-cell-btn {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    height: 100%;
+    min-height: 44px;
+    padding: 0.35rem;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+  }
+
+  .eda-cell-btn:focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: -2px;
+  }
+</style>

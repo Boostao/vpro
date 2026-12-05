@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onDestroy, onMount } from 'svelte';
+  import { findFocusableElements, installGlobalAriaModalTabTrap, trapDialogTabKey } from './dialogA11y';
 
   let {
     onEscape,
@@ -17,16 +18,6 @@
   let previousFocus: HTMLElement | null = null;
   let dialogEl: HTMLElement | null = null;
 
-  const FOCUSABLE_SELECTOR = [
-    'a[href]',
-    'button:not(:disabled)',
-    'input:not(:disabled):not([type="hidden"])',
-    'select:not(:disabled)',
-    'textarea:not(:disabled)',
-    'summary',
-    '[tabindex]:not([tabindex="-1"])',
-  ].join(', ');
-
   function isVisible(el: HTMLElement): boolean {
     if (el.hidden || el.getAttribute('aria-hidden') === 'true') return false;
     let cur: HTMLElement | null = el;
@@ -39,53 +30,6 @@
       cur = cur.parentElement;
     }
     return true;
-  }
-
-  function getFocusable(root: HTMLElement): HTMLElement[] {
-    return Array.from(root.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)).filter(
-      (el) => !el.hasAttribute('disabled') && el.tabIndex >= 0 && isVisible(el)
-    );
-  }
-
-  function trapTab(event: KeyboardEvent, root: HTMLElement) {
-    const focusable = getFocusable(root);
-    if (focusable.length === 0) {
-      event.preventDefault();
-      if (root.tabIndex < 0) root.tabIndex = -1;
-      root.focus();
-      return;
-    }
-    const doc = root.ownerDocument ?? document;
-    const active = doc.activeElement as HTMLElement | null;
-    const idx = active ? focusable.indexOf(active) : -1;
-    if (event.shiftKey) {
-      if (idx <= 0 || !root.contains(active)) {
-        event.preventDefault();
-        focusable[focusable.length - 1].focus();
-      }
-    } else if (idx === -1 || idx >= focusable.length - 1 || !root.contains(active)) {
-      event.preventDefault();
-      focusable[0].focus();
-    }
-  }
-
-  function ensureGlobalAriaModalTrap(doc: Document) {
-    const win = doc.defaultView as (Window & { __vproAriaModalTrapInstalled?: boolean }) | null;
-    if (!win || win.__vproAriaModalTrapInstalled) return;
-    win.__vproAriaModalTrapInstalled = true;
-    doc.addEventListener(
-      'keydown',
-      (event: KeyboardEvent) => {
-        if (event.key !== 'Tab' || event.defaultPrevented) return;
-        const modals = Array.from(
-          doc.querySelectorAll<HTMLElement>('dialog[open], [role="dialog"][aria-modal="true"]')
-        ).filter(isVisible);
-        const top = modals.length > 0 ? modals[modals.length - 1] : null;
-        if (!top || top.tagName === 'DIALOG') return;
-        trapTab(event, top);
-      },
-      true
-    );
   }
 
   function focusInsideDialog(root: HTMLElement) {
@@ -104,7 +48,7 @@
       marked.focus();
       return;
     }
-    const focusable = getFocusable(root);
+    const focusable = findFocusableElements(root);
     if (focusable.length > 0) {
       focusable[0].focus();
     } else {
@@ -120,7 +64,7 @@
     if (visibleDialogs.length > 0 && visibleDialogs[visibleDialogs.length - 1] !== dialogEl) return;
 
     if (event.key === 'Tab' && trapFocus) {
-      trapTab(event, dialogEl);
+      trapDialogTabKey(event, dialogEl);
       return;
     }
     if (event.key === 'Escape' && onEscape && !escapeDisabled) {
@@ -135,7 +79,7 @@
     dialogEl = host;
     const doc = host?.ownerDocument ?? (typeof document !== 'undefined' ? document : undefined);
     if (doc) {
-      ensureGlobalAriaModalTrap(doc);
+      installGlobalAriaModalTabTrap(doc);
       if (doc.activeElement instanceof HTMLElement && (!host || !host.contains(doc.activeElement))) {
         previousFocus = doc.activeElement;
       }

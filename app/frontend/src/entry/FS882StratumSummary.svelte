@@ -235,8 +235,9 @@
                   disabled
                   class="text-red-600 hover:text-red-800 p-1"
                   title="Delete entry"
+                  aria-label="Delete entry"
                 >
-                  <Trash2 size={14} />
+                  <Trash2 size={14} aria-hidden="true" />
                 </button>
               </td>
             </tr>
