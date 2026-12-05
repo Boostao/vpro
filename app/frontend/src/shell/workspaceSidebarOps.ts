@@ -21,6 +21,60 @@ export interface AttachCandidateItem {
   compatible: boolean;
 }
 
+export interface PendingRemoveResource {
+  kind: WorkspaceResourceKind;
+  name: string;
+  path: string;
+}
+
+export interface PendingNewResourceDraft {
+  kind: WorkspaceResourceKind;
+  name: string;
+  projectTitle: string;
+  destinationMode: string;
+  filePath: string;
+  populatePlots: boolean;
+  seedFromUserSu: boolean;
+  activate: boolean;
+}
+
+export function createInitialNewResourceDraft(kind: WorkspaceResourceKind): PendingNewResourceDraft {
+  return {
+    kind,
+    name: '',
+    projectTitle: '',
+    destinationMode: 'managed_new_file',
+    filePath: '',
+    populatePlots: kind === 'su',
+    seedFromUserSu: false,
+    activate: true,
+  };
+}
+
+export function buildCreateWorkspaceResourceRequest(draft: PendingNewResourceDraft): CreateWorkspaceResourceRequest {
+  return {
+    kind: draft.kind,
+    name: draft.name.trim(),
+    destinationMode: draft.destinationMode,
+    filePath: draft.filePath.trim() || undefined,
+    projectTitle: draft.kind === 'project' ? draft.projectTitle.trim() || undefined : undefined,
+    populatePlots: draft.kind === 'su' ? draft.populatePlots : undefined,
+    seedFromUserSu: draft.kind === 'su' ? draft.seedFromUserSu : undefined,
+    activate: draft.activate,
+  };
+}
+
+export async function chooseNewResourceDestinationOp(
+  contextId: string,
+  draft: PendingNewResourceDraft,
+  contextService: Pick<typeof ContextService, 'ChooseAttachableFile' | 'ChooseNewSQLiteProjectFile'>
+): Promise<string> {
+  if (draft.destinationMode === 'existing_db') {
+    return await contextService.ChooseAttachableFile(contextId, draft.kind);
+  }
+  return await contextService.ChooseNewSQLiteProjectFile(contextId, draft.name || draft.kind);
+}
+
 export async function formatSidebarErrorOp(cause: unknown): Promise<string> {
   try {
     const mod = await import('../interchange/interchangeHub');
