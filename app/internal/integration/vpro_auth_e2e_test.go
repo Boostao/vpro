@@ -45,6 +45,7 @@ type capturedResetEmail struct {
 
 type testLogResetCapture struct {
 	mu      sync.Mutex
+	notify  chan struct{}
 	entries []capturedResetEmail
 }
 
@@ -63,17 +64,43 @@ func (c *testLogResetCapture) logf(format string, args ...any) {
 		}
 	}
 	c.entries = append(c.entries, entry)
+	if c.notify != nil {
+		close(c.notify)
+		c.notify = nil
+	}
 }
 
-func (c *testLogResetCapture) lastFor(email string) (capturedResetEmail, bool) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
+func (c *testLogResetCapture) lastForLocked(email string) (capturedResetEmail, bool) {
 	for i := len(c.entries) - 1; i >= 0; i-- {
 		if strings.EqualFold(strings.TrimSpace(c.entries[i].Email), strings.TrimSpace(email)) {
 			return c.entries[i], true
 		}
 	}
 	return capturedResetEmail{}, false
+}
+
+func (c *testLogResetCapture) waitFor(t *testing.T, email string, timeout time.Duration) capturedResetEmail {
+	t.Helper()
+	timer := time.NewTimer(timeout)
+	defer timer.Stop()
+	for {
+		c.mu.Lock()
+		if entry, ok := c.lastForLocked(email); ok {
+			c.mu.Unlock()
+			return entry
+		}
+		if c.notify == nil {
+			c.notify = make(chan struct{})
+		}
+		ch := c.notify
+		c.mu.Unlock()
+
+		select {
+		case <-ch:
+		case <-timer.C:
+			t.Fatalf("timed out after %s waiting for LogMailer to capture password reset code for %s", timeout, email)
+		}
+	}
 }
 
 func editLockSnapFromAuthSummary(s auth.SessionSummary) vprocore.EditLockSnapshot {
@@ -334,10 +361,7 @@ func TestVProAuthServerAndDesktopClientEndToEnd(t *testing.T) {
 		t.Fatalf("unexpected password reset request result: %+v", resetReq)
 	}
 
-	mailed, ok := capture.lastFor("jane@example.com")
-	if !ok {
-		t.Fatal("expected LogMailer to capture password reset code for jane@example.com")
-	}
+	mailed := capture.waitFor(t, "jane@example.com", 5*time.Second)
 	if len(mailed.Code) != authserver.ResetCodeLength {
 		t.Fatalf("expected %d-char reset code from LogMailer, got %q (line=%q)", authserver.ResetCodeLength, mailed.Code, mailed.Line)
 	}
