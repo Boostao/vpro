@@ -14,7 +14,10 @@
   if (raw %in% c("subtract", "subtract plots", "remove", "difference", "diff")) {
     return("Subtract")
   }
-  cli::cli_abort(.vpro_cli_escape(paste0("Unsupported profile operation `", op[[1L]], "`. Expected 'Common', 'Add', or 'Subtract'.")), class = c("vpro_error_analysis", "vpro_error"))
+  cli::cli_abort(
+    .vpro_cli_escape(paste0("Unsupported profile operation `", op[[1L]], "`. Expected 'Common', 'Add', or 'Subtract'.")),
+    class = c("vpro_error_analysis", "vpro_error")
+  )
 }
 
 .vpro_normalize_operator <- function(operator, value) {
