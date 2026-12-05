@@ -24,7 +24,7 @@ updates:
       timezone: "America/Vancouver"
     ignore:
       # Coupled across app/go.mod, app/frontend/package.json (@wailsio/runtime),
-      # and CI/release workflows (wails3 CLI). Upgrade via scripts/check-dep-lockstep.py.
+      # and CI/release workflows + composite actions (wails3 CLI). Upgrade via scripts/check-dep-lockstep.py.
       - dependency-name: "github.com/wailsapp/wails/v3"
       # CGO native bindings with strict cross-OS static/MinGW toolchain pinning
       # (see scripts/release.py WINDOWS_TOOLCHAINS). Upgrade manually with full release dry-run.
@@ -48,7 +48,8 @@ updates:
     ignore:
       # Must match github.com/wailsapp/wails/v3 in app/go.mod (enforced by check-dep-lockstep.py).
       - dependency-name: "@wailsio/runtime"
-      # svelte-check 4.x requires peer typescript@"^5.0.0 || ^6.0.0" (TS 7 native port is incompatible).
+      # svelte-check@4.7.x currently pins peer typescript@"^5.0.0 || ^6.0.0";
+      # ignore TypeScript 7.x major updates until svelte-check supports dual TS 6+7 / --tsgo.
       - dependency-name: "typescript"
         update-types:
           - "version-update:semver-major"
@@ -72,3 +73,18 @@ updates:
     labels:
       - "dependencies"
       - "frontend"
+
+  - package-ecosystem: "docker"
+    directory: "/deploy/vpro-web"
+    schedule:
+      interval: "monthly"
+      day: "monday"
+      time: "08:00"
+      timezone: "America/Vancouver"
+    groups:
+      docker-base-images:
+        patterns:
+          - "*"
+    labels:
+      - "dependencies"
+      - "docker"
