@@ -121,22 +121,93 @@ const COLUMN_TO_HELP_ID: Record<string, string> = {
   other1: 'veg.species',
   other2: 'veg.species',
   ll: 'veg.species',
+  subplot: 'mensuration.tree_plot',
+  measurementid: 'mensuration.tree_plot',
+  mensurationid: 'mensuration.tree_plot',
+  fiz: 'mensuration.tree_plot',
+  treesurveyor: 'mensuration.tree_plot',
+  cruiseplot: 'mensuration.tree_plot',
+  cwdplot: 'mensuration.tree_plot',
+  wildlifeplot: 'mensuration.tree_plot',
+  informalplot: 'mensuration.tree_plot',
+  siteindexplot: 'mensuration.tree_plot',
+  baf: 'mensuration.tree_plot',
+  dbhlimit: 'mensuration.tree_plot',
+  plotsize: 'mensuration.tree_plot',
+  seralstage: 'mensuration.tree_plot',
+  standagevpro: 'mensuration.tree_plot',
+  datasource: 'mensuration.tree_plot',
+  treenum: 'mensuration.trees',
+  treespp: 'mensuration.trees',
+  dbh: 'mensuration.trees',
+  dbhclass: 'mensuration.trees',
+  totalhtcalc: 'mensuration.trees',
+  heightclass: 'mensuration.trees',
+  countage: 'mensuration.trees',
+  countht: 'mensuration.trees',
+  totalage: 'mensuration.trees',
+  agenote: 'mensuration.trees',
+  treeorigin: 'mensuration.trees',
+  crownclass: 'mensuration.trees',
+  ht2livecrown: 'mensuration.trees',
+  livedead: 'mensuration.trees',
+  treenotes: 'mensuration.trees',
+  cuvolume: 'mensuration.trees',
+  sph: 'mensuration.trees',
+  basalarea: 'mensuration.trees',
+  siteindexid: 'mensuration.trees',
+  siteindex: 'mensuration.trees',
+  siteindex24: 'mensuration.trees',
+  si50: 'mensuration.trees',
+  treehealth: 'mensuration.tree_damage_wildlife',
+  conks: 'mensuration.tree_damage_wildlife',
+  blindconks: 'mensuration.tree_damage_wildlife',
+  scars: 'mensuration.tree_damage_wildlife',
+  forkorcrook: 'mensuration.tree_damage_wildlife',
+  frostcrack: 'mensuration.tree_damage_wildlife',
+  mistletoe: 'mensuration.tree_damage_wildlife',
+  rottenbranch: 'mensuration.tree_damage_wildlife',
+  deadortop: 'mensuration.tree_damage_wildlife',
+  deadorbrokentop: 'mensuration.tree_damage_wildlife',
+  damagetype: 'mensuration.tree_damage_wildlife',
+  damageseverity: 'mensuration.tree_damage_wildlife',
+  appearance: 'mensuration.tree_damage_wildlife',
+  crowncondition: 'mensuration.tree_damage_wildlife',
+  barkretention: 'mensuration.tree_damage_wildlife',
+  woodcondition: 'mensuration.tree_damage_wildlife',
+  lichenloading: 'mensuration.tree_damage_wildlife',
+  mossloading: 'mensuration.tree_damage_wildlife',
+  wildlifeuse: 'mensuration.tree_damage_wildlife',
   plottype: 'sivi.plot_type',
 };
 
-function mapColumnToHelpId(
-  column: string | null | undefined,
-  domain?: 'site' | 'humus' | 'mineral' | 'veg' | 'sivi'
-): string | null {
+type HelpContextualDomain = 'site' | 'humus' | 'mineral' | 'veg' | 'sivi' | 'treeplot' | 'trees';
+
+function mapColumnToHelpId(column: string | null | undefined, domain?: HelpContextualDomain): string | null {
   if (!column) return null;
   const normalized = column.trim().toLowerCase();
   if (!normalized) return null;
 
+  if (normalized === 'plotnumber' || normalized === 'plot') {
+    return 'site.plot_number';
+  }
   if (normalized === 'horizon') {
     return domain === 'mineral' ? 'mineral.horizon' : 'humus.horizon';
   }
   if (normalized === 'upperdepth' || normalized === 'lowerdepth') {
     return domain === 'mineral' ? 'mineral.horizon' : 'humus.upper_lower_depth';
+  }
+  if (domain === 'treeplot') {
+    return 'mensuration.tree_plot';
+  }
+  if (domain === 'trees') {
+    if (normalized in COLUMN_TO_HELP_ID) {
+      return COLUMN_TO_HELP_ID[normalized];
+    }
+    return 'mensuration.trees';
+  }
+  if (normalized === 'heightclass') {
+    return 'mensuration.trees';
   }
   if (
     normalized.startsWith('cover') ||
@@ -196,6 +267,8 @@ interface HelpInspectableElement {
 }
 
 const CONTEXTUAL_FIELD_ATTRIBUTES = [
+  ['data-help-field', 'inferred'],
+  ['data-mens-field', 'treeplot'],
   ['data-two-page-entry-field', 'site'],
   ['data-two-page-common-field', 'site'],
   ['data-two-page-field', 'site'],
@@ -207,8 +280,8 @@ const CONTEXTUAL_FIELD_ATTRIBUTES = [
 function inferContextualDomain(
   origin: HelpInspectableElement | null | undefined,
   entryForm: 'fs882' | 'sivi' | 'fs882-twopage',
-  fallbackDomain: 'site' | 'humus' | 'mineral' | 'veg' | 'sivi'
-): 'site' | 'humus' | 'mineral' | 'veg' | 'sivi' {
+  fallbackDomain: HelpContextualDomain
+): HelpContextualDomain {
   const twoPageSoil = origin?.closest?.('[data-two-page-soil-panel]')?.getAttribute?.('data-two-page-soil-panel') ?? '';
   if (twoPageSoil === 'SoilMineralXL') return 'mineral';
   if (twoPageSoil === 'SoilHumusXL') return 'humus';
@@ -222,6 +295,13 @@ function inferContextualDomain(
   if (dsTable === 'Mineral') return 'mineral';
   if (dsTable === 'Humus') return 'humus';
   if (dsTable === 'Veg') return 'veg';
+  if (dsTable === 'TreePlot') return 'treeplot';
+  if (dsTable === 'Trees') return 'trees';
+
+  if (origin?.closest?.('[data-mensuration-trees-section]')) return 'trees';
+  if (origin?.closest?.('[data-mensuration-header-section]')) return 'treeplot';
+  const classicCard = origin?.closest?.('[data-classic-card]')?.getAttribute?.('data-classic-card') ?? '';
+  if (classicCard === 'mensuration') return 'treeplot';
 
   if (fallbackDomain === 'site' && entryForm === 'sivi') return 'sivi';
   return fallbackDomain;
@@ -244,7 +324,8 @@ function resolveAttributesOnNode(
   for (const [attr, domain] of CONTEXTUAL_FIELD_ATTRIBUTES) {
     const col = node.getAttribute(attr);
     if (col) {
-      const mapped = mapColumnToHelpId(col, domain);
+      const resolvedDomain = domain === 'inferred' ? inferContextualDomain(origin, entryForm, 'site') : domain;
+      const mapped = mapColumnToHelpId(col, resolvedDomain);
       if (mapped) return mapped;
     }
   }
@@ -297,7 +378,9 @@ export function resolveContextualHelpTarget(
         const holder = activeElement.closest(`[${attr}]`);
         const col = holder?.getAttribute?.(attr);
         if (col) {
-          const mapped = mapColumnToHelpId(col, domain);
+          const resolvedDomain =
+            domain === 'inferred' ? inferContextualDomain(activeElement, entryForm, 'site') : domain;
+          const mapped = mapColumnToHelpId(col, resolvedDomain);
           if (mapped) return mapped;
         }
       }

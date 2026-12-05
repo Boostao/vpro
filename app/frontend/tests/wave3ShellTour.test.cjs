@@ -122,6 +122,7 @@ test('docs-src/tours.json and compiled app/resources/help_bundle.json contain ex
   const expectedTargets = {
     'tour-session-import': [
       { view: 'home', target: '#project-context' },
+      { view: 'home', target: '#project-context [data-ws-auth-card]' },
       { view: 'project-admin', target: '[data-tour="project-admin-root"]' },
       { view: 'interchange-hub', target: '[data-tour="interchange-hub-root"]' },
     ],
@@ -136,9 +137,18 @@ test('docs-src/tours.json and compiled app/resources/help_bundle.json contain ex
     'tour-map-diagnostics-reports': [
       { view: 'geospatial-map', target: '[data-tour="geospatial-workbench-root"]' },
       { view: 'diagnostic-synthesis', target: '[data-tour="diagnostic-synthesis-root"]' },
+      { view: 'summary-vegetation', target: '[data-tour="summary-veg-report-root"]' },
       { view: 'r-sidecar', target: '[data-tour="r-sidecar-root"]' },
     ],
   };
+
+  const shellPlotOpsSrc = readFileSync(srcPath('shell/shellPlotOps.ts'), 'utf8');
+  const shellViewMatch = shellPlotOpsSrc.match(/export type ShellViewId =([\s\S]*?);/);
+  assert.ok(shellViewMatch, 'ShellViewId union must exist in shellPlotOps.ts');
+  const validShellViews = new Set(Array.from(shellViewMatch[1].matchAll(/'([^']+)'/g), (m) => m[1]));
+  const allSvelteSources = listFilesRecursive(SRC_DIR, (n) => n.endsWith('.svelte'))
+    .map((file) => readFileSync(file, 'utf8'))
+    .join('\n');
 
   assert.equal(toursSrc.length, 4);
   for (const tour of toursSrc) {
@@ -150,6 +160,23 @@ test('docs-src/tours.json and compiled app/resources/help_bundle.json contain ex
     for (const step of tour.steps) {
       assert.notEqual(step.target, 'main');
       assert.doesNotMatch(step.target, /data-nav-group/);
+      assert.ok(validShellViews.has(step.view), `Tour ${tour.id} step view "${step.view}" must exist in ShellViewId`);
+      for (const token of step.target.trim().split(/\s+/)) {
+        if (token.startsWith('#')) {
+          assert.ok(
+            allSvelteSources.includes(`id="${token.slice(1)}"`),
+            `Tour ${tour.id} target id "${token}" must exist verbatim in app/frontend/src/`
+          );
+        } else {
+          const attrMatch = token.match(/^\[([a-z0-9-]+)(?:="([^"]+)")?\]$/i);
+          assert.ok(attrMatch, `Tour ${tour.id} target token "${token}" must be an id or attribute selector`);
+          const literal = attrMatch[2] !== undefined ? `${attrMatch[1]}="${attrMatch[2]}"` : attrMatch[1];
+          assert.ok(
+            allSvelteSources.includes(literal),
+            `Tour ${tour.id} target attribute "${literal}" must exist verbatim in app/frontend/src/`
+          );
+        }
+      }
     }
   }
 });

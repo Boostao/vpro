@@ -2,20 +2,26 @@
   {
     "id": "tour-session-import",
     "title": "Tour 1 — Work Space, Account Access & Import",
-    "duration": "90 sec",
-    "description": "Explore the left Work Space panel (replacing the old Data Centre), sign in with your VPro Account, attach .accdb or .mdb projects, and export for VPro64 or open formats.",
+    "duration": "2 min",
+    "description": "Explore the left Work Space panel (replacing the old Data Centre), sign in with your VPro Account to unlock editing, attach .accdb or .mdb projects, and export for VPro64 or open formats.",
     "steps": [
       {
         "target": "#project-context",
         "view": "home",
-        "title": "Work Space Panel & Account Access",
-        "body": "Replaces the floating VPro 64 Data Centre. Switch, Attach, Remove, or create Projects, Site Units, and Hierarchies, convert legacy Access .accdb/.mdb files directly, export to VPro64, and sign in with your VPro Account to unlock editing."
+        "title": "Work Space Panel (Data Centre Replacement)",
+        "body": "Replaces the floating VPro 64 Data Centre. Switch, Attach, Remove, or create Projects, Site Units, and Hierarchies, convert legacy Access .accdb/.mdb files directly on attach, and save clean VPro64 project files (.db) with one click."
+      },
+      {
+        "target": "#project-context [data-ws-auth-card]",
+        "view": "home",
+        "title": "VPro Account Sign-In & Editing Access",
+        "body": "Desktop projects open read-only until you click Sign In here (or open Project Management -> Sign In & Access). Sign in or create a VPro Account once per computer to unlock local plot editing, stay unlocked offline in the field, and sync with Cloud BECMaster—no separate database password required."
       },
       {
         "target": "[data-tour=\"project-admin-root\"]",
         "view": "project-admin",
         "title": "Project Management, Cloud Sync & Access Import",
-        "body": "Create or merge projects, clean duplicate vegetation records, import legacy Access files with an import quarantine log, or sync with Cloud BECMaster using your VPro Account—no separate database password required."
+        "body": "Create or merge projects, clean duplicate vegetation records, import legacy Access files with an import quarantine log, or sync with Cloud BECMaster and manage Custodian roles using your signed-in VPro Account."
       },
       {
         "target": "[data-tour=\"interchange-hub-root\"]",
@@ -68,8 +74,8 @@
   {
     "id": "tour-map-diagnostics-reports",
     "title": "Tour 4 — Live BGC v13 Map, Analysis & Reports",
-    "duration": "90 sec",
-    "description": "Browse live BGC v13 zones and cache fieldwork areas offline, run live BEC Differential Synthesis under Analysis, and publish Excel or Quarto Unit Reports.",
+    "duration": "2 min",
+    "description": "Browse live BGC v13 zones and cache fieldwork areas offline, run live BEC Differential Synthesis under Analysis, inspect compact VPro64-style Reports with instant HTML preview, and publish Excel or Quarto Unit Reports.",
     "steps": [
       {
         "target": "[data-tour=\"geospatial-workbench-root\"]",
@@ -82,6 +88,12 @@
         "view": "diagnostic-synthesis",
         "title": "Live BEC Differential & Pairwise Synthesis",
         "body": "Inspect Presence Class, Differential Value (d1–d3, dd1–dd4), and Cramér similarity under the Analysis menu—results update immediately as plots move between units and export to a 4-sheet VPro diagnostic Excel workbook (.xlsx)."
+      },
+      {
+        "target": "[data-tour=\"summary-veg-report-root\"]",
+        "view": "summary-vegetation",
+        "title": "Compact VPro64-Style Reports, HTML Preview & Quarto",
+        "body": "All six Reports screens use compact VPro64-style options with saved defaults. Click Export to Spreadsheet (.xlsx) to open directly in your chosen spreadsheet app, click Display Report for an instant in-app HTML preview, or choose Quarto Unit Report in the Reports menu for BC Gov styled Site Unit and BGC guides."
       },
       {
         "target": "[data-tour=\"r-sidecar-root\"]",

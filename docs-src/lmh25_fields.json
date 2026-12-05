@@ -682,6 +682,139 @@
       ]
     },
     {
+      "id": "mensuration.tree_plot",
+      "code": "MENS 1",
+      "section": "Mensuration and Tree Attributes",
+      "title": "Tree Mensuration Plot Setup (FS882-4)",
+      "column": "SubPlot / MeasurementID / MensurationID / TreeSurveyor / BAF / DBHLimit / PlotSize / StandAge / SeralStage / CruisePlot / CWDPlot / WildlifePlot / InformalPlot / SiteIndexPlot / FIZ",
+      "unit": "BAF (m2/ha) or Fixed-Area Plot Size (ha / radius m), DBH Limit (cm)",
+      "lmh25Page": 172,
+      "summary": "Plot-level tree mensuration header (_TreePlot) recording subplot and re-measurement identity, fixed-area plot size or variable-radius BAF prism factor, minimum DBH threshold, and sampling purpose.",
+      "rules": [
+        "Each mensuration pass is identified by PlotNumber, SubPlot (up to 30 characters, default A), and a sequential MeasurementID (1, 2, ...) so repeat re-measurements stay separate.",
+        "Use either a fixed-area PlotSize (correcting circular plot radius to horizontal distance on slopes) or a variable-radius prism sweep Basal Area Factor (BAF, in m2/ha) with slope-corrected limiting distance checks for borderline trees per LMH25 (2023).",
+        "Record the minimum DBHLimit (cm at 1.3 m breast height) used to tally trees and check all applicable plot-type flags (Cruise, CWD, Wildlife, Informal, or Site Index).",
+        "Mensuration tables are optional per project; use Initialize Mensuration Tables on Card 4 to add them without affecting existing Site, Soil, or Vegetation data."
+      ],
+      "codes": [
+        {
+          "code": "Fixed",
+          "label": "Fixed-area plot — tally all qualifying trees within the slope-corrected horizontal plot radius"
+        },
+        {
+          "code": "Prism",
+          "label": "Variable-radius BAF sweep — count trees subtending the prism angle and check borderline trees by slope-corrected limiting distance"
+        },
+        {
+          "code": "CruisePlot",
+          "label": "Cruise Plot — standard timber cruising or stand-volume mensuration sample"
+        },
+        {
+          "code": "CWDPlot",
+          "label": "CWD Plot — coarse woody debris transect or plot paired with tree mensuration"
+        },
+        {
+          "code": "WildlifePlot",
+          "label": "Wildlife Plot — wildlife tree decay, bark retention, and habitat use assessment"
+        },
+        {
+          "code": "InformalPlot",
+          "label": "Informal Plot — supplemental or reconnaissance tree measurement sample"
+        },
+        {
+          "code": "SiteIndexPlot",
+          "label": "Site Index Plot — top-height and breast-height age sample for SI50 productivity estimates"
+        }
+      ]
+    },
+    {
+      "id": "mensuration.trees",
+      "code": "MENS 2",
+      "section": "Mensuration and Tree Attributes",
+      "title": "Tree Measurements, Age & Crown Class (FS882-4)",
+      "column": "TreeNum / TreeSpp / DBH / DBHClass / TotalHtCalc / HeightClass / CountAge / CountHT / TotalAge / AgeNote / TreeOrigin / CrownClass / Ht2LiveCrown / LiveDead / SI50 / TreeNotes",
+      "unit": "TreeSpp (up to 3 characters), DBH (cm), Height (m), Age (years)",
+      "lmh25Page": 176,
+      "summary": "Individual measured tree rows (_Trees) recording tree number, B.C. Forest Inventory species code, diameter at breast height, total height, core ring count and total age, crown class, live or dead status, and site index.",
+      "rules": [
+        "Record a unique whole-number TreeNum within each SubPlot and MeasurementID, and use the 2- to 3-character B.C. Forest Inventory tree species code (for example Fd, Cw, Hw, Pl, Sx, Bl; up to 3 characters).",
+        "Measure DBH in centimetres at 1.3 m above the high-side point of germination, TotalHtCalc in metres from ground to tree tip, and Ht2LiveCrown in metres to the base of the continuous live crown.",
+        "Record CountAge (ring count) alongside CountHT (boring height, typically 1.3 m) and estimated TotalAge (including years to boring height) for site-tree and SI50 calculations.",
+        "Use CrownClass (D, C, I, S) for canopy position, LiveDead for live or dead standing status, and open the Path / Wildlife drawer on any tree row to record pathology, damage, and wildlife tree attributes."
+      ],
+      "codes": [
+        {
+          "code": "D",
+          "label": "Dominant — crown extends above the general main canopy and receives full light from above and sides"
+        },
+        {
+          "code": "C",
+          "label": "Codominant — crown forms the general upper canopy level, receiving full light from above"
+        },
+        {
+          "code": "I",
+          "label": "Intermediate — shorter tree crowded into the lower main canopy, receiving little direct light from above"
+        },
+        {
+          "code": "S",
+          "label": "Suppressed — crown entirely below the main canopy with no direct overhead light"
+        },
+        {
+          "code": "L / D (LiveDead)",
+          "label": "Tree status — Live (L) or Dead (D) standing stem"
+        },
+        {
+          "code": "N / P (Origin)",
+          "label": "Tree origin — Natural regeneration (N) or Planted (P) stock (1 character)"
+        }
+      ]
+    },
+    {
+      "id": "mensuration.tree_damage_wildlife",
+      "code": "MENS 3",
+      "section": "Mensuration and Tree Attributes",
+      "title": "Tree Health, Pathology, Damage & Wildlife Codes (FS882-4)",
+      "column": "TreeHealth / Conks / BlindConks / Scars / ForkOrCrook / FrostCrack / Mistletoe / RottenBranch / DeadOrBrokenTop / DamageType / DamageSeverity / Appearance / CrownCondition / BarkRetention / WoodCondition / LichenLoading / MossLoading / WildLifeUse",
+      "unit": "LMH25 & B.C. Wildlife Tree / Pathology Codes (0–255 whole numbers or short codes)",
+      "lmh25Page": 186,
+      "summary": "Tree health, eight standard B.C. pathological indicators, damaging agent type and severity, wildlife tree decay and bark or wood condition classes, arboreal lichen or moss loading, and observed wildlife use.",
+      "rules": [
+        "Numeric health, pathology, and wildlife condition fields accept whole numbers from 0 to 255 matching LMH25 and B.C. cruising code tables.",
+        "DamageType accepts up to 3 characters (for example wind, insect, fungal, or mammal agent codes), DamageSeverity accepts 1 character, and WildLifeUse accepts up to 17 characters.",
+        "Record Wildlife Tree Appearance Class (1–9), WoodCondition (1–8), and Arboreal LichenLoading (0–5) when assessing habitat structure on Wildlife Plots."
+      ],
+      "codes": [
+        {
+          "code": "1–2 (Appearance)",
+          "label": "Live wildlife tree — Class 1 healthy; Class 2 live with decay, scars, broken top, or other defects"
+        },
+        {
+          "code": "3–5 (Appearance)",
+          "label": "Dead snag — Class 3 recently dead with intact branches/bark; Class 4–5 losing twigs, branches, and bark"
+        },
+        {
+          "code": "6–9 (Appearance)",
+          "label": "Advanced dead stem — Class 6–7 broken stem with soft wood; Class 8–9 short stub or fallen debris"
+        },
+        {
+          "code": "1–4 (WoodCond)",
+          "label": "Sound to mostly hard wood — 1 no decay, 2 limited internal decay, 3 hard with minor decay, 4 spreading soft wood"
+        },
+        {
+          "code": "5–8 (WoodCond)",
+          "label": "Spongy to hollow wood — 5–6 spongy sections increasing, 7 all soft/powdery, 8 hollow shell"
+        },
+        {
+          "code": "0–5 (Lichen)",
+          "label": "Arboreal lichen loading — 0 None, 1 Rare, 2 Occasional, 3 Common, 4 Abundant, 5 Very Abundant"
+        },
+        {
+          "code": "Pathology (8)",
+          "label": "Standard B.C. indicators: Conks, BlindConks, Scars, ForkOrCrook, FrostCrack, Mistletoe, RottenBranch, DeadOrBrokenTop"
+        }
+      ]
+    },
+    {
       "id": "sivi.plot_type",
       "code": "SIVI 1",
       "section": "SIVI Rapid Ecological and Wildlife Habitat Entry",

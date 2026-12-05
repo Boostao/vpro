@@ -151,6 +151,44 @@ test('ENG-XCUT-008 + UX-SHELL-004: nearest-ancestor contextual F1 never lets con
   ]);
   assert.equal(help.resolveContextualHelpTarget(datasheetEnvCell, 'datasheet'), 'site.ecosection');
 
+  // 4b. FS882 Card 4 Mensuration & Datasheet TreePlot/Trees cells never let outer container data-help-id shadow inner fields
+  const mensHeaderBaf = createDomChain([
+    { 'data-classic-card': 'mensuration', 'data-help-id': 'mensuration.tree_plot' },
+    { 'data-mensuration-header-section': '', 'data-help-id': 'mensuration.tree_plot' },
+    { 'data-mens-field': 'BAF', 'data-help-field': 'BAF' },
+  ]);
+  assert.equal(help.resolveContextualHelpTarget(mensHeaderBaf, 'fs882', 'fs882'), 'mensuration.tree_plot');
+  assert.ok(validFieldIds.has('mensuration.tree_plot'));
+
+  const mensTreeDbh = createDomChain([
+    { 'data-classic-card': 'mensuration', 'data-help-id': 'mensuration.tree_plot' },
+    { 'data-mensuration-trees-section': '', 'data-help-id': 'mensuration.trees' },
+    { 'data-help-field': 'DBH' },
+  ]);
+  assert.equal(help.resolveContextualHelpTarget(mensTreeDbh, 'fs882', 'fs882'), 'mensuration.trees');
+  assert.ok(validFieldIds.has('mensuration.trees'));
+
+  const mensPathologyConks = createDomChain([
+    { 'data-classic-card': 'mensuration', 'data-help-id': 'mensuration.tree_plot' },
+    { 'data-mensuration-trees-section': '', 'data-help-id': 'mensuration.trees' },
+    { 'data-mens-pathology-drawer': 'rid:1', 'data-help-id': 'mensuration.tree_damage_wildlife' },
+    { 'data-help-field': 'conks' },
+  ]);
+  assert.equal(help.resolveContextualHelpTarget(mensPathologyConks, 'fs882', 'fs882'), 'mensuration.tree_damage_wildlife');
+  assert.ok(validFieldIds.has('mensuration.tree_damage_wildlife'));
+
+  const datasheetTreesCell = createDomChain([
+    { 'data-datasheet-table': 'Trees' },
+    { 'data-column': 'CrownClass' },
+  ]);
+  assert.equal(help.resolveContextualHelpTarget(datasheetTreesCell, 'datasheet'), 'mensuration.trees');
+
+  const datasheetTreePlotCell = createDomChain([
+    { 'data-datasheet-table': 'TreePlot' },
+    { 'data-column': 'PlotSize' },
+  ]);
+  assert.equal(help.resolveContextualHelpTarget(datasheetTreePlotCell, 'datasheet'), 'mensuration.tree_plot');
+
   // 5. Verify FS882Form root container no longer carries outer data-help-id and DatasheetVirtualTable emits data-column
   const fs882Src = readSrc('FS882Form.svelte');
   const rootContainerOpenTag = fs882Src.match(/<div[^>]*class="fs882-container[^"]*"[^>]*>/)?.[0] ?? '';
