@@ -52,6 +52,7 @@ jobs:
               - 'app/frontend/public/**'
               - 'app/resources/standards-2026-provenance.json'
               - 'app/resources/help_bundle.json'
+              - 'deploy/vpro-web/**/*.sh'
               - '.github/actions/**'
               - '.github/**'
             app_frontend:
@@ -76,6 +77,7 @@ jobs:
             web:
               - 'app/frontend/**'
               - 'app/cmd/vpro-web/**'
+              - 'app/cmd/vpro-sync/**'
               - 'app/cmd/vpro-snapshot/**'
               - 'app/internal/**'
               - 'app/resources/**'
@@ -137,6 +139,29 @@ jobs:
           set -euo pipefail
           node scripts/build-docs-src.mjs
           git diff --exit-code -- docs-src app/resources/help_bundle.json
+      - name: Lint and syntax-check deploy and repo shell scripts (bash -n & shellcheck)
+        run: |
+          set -euo pipefail
+          if ! command -v shellcheck >/dev/null 2>&1; then
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends shellcheck
+          fi
+          sh_files=(deploy/vpro-web/*.sh deploy/vpro-web/infra/*.sh scripts/*.sh)
+          for f in "${sh_files[@]}"; do
+            bash -n "${f}"
+          done
+          shellcheck -x -P SCRIPTDIR "${sh_files[@]}"
+      - name: Validate GitHub workflow and composite action YAML syntax
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import yaml
+          files = sorted(Path(".github/workflows").glob("*.y*ml")) + sorted(Path(".github/actions").glob("*/action.y*ml"))
+          assert files, "no workflow or action YAML files found"
+          for path in files:
+              yaml.safe_load(path.read_text(encoding="utf-8"))
+          print(f"OK: parsed {len(files)} workflow/action YAML files.")
+          PY
       - name: Build BC Gov portal and run portal & release verifier tests
         run: |
           set -euo pipefail
@@ -162,12 +187,17 @@ jobs:
           cache-dependency-path: app/frontend/package-lock.json
       - name: Install dependencies
         run: npm ci
+      - name: Verify Prettier formatting
+        run: npm run format:check
       - name: Run frontend test suites
         run: npm test
       - name: Run svelte-check type diagnostics
         run: npm run check
       - name: Build production frontend bundle
         run: npm run build
+      - name: Advisory npm production vulnerability audit
+        continue-on-error: true
+        run: npm audit --omit=dev
 
   app-backend:
     name: Desktop Backend (Go, CGO, DAG & Live PG16)
@@ -203,31 +233,21 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/fix-ubuntu-mirror
-      - name: Install GTK4, WebKitGTK 6.0, and PostgreSQL client headers
-        run: |
-          set -euo pipefail
-          apt_pkgs=(libgtk-4-dev libwebkitgtk-6.0-dev libx11-dev pkg-config build-essential)
-          if ! command -v psql >/dev/null 2>&1; then
-            apt_pkgs+=(postgresql-client)
-          fi
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends "${apt_pkgs[@]}"
-      - name: Bootstrap distinct PostgreSQL contributor and custodian roles
-        env:
-          PGPASSWORD: ci_pg_superuser_pw
-        run: |
-          set -euo pipefail
-          psql -h 127.0.0.1 -p 5432 -U postgres -d becmaster_ci_test -v ON_ERROR_STOP=1 <<'SQL'
-          CREATE ROLE vpro_contrib LOGIN PASSWORD 'ci_contrib_pw_2026' NOSUPERUSER NOCREATEDB NOCREATEROLE;
-          CREATE ROLE vpro_custodian LOGIN PASSWORD 'ci_custodian_pw_2026' NOSUPERUSER NOCREATEDB CREATEROLE;
-          GRANT CONNECT, CREATE, TEMPORARY ON DATABASE becmaster_ci_test TO vpro_custodian;
-          GRANT CONNECT, TEMPORARY ON DATABASE becmaster_ci_test TO vpro_contrib;
-          CREATE EXTENSION IF NOT EXISTS pgcrypto;
-          SQL
+      - uses: ./.github/actions/install-linux-gtk
+      - uses: ./.github/actions/bootstrap-pg-roles
       - uses: actions/setup-go@v7
         with:
           go-version: '1.27.4'
           cache-dependency-path: app/go.sum
+      - name: Verify gofmt formatting on non-vendored Go sources
+        run: |
+          set -euo pipefail
+          unformatted="$(find app -name '*.go' ! -path 'app/internal/accessreader/third_party/*' -print0 | xargs -0 gofmt -l)"
+          if [ -n "${unformatted}" ]; then
+            echo "ERROR: Unformatted Go files (run gofmt -w):" >&2
+            printf '%s\n' "${unformatted}" >&2
+            exit 1
+          fi
       - name: Cache Go build cache (GOCACHE)
         uses: actions/cache@v6
         with:
@@ -241,34 +261,37 @@ jobs:
           node-version: '24'
           cache: npm
           cache-dependency-path: app/frontend/package-lock.json
-      - name: Cache Wails v3 CLI
-        id: cache-wails3
-        uses: actions/cache@v6
-        with:
-          path: ~/go/bin/wails3
-          key: wails3-v3.1.0-${{ runner.os }}-${{ runner.arch }}-go1.27.4
-      - name: Install Wails v3 CLI
-        env:
-          CGO_ENABLED: '0'
-        run: |
-          set -euo pipefail
-          gopath_bin="$(go env GOPATH)/bin"
-          if [ "${{ steps.cache-wails3.outputs.cache-hit }}" != "true" ] || [ ! -x "${gopath_bin}/wails3" ]; then
-            go install github.com/wailsapp/wails/v3/cmd/wails3@v3.1.0
-          fi
-          echo "${gopath_bin}" >> "$GITHUB_PATH"
+      - uses: ./.github/actions/setup-wails3
       - name: Build frontend assets for Go embed
         working-directory: app/frontend
         run: npm ci && npm run build
+      - name: Verify go.mod and go.sum are tidy
+        working-directory: app
+        run: go mod tidy -diff
+      - name: Run go vet across all Go packages
+        working-directory: app
+        run: go vet ./...
       - name: Verify Wails v3 TypeScript bindings have zero drift
         working-directory: app
         run: |
           set -euo pipefail
           wails3 generate bindings -ts -i
           git diff --exit-code -- frontend/bindings
-      - name: Run race detector on concurrent services, WAL core, and live PostgreSQL RBAC/RLS
+      - name: Run race detector on concurrent services, auth, cloud gateway, WAL core, spatial, and live PostgreSQL RBAC/RLS
         working-directory: app
-        run: go test -race . ./internal/cloudsync/... ./internal/lifecycle/... ./internal/sqlutil/... ./internal/vprocore/... ./internal/diagnostics/...
+        run: >-
+          go test -race -timeout 15m
+          .
+          ./internal/auth/...
+          ./internal/authserver/...
+          ./internal/cloudgateway/...
+          ./internal/cloudsync/...
+          ./internal/diagnostics/...
+          ./internal/lifecycle/...
+          ./internal/spatial/...
+          ./internal/sqlutil/...
+          ./internal/vprocore/...
+          ./cmd/vpro-sync/...
       - name: Run Go backend functional suite (excluding race-tested, web, rsidecar, and sharded integration)
         working-directory: app
         env:
@@ -276,7 +299,7 @@ jobs:
         run: |
           set -euo pipefail
           mapfile -t pkgs < <(
-            go list ./... | grep -Ev '^github\.com/boostao/vpro/app$|/internal/(cloudsync|lifecycle|sqlutil|vprocore|diagnostics|rsidecar|integration)(/|$)|/cmd/vpro-(web|snapshot)(/|$)'
+            go list ./... | grep -Ev '^github\.com/boostao/vpro/app$|/internal/(auth|authserver|cloudgateway|cloudsync|diagnostics|integration|lifecycle|rsidecar|spatial|sqlutil|vprocore)(/|$)|/cmd/vpro-(web|snapshot|sync)(/|$)'
           )
           go test -skip 'Scale|Perf|71k' -timeout 20m "${pkgs[@]}"
       - name: Run internal/integration suite (4-layer DAG & functional contracts) across 4 parallel shards
@@ -348,9 +371,16 @@ jobs:
             -ldflags="-w -s -X github.com/boostao/vpro/app/internal/lifecycle.appVersion=2.0.0 -X github.com/boostao/vpro/app/internal/lifecycle.gitCommit=${GITHUB_SHA}" \
             -o bin/VPro .
           test -x bin/VPro
+      - name: Advisory Go vulnerability scan (govulncheck)
+        working-directory: app
+        continue-on-error: true
+        run: |
+          set -euo pipefail
+          CGO_ENABLED=0 go install golang.org/x/vuln/cmd/govulncheck@latest
+          "$(go env GOPATH)/bin/govulncheck" ./...
 
   app-web:
-    name: Web Read-Only Server & Snapshot CLI (Headless Go + Svelte)
+    name: Web Read-Only Server, Cloud Sync Gateway & Snapshot CLI (Headless Go + Svelte)
     needs: changes
     if: needs.changes.outputs.web == 'true'
     runs-on: ubuntu-24.04
@@ -372,7 +402,7 @@ jobs:
         uses: actions/cache@v6
         with:
           path: ~/.cache/go-build
-          key: go-build-web-${{ runner.os }}-${{ runner.arch }}-go1.27.4-${{ hashFiles('app/go.sum') }}-${{ hashFiles('app/cmd/vpro-web/**', 'app/cmd/vpro-snapshot/**', 'app/internal/**/*.go') }}
+          key: go-build-web-${{ runner.os }}-${{ runner.arch }}-go1.27.4-${{ hashFiles('app/go.sum') }}-${{ hashFiles('app/cmd/vpro-web/**', 'app/cmd/vpro-sync/**', 'app/cmd/vpro-snapshot/**', 'app/internal/**/*.go') }}
           restore-keys: |
             go-build-web-${{ runner.os }}-${{ runner.arch }}-go1.27.4-${{ hashFiles('app/go.sum') }}-
             go-build-web-${{ runner.os }}-${{ runner.arch }}-go1.27.4-
@@ -393,30 +423,52 @@ jobs:
           rm -rf app/cmd/vpro-web/static
           mkdir -p app/cmd/vpro-web/static
           cp -R app/frontend/dist-web/. app/cmd/vpro-web/static/
-      - name: Verify zero Wails v3 and zero accessreader imports in cmd/vpro-web and cmd/vpro-snapshot
+      - name: Verify zero Wails v3 and zero accessreader imports in cmd/vpro-web, cmd/vpro-sync, and cmd/vpro-snapshot
         working-directory: app
         run: |
           set -euo pipefail
-          deps="$(go list -tags vpro_headless -f '{{join .Deps "\n"}}' ./cmd/vpro-web/... ./cmd/vpro-snapshot/...)"
+          deps="$(go list -tags vpro_headless -f '{{join .Deps "\n"}}' ./cmd/vpro-web/... ./cmd/vpro-sync/... ./cmd/vpro-snapshot/...)"
           if printf '%s\n' "${deps}" | grep -E 'github\.com/wailsapp/wails|github\.com/boostao/vpro/app/internal/accessreader'; then
-            echo "ERROR: cmd/vpro-web and cmd/vpro-snapshot must not import Wails v3 or accessreader/libmdb packages" >&2
+            echo "ERROR: cmd/vpro-web, cmd/vpro-sync, and cmd/vpro-snapshot must not import Wails v3 or accessreader/libmdb packages" >&2
             exit 1
           fi
-          echo "OK: cmd/vpro-web and cmd/vpro-snapshot have zero Wails v3 and zero accessreader transitive imports."
-      - name: Run race-detected tests for vpro-snapshot and vpro-web
+          echo "OK: cmd/vpro-web, cmd/vpro-sync, and cmd/vpro-snapshot have zero Wails v3 and zero accessreader transitive imports."
+      - name: Run go vet on headless web, cloud sync, and snapshot packages
         working-directory: app
-        run: go test -tags vpro_headless -race ./cmd/vpro-snapshot/... ./cmd/vpro-web/...
-      - name: Verify headless Go builds for vpro-snapshot and vpro-web (no GTK/WebKit)
+        run: go vet -tags vpro_headless ./cmd/vpro-snapshot/... ./cmd/vpro-web/... ./cmd/vpro-sync/...
+      - name: Run race-detected tests for vpro-snapshot, vpro-web, vpro-sync, auth, and cloudgateway
+        working-directory: app
+        run: >-
+          go test -tags vpro_headless -race -timeout 15m
+          ./cmd/vpro-snapshot/...
+          ./cmd/vpro-web/...
+          ./cmd/vpro-sync/...
+          ./internal/auth/...
+          ./internal/authserver/...
+          ./internal/cloudgateway/...
+      - name: Verify headless Go builds for vpro-snapshot, vpro-web, and vpro-sync (no GTK/WebKit)
         working-directory: app
         run: |
           set -euo pipefail
           go build -tags vpro_headless -o /dev/null ./cmd/vpro-snapshot
           go build -tags vpro_headless -o /dev/null ./cmd/vpro-web
-      - name: Validate deploy/vpro-web packaging scripts and compose syntax
+          go build -tags vpro_headless -o /dev/null ./cmd/vpro-sync
+      - name: Validate deploy/vpro-web shell scripts (bash -n & shellcheck) and compose YAML syntax
         run: |
           set -euo pipefail
-          bash -n deploy/vpro-web/sync-snapshot.sh
+          if ! command -v shellcheck >/dev/null 2>&1; then
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends shellcheck
+          fi
+          deploy_scripts=(deploy/vpro-web/*.sh deploy/vpro-web/infra/*.sh)
+          for f in "${deploy_scripts[@]}"; do
+            bash -n "${f}"
+          done
+          shellcheck -x -P SCRIPTDIR "${deploy_scripts[@]}"
           python3 -c 'import yaml; yaml.safe_load(open("deploy/vpro-web/docker-compose.yml", encoding="utf-8"))'
+
+  # Extension point: wire `web-e2e-playwright` smoke job here once the Playwright suite lands,
+  # gated on `needs: [changes]` and `needs.changes.outputs.web == 'true'`.
 
   r-cmd-check-linux:
     name: R CMD check (${{ matrix.os }}, R ${{ matrix.r }}, Live PG16)
@@ -460,22 +512,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/fix-ubuntu-mirror
-      - name: Bootstrap PostgreSQL roles for Wave 6 Cloud BECMaster tests
-        env:
-          PGPASSWORD: ci_pg_superuser_pw
-        run: |
-          set -euo pipefail
-          if ! command -v psql >/dev/null 2>&1; then
-            sudo apt-get update
-            sudo apt-get install -y --no-install-recommends postgresql-client
-          fi
-          psql -h 127.0.0.1 -p 5432 -U postgres -d becmaster_ci_test -v ON_ERROR_STOP=1 <<'SQL'
-          CREATE ROLE vpro_contrib LOGIN PASSWORD 'ci_contrib_pw_2026' NOSUPERUSER NOCREATEDB NOCREATEROLE;
-          CREATE ROLE vpro_custodian LOGIN PASSWORD 'ci_custodian_pw_2026' NOSUPERUSER NOCREATEDB CREATEROLE;
-          GRANT CONNECT, CREATE, TEMPORARY ON DATABASE becmaster_ci_test TO vpro_custodian;
-          GRANT CONNECT, TEMPORARY ON DATABASE becmaster_ci_test TO vpro_contrib;
-          CREATE EXTENSION IF NOT EXISTS pgcrypto;
-          SQL
+      - uses: ./.github/actions/bootstrap-pg-roles
       - uses: quarto-dev/quarto-actions/setup@v2
       - uses: r-lib/actions/setup-r@v2
         with:
@@ -627,9 +664,9 @@ jobs:
           cache-version: rsidecar-v2
           dependencies: '"hard"'
           extra-packages: any::vegan, any::vegclust, any::cluster, any::knitr, any::rmarkdown, any::pkgload, local::.
-      - name: Run Go rsidecar integration tests against installed vpro R SDK
+      - name: Run Go rsidecar integration tests against installed vpro R SDK (with race detector)
         working-directory: app
-        run: go test -tags vpro_headless -v ./internal/rsidecar/...
+        run: go test -tags vpro_headless -race -v ./internal/rsidecar/...
 
   website-dry-run:
     name: Unified Website Dry-Run (/ + /r/ + /blueprint/)
@@ -641,42 +678,4 @@ jobs:
       GITHUB_PAT: ${{ secrets.GITHUB_TOKEN }}
     steps:
       - uses: actions/checkout@v7
-      - uses: ./.github/actions/fix-ubuntu-mirror
-      - uses: astral-sh/setup-uv@v7
-        with:
-          enable-cache: false
-      - uses: actions/setup-node@v7
-        with:
-          node-version: '24'
-      - uses: r-lib/actions/setup-r@v2
-        with:
-          r-version: 'release'
-          use-public-rspm: true
-      - uses: r-lib/actions/setup-r-dependencies@v2
-        with:
-          working-directory: r
-          cache-version: pkgdown-v2
-          dependencies: '"hard"'
-          install-quarto: false
-          extra-packages: any::pkgdown, any::rmarkdown, any::knitr, any::ggplot2, any::vegan, any::cluster, any::vegclust, any::indicspecies, local::.
-      - name: Build root portal, pkgdown /r/, and Blueprint /blueprint/ sites
-        run: |
-          set -euo pipefail
-          node scripts/build-docs-src.mjs
-          node site/build.mjs
-          (cd r && Rscript -e "pkgdown::build_site()")
-          uvx --from git+https://github.com/Boostao/blueprint blueprint viewer . --output site/dist/blueprint
-      - name: Verify unified output assets and bidirectional navigation
-        run: |
-          set -euo pipefail
-          test -s site/dist/index.html
-          test -s site/dist/dev/index.html
-          test -s site/dist/dev-manifest.json
-          test -s site/dist/r-logo.svg
-          test -s site/dist/r/index.html
-          test -s site/dist/r/logo.svg
-          test -s site/dist/r/favicon.ico
-          test -s site/dist/blueprint/index.html
-          grep -q 'href="./dev/"' site/dist/index.html
-          grep -q 'href="./r/"' site/dist/index.html
-          grep -q 'VPro Desktop &amp; Downloads' site/dist/r/index.html
+      - uses: ./.github/actions/build-pages-site
