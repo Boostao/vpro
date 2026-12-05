@@ -1,3 +1,10 @@
+# vpro 2.1.0 (development version)
+
+* **VPro Account Sign-In for R:** Sign in once with your VPro Account using `vpro_login()`, check your active account and role with `vpro_auth_status()`, and sign out cleanly with `vpro_logout()`. R keeps its own saved sign-in separate from VPro Desktop so sessions do not conflict, while reusing an active VPro Desktop sign-in when available.
+* **Cloud `BECMaster` Sync over HTTPS:** Connect to provincial `BECMaster` over standard HTTPS with `vpro_master_connect()` (automatically using your VPro Account sign-in when signed in, while retaining direct PostgreSQL connections as an option). Query plots, check out regional subsets, update local `VLists.db` standards, submit contributor edits, and run custodian reviews (`vpro_master_env()`, `vpro_master_veg()`, `vpro_master_soil()`, `vpro_master_pull()`, `vpro_master_standards_sync()`, `vpro_staging_submit()`, `vpro_staging_diff()`, `vpro_staging_merge()`, `vpro_master_audit()`) without manual database credential files, with server-side sensitive-species coordinate redaction enforced for non-custodians.
+* **Species Synonym & Cross-Platform Improvements:** Honour server-resolved species synonyms during cloud queries, support Windows links and junctions when locating workspace folders, and refine vegetation cover parsing and formatting.
+* **Cleaner Package Organization:** Split large internal source modules into smaller, focused files while preserving all 92 exported functions and S3 methods unchanged.
+
 # vpro 2.0.1
 
 * **Workspace & Standards Parity:** Aligned `vpro_data_dir()` and `vpro_config_dir()` folder resolution with VPro Desktop across Windows, macOS, and Linux, standardized `VLists.db` and `Sample.db` lookup precedence in `vpro_status()` and `vpro_standards()`, and fixed clearing active Site Unit filters with `vpro_use(..., su = "None")`.
