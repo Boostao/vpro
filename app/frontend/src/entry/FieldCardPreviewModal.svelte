@@ -116,6 +116,7 @@
         class:fc-cell-draft={item.isDraft}
         style={`grid-column: span ${item.span ?? 3};`}
         data-fc-field={item.key}
+        data-fc-span={item.span ?? 3}
       >
         <span class="fc-cell-label">{item.label}</span>
         <span class="fc-cell-value" class:fc-mono={item.mono}>{item.value}</span>

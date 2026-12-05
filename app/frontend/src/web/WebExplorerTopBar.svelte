@@ -47,6 +47,11 @@
   const availableProjects = $derived(ctxState?.projects ?? []);
   const availableSUs = $derived(ctxState?.sus ?? []);
   const availableHierarchies = $derived(ctxState?.hierarchies ?? []);
+  const provenanceSummary = $derived(
+    [snapshotId, snapshotDate, snapshotTotalPlots > 0 ? `${snapshotTotalPlots.toLocaleString()} plots` : '']
+      .filter(Boolean)
+      .join(' · ')
+  );
 </script>
 
 <!-- BC Gov Top Navigation Bar -->
@@ -82,9 +87,7 @@
         <h1 class="web-brand-title">VPro — BECMaster Explorer</h1>
         <div class="web-provenance-row">
           <span class="web-provenance-chip tabular-nums" data-web-snapshot-badge>
-            {snapshotId}{#if snapshotDate}
-              · {snapshotDate}{/if}{#if snapshotTotalPlots > 0}
-              · {snapshotTotalPlots.toLocaleString()} plots{/if}
+            {provenanceSummary}
           </span>
           {#if redacted}
             <span class="web-redaction-pill" title={redactionNotice} data-web-redaction-badge>
