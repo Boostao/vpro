@@ -134,7 +134,8 @@ test('ProjectMetadataPresets SSR and client mount preview derived plot metrics a
     loadPreviewAndPresets,
     commitAutomation,
     selectPreset(id) { selectedPresetId = id; },
-    getState: () => ({ derivedPreview, selectedPreset, status, error, lastResult }),
+    setTargetProjectId(id) { targetProjectId = id; },
+    getState: () => ({ targetProjectId, derivedPreview, selectedPreset, status, error, lastResult }),
   }));`;
 
   const compiled = compile(`<script lang="ts">${script}</script>`, { generate: 'client' });
@@ -150,6 +151,7 @@ test('ProjectMetadataPresets SSR and client mount preview derived plot metrics a
     '$',
     'onDestroy',
     'onMount',
+    'untrack',
     'defaultProjectMetadataAutomationPort',
     'COVER_DESCRIPTION_ORDER',
     'formatCollectionCode',
@@ -185,6 +187,7 @@ test('ProjectMetadataPresets SSR and client mount preview derived plot metrics a
       client,
       () => {},
       fn => fn(),
+      client.untrack,
       presetsModule.defaultProjectMetadataAutomationPort,
       presetsModule.COVER_DESCRIPTION_ORDER,
       presetsModule.formatCollectionCode,
@@ -207,6 +210,14 @@ test('ProjectMetadataPresets SSR and client mount preview derived plot metrics a
   client.flush();
 
   try {
+    assert.equal(api.getState().targetProjectId, 'SMP26');
+    // Clearing Target ProjectID must NOT snap back to projectId (#92 P1 #10)
+    api.setTargetProjectId('');
+    client.flush();
+    assert.equal(api.getState().targetProjectId, '');
+    api.setTargetProjectId('SMP26');
+    client.flush();
+
     assert.equal(api.getState().derivedPreview.totalPlotsInScope, 14);
     assert.equal(api.getState().derivedPreview.vlistsSha256Short, '81e259244106');
     api.selectPreset('CHARS_Arctic');
@@ -245,6 +256,7 @@ test('ProjectMetadataPresets refreshes derived preview and auto-detects ProjectI
     '$',
     'onDestroy',
     'onMount',
+    'untrack',
     'defaultProjectMetadataAutomationPort',
     'COVER_DESCRIPTION_ORDER',
     'formatCollectionCode',
@@ -273,6 +285,7 @@ test('ProjectMetadataPresets refreshes derived preview and auto-detects ProjectI
       client,
       () => {},
       fn => fn(),
+      client.untrack,
       presetsModule.defaultProjectMetadataAutomationPort,
       presetsModule.COVER_DESCRIPTION_ORDER,
       presetsModule.formatCollectionCode,

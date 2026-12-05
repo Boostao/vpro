@@ -1,5 +1,5 @@
 const assert = require('node:assert/strict');
-const { readFileSync } = require('node:fs');
+const { existsSync, readFileSync } = require('node:fs');
 const path = require('node:path');
 const { test } = require('node:test');
 const ts = require('typescript');
@@ -312,7 +312,13 @@ test('ENG-FE-008: Vite compactAccessLayoutJson shrinks 3.8 MB layout JSONs by >6
   }
 });
 
-test('ENG-FE-008: production Rollup static closures keep UserLogReview < 150 kB, exclude fs1333-sivi-layout from FS882Form, and keep all app/layout chunks < 500 kB', async () => {
+async function loadProdBuildChunks() {
+  const manifestPath = (process.env.VPRO_SHARED_VITE_BUILD_MANIFEST || '').trim();
+  if (manifestPath && existsSync(manifestPath)) {
+    const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'));
+    assert.ok(Array.isArray(manifest.chunks));
+    return new Map(manifest.chunks.map((chunk) => [chunk.fileName, chunk]));
+  }
   const { build } = await import('vite');
   const result = await build({
     root: frontendDir,
@@ -322,19 +328,31 @@ test('ENG-FE-008: production Rollup static closures keep UserLogReview < 150 kB,
     build: { write: false, emptyOutDir: false, sourcemap: false },
   });
   assert.ok(!Array.isArray(result) && Array.isArray(result.output));
-
-  const chunks = new Map(
+  return new Map(
     result.output
       .filter((item) => item.type === 'chunk')
-      .map((chunk) => [chunk.fileName, chunk])
+      .map((chunk) => [
+        chunk.fileName,
+        {
+          fileName: chunk.fileName,
+          isEntry: Boolean(chunk.isEntry),
+          imports: [...chunk.imports],
+          byteLength: Buffer.byteLength(chunk.code, 'utf8'),
+          moduleIds: Object.keys(chunk.modules),
+        },
+      ])
   );
+}
 
-  const chunkBytes = (name) => Buffer.byteLength(chunks.get(name).code, 'utf8');
+test('ENG-FE-008: production Rollup static closures keep UserLogReview < 150 kB, exclude fs1333-sivi-layout from FS882Form, and keep all app/layout chunks < 500 kB', async () => {
+  const chunks = await loadProdBuildChunks();
+
+  const chunkBytes = (name) => chunks.get(name).byteLength;
 
   const staticClosureOf = (prefix) => {
     const candidates = [...chunks.values()]
       .filter((c) => c.fileName.startsWith(`assets/${prefix}-`))
-      .sort((a, b) => Buffer.byteLength(b.code, 'utf8') - Buffer.byteLength(a.code, 'utf8'));
+      .sort((a, b) => b.byteLength - a.byteLength);
     assert.ok(candidates.length > 0, `Expected chunk matching assets/${prefix}-*.js`);
     const visited = new Set();
     (function walk(fileName) {
@@ -346,7 +364,7 @@ test('ENG-FE-008: production Rollup static closures keep UserLogReview < 150 kB,
     })(candidates[0].fileName);
     const bytes = [...visited].reduce((sum, name) => sum + chunkBytes(name), 0);
     const moduleIds = [...visited].flatMap((name) =>
-      Object.keys(chunks.get(name).modules).map((id) => id.replaceAll('\\', '/'))
+      chunks.get(name).moduleIds.map((id) => id.replaceAll('\\', '/'))
     );
     return { root: candidates[0].fileName, chunks: visited, bytes, moduleIds };
   };

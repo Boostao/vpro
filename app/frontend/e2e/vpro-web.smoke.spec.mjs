@@ -102,6 +102,43 @@ async function assertNoHorizontalOverflow(page, label) {
   ).toBeLessThanOrEqual(metrics.innerWidth + 1);
 }
 
+async function assertLiveDomA11yInvariants(page, label) {
+  const audit = await page.evaluate(() => {
+    const idCounts = new Map();
+    for (const el of document.querySelectorAll('[id]')) {
+      const id = (el.getAttribute('id') || '').trim();
+      if (!id) continue;
+      idCounts.set(id, (idCounts.get(id) || 0) + 1);
+    }
+    const duplicateIds = [...idCounts.entries()]
+      .filter(([, count]) => count > 1)
+      .map(([id, count]) => `${id} (${count}x)`);
+
+    const unnamedButtons = [];
+    for (const btn of document.querySelectorAll('button')) {
+      const style = getComputedStyle(btn);
+      if (style.display === 'none' || style.visibility === 'hidden' || btn.hidden) continue;
+      const rect = btn.getBoundingClientRect();
+      if (rect.width === 0 && rect.height === 0) continue;
+      const ariaLabel = (btn.getAttribute('aria-label') || '').trim();
+      const ariaLabelledBy = (btn.getAttribute('aria-labelledby') || '').trim();
+      const hasLabelledBy = ariaLabelledBy
+        ? ariaLabelledBy
+            .split(/\s+/)
+            .some((id) => Boolean((document.getElementById(id)?.textContent || '').trim()))
+        : false;
+      const visibleText = (btn.innerText || btn.textContent || '').replace(/\s+/g, ' ').trim();
+      if (!ariaLabel && !hasLabelledBy && !visibleText) {
+        unnamedButtons.push(btn.outerHTML.slice(0, 140));
+      }
+    }
+    return { duplicateIds, unnamedButtons };
+  });
+
+  expect(audit.duplicateIds, `Duplicate non-empty DOM id(s) at ${label}`).toEqual([]);
+  expect(audit.unnamedButtons, `Visible button(s) missing accessible name at ${label}`).toEqual([]);
+}
+
 async function assertWithinViewportWidth(locator, label) {
   await expect(locator, `${label} should be visible`).toBeVisible();
   const box = await locator.boundingBox();
@@ -155,6 +192,17 @@ test.describe('VPro Web Read-Only Smoke & Responsive Visual QA', () => {
     await assertWithinViewportWidth(page.locator('[data-filter-clear-btn]'), `${projectName} Clear button`);
     await assertWithinViewportWidth(page.locator('[data-web-download-btn]'), `${projectName} Download button`);
     await assertNoHorizontalOverflow(page, `${projectName} explorer-initial`);
+    await assertLiveDomA11yInvariants(page, `${projectName} explorer-initial`);
+
+    // Keyboard Tab focus sanity on initial Explorer topbar
+    const mapTabBtn = page.locator('[data-web-tab="map"]');
+    await mapTabBtn.focus();
+    await page.keyboard.press('Tab');
+    const focusedAfterTab = await page.evaluate(() => {
+      const el = document.activeElement;
+      return Boolean(el && el !== document.body && el.isConnected);
+    });
+    expect(focusedAfterTab, `${projectName} Tab focus should land on a connected interactive control`).toBe(true);
 
     if (projectName === 'desktop-1440x900') {
       await maybeCaptureScreenshot(page, 'vpro-web-desktop-1440x900-explorer.png');
@@ -192,12 +240,32 @@ test.describe('VPro Web Read-Only Smoke & Responsive Visual QA', () => {
     const firstOpenFormBtn = page.locator('.vpro-ds-open-plot').first();
     await expect(firstOpenFormBtn).toBeVisible();
     await assertNoHorizontalOverflow(page, `${projectName} datasheet`);
+    await assertLiveDomA11yInvariants(page, `${projectName} datasheet`);
 
     await firstOpenFormBtn.click();
     const plotModal = page.locator('[data-field-card-modal]');
     await expect(plotModal).toBeVisible();
     await expect(plotModal.locator('[data-field-card-sheet="front"]')).toBeVisible();
     await expect(plotModal.locator('[data-field-card-sheet="back"]')).toBeVisible();
+    await assertLiveDomA11yInvariants(page, `${projectName} plot-card-modal`);
+
+    // Keyboard Tab focus trap stays inside the open Plot Card modal
+    await expect
+      .poll(() =>
+        page.evaluate(() => {
+          const modal = document.querySelector('[data-field-card-modal]');
+          return Boolean(modal && document.activeElement && modal.contains(document.activeElement));
+        })
+      )
+      .toBe(true);
+    for (let step = 0; step < 6; step += 1) {
+      await page.keyboard.press('Tab');
+      const stayedInside = await page.evaluate(() => {
+        const modal = document.querySelector('[data-field-card-modal]');
+        return Boolean(modal && document.activeElement && modal.contains(document.activeElement));
+      });
+      expect(stayedInside, `${projectName} Plot Card Tab step ${step + 1} escaped modal`).toBe(true);
+    }
 
     await assertWithinViewportWidth(plotModal.locator('[data-field-card-close]'), `${projectName} plot-card close`);
     await assertWithinViewportWidth(
@@ -246,48 +314,126 @@ test.describe('VPro Web Read-Only Smoke & Responsive Visual QA', () => {
       await maybeCaptureScreenshot(page, 'vpro-web-desktop-1440x900-plot-card.png');
     }
 
-    await plotModal.locator('[data-field-card-close]').click();
+    // Pressing Escape closes the open Plot Card drawer and keeps focus connected
+    await page.keyboard.press('Escape');
     await expect(plotModal).toHaveCount(0);
+    const focusConnectedAfterPlotCardClose = await page.evaluate(() => Boolean(document.activeElement?.isConnected));
+    expect(focusConnectedAfterPlotCardClose, `${projectName} focus should stay connected after Escape closes Plot Card`).toBe(
+      true
+    );
 
-    // 4. Reports View & HTML Display Report Preview
+    // 4. Reports View — verify all 6 BEC report tabs render & preview cleanly + Escape closes HTML Report modal
     await page.locator('[data-web-tab="reports"]').click();
     await expect(page.locator('[data-web-reports-view]')).toBeVisible();
-    await expect(page.locator('[data-compact-report-shell]')).toBeVisible();
 
-    const displayReportBtn = page.locator('[data-compact-display-report]');
-    const exportBtn = page.locator('[data-compact-export-spreadsheet]');
-    await assertWithinViewportWidth(displayReportBtn, `${projectName} Display Report button`);
-    await assertWithinViewportWidth(exportBtn, `${projectName} Export Spreadsheet button`);
-    await assertNoHorizontalOverflow(page, `${projectName} reports-summary-veg`);
+    const reportTabs = [
+      { id: 'summary-veg', contentPattern: /Summary Vegetation|Species|Sample/i },
+      { id: 'long-veg', contentPattern: /Long Vegetation|Species|Sample/i },
+      { id: 'lifeform-summary', contentPattern: /Lifeform|Species|Sample/i },
+      { id: 'summary-env', contentPattern: /Summary Environment|Site Unit|Sample/i },
+      { id: 'long-env', contentPattern: /Long Environment|Plot|Sample/i },
+      { id: 'subzone-matrix', contentPattern: /Subzone|Matrix|Hierarchy|Sample/i },
+    ];
 
-    await displayReportBtn.click();
-    const htmlModal = page.locator('[data-html-report-modal]');
-    await expect(htmlModal).toBeVisible();
-    await assertWithinViewportWidth(htmlModal.locator('[data-html-report-close]'), `${projectName} html-report close`);
-    await assertWithinViewportWidth(htmlModal.locator('[data-html-report-save]'), `${projectName} html-report save`);
-    await assertNoHorizontalOverflow(page, `${projectName} html-report-modal`);
+    for (const tabSpec of reportTabs) {
+      await page.locator(`[data-web-report-tab="${tabSpec.id}"]`).click();
+      await expect(page.locator('[data-compact-report-shell]')).toBeVisible();
 
-    const reportFrame = htmlModal.locator('[data-html-report-iframe]');
-    await expect(reportFrame).toBeVisible();
-    const srcdoc = await reportFrame.getAttribute('srcdoc');
-    expect(srcdoc && srcdoc.length, 'Rendered HTML report srcdoc should be non-empty').toBeGreaterThan(200);
-    await expect(reportFrame.contentFrame().locator('body')).toContainText(/Summary Vegetation|Species|Sample/i);
+      if (tabSpec.id === 'subzone-matrix') {
+        await expect(page.locator('[data-subzone-matrix-report]')).toBeVisible();
+        const hierarchySelect = page.locator('[data-web-hierarchy-select]');
+        await expect(hierarchySelect).toBeVisible();
+        const nonNoneValues = await hierarchySelect.evaluate((sel) =>
+          Array.from(sel.options)
+            .map((o) => o.value)
+            .filter((v) => v && v !== 'None')
+        );
+        expect(nonNoneValues.length, `${projectName} should have a selectable Hierarchy for Subzone Matrix`).toBeGreaterThan(0);
+        await hierarchySelect.selectOption(nonNoneValues[0]);
+      }
 
-    if (projectName === 'desktop-1440x900') {
-      await maybeCaptureScreenshot(page, 'vpro-web-desktop-1440x900-report-preview.png');
+      const displayReportBtn = page.locator('[data-compact-display-report]');
+      const exportBtn = page.locator('[data-compact-export-spreadsheet]');
+      await expect(displayReportBtn, `${projectName} ${tabSpec.id} Display Report should be enabled`).toBeEnabled();
+      await assertWithinViewportWidth(displayReportBtn, `${projectName} ${tabSpec.id} Display Report button`);
+      await assertWithinViewportWidth(exportBtn, `${projectName} ${tabSpec.id} Export Spreadsheet button`);
+      await assertNoHorizontalOverflow(page, `${projectName} reports-${tabSpec.id}`);
+      await assertLiveDomA11yInvariants(page, `${projectName} reports-${tabSpec.id}`);
+
+      await displayReportBtn.click();
+      const htmlModal = page.locator('[data-html-report-modal]');
+      await expect(htmlModal).toBeVisible();
+      await assertWithinViewportWidth(
+        htmlModal.locator('[data-html-report-close]'),
+        `${projectName} ${tabSpec.id} html-report close`
+      );
+      await assertWithinViewportWidth(
+        htmlModal.locator('[data-html-report-save]'),
+        `${projectName} ${tabSpec.id} html-report save`
+      );
+      await assertNoHorizontalOverflow(page, `${projectName} ${tabSpec.id} html-report-modal`);
+      await assertLiveDomA11yInvariants(page, `${projectName} ${tabSpec.id} html-report-modal`);
+
+      const reportFrame = htmlModal.locator('[data-html-report-iframe]');
+      await expect(reportFrame).toBeVisible();
+      const srcdoc = await reportFrame.getAttribute('srcdoc');
+      expect(srcdoc && srcdoc.length, `${tabSpec.id} HTML report srcdoc should be non-empty`).toBeGreaterThan(200);
+      await expect(reportFrame.contentFrame().locator('body')).toContainText(tabSpec.contentPattern);
+
+      if (tabSpec.id === 'summary-veg' && projectName === 'desktop-1440x900') {
+        await maybeCaptureScreenshot(page, 'vpro-web-desktop-1440x900-report-preview.png');
+      }
+
+      // Verify Tab navigation across modal header controls and Escape dismissal
+      await htmlModal.locator('[data-html-report-print]').focus();
+      await page.keyboard.press('Tab');
+      await expect(htmlModal.locator('[data-html-report-save]')).toBeFocused();
+      await page.keyboard.press('Tab');
+      await expect(htmlModal.locator('[data-html-report-close]')).toBeFocused();
+      await page.keyboard.press('Escape');
+      await expect(htmlModal).toHaveCount(0);
     }
 
-    await htmlModal.locator('[data-html-report-close]').click();
-    await expect(htmlModal).toHaveCount(0);
-
-    // Spot-check Site Unit Summary (Env) sub-tab and Analysis tab
-    await page.locator('[data-web-report-tab="summary-env"]').click();
-    await expect(page.locator('[data-compact-report-shell]')).toBeVisible();
-    await assertNoHorizontalOverflow(page, `${projectName} reports-summary-env`);
+    // 5. Analysis View — Synthesis Matrix, Pairwise Similarity & Edatopic Grid keyboard accessibility
+    const suSelect = page.locator('[data-web-su-select]');
+    await expect(suSelect).toBeVisible();
+    const nonNoneSUs = await suSelect.evaluate((sel) =>
+      Array.from(sel.options)
+        .map((o) => o.value)
+        .filter((v) => v && v !== 'None')
+    );
+    expect(nonNoneSUs.length, `${projectName} should have a selectable SU table for Synthesis`).toBeGreaterThan(0);
+    await suSelect.selectOption(nonNoneSUs[0]);
 
     await page.locator('[data-web-tab="analysis"]').click();
     await expect(page.locator('[data-web-analysis-view]')).toBeVisible();
+    const edatopicTab = page.getByRole('tab', { name: /Edatopic Grid/i });
+    const similarityTab = page.getByRole('tab', { name: /Pairwise Similarity/i });
+    await expect(edatopicTab).toBeVisible();
+    await expect(similarityTab).toBeVisible();
     await assertNoHorizontalOverflow(page, `${projectName} analysis-synthesis`);
+    await assertLiveDomA11yInvariants(page, `${projectName} analysis-synthesis`);
+
+    await edatopicTab.click();
+    const firstEdaBtn = page.locator('.eda-cell-btn').first();
+    await expect(firstEdaBtn).toBeVisible();
+    await expect(firstEdaBtn).toHaveAttribute('aria-label', /rSMR .*rSNR /);
+    await firstEdaBtn.focus();
+    await page.keyboard.press('Enter');
+    await expect(firstEdaBtn).toHaveAttribute('aria-pressed', 'true');
+    await assertLiveDomA11yInvariants(page, `${projectName} analysis-edatopic`);
+    if (projectName === 'desktop-1440x900') {
+      await maybeCaptureScreenshot(page, 'vpro-web-desktop-1440x900-analysis-edatopic.png');
+    }
+
+    await similarityTab.click();
+    const firstSimBtn = page.locator('.sim-cell-btn').first();
+    await expect(firstSimBtn).toBeVisible();
+    await expect(firstSimBtn).toHaveAttribute('aria-label', /Compare .+ and .+:/);
+    await firstSimBtn.focus();
+    await page.keyboard.press('Enter');
+    await expect(firstSimBtn).toHaveAttribute('aria-pressed', 'true');
+    await assertLiveDomA11yInvariants(page, `${projectName} analysis-similarity`);
 
     // 5. Verify live HelpService offline help bundle & guided tours RPC contract against vpro-web
     if (!isNarrow) {

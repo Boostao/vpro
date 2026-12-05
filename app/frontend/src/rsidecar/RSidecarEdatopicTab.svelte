@@ -101,6 +101,7 @@
                             type="button"
                             class="edatopic-cell-btn"
                             style="color:{colors.fg}"
+                            aria-label={`Relative rSMR ${smr}, rSNR ${snr}: ${cell.count} ${cell.count === 1 ? 'plot' : 'plots'} (${cell.frequency}%)`}
                             onclick={() => {
                               selectedCellDetail = { gridKind: 'Relative (rSMR)', cell };
                             }}
@@ -145,6 +146,7 @@
                             type="button"
                             class="edatopic-cell-btn"
                             style="color:{colors.fg}"
+                            aria-label={`Actual aSMR ${asmr}, rSNR ${snr}: ${cell.count} ${cell.count === 1 ? 'plot' : 'plots'} (${cell.frequency}%)`}
                             onclick={() => {
                               selectedCellDetail = { gridKind: 'Actual (aSMR)', cell };
                             }}

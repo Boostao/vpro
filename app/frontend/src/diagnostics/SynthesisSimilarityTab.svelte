@@ -54,20 +54,33 @@
               <th class="sim-row-hdr">{row.unit}</th>
               {#each row.cells as cell, cIdx (cell.unit)}
                 {@const pct = similarityMetric === 'sorensen' ? cell.similarityPct : cell.becSimMeanPct}
+                {@const isDiag = rIdx === cIdx || row.unit === cell.unit}
+                {@const isSelected =
+                  !isDiag &&
+                  ((selectedPairUnits[0] === row.unit && selectedPairUnits[1] === cell.unit) ||
+                    (selectedPairUnits[1] === row.unit && selectedPairUnits[0] === cell.unit))}
+                {@const metricLabel =
+                  similarityMetric === 'sorensen' ? 'Sorensen similarity' : 'BEC differential similarity'}
                 <td
                   class="sim-cell"
-                  class:sim-diag={rIdx === cIdx}
-                  class:sim-high={rIdx !== cIdx && pct >= 70}
-                  class:sim-med={rIdx !== cIdx && pct >= 50 && pct < 70}
-                  class:sim-selected={(selectedPairUnits[0] === row.unit && selectedPairUnits[1] === cell.unit) ||
-                    (selectedPairUnits[1] === row.unit && selectedPairUnits[0] === cell.unit)}
-                  onclick={() => {
-                    if (row.unit !== cell.unit) {
-                      onSelectPair([row.unit, cell.unit]);
-                    }
-                  }}
+                  class:sim-diag={isDiag}
+                  class:sim-high={!isDiag && pct >= 70}
+                  class:sim-med={!isDiag && pct >= 50 && pct < 70}
+                  class:sim-selected={isSelected}
                 >
-                  {pct.toFixed(1)}%
+                  {#if isDiag}
+                    {pct.toFixed(1)}%
+                  {:else}
+                    <button
+                      type="button"
+                      class="sim-cell-btn"
+                      aria-pressed={isSelected}
+                      aria-label={`Compare ${row.unit} and ${cell.unit}: ${pct.toFixed(1)}% ${metricLabel}`}
+                      onclick={() => onSelectPair([row.unit, cell.unit])}
+                    >
+                      {pct.toFixed(1)}%
+                    </button>
+                  {/if}
                 </td>
               {/each}
             </tr>
@@ -123,3 +136,27 @@
     {/if}
   {/if}
 </div>
+
+<style>
+  .syn-sim-table td.sim-cell:not(.sim-diag) {
+    padding: 0;
+  }
+
+  .sim-cell-btn {
+    display: block;
+    width: 100%;
+    height: 100%;
+    padding: 0.45rem 0.6rem;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    text-align: center;
+    cursor: pointer;
+  }
+
+  .sim-cell-btn:focus-visible {
+    outline: 2px solid var(--vpro-navy, #003366);
+    outline-offset: -2px;
+  }
+</style>

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onDestroy, onMount } from 'svelte';
+  import { onDestroy, onMount, untrack } from 'svelte';
   import { formatError } from '../shared/readRequests';
   import {
     defaultProjectMetadataAutomationPort,
@@ -48,20 +48,24 @@
   }
 
   $effect(() => {
-    if (projectId && targetProjectId === '') {
-      targetProjectId = projectId;
+    const nextProjectId = projectId;
+    if (nextProjectId && untrack(() => targetProjectId === '')) {
+      targetProjectId = nextProjectId;
     }
   });
 
   $effect(() => {
-    if (trackedContextId !== '' && trackedContextId !== contextId) {
-      targetProjectId = projectId || '';
-      lastResult = null;
-      trackedContextId = contextId;
-      void loadPreviewAndPresets();
+    const nextContextId = contextId;
+    if (trackedContextId !== '' && trackedContextId !== nextContextId) {
+      trackedContextId = nextContextId;
+      untrack(() => {
+        targetProjectId = projectId || '';
+        lastResult = null;
+        void loadPreviewAndPresets();
+      });
       return;
     }
-    trackedContextId = contextId;
+    trackedContextId = nextContextId;
   });
 
   const selectedPreset = $derived(presets.find((p) => p.id === selectedPresetId) ?? null);

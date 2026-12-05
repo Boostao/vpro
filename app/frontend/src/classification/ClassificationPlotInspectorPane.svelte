@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onDestroy, onMount } from 'svelte';
+  import { onDestroy, onMount, untrack } from 'svelte';
   import { ReadRequests, formatError } from '../shared/readRequests';
   import { IS_WEB_READONLY } from '../web/runtimeMode';
   import ClassificationUserSUPanel from './ClassificationUserSUPanel.svelte';
@@ -53,8 +53,11 @@
   let userSiteUnits = $state.raw<UserSiteUnitEntry[]>([]);
 
   $effect(() => {
-    if (inspectedPlot?.zone && !becZone) {
-      becZone = inspectedPlot.zone;
+    const _plotKey = inspectedPlot?.plotNumber;
+    const nextZone = inspectedPlot?.zone;
+    void _plotKey;
+    if (nextZone && untrack(() => !becZone)) {
+      becZone = nextZone;
     }
   });
 
