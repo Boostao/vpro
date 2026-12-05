@@ -16,7 +16,7 @@ knitr::opts_chunk$set(
 
 ## Differential and Diagnostic Species Classification
 
-`vpro_diagnostics()` reproduces both classic VPro diagnostic crosstab rules (`d`, `dd`, `cd`, `c`, `ic`) and refined BEC differential tiers (`d1`--`d3`, `dd1`--`dd4`), alongside Roman-numeral presence (`I`--`V`), Domin-Krajina significance (`+`, `1`--`9`), Prominence, and Goldstream scores:
+Matching **Analysis -> BEC Diagnostic & Pairwise Synthesis** in VPro Desktop, `vpro_diagnostics()` reproduces both classic VPro diagnostic crosstab rules (`d`, `dd`, `cd`, `c`, `ic`) and refined BEC differential tiers (`d1`--`d3`, `dd1`--`dd4`), alongside Roman-numeral presence (`I`--`V`), Domin-Krajina significance (`+`, `1`--`9`), Prominence, and Goldstream scores:
 
 ```{r}
 library(vpro)
@@ -44,7 +44,7 @@ head(tibble::as_tibble(out_q), 8)
 
 ## Set-Algebra Plot Profiling (`Add`, `Common`, `Subtract`)
 
-`vpro_profile()` evaluates either stored `*_Profile` tables in a VPro database or tidy R `vpro_profile_rule()` pipelines with step-by-step plot retention counts:
+Matching **Work Space / FS882 Classic Form -> Plot Profile**, `vpro_profile()` evaluates either stored `*_Profile` tables in a VPro database or tidy R `vpro_profile_rule()` pipelines with step-by-step plot retention counts:
 
 ```{r}
 prof_stored <- vpro_profile(ws, profile_table = "Sample_Profile")
@@ -60,7 +60,7 @@ prof_custom$steps
 
 ## Hierarchy Breakpoints (`~`) and Synthesis Publication
 
-Both `vpro_summary_veg()` and `vpro_summary_env()` support dynamic `~` tilde breakpoint rollups from `<Name>_Hierarchy`, and export directly to multi-sheet `.xlsx` workbooks via `vpro_export_xlsx()`:
+Matching the compact reports under **Reports -> Summary Vegetation** and **Reports -> Summary Environment** in VPro Desktop, both `vpro_summary_veg()` and `vpro_summary_env()` support dynamic `~` tilde breakpoint rollups from `<Name>_Hierarchy`, and export directly to multi-sheet `.xlsx` workbooks via `vpro_export_xlsx()`:
 
 ```{r}
 veg_sum <- vpro_summary_veg(ws, group_by = "strata", min_constancy = 40)

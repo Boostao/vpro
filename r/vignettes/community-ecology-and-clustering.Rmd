@@ -73,7 +73,7 @@ head(ind, 10)
 
 ## Safe Round-Trip Write-Back to VPro Desktop
 
-Once candidate clusters are reviewed in R, `vpro_write_su(..., candidate = TRUE)` writes a candidate Site Unit table (`<Name>_ClusterCandidate_SU`) in one safe transaction with full `<Project>_Audit` history—never modifying `Master*`, `USys*`, `BECSiteUnit`, or core plot tables—so the candidate classification appears immediately under **Forms -> SU & Hierarchy Explorer** in VPro Desktop:
+Once candidate clusters are reviewed in R (or run inside VPro Desktop under **Analysis -> R Climate, aSMR & Multivariate Clustering**), `vpro_write_su(..., candidate = TRUE)` writes a candidate Site Unit table saved safely in one step with full `<Project>_Audit` history—never modifying `Master*`, `USys*`, `BECSiteUnit`, or core plot tables—so the candidate classification appears immediately under **Project Management -> SU & Hierarchy Explorer** in VPro Desktop:
 
 ```{r}
 # Demonstrate on a disposable copy of Sample.db
