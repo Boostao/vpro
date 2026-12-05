@@ -117,7 +117,13 @@ test('failed deferred FS882 sub-editor imports clear open and busy guards instea
   assert.equal(host.error, null);
 });
 
-test('actual preview build halves initial transitive JS without removing entry layouts or inflating total JS', async t => {
+async function loadProdBuildChunks() {
+  const manifestPath = (process.env.VPRO_SHARED_VITE_BUILD_MANIFEST || '').trim();
+  if (manifestPath && existsSync(manifestPath)) {
+    const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'));
+    assert.ok(Array.isArray(manifest.chunks));
+    return new Map(manifest.chunks.map(chunk => [chunk.fileName, chunk]));
+  }
   const { build } = await import('vite');
   const result = await build({
     root: frontend,
@@ -127,8 +133,24 @@ test('actual preview build halves initial transitive JS without removing entry l
     build: { write: false, emptyOutDir: false, sourcemap: false },
   });
   assert.ok(!Array.isArray(result) && Array.isArray(result.output));
-  const chunks = new Map(result.output.filter(output => output.type === 'chunk')
-    .map(chunk => [chunk.fileName, chunk]));
+  return new Map(
+    result.output
+      .filter(output => output.type === 'chunk')
+      .map(chunk => [
+        chunk.fileName,
+        {
+          fileName: chunk.fileName,
+          isEntry: Boolean(chunk.isEntry),
+          imports: [...chunk.imports],
+          byteLength: Buffer.byteLength(chunk.code, 'utf8'),
+          moduleIds: Object.keys(chunk.modules),
+        },
+      ])
+  );
+}
+
+test('actual preview build halves initial transitive JS without removing entry layouts or inflating total JS', async t => {
+  const chunks = await loadProdBuildChunks();
   const entries = [...chunks.values()].filter(chunk => chunk.isEntry);
   assert.equal(entries.length, 1);
   const initial = new Set();
@@ -140,9 +162,8 @@ test('actual preview build halves initial transitive JS without removing entry l
     for (const dependency of chunk.imports) visit(dependency);
   }
   visit(entries[0].fileName);
-  const bytes = names => [...names].reduce((sum, name) =>
-    sum + Buffer.byteLength(chunks.get(name).code, 'utf8'), 0);
-  const entryBytes = Buffer.byteLength(entries[0].code, 'utf8');
+  const bytes = names => [...names].reduce((sum, name) => sum + chunks.get(name).byteLength, 0);
+  const entryBytes = entries[0].byteLength;
   const initialBytes = bytes(initial);
   const totalBytes = bytes(chunks.keys());
   t.diagnostic(JSON.stringify({ baselineBytes, entryBytes, initialBytes, totalBytes,
@@ -152,7 +173,7 @@ test('actual preview build halves initial transitive JS without removing entry l
   assert.ok(initialBytes < 650_000, `Initial transitive startup JS ${initialBytes} exceeds 650 KB ceiling`);
   assert.ok(totalBytes <= baselineBytes * 3.0, `Total JS across deferred feature chunks ${totalBytes} exceeds budget`);
   const modules = names => new Set([...names].flatMap(name =>
-    Object.keys(chunks.get(name).modules).map(id => id.replaceAll('\\', '/'))));
+    chunks.get(name).moduleIds.map(id => id.replaceAll('\\', '/'))));
   const eager = modules(initial), all = modules(chunks.keys());
   for (const filename of [
     'FS882Form.svelte',
@@ -179,7 +200,7 @@ test('actual preview build halves initial transitive JS without removing entry l
   }
   const findChunkWithModule = suffix => {
     for (const [name, chunk] of chunks.entries()) {
-      if (Object.keys(chunk.modules).some(id => id.replaceAll('\\', '/').endsWith(suffix))) return name;
+      if (chunk.moduleIds.some(id => id.replaceAll('\\', '/').endsWith(suffix))) return name;
     }
     return null;
   };

@@ -2,13 +2,18 @@ const assert = require('node:assert/strict');
 const vm = require('node:vm');
 const { existsSync, readdirSync } = require('node:fs');
 const path = require('node:path');
-const ts = require('typescript');
 const { SRC_ROOT, readSrc } = require('./srcResolver.cjs');
 const { loadTypeScript, noopNotificationsStub, serverReads } = require('./moduleLoader.cjs');
 const { createFs882VmDefaults } = require('./fs882VmDefaults.cjs');
 const { runFs882TestActions } = require('./fs882VmRunner.cjs');
 const { getTwoPageDeps, attachTwoPageReadersVm } = require('./twoPageReadersVm.cjs');
 const { attachLongVegTitleStatsVm } = require('./longVegVm.cjs');
+
+let cachedTs = null;
+function getTs() {
+  if (!cachedTs) cachedTs = require('typescript');
+  return cachedTs;
+}
 
 const LEGACY_CONTEXT_BUSY_FLAGS = [
   'archivePublicationBusy',
@@ -54,10 +59,11 @@ function loadFs882HelperExports() {
   const entryDir = path.join(SRC_ROOT, 'entry');
   if (!existsSync(entryDir)) return {};
   const merged = {};
+  const evalCache = new Map();
   for (const name of readdirSync(entryDir).sort()) {
-    if (name.startsWith('fs882Form') && (name.endsWith('.ts') || name.endsWith('.svelte.ts'))) {
+    if (name.startsWith('fs882Form') && name.endsWith('.ts') && !name.endsWith('.svelte.ts')) {
       try {
-        Object.assign(merged, loadTypeScript(path.join(entryDir, name)));
+        Object.assign(merged, loadTypeScript(path.join(entryDir, name), {}, {}, evalCache));
       } catch {}
     }
   }
@@ -332,34 +338,72 @@ function buildAppDelegatedBindings(names) {
     .join('\n');
 }
 
-function componentFunctions(filename, names, values = {}) {
+const cachedParsedComponentScripts = new Map();
+
+function getParsedComponentScript(filename, baseName) {
+  const cached = cachedParsedComponentScripts.get(filename);
+  if (cached) return cached;
+  const ts = getTs();
   const source = readSrc(filename);
-  const baseName = path.basename(String(filename));
   const script = source.match(/<script lang="ts">([\s\S]*?)<\/script>/)[1];
   const ast = ts.createSourceFile(baseName + '.ts', script, ts.ScriptTarget.Latest, true);
   const allDecls = ast.statements.filter((node) => ts.isFunctionDeclaration(node) && node.name);
+  const parsed = { ast, allDecls };
+  cachedParsedComponentScripts.set(filename, parsed);
+  return parsed;
+}
+
+function componentFunctions(filename, names, values = {}) {
+  const baseName = path.basename(String(filename));
+
+  if (baseName === 'FS882Form.svelte') {
+    const fs882Helpers = loadFs882HelperExports();
+    const fs882VmDefaults = createFs882VmDefaults(loadTypeScript, serverReads, fs882Helpers, names);
+    const context = vm.createContext({
+      exports: {},
+      $state: Object.assign((v) => v, { raw: (v) => v, snapshot: (v) => v }),
+      notifications: noopNotificationsStub.notifications,
+      formatError: serverReads.formatError,
+      trackIfCancellable: serverReads.trackIfCancellable,
+      ...fs882Helpers,
+      ...fs882VmDefaults,
+      twoPageSoilBusy: false,
+      twoPageSoilBlocked: false,
+      ordinarySoilUnavailable: null,
+      historicalSoilUnavailable: null,
+      twoPageVegetationBusy: false,
+      twoPageVegetationBlocked: false,
+      ordinaryVegetationUnavailable: null,
+      ...values,
+    });
+    runFs882TestActions(context, names, values);
+    return context;
+  }
+
+  const ts = getTs();
+  const { ast, allDecls } = getParsedComponentScript(filename, baseName);
 
   let extraAst = null;
   let extraDecls = [];
   if (baseName === 'LongVegetationReport.svelte') {
-    const extraSrc = readSrc('reports/parts/LongVegetationTitleStatsPreferences.svelte');
-    const extraScript = extraSrc.match(/<script lang="ts">([\s\S]*?)<\/script>/)[1];
-    extraAst = ts.createSourceFile('LongVegetationTitleStatsPreferences.svelte.ts', extraScript, ts.ScriptTarget.Latest, true);
-    extraDecls = extraAst.statements.filter((node) => ts.isFunctionDeclaration(node) && node.name);
+    const parsedExtra = getParsedComponentScript(
+      'reports/parts/LongVegetationTitleStatsPreferences.svelte',
+      'LongVegetationTitleStatsPreferences.svelte'
+    );
+    extraAst = parsedExtra.ast;
+    extraDecls = parsedExtra.allDecls;
   }
 
   const selected = allDecls.filter((node) => names.includes(node.name.text));
   const selectedExtra = extraDecls.filter((node) => names.includes(node.name.text));
-  if (baseName !== 'FS882Form.svelte') {
-    const readerMatches =
-      baseName === 'TwoPageEntryEditor.svelte' ? names.filter((n) => TWO_PAGE_READER_NAMES.has(n)).length : 0;
-    const appMatches = baseName === 'App.svelte' ? names.filter((n) => APP_DELEGATED_NAMES.has(n)).length : 0;
-    assert.equal(
-      selected.length + selectedExtra.length + readerMatches + appMatches,
-      names.length,
-      `Missing functions in ${baseName}: requested ${names.join(', ')}`
-    );
-  }
+  const readerMatches =
+    baseName === 'TwoPageEntryEditor.svelte' ? names.filter((n) => TWO_PAGE_READER_NAMES.has(n)).length : 0;
+  const appMatches = baseName === 'App.svelte' ? names.filter((n) => APP_DELEGATED_NAMES.has(n)).length : 0;
+  assert.equal(
+    selected.length + selectedExtra.length + readerMatches + appMatches,
+    names.length,
+    `Missing functions in ${baseName}: requested ${names.join(', ')}`
+  );
 
   const helperDecls = [
     'App.svelte',
@@ -374,14 +418,9 @@ function componentFunctions(filename, names, values = {}) {
       )
     : [];
 
-  const fs882Helpers = baseName === 'FS882Form.svelte' ? loadFs882HelperExports() : {};
-  const fs882VmDefaults =
-    baseName === 'FS882Form.svelte' ? createFs882VmDefaults(loadTypeScript, serverReads, fs882Helpers, names) : {};
   const defaultSoilReviewProfile =
-    baseName === 'App.svelte' || baseName === 'FS882Form.svelte'
+    baseName === 'App.svelte'
       ? {
-          ...fs882Helpers,
-          ...fs882VmDefaults,
           twoPageSoilBusy: false,
           twoPageSoilBlocked: false,
           ordinarySoilUnavailable: null,
@@ -504,10 +543,6 @@ function componentFunctions(filename, names, values = {}) {
     ...values,
   });
 
-  if (baseName === 'FS882Form.svelte') {
-    runFs882TestActions(context, names, values);
-    return context;
-  }
   if (baseName === 'TwoPageEntryEditor.svelte') {
     attachTwoPageReadersVm(context, values, serverReads.formatError);
   }
