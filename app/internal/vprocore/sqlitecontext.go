@@ -755,6 +755,10 @@ func openWritableVPro64LogDB(ctx context.Context, path string) (*sql.DB, error) 
 			cols[name] = true
 		}
 	}
+	if err := rows.Err(); err != nil {
+		_ = db.Close()
+		return nil, err
+	}
 	for _, req := range []string{"User", "InTime", "OutTime", "LocalMachine"} {
 		if !cols[req] {
 			_ = db.Close()

@@ -111,7 +111,7 @@ func ListProjectPlotProfileLumpTables(s *vprocore.ContextService, ctx context.Co
 				continue
 			}
 			var candidates []string
-			func() {
+			if err := func() error {
 				defer rows.Close()
 				for rows.Next() {
 					var name string
@@ -119,7 +119,10 @@ func ListProjectPlotProfileLumpTables(s *vprocore.ContextService, ctx context.Co
 						candidates = append(candidates, name)
 					}
 				}
-			}()
+				return rows.Err()
+			}(); err != nil {
+				return nil, err
+			}
 			for _, name := range candidates {
 				if err := c.RequireColumns(ctx, role, name, []string{"LumpCode", "SppCode", "Use"}); err != nil {
 					continue

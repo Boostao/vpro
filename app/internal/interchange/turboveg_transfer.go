@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"math"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -331,7 +332,9 @@ func ImportTurboVeg(s *vprocore.ContextService, ctx context.Context, contextID s
 	if err != nil {
 		return TurboVegImportOutcome{}, err
 	}
-	resolver.resolveVProCodeSynonyms = request.ResolveVProCodeSynonyms
+	if resolver != nil {
+		resolver.resolveVProCodeSynonyms = request.ResolveVProCodeSynonyms
+	}
 
 	var plots []tvImportPlot
 	switch format {
@@ -487,6 +490,15 @@ func populateVP08FromTVPlots(ctx context.Context, tx *sql.Tx, project string, pl
 			if err := validateUTF8Text(tf[1], tf[0]); err != nil {
 				return 0, 0, err
 			}
+		}
+		if h.Latitude != nil && (math.IsNaN(*h.Latitude) || math.IsInf(*h.Latitude, 0)) {
+			return 0, 0, fmt.Errorf("plot %s: Latitude %v is out of numeric range", rawPlot, *h.Latitude)
+		}
+		if h.Longitude != nil && (math.IsNaN(*h.Longitude) || math.IsInf(*h.Longitude, 0)) {
+			return 0, 0, fmt.Errorf("plot %s: Longitude %v is out of numeric range", rawPlot, *h.Longitude)
+		}
+		if h.PlotSize != nil && (math.IsNaN(*h.PlotSize) || math.IsInf(*h.PlotSize, 0)) {
+			return 0, 0, fmt.Errorf("plot %s: PlotSize %v is out of numeric range", rawPlot, *h.PlotSize)
 		}
 		var slopeSingle *float64
 		if h.Slope != nil {

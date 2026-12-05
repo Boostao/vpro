@@ -147,6 +147,9 @@ func userSiteUnitHasLevelColumn(ctx context.Context, tx *sql.Tx) bool {
 			return true
 		}
 	}
+	if rows.Err() != nil {
+		return false
+	}
 	return false
 }
 
@@ -230,7 +233,7 @@ func ListUserSiteUnitList(ctx context.Context, contexts *vprocore.ContextService
 		}()
 		hasLevel := false
 		if colRows, cErr := tx.QueryContext(ctx, `PRAGMA "VUser".table_info("UserSiteUnitList")`); cErr == nil {
-			func() {
+			if err := func() error {
 				defer colRows.Close()
 				for colRows.Next() {
 					var cid, notNull, pk int
@@ -240,7 +243,10 @@ func ListUserSiteUnitList(ctx context.Context, contexts *vprocore.ContextService
 						hasLevel = true
 					}
 				}
-			}()
+				return colRows.Err()
+			}(); err != nil {
+				return nil, err
+			}
 		}
 		entries, err := readUserSiteUnitEntries(ctx, tx, "VUser", hasLevel)
 		if err != nil {

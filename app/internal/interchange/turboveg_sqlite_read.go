@@ -255,7 +255,7 @@ func resolveTV3HeaderTextValue(row tv3HeaderRowValues) string {
 	if row.valInt.Valid {
 		return strconv.FormatInt(row.valInt.Int64, 10)
 	}
-	if row.valFloat.Valid {
+	if row.valFloat.Valid && !math.IsNaN(row.valFloat.Float64) && !math.IsInf(row.valFloat.Float64, 0) {
 		return strconv.FormatFloat(row.valFloat.Float64, 'f', -1, 64)
 	}
 	return ""
@@ -264,7 +264,10 @@ func resolveTV3HeaderTextValue(row tv3HeaderRowValues) string {
 func (r tv3HeaderRowValues) floatPtr() *float64 {
 	if r.valFloat.Valid {
 		v := r.valFloat.Float64
-		return &v
+		if !math.IsNaN(v) && !math.IsInf(v, 0) {
+			return &v
+		}
+		return nil
 	}
 	if r.valInt.Valid {
 		v := float64(r.valInt.Int64)
@@ -282,8 +285,12 @@ func (r tv3HeaderRowValues) intPtr() *int {
 		return &v
 	}
 	if r.valFloat.Valid {
-		v := int(math.Round(r.valFloat.Float64))
-		return &v
+		f := r.valFloat.Float64
+		if !math.IsNaN(f) && !math.IsInf(f, 0) {
+			v := int(math.Round(f))
+			return &v
+		}
+		return nil
 	}
 	if deg, ok := parseCompassAspectDegrees(r.strVal); ok {
 		return &deg
@@ -504,11 +511,13 @@ func applyTV3SpeciesObsAttr(a *tv3SpeciesObsAttr, fName, vStr string, vInt sql.N
 	case "HEIGHT":
 		if vFloat.Valid {
 			v := vFloat.Float64
-			a.height = &v
+			if !math.IsNaN(v) && !math.IsInf(v, 0) {
+				a.height = &v
+			}
 		} else if vInt.Valid {
 			v := float64(vInt.Int64)
 			a.height = &v
-		} else if f, err := strconv.ParseFloat(strings.TrimSpace(vStr), 64); err == nil {
+		} else if f, err := strconv.ParseFloat(strings.TrimSpace(vStr), 64); err == nil && !math.IsNaN(f) && !math.IsInf(f, 0) {
 			a.height = &f
 		}
 	case "COLLECTED":
@@ -629,9 +638,12 @@ func buildTV3ImportObservation(
 
 func resolveTV3CoverPercent(soID int, ccMean sql.NullFloat64, ccCode string) (float64, error) {
 	if ccMean.Valid {
+		if math.IsNaN(ccMean.Float64) || math.IsInf(ccMean.Float64, 0) {
+			return 0, fmt.Errorf("non-finite Turboveg 3 cover value %v on speciesobservation %d", ccMean.Float64, soID)
+		}
 		return ccMean.Float64, nil
 	}
-	if parsed, err := strconv.ParseFloat(strings.TrimSpace(ccCode), 64); err == nil {
+	if parsed, err := strconv.ParseFloat(strings.TrimSpace(ccCode), 64); err == nil && !math.IsNaN(parsed) && !math.IsInf(parsed, 0) {
 		return parsed, nil
 	}
 	if bb, ok := defaultBraunBlanquetMidpoint(ccCode); ok {
