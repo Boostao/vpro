@@ -22,6 +22,7 @@ type projectScopeWireCase struct {
 }
 
 func TestProjectUnitRequestStrictClientWire(t *testing.T) {
+	t.Parallel()
 	raw, err := sqlutil.ReadWireFixture(filepath.Join("frontend", "tests", "fixtures", "longVegetationProjectUnitRequestWire.json"))
 	if err != nil {
 		t.Fatal(err)
@@ -48,6 +49,7 @@ func TestProjectUnitRequestStrictClientWire(t *testing.T) {
 }
 
 func TestProjectScopeStrictClientWireMatchesPhysicalProjectionAndProductionDTOs(t *testing.T) {
+	t.Parallel()
 	raw, err := sqlutil.ReadWireFixture(filepath.Join("frontend", "tests", "fixtures", "longVegetationProjectScopeWire.json"))
 	if err != nil {
 		t.Fatal(err)

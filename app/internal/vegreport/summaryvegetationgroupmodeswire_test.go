@@ -13,6 +13,7 @@ import (
 )
 
 func TestSummaryVegetationGroupedModesClientWireFixture(t *testing.T) {
+	t.Parallel()
 	service, state := summaryVegetationGroupedServiceFixture(t, false)
 	before := vprotest.DatabaseBytes(t, service.contexts.Projects.Sqlite.Attachments)
 	cases := []SummaryVegetationPreview{}

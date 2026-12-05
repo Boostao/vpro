@@ -13,6 +13,7 @@ import (
 )
 
 func TestSummaryEnvironmentalLifeformCompleteCanonicalDomain(t *testing.T) {
+	t.Parallel()
 	quick, master, su := summaryEnvironmentalLifeformFixtureFromJSON(t, summaryEnvironmentalLifeformDomainSourceFixture)
 	var source struct {
 		Observations []struct {
@@ -71,6 +72,7 @@ func TestSummaryEnvironmentalLifeformCompleteCanonicalDomain(t *testing.T) {
 }
 
 func TestSummaryEnvironmentalLifeformCompleteDomainStrictRefusals(t *testing.T) {
+	t.Parallel()
 	quick, master, su := summaryEnvironmentalLifeformFixtureFromJSON(t, summaryEnvironmentalLifeformDomainSourceFixture)
 	unit := "mixed"
 	for _, argument := range []string{"0", "14", "-1", "3.0", "03", " 3", "3 ", "3\x00", "３", "999999999999999999"} {

@@ -15,6 +15,7 @@ import (
 )
 
 func TestLongVegetationOver250PlotsAndSingleSummaryPerWorkbook(t *testing.T) {
+	t.Parallel()
 	preview := vegetationWorkbookFixture(t)
 	preview.Settings.ShowEnglishName, preview.Settings.ShowSpeciesCode = false, false
 
@@ -99,6 +100,7 @@ func TestLongVegetationOver250PlotsAndSingleSummaryPerWorkbook(t *testing.T) {
 }
 
 func TestLongVegetationLumpTableAndCombineVariantsPreviewAndWorkbook(t *testing.T) {
+	t.Parallel()
 	service, state := vegetationWorkbookServiceFixture(t, false)
 	owner := service.contexts.Projects.Sqlite
 	mutate := func(role, stmt string) {

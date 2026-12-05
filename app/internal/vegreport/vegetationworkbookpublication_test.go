@@ -32,6 +32,7 @@ func vegetationWorkbookServiceFixture(t *testing.T, external bool) (*vegetationW
 }
 
 func TestLongVegetationWorkbookPublicationStrictSourceLayoutFlags(t *testing.T) {
+	t.Parallel()
 	values := longVegetationOptionsFixture(t)
 	layout, err := decodeVegetationWorkbookLayout(values)
 	if err != nil || !layout.QuickReport || !layout.ReportSummary || layout.SpaceBetweenGroups {
@@ -52,6 +53,7 @@ func TestLongVegetationWorkbookPublicationStrictSourceLayoutFlags(t *testing.T) 
 }
 
 func TestLongVegetationWorkbookPublicationOwnedDateBytesCollisionAndNoWrites(t *testing.T) {
+	t.Parallel()
 	for _, external := range []bool{false, true} {
 		service, state := vegetationWorkbookServiceFixture(t, external)
 		before := vprotest.DatabaseBytes(t, service.contexts.Projects.Sqlite.Attachments)
@@ -98,6 +100,7 @@ func TestLongVegetationWorkbookPublicationOwnedDateBytesCollisionAndNoWrites(t *
 }
 
 func TestLongVegetationWorkbookPublicationStrictGateScopeAndRetainedPreferences(t *testing.T) {
+	t.Parallel()
 	nilService, err := newVegetationWorkbookService(nil)
 	if err != nil || nilService == nil {
 		t.Fatal("workbook constructor changed", nilService, err)
@@ -149,8 +152,10 @@ func TestLongVegetationWorkbookPublicationStrictGateScopeAndRetainedPreferences(
 }
 
 func TestLongVegetationWorkbookPublicationSnapshotFailuresCancellationAndRetry(t *testing.T) {
+	t.Parallel()
 	for _, phase := range []string{"first-commit", "first-cleanup", "prelink-cleanup", "published-cleanup", "prelink-cancel", "published-cancel"} {
 		t.Run(phase, func(t *testing.T) {
+			t.Parallel()
 			service, state := vegetationWorkbookServiceFixture(t, false)
 			review, err := service.GetReview(context.Background(), state.ContextID, `{"scope":"unlumped"}`)
 			if err != nil {
@@ -221,8 +226,10 @@ func TestLongVegetationWorkbookPublicationSnapshotFailuresCancellationAndRetry(t
 }
 
 func TestLongVegetationWorkbookPublicationRawAndConfigRechecks(t *testing.T) {
+	t.Parallel()
 	for _, scope := range []string{"env-prelink", "env-published", "config-prelink", "config-published", "config-format"} {
 		t.Run(scope, func(t *testing.T) {
+			t.Parallel()
 			service, state := vegetationWorkbookServiceFixture(t, false)
 			review, err := service.GetReview(context.Background(), state.ContextID, `{"scope":"unlumped"}`)
 			if err != nil {
@@ -281,6 +288,7 @@ func TestLongVegetationWorkbookPublicationRawAndConfigRechecks(t *testing.T) {
 }
 
 func TestLongVegetationWorkbookPublicationCancelledLeaseAndStaleOwner(t *testing.T) {
+	t.Parallel()
 	service, state := vegetationWorkbookServiceFixture(t, false)
 	owner := service.contexts.Projects.Sqlite
 	owner.LockForTest()
@@ -310,6 +318,7 @@ func TestLongVegetationWorkbookPublicationCancelledLeaseAndStaleOwner(t *testing
 }
 
 func TestLongVegetationWorkbookPublicationQualitySummaryPreservesFilteredFanout(t *testing.T) {
+	t.Parallel()
 	service, state := vegetationWorkbookServiceFixture(t, false)
 	owner := service.contexts.Projects.Sqlite
 	db, err := sql.Open("sqlite3", sqlutil.SqliteFileURI(state.ProjectPath, "rw"))

@@ -11,6 +11,7 @@ import (
 )
 
 func TestSummaryWorkbookOwnedSourceOptionalTables(t *testing.T) {
+	t.Parallel()
 	service, state := summaryEnvironmentalLifeformServiceFixture(t, false)
 	owner := service.environment.report.contexts.Projects.Sqlite
 	vprotest.MutateContextFixture(t, owner.Attachments["VPro64"],
@@ -25,6 +26,7 @@ func TestSummaryWorkbookOwnedSourceOptionalTables(t *testing.T) {
 }
 
 func TestSummaryWorkbookOwnedSourceMalformedPeerAndReadErrorRetry(t *testing.T) {
+	t.Parallel()
 	service, state := summaryEnvironmentalLifeformServiceFixture(t, false)
 	owner := service.environment.report.contexts.Projects.Sqlite
 	options := summaryVegetationWorkbookOptions{Average: 1, Display: 6}
@@ -53,6 +55,7 @@ func TestSummaryWorkbookOwnedSourceMalformedPeerAndReadErrorRetry(t *testing.T) 
 }
 
 func TestSummaryWorkbookOwnedSourceContextAndOptionAdmission(t *testing.T) {
+	t.Parallel()
 	service, state := summaryEnvironmentalLifeformServiceFixture(t, false)
 	options := summaryVegetationWorkbookOptions{Average: 1, Display: 6}
 	//lint:ignore SA1012 intentional nil-context guard test

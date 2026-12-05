@@ -14,6 +14,7 @@ import (
 )
 
 func TestProfileRuleNoopDoesNotCreateTechnicalHistory(t *testing.T) {
+	t.Parallel()
 	service, _, request := profileRunFixture(t)
 	c := service.Projects.Sqlite
 	before := vprotest.DatabaseBytes(t, c.Attachments)
@@ -34,8 +35,10 @@ func TestProfileRuleNoopDoesNotCreateTechnicalHistory(t *testing.T) {
 }
 
 func TestProfileRuleRejectsIncompatibleHistoryAndReplacedOrAliasedSupportOwnership(t *testing.T) {
+	t.Parallel()
 	for _, mode := range []string{"history", "replacement", "alias"} {
 		t.Run(mode, func(t *testing.T) {
+			t.Parallel()
 			service, _, request := profileRunFixture(t)
 			c := service.Projects.Sqlite
 			value := "literal edit"

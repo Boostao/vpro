@@ -37,6 +37,7 @@ func projectSummaryDescription(value vprocore.ProjectMetadataCell) vprocore.Proj
 }
 
 func TestProjectSummaryOriginalEnvCountsCartesianTuplesNullEmptyAndDescription(t *testing.T) {
+	t.Parallel()
 	for _, none := range []bool{false, true} {
 		source, scope, env, admin := projectSummaryFixture(t, none)
 		descriptions := projectSummaryDescription(vprotest.MetadataText(""))
@@ -78,6 +79,7 @@ func TestProjectSummaryOriginalEnvCountsCartesianTuplesNullEmptyAndDescription(t
 }
 
 func TestProjectSummaryVersionStatesRemainDistinctAndCorrectionRetry(t *testing.T) {
+	t.Parallel()
 	source, scope, env, admin := projectSummaryFixture(t, false)
 	for _, item := range []struct {
 		table  vprocore.ProjectMetadataTable
@@ -115,6 +117,7 @@ func TestProjectSummaryVersionStatesRemainDistinctAndCorrectionRetry(t *testing.
 }
 
 func TestProjectSummaryOriginalSUQualityExistenceDoesNotWeightDerivedCounts(t *testing.T) {
+	t.Parallel()
 	source, scope, _ := projectWorkbookKernelFixture(t, vprocore.VegetationProjectFieldsScope, true)
 	env := vprocore.ProjectMetadataTable{Columns: []vprocore.ProjectMetadataColumn{{Name: "PlotNumber", DeclaredType: "TEXT"}, {Name: "Zone", DeclaredType: "TEXT"}},
 		Rows: []vprocore.ProjectMetadataRow{
@@ -135,6 +138,7 @@ func TestProjectSummaryOriginalSUQualityExistenceDoesNotWeightDerivedCounts(t *t
 }
 
 func TestProjectSummaryChangedPhysicalWitnessScopeFieldAndCancellationRefuseZeroEvidence(t *testing.T) {
+	t.Parallel()
 	for _, mutate := range []func(*vprocore.ProjectMetadataTable, *vprocore.ProjectMetadataTable, *LongVegetationReportScope){
 		func(e *vprocore.ProjectMetadataTable, _ *vprocore.ProjectMetadataTable, _ *LongVegetationReportScope) {
 			e.Rows[0].Cells[1] = vprotest.MetadataText("changed")

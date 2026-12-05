@@ -19,7 +19,7 @@ import (
 
 func twoPageSoilReferenceFixture(t *testing.T) (*vprocore.ContextService, vprocore.ProjectState, *sql.DB) {
 	t.Helper()
-	service, state, _ := vprotest.TwoPageSoilReadFixture(t, false, "TEXT")
+	service, state, _ := twopageSoilReadFixture(t, false, "TEXT")
 	db, err := sql.Open("sqlite3", sqlutil.SqliteFileURI(service.Projects.Sqlite.Attachments["VLists"], "rw"))
 	if err != nil {
 		t.Fatal(err)
@@ -33,9 +33,11 @@ func twoPageSoilReferenceFixture(t *testing.T) (*vprocore.ContextService, vproco
 }
 
 func TestTwoPageSoilReferencesCanonicalSourceBindingsAndNoWrites(t *testing.T) {
+	t.Parallel()
 	for _, external := range []bool{false, true} {
 		t.Run(map[bool]string{false: "embedded", true: "external"}[external], func(t *testing.T) {
-			service, state, _ := vprotest.TwoPageSoilReadFixture(t, external, "TEXT")
+			t.Parallel()
+			service, state, _ := twopageSoilReadFixture(t, external, "TEXT")
 			before := vprotest.DatabaseBytes(t, service.Projects.Sqlite.Attachments)
 			for _, test := range []struct {
 				form     string
@@ -81,6 +83,7 @@ func TestTwoPageSoilReferencesCanonicalSourceBindingsAndNoWrites(t *testing.T) {
 }
 
 func TestTwoPageSoilReferencesPhysicalDefinitionsOrderAndFreshRetry(t *testing.T) {
+	t.Parallel()
 	service, state, db := twoPageSoilReferenceFixture(t)
 	if _, err := db.Exec(`DELETE FROM USysTableOfLists WHERE ListName='MycelAbundance';
 		INSERT INTO USysTableOfLists(rowid,ListName,ItemOrder,Item,ItemDescription,Validate,Flag) VALUES
@@ -129,6 +132,7 @@ func TestTwoPageSoilReferencesPhysicalDefinitionsOrderAndFreshRetry(t *testing.T
 }
 
 func TestTwoPageSoilReferencesMalformedTextRefusedBeforeTransportAndCorrectable(t *testing.T) {
+	t.Parallel()
 	service, state, db := twoPageSoilReferenceFixture(t)
 	for _, column := range []string{"ListFilter", "ItemOrder", "Item", "ItemDescription", "FieldUsedIn",
 		"ValidateLoops", "Validate", "Note", "Flag"} {
@@ -161,6 +165,7 @@ func TestTwoPageSoilReferencesMalformedTextRefusedBeforeTransportAndCorrectable(
 }
 
 func TestTwoPageSoilReferencesOwnershipErrorsCancellationAndMissingGroup(t *testing.T) {
+	t.Parallel()
 	service, state, db := twoPageSoilReferenceFixture(t)
 	for _, test := range []struct{ contextID, plot, form string }{
 		{state.ContextID, "", "SoilHumusXL"}, {state.ContextID, "\xff", "SoilHumusXL"},
@@ -194,6 +199,7 @@ func TestTwoPageSoilReferencesOwnershipErrorsCancellationAndMissingGroup(t *test
 }
 
 func TestTwoPageSoilReferencesNumericCodesRemainSourceText(t *testing.T) {
+	t.Parallel()
 	service, state, _ := twoPageSoilReferenceFixture(t)
 	for _, test := range []struct {
 		form        string
@@ -219,6 +225,7 @@ func TestTwoPageSoilReferencesNumericCodesRemainSourceText(t *testing.T) {
 }
 
 func TestTwoPageSoilReferencesIgnoreLegacyViewSubstitution(t *testing.T) {
+	t.Parallel()
 	service, state, _ := twoPageSoilReferenceFixture(t)
 	if _, err := service.Projects.Sqlite.CoordinatorWhileLocked().ExecContext(context.Background(), `DROP VIEW USysTableOfLists;
 			CREATE TEMP VIEW USysTableOfLists AS SELECT 'fake' ListName, 'repaired' Item`); err != nil {
@@ -231,6 +238,7 @@ func TestTwoPageSoilReferencesIgnoreLegacyViewSubstitution(t *testing.T) {
 }
 
 func TestTwoPageSoilReferencesInFlightCancellationRetainsCoordinator(t *testing.T) {
+	t.Parallel()
 	service, state, _ := twoPageSoilReferenceFixture(t)
 	owner := service.Projects.Sqlite
 	ctx, cancel := context.WithCancel(context.Background())

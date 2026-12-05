@@ -60,6 +60,7 @@ func speciesAttributeFixture() (vprocore.ProjectMetadataTable, vprocore.ProjectM
 }
 
 func TestSpeciesAttributeSummaryRawPhysicalCountsAndLiteralPivots(t *testing.T) {
+	t.Parallel()
 	veg, su, attributes := speciesAttributeFixture()
 	report, err := planSpeciesAttributeSummary(context.Background(), "Project", "Selected", veg, su, attributes)
 	if err != nil || len(report.Units) != 7 || len(report.Matches) != 34 {
@@ -101,6 +102,7 @@ func TestSpeciesAttributeSummaryRawPhysicalCountsAndLiteralPivots(t *testing.T) 
 }
 
 func TestSpeciesAttributeSummaryIndependentSQLiteQueries(t *testing.T) {
+	t.Parallel()
 	veg, su, attributes := speciesAttributeFixture()
 	report, err := planSpeciesAttributeSummary(context.Background(), "Project", "Selected", veg, su, attributes)
 	if err != nil {
@@ -176,6 +178,7 @@ func TestSpeciesAttributeSummaryIndependentSQLiteQueries(t *testing.T) {
 }
 
 func TestSpeciesAttributeSummaryCancellationAndSchemaRefusal(t *testing.T) {
+	t.Parallel()
 	veg, su, attributes := speciesAttributeFixture()
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()

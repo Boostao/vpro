@@ -40,6 +40,7 @@ func projectWorkbookExportJSON(t *testing.T, review *LongVegetationProjectWorkbo
 }
 
 func TestProjectWorkbookOwnedReviewPublicationActualPathsSummaryAndOnceOnlyBytes(t *testing.T) {
+	t.Parallel()
 	externalModes := []bool{false, true}
 	if testing.Short() {
 		externalModes = []bool{false}
@@ -110,6 +111,7 @@ func TestProjectWorkbookOwnedReviewPublicationActualPathsSummaryAndOnceOnlyBytes
 }
 
 func TestProjectWorkbookStrictRequestsGatesStaleScopeAndSavedModeRefuse(t *testing.T) {
+	t.Parallel()
 	service, state, scope := projectWorkbookOwnedFixture(t, false, false, false)
 	request := projectWorkbookReadJSON(t, scope)
 	for _, disabled := range []*LongVegetationProjectWorkbookService{nil, {}, NewLongVegetationProjectWorkbookService(nil)} {
@@ -162,6 +164,7 @@ func TestProjectWorkbookStrictRequestsGatesStaleScopeAndSavedModeRefuse(t *testi
 }
 
 func TestProjectWorkbookReadCleanupCancellationAndRetryHaveNoSuccessOutput(t *testing.T) {
+	t.Parallel()
 	service, state, scope := projectWorkbookOwnedFixture(t, false, true, true)
 	request := projectWorkbookReadJSON(t, scope)
 	sentinel := errors.New("owned project read cleanup")
@@ -181,6 +184,7 @@ func TestProjectWorkbookReadCleanupCancellationAndRetryHaveNoSuccessOutput(t *te
 }
 
 func TestProjectWorkbookPublicationPrelinkAndPostcommitDriftRetainCorrectReceipts(t *testing.T) {
+	t.Parallel()
 	for _, phase := range []string{"prelink", "published"} {
 		service, state, scope := projectWorkbookOwnedFixture(t, false, true, true)
 		review, err := service.GetReview(context.Background(), state.ContextID, projectWorkbookReadJSON(t, scope))
@@ -228,6 +232,7 @@ func TestProjectWorkbookPublicationPrelinkAndPostcommitDriftRetainCorrectReceipt
 }
 
 func TestProjectWorkbookPublicationCleanupFailuresCancelAndStagedCorruption(t *testing.T) {
+	t.Parallel()
 	for _, scenario := range []string{"first-cleanup", "prelink-cleanup", "published-cleanup", "prelink-cancel", "published-cancel", "staged-corruption"} {
 		service, state, scope := projectWorkbookOwnedFixture(t, false, true, true)
 		review, err := service.GetReview(context.Background(), state.ContextID, projectWorkbookReadJSON(t, scope))
@@ -283,6 +288,7 @@ func TestProjectWorkbookPublicationCleanupFailuresCancelAndStagedCorruption(t *t
 }
 
 func TestProjectWorkbookOwnedQualityKeepsCompleteBuildOriginalSUAndSummarySeparate(t *testing.T) {
+	t.Parallel()
 	service, state, scope := projectWorkbookOwnedFixture(t, true, false, false)
 	owner := service.scope.contexts.Projects.Sqlite
 	project, err := sql.Open("sqlite3", sqlutil.SqliteFileURI(state.ProjectPath, "rw"))
@@ -340,6 +346,7 @@ func TestProjectWorkbookOwnedQualityKeepsCompleteBuildOriginalSUAndSummarySepara
 }
 
 func TestProjectWorkbookOwnedMetadataDriftAndOwnerLeaseThroughIrreversibleLink(t *testing.T) {
+	t.Parallel()
 	service, state, scope := projectWorkbookOwnedFixture(t, false, true, true)
 	review, err := service.GetReview(context.Background(), state.ContextID, projectWorkbookReadJSON(t, scope))
 	if err != nil {

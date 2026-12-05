@@ -17,6 +17,7 @@ import (
 )
 
 func TestProjectUnitReviewActualSavedModeBeforeCASAndOwnedAvailability(t *testing.T) {
+	t.Parallel()
 	for _, external := range []bool{false, true} {
 		for _, all := range []bool{false, true} {
 			service, state, scope := projectUnitCASFixture(t, external, all)
@@ -83,6 +84,7 @@ func TestProjectUnitReviewActualSavedModeBeforeCASAndOwnedAvailability(t *testin
 }
 
 func TestProjectUnitReviewStrictRequestsCleanupCancellationAndRetry(t *testing.T) {
+	t.Parallel()
 	service, state, scope := projectUnitCASFixture(t, false, false)
 	ctx := context.Background()
 	before, err := os.ReadFile(service.contexts.Projects.Preferences.Path)
@@ -141,6 +143,7 @@ func TestProjectUnitReviewStrictRequestsCleanupCancellationAndRetry(t *testing.T
 }
 
 func TestProjectUnitReviewRejectsSourceConfigDriftAndMalformedSavedMode(t *testing.T) {
+	t.Parallel()
 	service, state, scope := projectUnitCASFixture(t, true, false)
 	ctx := context.Background()
 	store := service.contexts.Projects.Preferences

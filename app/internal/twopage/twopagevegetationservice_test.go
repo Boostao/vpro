@@ -31,8 +31,10 @@ func vegetationAttemptJSON(t *testing.T, request twoPageVegetationRequest) strin
 }
 
 func TestTwoPageVegetationServiceCommitAndReadonlyRecovery(t *testing.T) {
+	t.Parallel()
 	for _, form := range []string{"SubVegAXL_BC", "SubVegAXL", "SubVegCXL", "SubVegDXL"} {
 		t.Run(form, func(t *testing.T) {
+			t.Parallel()
 			contexts, state, db, request := vegetationWriteFixture(t, false, form, 3)
 			raw := vegetationAttemptJSON(t, request)
 			before := vprotest.DatabaseBytes(t, contexts.Projects.Sqlite.Attachments)
@@ -68,6 +70,7 @@ func TestTwoPageVegetationServiceCommitAndReadonlyRecovery(t *testing.T) {
 }
 
 func TestTwoPageVegetationServiceStrictTransportAndExplicitErrors(t *testing.T) {
+	t.Parallel()
 	contexts, state, _, request := vegetationWriteFixture(t, false, "SubVegAXL_BC", 3)
 	if result, err := NewTwoPageVegetationService(nil); result != nil || err == nil {
 		t.Fatal("nil owner accepted", result, err)
@@ -110,6 +113,7 @@ func TestTwoPageVegetationServiceStrictTransportAndExplicitErrors(t *testing.T) 
 }
 
 func TestTwoPageVegetationServiceExportedRPCContractAndStaleContextRejection(t *testing.T) {
+	t.Parallel()
 	serviceType := reflect.TypeOf((*TwoPageVegetationService)(nil))
 	wantMethods := []string{
 		"CreateRow",

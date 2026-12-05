@@ -11,6 +11,7 @@ import (
 // UX-REPORTS-001: duplicate (Code, Lifeform) catalogue rows count once and
 // VUser.USysUserSpp species contribute their configured LifeForm.
 func TestW1LifeformSummaryDedupesDefinitionsAndIncludesPersonalSpecies(t *testing.T) {
+	t.Parallel()
 	veg, su, _, catalogue := lifeformFixture()
 	veg.Rows = append(veg.Rows, vprocore.ProjectMetadataRow{RowID: "4", Cells: append([]vprocore.ProjectMetadataCell{
 		vprotest.MetadataText("P"), vprotest.MetadataText("ABIE_RK"), vprotest.MetadataInteger("5")},

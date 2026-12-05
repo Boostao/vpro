@@ -33,6 +33,7 @@ func profileSUFixture(t *testing.T) (*vprocore.ContextService, vprocore.ProjectS
 }
 
 func TestProfileSUCreatesExactSeparateFileWithoutContextOrOriginalWrites(t *testing.T) {
+	t.Parallel()
 	service, state, request := profileSUFixture(t)
 	files := vprotest.DatabaseBytes(t, service.Projects.Sqlite.Attachments)
 	config, err := os.ReadFile(service.Projects.Preferences.Path)
@@ -96,6 +97,7 @@ func TestProfileSUCreatesExactSeparateFileWithoutContextOrOriginalWrites(t *test
 }
 
 func TestProfileSUSelectedSiteUnitsPreserveNullEmptyAndLiteralValues(t *testing.T) {
+	t.Parallel()
 	service, state, input := profileRunFixture(t)
 	db, _, release, err := service.Plots.GetActiveDB()
 	if err != nil {
@@ -148,6 +150,7 @@ func TestProfileSUSelectedSiteUnitsPreserveNullEmptyAndLiteralValues(t *testing.
 }
 
 func TestProfileSURejectsMalformedUnconfirmedStaleAndCollidingCreation(t *testing.T) {
+	t.Parallel()
 	service, state, request := profileSUFixture(t)
 	files := vprotest.DatabaseBytes(t, service.Projects.Sqlite.Attachments)
 	for _, name := range []string{"", "None", "Sample", "MasterSet", "1Bad", " bad ", strings.Repeat("A", 32)} {
@@ -192,6 +195,7 @@ func TestProfileSURejectsMalformedUnconfirmedStaleAndCollidingCreation(t *testin
 }
 
 func TestProfileSUStrictTransportAndUtf16Bounds(t *testing.T) {
+	t.Parallel()
 	for _, raw := range []string{
 		`{}`, `{"review":null,"name":"SU","path":"C:\\x.db","confirmed":true}`,
 		`{"review":{},"name":"SU","path":"C:\\x.db","confirmed":null}`,
@@ -217,6 +221,7 @@ func TestProfileSUStrictTransportAndUtf16Bounds(t *testing.T) {
 }
 
 func TestProfileSUDescriptionNullEmptyDuplicatesAndExtraStoragePreserved(t *testing.T) {
+	t.Parallel()
 	service, state, input := profileRunFixture(t)
 	db, err := sql.Open("sqlite3", sqlutil.SqliteFileURI(service.Projects.Sqlite.Attachments["VPro64"], "rw"))
 	if err != nil {
@@ -286,8 +291,10 @@ func (ctx *profileSUStagedContext) Err() error {
 }
 
 func TestProfileSULateCancellationAndPublicationCollisionRemoveStagedFiles(t *testing.T) {
+	t.Parallel()
 	for _, cancelLate := range []bool{true, false} {
 		t.Run(map[bool]string{true: "cancellation", false: "collision"}[cancelLate], func(t *testing.T) {
+			t.Parallel()
 			service, state, request := profileSUFixture(t)
 			files := vprotest.DatabaseBytes(t, service.Projects.Sqlite.Attachments)
 			ctx, cancel := context.WithCancel(context.Background())

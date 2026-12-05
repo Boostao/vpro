@@ -12,6 +12,7 @@ import (
 )
 
 func TestProjectScopeBuildFinalRevalidationRejectsGapDriftWithoutReplacingReceipt(t *testing.T) {
+	t.Parallel()
 	for _, change := range []string{"project", "su", "config", "final-read-cleanup"} {
 		private, state := vegetationWorkbookServiceFixture(t, true)
 		contexts := private.contexts
@@ -71,6 +72,7 @@ func TestProjectScopeBuildFinalRevalidationRejectsGapDriftWithoutReplacingReceip
 }
 
 func TestProjectScopeSelectedGetterRechecksIntentInsideOwnedSnapshot(t *testing.T) {
+	t.Parallel()
 	private, state := vegetationWorkbookServiceFixture(t, true)
 	scope := NewLongVegetationReportScopeService(private.contexts)
 	selected := NewLongVegetationSelectedUnitSelectionService(private.contexts)

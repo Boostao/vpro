@@ -14,6 +14,7 @@ import (
 	"reflect"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/boostao/vpro/app/internal/vprocore"
@@ -179,73 +180,78 @@ func assertSummaryGroupedWorkbookCells(t *testing.T, input summaryVegetationWork
 }
 
 func TestSummaryGroupedWorkbookIndependentSourceRows(t *testing.T) {
-	accepted, refused := 0, 0
-	for _, filename := range []string{"summaryVegetationGroupSource.json", "summaryVegetationGroupAdditionalSource.json"} {
-		data, err := os.ReadFile(resources.Path("testdata", filename))
-		if err != nil {
-			t.Fatal(err)
-		}
-		var fixture struct {
-			Base       []summaryGroupedWorkbookSourceCase `json:"stagedQueryCases"`
-			Additional []summaryGroupedWorkbookSourceCase `json:"cases"`
-		}
-		if err := json.Unmarshal(data, &fixture); err != nil {
-			t.Fatal(err)
-		}
-		for index, source := range append(fixture.Base, fixture.Additional...) {
-			t.Run(fmt.Sprintf("%s/%d", filename, index), func(t *testing.T) {
-				if len(source.SourceError) != 0 && string(source.SourceError) != "null" {
-					input := summaryVegetationWorkbookFixture()
-					input.Vegetation.Source, input.Vegetation.GroupAndOrder = "literal-normal-su-grouped", source.Grouping
-					input.Vegetation.Display = source.Display
-					result, err := prepareSummaryVegetationWorkbook(t.Context(), input)
-					if err == nil || !strings.Contains(err.Error(), "CDbl composite criteria type mismatch") ||
-						!reflect.DeepEqual(result, summaryVegetationWorkbook{}) {
-						t.Fatal("original grouped criteria failure silently repaired", err)
-					}
-					refused++
-					return
-				}
-				averages := []int{source.Average}
-				if source.AverageIgnored {
-					averages = []int{1, 2}
-					if testing.Short() {
-						averages = []int{1}
-					}
-				}
-				for _, average := range averages {
-					input := summaryGroupedWorkbookSourceInput(t, source)
-					input.Vegetation.Average = average
-					combinedModes := []bool{false, true}
-					if testing.Short() && index > 0 {
-						combinedModes = []bool{false}
-					}
-					for _, combined := range combinedModes {
-						if combined {
-							env := summaryEnvironmentalWorkbookFixture(t)
-							env.Units = summaryEnvironmentalPreviewUnits(input.Vegetation)
-							input.Environment = &env
-						}
+	t.Parallel()
+	var accepted, refused atomic.Int64
+	t.Run("cases", func(t *testing.T) {
+		for _, filename := range []string{"summaryVegetationGroupSource.json", "summaryVegetationGroupAdditionalSource.json"} {
+			data, err := os.ReadFile(resources.Path("testdata", filename))
+			if err != nil {
+				t.Fatal(err)
+			}
+			var fixture struct {
+				Base       []summaryGroupedWorkbookSourceCase `json:"stagedQueryCases"`
+				Additional []summaryGroupedWorkbookSourceCase `json:"cases"`
+			}
+			if err := json.Unmarshal(data, &fixture); err != nil {
+				t.Fatal(err)
+			}
+			for index, source := range append(fixture.Base, fixture.Additional...) {
+				t.Run(fmt.Sprintf("%s/%d", filename, index), func(t *testing.T) {
+					t.Parallel()
+					if len(source.SourceError) != 0 && string(source.SourceError) != "null" {
+						input := summaryVegetationWorkbookFixture()
+						input.Vegetation.Source, input.Vegetation.GroupAndOrder = "literal-normal-su-grouped", source.Grouping
+						input.Vegetation.Display = source.Display
 						result, err := prepareSummaryVegetationWorkbook(t.Context(), input)
-						if err != nil {
-							t.Fatal("independent original rows cannot render", average, combined, err)
+						if err == nil || !strings.Contains(err.Error(), "CDbl composite criteria type mismatch") ||
+							!reflect.DeepEqual(result, summaryVegetationWorkbook{}) {
+							t.Fatal("original grouped criteria failure silently repaired", err)
 						}
-						assertSummaryGroupedWorkbookCells(t, input, result)
-						accepted++
+						refused.Add(1)
+						return
 					}
-				}
-			})
+					averages := []int{source.Average}
+					if source.AverageIgnored {
+						averages = []int{1, 2}
+						if testing.Short() {
+							averages = []int{1}
+						}
+					}
+					for _, average := range averages {
+						input := summaryGroupedWorkbookSourceInput(t, source)
+						input.Vegetation.Average = average
+						combinedModes := []bool{false, true}
+						if testing.Short() && index > 0 {
+							combinedModes = []bool{false}
+						}
+						for _, combined := range combinedModes {
+							if combined {
+								env := summaryEnvironmentalWorkbookFixture(t)
+								env.Units = summaryEnvironmentalPreviewUnits(input.Vegetation)
+								input.Environment = &env
+							}
+							result, err := prepareSummaryVegetationWorkbook(t.Context(), input)
+							if err != nil {
+								t.Fatal("independent original rows cannot render", average, combined, err)
+							}
+							assertSummaryGroupedWorkbookCells(t, input, result)
+							accepted.Add(1)
+						}
+					}
+				})
+			}
 		}
+	})
+	if !testing.Short() && (accepted.Load() != 112 || refused.Load() != 4) {
+		t.Fatal("source matrix coverage changed", accepted.Load(), refused.Load())
 	}
-	if !testing.Short() && (accepted != 112 || refused != 4) {
-		t.Fatal("source matrix coverage changed", accepted, refused)
-	}
-	if testing.Short() && (accepted == 0 || refused != 4) {
-		t.Fatal("short source matrix coverage changed", accepted, refused)
+	if testing.Short() && (accepted.Load() == 0 || refused.Load() != 4) {
+		t.Fatal("short source matrix coverage changed", accepted.Load(), refused.Load())
 	}
 }
 
 func TestSummaryGroupedWorkbookOwnedModesNoSourceWrites(t *testing.T) {
+	t.Parallel()
 	count := 0
 	externalModes := []bool{false, true}
 	averages := []int{1, 2}
@@ -334,6 +340,7 @@ func summaryGroupedWorkbookNumericInput(t *testing.T) summaryVegetationWorkbookI
 }
 
 func TestSummaryGroupedWorkbookRefusalsAndCancellation(t *testing.T) {
+	t.Parallel()
 	for _, test := range []struct {
 		name string
 		edit func(*summaryVegetationWorkbookInput)
@@ -394,6 +401,7 @@ func TestSummaryGroupedWorkbookRefusalsAndCancellation(t *testing.T) {
 }
 
 func TestSummaryGroupedWorkbookRealOrderRangeDoesNotWidenLegacyRendering(t *testing.T) {
+	t.Parallel()
 	for _, test := range []struct {
 		first, orderColumn, row, column int
 		accepted                        bool

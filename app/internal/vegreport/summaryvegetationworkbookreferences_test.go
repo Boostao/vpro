@@ -19,24 +19,17 @@ import (
 
 func summaryReferenceWorkbookFixture(t *testing.T, external bool) (*SummaryVegetationWorkbookService, vprocore.ProjectState) {
 	t.Helper()
-	service, state := summaryAncillaryDesktopFixture(t, external)
-	owner := service.source.environment.report.contexts.Projects.Sqlite
-	vprotest.MutateContextFixture(t, owner.Attachments["VLists"], `
-		UPDATE USysAllSpecs SET CombinedEnglishName='Guide:'||EnglishName;
-		INSERT INTO USysAllSpecs(Code,ScientificName,Lifeform,EnglishName,Codetype,IsAttribute,CombinedEnglishName)
-			VALUES('LF1','Removed',1,'Old attribute','U',-1,'Old guide');
-		DROP TABLE IF EXISTS USysSppAttributeDescription;
-		CREATE TABLE USysSppAttributeDescription(ShortName TEXT, Definition TEXT, IsAttribute INTEGER, Code TEXT);
-		INSERT INTO USysSppAttributeDescription VALUES
-			('LF1','=Definition_x0041_',0,'Ignored'),('LF1','=Definition_x0041_',-1,NULL),
-			(NULL,'Not admitted',-1,'No fallback'),('ATTR',NULL,0,NULL);`)
-	vprotest.MutateContextFixture(t, owner.Attachments["VUser"], `
-		INSERT INTO USysUserSpp(Code,ScientificName,LifeForm,EnglishName,Codetype)
-			VALUES('LF1','Lifeform 1',1,'Personal','U');`)
-	return service, state
+	tpl, err := vegreportCachedDBSetOnce()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return vegreportStageSummaryWorkbook(t, external,
+		tpl.summaryLifeSampleInt, tpl.summaryLifeSampleExt,
+		tpl.summaryRefVLists, tpl.summaryRefVUser, tpl.summaryLifeVPro64, true)
 }
 
 func TestSummaryEffectiveReferenceWorkbookStrictRequestsAndIndependentGate(t *testing.T) {
+	t.Parallel()
 	base := `{"title":"literal","average":1,"display":6,"showClass":0,"includeEnv":false`
 	for _, suffix := range []string{
 		`,"references":null}`, `,"references":{}}`, `,"references":{"showCommon":false}}`,
@@ -61,6 +54,7 @@ func TestSummaryEffectiveReferenceWorkbookStrictRequestsAndIndependentGate(t *te
 }
 
 func TestSummaryEffectiveReferenceWorkbookOwnedModesAndLiteralColumns(t *testing.T) {
+	t.Parallel()
 	externalModes := []bool{false, true}
 	ancillaryModes := []*SummaryVegetationWorkbookAncillaryOptions{nil, {}, {CreateSummary: true}}
 	if testing.Short() {
@@ -178,6 +172,7 @@ func TestSummaryEffectiveReferenceWorkbookOwnedModesAndLiteralColumns(t *testing
 }
 
 func TestSummaryEffectiveReferenceWorkbookMasterLongPolicyAndPhysicalDrift(t *testing.T) {
+	t.Parallel()
 	service, state := summaryReferenceWorkbookFixture(t, false)
 	contexts := service.source.environment.report.contexts
 	owner := contexts.Projects.Sqlite
@@ -206,6 +201,7 @@ func TestSummaryEffectiveReferenceWorkbookMasterLongPolicyAndPhysicalDrift(t *te
 }
 
 func TestSummaryEffectiveReferenceWorkbookDisplayAverageMatrix(t *testing.T) {
+	t.Parallel()
 	service, state := summaryReferenceWorkbookFixture(t, false)
 	displays := []int{1, 2, 3, 4, 5, 6}
 	if testing.Short() {
@@ -266,6 +262,7 @@ func TestSummaryEffectiveReferenceWorkbookDisplayAverageMatrix(t *testing.T) {
 }
 
 func TestSummaryEffectiveReferenceWorkbookPublicationAuthorityAndRecovery(t *testing.T) {
+	t.Parallel()
 	service, state := summaryReferenceWorkbookFixture(t, true)
 	options := SummaryVegetationWorkbookOptions{Average: 1, Display: 6, IncludeEnv: true,
 		References: &SummaryVegetationReferenceOptions{ShowCommon: true}}
@@ -331,8 +328,10 @@ func TestSummaryEffectiveReferenceWorkbookPublicationAuthorityAndRecovery(t *tes
 }
 
 func TestSummaryEffectiveReferenceWorkbookLatePhysicalPeerDrift(t *testing.T) {
+	t.Parallel()
 	for _, phase := range []string{"staged", "published"} {
 		t.Run(phase, func(t *testing.T) {
+			t.Parallel()
 			service, state := summaryReferenceWorkbookFixture(t, false)
 			options := SummaryVegetationWorkbookOptions{Average: 1, Display: 6,
 				References: &SummaryVegetationReferenceOptions{UseGuideNames: true},

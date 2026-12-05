@@ -41,6 +41,7 @@ func projectScopeAuthority(t *testing.T, service *LongVegetationReportScopeServi
 }
 
 func TestProjectScopeExclusiveAuthorityRetainsIndependentDraftsAndZeroWrites(t *testing.T) {
+	t.Parallel()
 	for _, external := range []bool{false, true} {
 		contexts, state, _ := projectOwnedSourceFixture(t, external, false)
 		selected := NewLongVegetationSelectedUnitSelectionService(contexts)
@@ -142,6 +143,7 @@ func TestProjectScopeExclusiveAuthorityRetainsIndependentDraftsAndZeroWrites(t *
 }
 
 func TestProjectScopeNoneContextOriginalEnvAndSource2RemainSeparate(t *testing.T) {
+	t.Parallel()
 	contexts, state, _ := projectOwnedSourceFixture(t, true, true)
 	service := NewLongVegetationReportScopeService(contexts)
 	ctx := context.Background()
@@ -189,6 +191,7 @@ func TestProjectScopeNoneContextOriginalEnvAndSource2RemainSeparate(t *testing.T
 }
 
 func TestProjectScopeBuildSourceConfigurationDriftAndExactRecovery(t *testing.T) {
+	t.Parallel()
 	private, state := vegetationWorkbookServiceFixture(t, true)
 	contexts := private.contexts
 	service := NewLongVegetationReportScopeService(contexts)
@@ -260,6 +263,7 @@ func TestProjectScopeBuildSourceConfigurationDriftAndExactRecovery(t *testing.T)
 }
 
 func TestProjectScopeStrictCASAndFailedInstallsAreAtomic(t *testing.T) {
+	t.Parallel()
 	for _, raw := range []string{
 		`{}`, `{"revision":"0","sourceKind":"project"}`, `{"revision":"0","sourceKind":null}`,
 		`{"revision":"0","sourceKind":"selected-list","sourceKind":"project-all-plots"}`,
@@ -309,6 +313,7 @@ func TestProjectScopeStrictCASAndFailedInstallsAreAtomic(t *testing.T) {
 }
 
 func TestProjectScopeStaleBuildAndSelectedBuildCannotInstallAcrossScopeSwitch(t *testing.T) {
+	t.Parallel()
 	for _, selectedBuild := range []bool{false, true} {
 		private, state := vegetationWorkbookServiceFixture(t, true)
 		scope := NewLongVegetationReportScopeService(private.contexts)

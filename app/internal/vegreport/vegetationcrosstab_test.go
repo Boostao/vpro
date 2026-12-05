@@ -93,6 +93,7 @@ func normalizeVegetationCrosstab(rows []vegetationCrosstabRow) []vegetationPrese
 }
 
 func TestVegetationCrosstabMatchesAccessACEPresenceAndMeans(t *testing.T) {
+	t.Parallel()
 	fixture := readVegetationPresenceFixture(t)
 	for _, test := range fixture.Cases {
 		inputs, keys := vegetationPresenceInputs(fixture, test.Grouped)
@@ -111,6 +112,7 @@ func TestVegetationCrosstabMatchesAccessACEPresenceAndMeans(t *testing.T) {
 }
 
 func TestVegetationCrosstabStrictThresholdsConstantNullAndLiteralKeys(t *testing.T) {
+	t.Parallel()
 	fixture := readVegetationPresenceFixture(t)
 	inputs, keys := vegetationPresenceInputs(fixture, true)
 	for _, test := range []struct {
@@ -180,6 +182,7 @@ func TestVegetationCrosstabStrictThresholdsConstantNullAndLiteralKeys(t *testing
 }
 
 func TestVegetationCrosstabDeterminismExactCancellationAndIndependentOutput(t *testing.T) {
+	t.Parallel()
 	fixture := readVegetationPresenceFixture(t)
 	inputs, keys := vegetationPresenceInputs(fixture, true)
 	options := vegetationCrosstabOptions{Average: "observations", ConstantSpeciesList: true}
@@ -223,6 +226,7 @@ func TestVegetationCrosstabDeterminismExactCancellationAndIndependentOutput(t *t
 }
 
 func TestVegetationCrosstabInvalidInputsOverflowAndCancellation(t *testing.T) {
+	t.Parallel()
 	fixture := readVegetationPresenceFixture(t)
 	inputs, keys := vegetationPresenceInputs(fixture, true)
 	for _, options := range []vegetationCrosstabOptions{

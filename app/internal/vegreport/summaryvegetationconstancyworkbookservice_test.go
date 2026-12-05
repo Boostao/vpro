@@ -16,6 +16,7 @@ import (
 )
 
 func TestSummaryConstancyWorkbookOwnedPublicationAndZeroWrites(t *testing.T) {
+	t.Parallel()
 	for _, external := range []bool{false, true} {
 		service, state := summaryConstancyDesktopFixture(t, external)
 		contexts := service.source.environment.report.contexts
@@ -95,6 +96,7 @@ func TestSummaryConstancyWorkbookOwnedPublicationAndZeroWrites(t *testing.T) {
 }
 
 func TestSummaryConstancyWorkbookSourceAuthorityAndLegacyReaderPolicies(t *testing.T) {
+	t.Parallel()
 	service, state := summaryConstancyDesktopFixture(t, false)
 	options := summaryConstancyWorkbookOptions()
 	ordinary := options

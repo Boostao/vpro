@@ -34,6 +34,7 @@ func summaryQualityFixture(t *testing.T) *vprocore.DesktopConfig {
 }
 
 func TestSummaryQualityPrivateDefaultsOmissionSharedCASAndReopen(t *testing.T) {
+	t.Parallel()
 	store := summaryQualityFixture(t)
 	ctx := context.Background()
 	expected := summaryVegetationQualityPreferenceValues{
@@ -99,6 +100,7 @@ func TestSummaryQualityPrivateDefaultsOmissionSharedCASAndReopen(t *testing.T) {
 }
 
 func TestSummaryQualityPrivateBooleanStorageAndInvalidTypes(t *testing.T) {
+	t.Parallel()
 	for _, key := range []string{"DataQualityFilterEnforce", "DataQualityFilterSiteNull", "DataQualityFilterVegNull", "DataQualityFilterSoilNull", "DataQualityFilterBECUse"} {
 		for _, test := range []struct {
 			value any
@@ -123,6 +125,7 @@ func TestSummaryQualityPrivateBooleanStorageAndInvalidTypes(t *testing.T) {
 }
 
 func TestSummaryQualityPrivateRefusalRollbackCancellationAndCommittedReceipt(t *testing.T) {
+	t.Parallel()
 	store := summaryQualityFixture(t)
 	expected, err := ReadSummaryVegetationQualityPreferences(store, context.Background())
 	if err != nil {
@@ -187,6 +190,7 @@ func TestSummaryQualityPrivateRefusalRollbackCancellationAndCommittedReceipt(t *
 }
 
 func TestSummaryQualityPrivateHistoricalNULOmissionAndCorrection(t *testing.T) {
+	t.Parallel()
 	store := summaryQualityFixture(t)
 	if err := store.Update("ReportOptions", map[string]any{"DataQualityFilterSite": "old\x00literal"}); err != nil {
 		t.Fatal(err)
@@ -211,11 +215,8 @@ func TestSummaryQualityPrivateHistoricalNULOmissionAndCorrection(t *testing.T) {
 }
 
 func TestDefaultConfigInitYMLQualityEnforceRetainsNumericSampleBECUsePlots(t *testing.T) {
-	sampleRaw, err := vprocore.SampleFiles.ReadFile("resources/Sample.db")
-	if err != nil {
-		t.Fatal(err)
-	}
-	contexts, state := newClonedContextService(t, sampleRaw, nil)
+	t.Parallel()
+	contexts, state := vegreportAll52ContextFixture(t)
 	sel := vprotest.ContextSelection(state)
 	sel.SU = "Sample"
 	sel.SUPath = state.ProjectPath

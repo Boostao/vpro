@@ -13,6 +13,7 @@ import (
 )
 
 func TestLongVegetationLifeformDecodeAndDefaultIndependentGate(t *testing.T) {
+	t.Parallel()
 	values := longVegetationOptionsFixture(t)
 	values["ReportOptions"].(map[string]any)["LVGroupBy"] = 3
 	options, err := decodeLongVegetationOptions(values)
@@ -27,6 +28,7 @@ func TestLongVegetationLifeformDecodeAndDefaultIndependentGate(t *testing.T) {
 }
 
 func TestLongVegetationLifeformOwnedReaderDispatchIdentityAndZeroWrites(t *testing.T) {
+	t.Parallel()
 	for _, external := range []bool{false, true} {
 		service, state := vegreportReportServiceFixture(t, external)
 		if err := service.Projects.Preferences.Update("ReportOptions", map[string]any{"LVGroupBy": 3}); err != nil {
@@ -75,6 +77,7 @@ func TestLongVegetationLifeformOwnedReaderDispatchIdentityAndZeroWrites(t *testi
 }
 
 func TestLongVegetationLifeformRequiresOriginalPersonalTableWithoutLayerFallback(t *testing.T) {
+	t.Parallel()
 	service, state := vegreportReportServiceFixture(t, false)
 	if err := service.Projects.Preferences.Update("ReportOptions", map[string]any{"LVGroupBy": 3}); err != nil {
 		t.Fatal(err)

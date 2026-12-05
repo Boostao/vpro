@@ -76,6 +76,7 @@ func summaryFieldListExpected(t *testing.T, values []any) []vprocore.ProjectMeta
 }
 
 func TestSummaryVegetationFieldListCompleteSourceRowsAndSeparateFilters(t *testing.T) {
+	t.Parallel()
 	db, path := summaryFieldListFixture(t)
 	seed := [][]any{
 		{int64(1), "Env", "visible A", "X", int64(0), "sum", "F1"},
@@ -144,6 +145,7 @@ func TestSummaryVegetationFieldListCompleteSourceRowsAndSeparateFilters(t *testi
 }
 
 func TestSummaryVegetationFieldListPresentEmptyNullAndHistoricalLiteralCells(t *testing.T) {
+	t.Parallel()
 	db, _ := summaryFieldListFixture(t)
 	empty, err := summaryFieldListRead(t, db, t.Context())
 	if err != nil || len(empty.Columns) != 7 || empty.Rows == nil || len(empty.Rows) != 0 {
@@ -174,8 +176,10 @@ func TestSummaryVegetationFieldListPresentEmptyNullAndHistoricalLiteralCells(t *
 }
 
 func TestSummaryVegetationFieldListMalformedTextCorrectionRetry(t *testing.T) {
+	t.Parallel()
 	for _, column := range []string{"Source", "Label", "Item", "FunctionName", "FieldNumber"} {
 		t.Run(column, func(t *testing.T) {
+			t.Parallel()
 			db, _ := summaryFieldListFixture(t)
 			if _, err := db.Exec(`INSERT INTO VPro64.USysShortVegSummaryFieldList("Order",Report) VALUES(1,-1);
 				UPDATE VPro64.USysShortVegSummaryFieldList SET ` + vprocore.QuoteHeaderIdentifier(column) + `=CAST(X'FF' AS TEXT)`); err != nil {
@@ -197,6 +201,7 @@ func TestSummaryVegetationFieldListMalformedTextCorrectionRetry(t *testing.T) {
 }
 
 func TestSummaryVegetationFieldListHistoricalStorageRemainsPhysicalAndIndexRefuses(t *testing.T) {
+	t.Parallel()
 	for _, column := range []string{"Order", "Report"} {
 		values := []string{"'not numeric'", "1.5", "X'FF'", "32768", "-32769"}
 		if column == "Report" {
@@ -204,6 +209,7 @@ func TestSummaryVegetationFieldListHistoricalStorageRemainsPhysicalAndIndexRefus
 		}
 		for _, value := range values {
 			t.Run(column+"/"+value, func(t *testing.T) {
+				t.Parallel()
 				db, _ := summaryFieldListFixture(t)
 				if _, err := db.Exec(`INSERT INTO VPro64.USysShortVegSummaryFieldList("Order",Report) VALUES(1,-1);
 					UPDATE VPro64.USysShortVegSummaryFieldList SET ` + vprocore.QuoteHeaderIdentifier(column) + `=` + value); err != nil {
@@ -228,6 +234,7 @@ func TestSummaryVegetationFieldListHistoricalStorageRemainsPhysicalAndIndexRefus
 }
 
 func TestSummaryVegetationFieldListSchemaAndCancellationRefusals(t *testing.T) {
+	t.Parallel()
 	for name, ddl := range map[string]string{
 		"absent":    "",
 		"view":      `CREATE VIEW VPro64.USysShortVegSummaryFieldList AS SELECT 1 AS "Order"`,
@@ -240,6 +247,7 @@ func TestSummaryVegetationFieldListSchemaAndCancellationRefusals(t *testing.T) {
 			Source TEXT, Label TEXT, Item TEXT, Report INTEGER, FunctionName TEXT, FieldNumber TEXT) WITHOUT ROWID`,
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			db, _ := summaryFieldListFixture(t)
 			if _, err := db.Exec(`DROP TABLE VPro64.USysShortVegSummaryFieldList`); err != nil {
 				t.Fatal(err)

@@ -13,8 +13,10 @@ import (
 )
 
 func TestSelectedUnitSessionInvalidProjectionDriftRetainsBuildReceiptAndCorrection(t *testing.T) {
+	t.Parallel()
 	for _, change := range []string{"empty-label", "overlength-label", "empty-memberships"} {
 		t.Run(change, func(t *testing.T) {
+			t.Parallel()
 			private, state := vegetationWorkbookServiceFixture(t, false)
 			service := NewLongVegetationSelectedUnitSelectionService(private.contexts)
 			db, err := sql.Open("sqlite3", sqlutil.SqliteFileURI(state.ProjectPath, "rw"))
@@ -75,6 +77,7 @@ func TestSelectedUnitSessionInvalidProjectionDriftRetainsBuildReceiptAndCorrecti
 }
 
 func TestSelectedUnitSessionRetiredContextBuildReceiptsAreReleased(t *testing.T) {
+	t.Parallel()
 	private, state := vegetationWorkbookServiceFixture(t, false)
 	contexts := private.contexts
 	service := NewLongVegetationSelectedUnitSelectionService(contexts)

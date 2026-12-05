@@ -29,6 +29,7 @@ func projectUnitFixture() (vprocore.ProjectMetadataTable, vprocore.ProjectMetada
 }
 
 func TestProjectSelectedUnitsOriginalInnerJoin(t *testing.T) {
+	t.Parallel()
 	env, admin := projectUnitFixture()
 	before, err := json.Marshal([]vprocore.ProjectMetadataTable{env, admin})
 	if err != nil {
@@ -68,6 +69,7 @@ func TestProjectSelectedUnitsOriginalInnerJoin(t *testing.T) {
 }
 
 func TestProjectNoneUnitsOriginalEnvOnly(t *testing.T) {
+	t.Parallel()
 	env, _ := projectUnitFixture()
 	got, err := planLongVegetationProjectNoneUnits(context.Background(), env)
 	want := []vegetationProjectNoneUnitOccurrence{
@@ -96,6 +98,7 @@ func TestProjectNoneUnitsOriginalEnvOnly(t *testing.T) {
 }
 
 func TestProjectSelectedUnitsScalarsAndLabelBounds(t *testing.T) {
+	t.Parallel()
 	env, admin := projectUnitFixture()
 	got, err := planLongVegetationProjectSelectedUnits(context.Background(), env, admin, []string{"Num", "Flag"})
 	if err != nil || *got[0].SiteUnit.Text != "7-1" || *got[2].SiteUnit.Text != "-20" ||
@@ -129,6 +132,7 @@ func TestProjectSelectedUnitsScalarsAndLabelBounds(t *testing.T) {
 }
 
 func TestProjectUnitsPhysicalRefusals(t *testing.T) {
+	t.Parallel()
 	for _, fields := range [][]string{nil, {"Zone", "zone"}, {"missing"}, {"[Zone]"}, {"Zone;SubZone"}, {"PlotNumber", "Plot"}} {
 		env, admin := projectUnitFixture()
 		if rows, err := planLongVegetationProjectSelectedUnits(context.Background(), env, admin, fields); fields != nil && reflect.DeepEqual(fields, []string{"PlotNumber", "Plot"}) {
@@ -224,6 +228,7 @@ func (c *projectUnitCancellationContext) Err() error {
 }
 
 func TestProjectUnitCancellationEveryObservation(t *testing.T) {
+	t.Parallel()
 	for _, none := range []bool{false, true} {
 		env, admin := projectUnitFixture()
 		run := func(ctx context.Context) (bool, error) {
@@ -251,6 +256,7 @@ func TestProjectUnitCancellationEveryObservation(t *testing.T) {
 }
 
 func TestSelectedUnitSharedIdentityAndLabelGuards(t *testing.T) {
+	t.Parallel()
 	reader := selectedUnitIdentityReader()
 	if value, err := reader(vprocore.ProjectMetadataCell{Storage: "null"}); err != nil || value != nil {
 		t.Fatal(value, err)

@@ -15,9 +15,11 @@ import (
 )
 
 func TestTwoPageSoilOriginalPhysicalRowsAndNoMutations(t *testing.T) {
+	t.Parallel()
 	for _, external := range []bool{false, true} {
 		t.Run(map[bool]string{false: "embedded", true: "external"}[external], func(t *testing.T) {
-			service, state, db := vprotest.TwoPageSoilReadFixture(t, external, "TEXT")
+			t.Parallel()
+			service, state, db := twopageSoilReadFixture(t, external, "TEXT")
 			for _, kind := range []string{"Humus", "Mineral"} {
 				if _, err := db.Exec(`INSERT INTO "Sample_` + kind + `"(rowid,ID,PlotNumber,UpperDepth,Horizon,Comment,Unmapped)
 					VALUES(-7,NULL,'108050',-10.25,'',NULL,X'FF00'),(3,0,'108050',NULL,'overlength historical', '',7),
@@ -81,9 +83,11 @@ func TestTwoPageSoilOriginalPhysicalRowsAndNoMutations(t *testing.T) {
 }
 
 func TestTwoPageSoilOriginalLiteralStorageAcrossAffinities(t *testing.T) {
+	t.Parallel()
 	for _, affinity := range []string{"TEXT", "INTEGER", "NUMERIC", "REAL", "BLOB", ""} {
 		t.Run("affinity-"+affinity, func(t *testing.T) {
-			service, state, db := vprotest.TwoPageSoilReadFixture(t, false, affinity)
+			t.Parallel()
+			service, state, db := twopageSoilReadFixture(t, false, affinity)
 			if _, err := db.Exec(`INSERT INTO Sample_Humus(rowid,ID,PlotNumber) VALUES
 				(1,1,'108050'),(2,2,108050),(3,3,CAST('108050' AS BLOB)),
 				(4,4,'0108050'),(5,5,'108050 '),(6,6,NULL)`); err != nil {
@@ -112,7 +116,8 @@ func TestTwoPageSoilOriginalLiteralStorageAcrossAffinities(t *testing.T) {
 }
 
 func TestTwoPageSoilOriginalScopeAndPhysicalTableRefusals(t *testing.T) {
-	service, state, db := vprotest.TwoPageSoilReadFixture(t, false, "TEXT")
+	t.Parallel()
+	service, state, db := twopageSoilReadFixture(t, false, "TEXT")
 	ctx := context.Background()
 	for _, input := range []struct{ contextID, plot, form string }{
 		{state.ContextID, "108050", "SoilHumusXL "},
@@ -150,11 +155,13 @@ func TestTwoPageSoilOriginalScopeAndPhysicalTableRefusals(t *testing.T) {
 }
 
 func TestTwoPageSoilOriginalRejectsMissingParentColumns(t *testing.T) {
+	t.Parallel()
 	for _, external := range []bool{false, true} {
 		for _, form := range []string{"SoilHumusXL", "SoilMineralXL"} {
 			for _, plot := range []string{"108050", "PlotNumber"} {
 				t.Run(form+"/"+plot+map[bool]string{false: "/embedded", true: "/external"}[external], func(t *testing.T) {
-					service, state, db := vprotest.TwoPageSoilReadFixture(t, external, "TEXT")
+					t.Parallel()
+					service, state, db := twopageSoilReadFixture(t, external, "TEXT")
 					if _, err := db.Exec(`UPDATE Sample_Env SET PlotNumber=? WHERE PlotNumber='108050'`, plot); err != nil {
 						t.Fatal(err)
 					}
@@ -197,7 +204,8 @@ func TestTwoPageSoilOriginalRejectsMissingParentColumns(t *testing.T) {
 	}
 	for _, parent := range []struct{ table, column string }{{"Env", "PlotNumber"}, {"Admin", "Plot"}} {
 		t.Run("physical-"+parent.table, func(t *testing.T) {
-			service, state, db := vprotest.TwoPageSoilReadFixture(t, false, "TEXT")
+			t.Parallel()
+			service, state, db := twopageSoilReadFixture(t, false, "TEXT")
 			table := vprocore.QuoteHeaderIdentifier("Sample_" + parent.table)
 			if _, err := db.Exec(`DROP TABLE ` + table + `; CREATE TABLE ` + table + `(WrongParent TEXT)`); err != nil {
 				t.Fatal(err)
@@ -213,7 +221,8 @@ func TestTwoPageSoilOriginalRejectsMissingParentColumns(t *testing.T) {
 }
 
 func TestTwoPageSoilOriginalRejectsMalformedTextAndAllowsCorrection(t *testing.T) {
-	service, state, db := vprotest.TwoPageSoilReadFixture(t, false, "TEXT")
+	t.Parallel()
+	service, state, db := twopageSoilReadFixture(t, false, "TEXT")
 	if _, err := db.Exec(`INSERT INTO Sample_Humus(ID,PlotNumber,Comment) VALUES (NULL,'108050',CAST(X'FF' AS TEXT))`); err != nil {
 		t.Fatal(err)
 	}
@@ -231,12 +240,14 @@ func TestTwoPageSoilOriginalRejectsMalformedTextAndAllowsCorrection(t *testing.T
 }
 
 func TestTwoPageSoilOriginalRejectsHiddenOrShadowedPhysicalColumns(t *testing.T) {
+	t.Parallel()
 	for _, column := range []string{
 		`Generated TEXT GENERATED ALWAYS AS ('source drift') VIRTUAL`,
 		`rowid TEXT`, `_rowid_ INTEGER`, `oid TEXT`,
 	} {
 		t.Run(column, func(t *testing.T) {
-			service, state, db := vprotest.TwoPageSoilReadFixture(t, false, "TEXT")
+			t.Parallel()
+			service, state, db := twopageSoilReadFixture(t, false, "TEXT")
 			ddl := `ALTER TABLE Sample_Humus ADD COLUMN ` + column
 			if !strings.HasPrefix(column, "Generated ") {
 				ddl = `ALTER TABLE Sample_Humus RENAME TO Sample_Humus_orig; CREATE TABLE Sample_Humus AS SELECT *, 'x' AS ` + strings.Fields(column)[0] + ` FROM Sample_Humus_orig`
@@ -253,7 +264,8 @@ func TestTwoPageSoilOriginalRejectsHiddenOrShadowedPhysicalColumns(t *testing.T)
 }
 
 func TestTwoPageSoilOriginalRequiresPhysicalParents(t *testing.T) {
-	service, state, db := vprotest.TwoPageSoilReadFixture(t, false, "TEXT")
+	t.Parallel()
+	service, state, db := twopageSoilReadFixture(t, false, "TEXT")
 	if _, err := db.Exec(`ALTER TABLE Sample_Admin RENAME TO Archived_Admin;
 		CREATE VIEW Sample_Admin AS SELECT * FROM Archived_Admin`); err != nil {
 		t.Fatal(err)
@@ -265,9 +277,11 @@ func TestTwoPageSoilOriginalRequiresPhysicalParents(t *testing.T) {
 }
 
 func TestTwoPageSoilOriginalAfterActualContextSwitch(t *testing.T) {
+	t.Parallel()
 	for _, external := range []bool{false, true} {
 		t.Run(map[bool]string{false: "embedded", true: "external"}[external], func(t *testing.T) {
-			service, state, db := vprotest.TwoPageSoilReadFixture(t, external, "TEXT")
+			t.Parallel()
+			service, state, db := twopageSoilReadFixture(t, external, "TEXT")
 			if _, err := db.Exec(`INSERT INTO Sample_Humus(ID,PlotNumber,Horizon) VALUES (NULL,'108050','')`); err != nil {
 				t.Fatal(err)
 			}
@@ -294,7 +308,8 @@ func TestTwoPageSoilOriginalAfterActualContextSwitch(t *testing.T) {
 }
 
 func TestTwoPageSoilOriginalRejectsDuplicatePhysicalParents(t *testing.T) {
-	service, state, db := vprotest.TwoPageSoilReadFixture(t, false, "TEXT")
+	t.Parallel()
+	service, state, db := twopageSoilReadFixture(t, false, "TEXT")
 	if _, err := db.Exec(`CREATE TABLE Duplicate_Env AS SELECT * FROM Sample_Env;
 		INSERT INTO Duplicate_Env SELECT * FROM Sample_Env WHERE PlotNumber='108050';
 		ALTER TABLE Sample_Env RENAME TO Archived_Env;
@@ -308,7 +323,8 @@ func TestTwoPageSoilOriginalRejectsDuplicatePhysicalParents(t *testing.T) {
 }
 
 func TestTwoPageSoilOriginalInFlightCancellationRetainsCoordinator(t *testing.T) {
-	service, state, _ := vprotest.TwoPageSoilReadFixture(t, false, "TEXT")
+	t.Parallel()
+	service, state, _ := twopageSoilReadFixture(t, false, "TEXT")
 	owner := service.Projects.Sqlite
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
@@ -371,7 +387,8 @@ func TestTwoPageSoilOriginalInFlightCancellationRetainsCoordinator(t *testing.T)
 // ENG-GO-005 / UX-SOIL-001: ReadTwoPageSoilOriginal returns wetland, upland, mixed, and mineral
 // horizons in canonical LMH25 top-to-bottom profile order rather than physical rowid order.
 func TestTwoPageSoilOriginalLMH25ProfileOrdering(t *testing.T) {
-	service, state, db := vprotest.TwoPageSoilReadFixture(t, false, "TEXT")
+	t.Parallel()
+	service, state, db := twopageSoilReadFixture(t, false, "TEXT")
 	if _, err := db.Exec(`
 		INSERT INTO Sample_Env(PlotNumber) VALUES ('WET01'), ('UP01'), ('MIX01');
 		INSERT INTO Sample_Admin(Plot) VALUES ('WET01'), ('UP01'), ('MIX01');

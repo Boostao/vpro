@@ -13,6 +13,7 @@ import (
 )
 
 func TestProjectMetadataConfirmedStandardProposalsRemainExplicitAssignments(t *testing.T) {
+	t.Parallel()
 	raw, err := os.ReadFile(resources.Path("resources", "project-metadata-standard.json"))
 	if err != nil {
 		t.Fatal(err)
@@ -38,7 +39,8 @@ func TestProjectMetadataConfirmedStandardProposalsRemainExplicitAssignments(t *t
 	}
 	for _, standard := range []string{"DEIF 2024", "DTE 2024", "LMH25"} {
 		t.Run(standard, func(t *testing.T) {
-			service, state, request := vprotest.MetadataEditFixture(t)
+			t.Parallel()
+			service, state, request := classificationMetadataEditFixture(t)
 			before := vprotest.MetadataFileBytes(t, service)
 			request.StandardPopulation = "populate"
 			request.Changes = []vprocore.ProjectMetadataChange{{Column: "EcosysCollectionStandard", Value: vprotest.MetadataText(standard)}}
@@ -77,9 +79,11 @@ func TestProjectMetadataConfirmedStandardProposalsRemainExplicitAssignments(t *t
 }
 
 func TestProjectMetadataPopulationDecisionCannotInventDefaultsOrRecognizedStandard(t *testing.T) {
+	t.Parallel()
 	for _, standard := range []string{"", "OTHER", " LMH25", "LMH25 "} {
 		t.Run(standard, func(t *testing.T) {
-			service, state, request := vprotest.MetadataEditFixture(t)
+			t.Parallel()
+			service, state, request := classificationMetadataEditFixture(t)
 			before := vprotest.MetadataFileBytes(t, service)
 			request.StandardPopulation = "populate"
 			request.Changes = append(request.Changes, vprocore.ProjectMetadataChange{Column: "EcosysCollectionStandard", Value: vprotest.MetadataText(standard)})
@@ -89,7 +93,7 @@ func TestProjectMetadataPopulationDecisionCannotInventDefaultsOrRecognizedStanda
 			vprotest.AssertMetadataFileBytes(t, service, before, "")
 		})
 	}
-	service, state, request := vprotest.MetadataEditFixture(t)
+	service, state, request := classificationMetadataEditFixture(t)
 	request.StandardPopulation = "populate"
 	request.Changes = []vprocore.ProjectMetadataChange{{Column: "EcosysCollectionStandard", Value: vprotest.MetadataText("DEIF 2024")}}
 	if err := service.SaveProjectMetadata(t.Context(), state.ContextID, request); err != nil {

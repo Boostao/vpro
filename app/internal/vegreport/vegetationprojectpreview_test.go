@@ -54,6 +54,7 @@ func projectPreviewFixture(t *testing.T, external, none, all bool) (*LongVegetat
 }
 
 func TestProjectOwnedPreviewRequiresExactApprovedIntentAndSavedMode(t *testing.T) {
+	t.Parallel()
 	for _, external := range []bool{false, true} {
 		for _, mode := range []struct{ none, all bool }{{false, false}, {true, false}, {true, true}} {
 			service, state, scope := projectPreviewFixture(t, external, mode.none, mode.all)
@@ -103,6 +104,7 @@ func TestProjectOwnedPreviewRequiresExactApprovedIntentAndSavedMode(t *testing.T
 }
 
 func TestProjectOwnedPreviewRefusesAmbiguousRequestAndLostBuildAuthority(t *testing.T) {
+	t.Parallel()
 	service, state, scope := projectPreviewFixture(t, true, false, false)
 	ctx := context.Background()
 	for _, raw := range []string{
@@ -141,6 +143,7 @@ func TestProjectOwnedPreviewRefusesAmbiguousRequestAndLostBuildAuthority(t *test
 }
 
 func TestProjectOwnedPreviewNeverTreatsBuildNormalizationAsSavedPreference(t *testing.T) {
+	t.Parallel()
 	service, state, scope := projectPreviewFixture(t, false, true, false)
 	if err := service.contexts.Projects.Preferences.Update("ReportOptions", map[string]any{"LVUnitGroups": 1}); err != nil {
 		t.Fatal(err)
@@ -163,6 +166,7 @@ func TestProjectOwnedPreviewNeverTreatsBuildNormalizationAsSavedPreference(t *te
 }
 
 func TestProjectOwnedPreviewReadCleanupFailureCannotReturnSuccessfulOutput(t *testing.T) {
+	t.Parallel()
 	service, state, scope := projectPreviewFixture(t, false, true, true)
 	before := projectReportScopes(service.contexts).Read(state.ContextID)
 	service.snapshot.CommitRead = func(*sql.Tx) error { return errors.New("project preview snapshot cleanup failure") }

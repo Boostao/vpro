@@ -59,6 +59,7 @@ func twoPageEntryEdits(t *testing.T, parent *sourceform.SourceParentProjection) 
 }
 
 func TestTwoPageEntryCompleteMixedScopePhysicalPlan(t *testing.T) {
+	t.Parallel()
 	for _, form := range []string{"FS882-8x6XL", "FS882-8x6XL-CHARS"} {
 		parent := twoPageXLOriginal(t, form)
 		edits := twoPageEntryEdits(t, parent)
@@ -96,6 +97,7 @@ func TestTwoPageEntryCompleteMixedScopePhysicalPlan(t *testing.T) {
 }
 
 func TestTwoPageEntryInvalidScopeTailsNeverLeakPartialPlan(t *testing.T) {
+	t.Parallel()
 	for _, column := range []string{"FieldNumber", "PlotType", "GIS_BGC_VER"} {
 		parent := twoPageXLOriginal(t, "FS882-8x6XL")
 		edits := twoPageEntryEdits(t, parent)

@@ -12,6 +12,7 @@ import (
 )
 
 func TestSummaryEnvironmentalCategoryIndependentSixteenFieldBindings(t *testing.T) {
+	t.Parallel()
 	cases := []struct{ function, field, label string }{
 		{"SVStructureStage", "StructuralStage", "A"},
 		{"SVSuccessional", "SuccessionalStatus", "B"},
@@ -70,6 +71,7 @@ func TestSummaryEnvironmentalCategoryIndependentSixteenFieldBindings(t *testing.
 }
 
 func TestSummaryEnvironmentalCategoryDirectBatchOriginalFixtures(t *testing.T) {
+	t.Parallel()
 	raw, err := os.ReadFile(resources.Path("testdata", "summary_environment_category_direct_batch_source.json"))
 	if err != nil {
 		t.Fatal(err)

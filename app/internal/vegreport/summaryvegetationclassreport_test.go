@@ -15,6 +15,7 @@ import (
 )
 
 func TestSummaryVegetationClassOriginalCrosstabs(t *testing.T) {
+	t.Parallel()
 	for _, scenario := range []string{"ordinary", "over-one", "null"} {
 		for _, display := range []int{4, 5} {
 			for _, show := range []int{1, 10, 20} {
@@ -73,6 +74,7 @@ func TestSummaryVegetationClassOriginalCrosstabs(t *testing.T) {
 }
 
 func TestSummaryVegetationClassServiceOwnedDraftAndZeroWrites(t *testing.T) {
+	t.Parallel()
 	for _, external := range []bool{false, true} {
 		service, state := summaryVegetationServiceFixture(t, external)
 		before := vprotest.DatabaseBytes(t, service.contexts.Projects.Sqlite.Attachments)
@@ -113,6 +115,7 @@ func TestSummaryVegetationClassServiceOwnedDraftAndZeroWrites(t *testing.T) {
 }
 
 func TestSummaryVegetationClassServiceRefusalCleanupAndRetry(t *testing.T) {
+	t.Parallel()
 	service, state := summaryVegetationServiceFixture(t, true)
 	owner := service.contexts.Projects.Sqlite
 	for _, options := range [][3]int{{1, 4, 0}, {1, 4, 2}, {0, 4, 10}, {1, 6, 10}, {1, 3, 20}} {
@@ -158,6 +161,7 @@ func TestSummaryVegetationClassServiceRefusalCleanupAndRetry(t *testing.T) {
 }
 
 func TestSummaryVegetationClassPivotCancellationAndErrors(t *testing.T) {
+	t.Parallel()
 	raw, su, stage, master, personal, layers := summaryLayerFixture()
 	probe := &projectUnitCancellationContext{Context: context.Background()}
 	if _, err := planSummaryVegetationLayerOptions(probe, raw, su, stage, master, personal, layers, 2, 5, 20); err != nil {

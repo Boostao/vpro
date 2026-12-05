@@ -29,6 +29,7 @@ func twoPageEntryOptionalFixture(column string, value vprocore.ProjectMetadataCe
 }
 
 func TestTwoPageEntryOptionalAcknowledgementLiteralValueAndFreshIdentity(t *testing.T) {
+	t.Parallel()
 	original, assignment, reference, acknowledgement := twoPageEntryOptionalFixture("Zone", vprotest.MetadataText("Ab"))
 	before := *original
 	tx := &sql.Tx{}
@@ -106,6 +107,7 @@ func TestTwoPageEntryOptionalAcknowledgementLiteralValueAndFreshIdentity(t *test
 }
 
 func TestTwoPageEntryOptionalAcknowledgementAvailabilityCancellationAndClearing(t *testing.T) {
+	t.Parallel()
 	original, assignment, reference, acknowledgement := twoPageEntryOptionalFixture("Zone", vprotest.MetadataText("Ab"))
 	tx := &sql.Tx{}
 	for _, failure := range []string{"read", "identity", "policy", "unexplained availability", "cancel"} {
@@ -181,6 +183,7 @@ func TestTwoPageEntryOptionalAcknowledgementAvailabilityCancellationAndClearing(
 }
 
 func TestTwoPageEntryOptionalReferenceNumberAndTextDomains(t *testing.T) {
+	t.Parallel()
 	fields, err := twoPageEntryReferenceFields("FS882-8x6XL")
 	if err != nil {
 		t.Fatal(err)

@@ -28,6 +28,7 @@ func vegetationNamingRequest(t *testing.T, expected, proposed LongVegetationNami
 }
 
 func TestLongVegetationNamingPreferencesOwnershipCleanupCancellationCollisionAndRetry(t *testing.T) {
+	t.Parallel()
 	contexts, state := vegreportPrepareKMLContextFixture(t)
 	store := contexts.Projects.Preferences
 	if err := store.Update("ReportOptions", map[string]any{"LVShowEnglishName": 1, "LVShowField": "retained field"}); err != nil {
@@ -109,6 +110,7 @@ func TestLongVegetationNamingPreferencesOwnershipCleanupCancellationCollisionAnd
 	}
 }
 func TestLongVegetationNamingPreferencesStrictGoClientWire(t *testing.T) {
+	t.Parallel()
 	raw, err := sqlutil.ReadWireFixture(filepath.Join("frontend", "tests", "fixtures", "longVegetationNamingWire.json"))
 	if err != nil {
 		t.Fatal(err)
@@ -142,6 +144,7 @@ func TestLongVegetationNamingPreferencesStrictGoClientWire(t *testing.T) {
 }
 
 func TestLongVegetationNamingPreferencesOwnedReadAndHistoricalAvailability(t *testing.T) {
+	t.Parallel()
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	for _, service := range []*LongVegetationNamingPreferencesService{nil, {}, NewLongVegetationNamingPreferencesService(nil)} {
@@ -187,6 +190,7 @@ func TestLongVegetationNamingPreferencesOwnedReadAndHistoricalAvailability(t *te
 }
 
 func TestLongVegetationNamingPreferencesSupportedChoicesAndAtomicClear(t *testing.T) {
+	t.Parallel()
 	contexts, state := vegreportPrepareKMLContextFixture(t)
 	service := NewLongVegetationNamingPreferencesService(contexts)
 	beforeDB := vprotest.DatabaseBytes(t, contexts.Projects.Sqlite.Attachments)
@@ -233,6 +237,7 @@ func TestLongVegetationNamingPreferencesSupportedChoicesAndAtomicClear(t *testin
 }
 
 func TestLongVegetationNamingPreferencesStrictRequestsCoupledClearAndStaleRefusal(t *testing.T) {
+	t.Parallel()
 	contexts, state := vegreportPrepareKMLContextFixture(t)
 	store := contexts.Projects.Preferences
 	if err := store.Update("ReportOptions", map[string]any{"LVShowEnglishName": 1, "LVShowField": "old field"}); err != nil {
@@ -280,6 +285,7 @@ func TestLongVegetationNamingPreferencesStrictRequestsCoupledClearAndStaleRefusa
 }
 
 func TestLongVegetationNamingPreferencesMalformedStorageAndCorrection(t *testing.T) {
+	t.Parallel()
 	contexts, state := vegreportPrepareKMLContextFixture(t)
 	store := contexts.Projects.Preferences
 	service := NewLongVegetationNamingPreferencesService(contexts)

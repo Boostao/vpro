@@ -91,6 +91,7 @@ func renameLifeformWorkbookUnit(lf *LifeformSummaryPreview, at *SpeciesAttribute
 }
 
 func TestLifeformWorkbookSourceCellsStylesProvenanceArithmeticAndClones(t *testing.T) {
+	t.Parallel()
 	lf, at := lifeformWorkbookFixture(t, nil)
 	beforeLF, _ := json.Marshal(lf)
 	beforeAT, _ := json.Marshal(at)
@@ -229,6 +230,7 @@ func TestLifeformWorkbookSourceCellsStylesProvenanceArithmeticAndClones(t *testi
 }
 
 func TestLifeformWorkbookIdenticalInputsProduceIdenticalBytes(t *testing.T) {
+	t.Parallel()
 	lf, at := lifeformWorkbookFixture(t, nil)
 	for _, details := range [][6]bool{{}, {true, true, true, true, true, true}} {
 		t.Run(fmt.Sprint(details), func(t *testing.T) {
@@ -254,6 +256,7 @@ func TestLifeformWorkbookIdenticalInputsProduceIdenticalBytes(t *testing.T) {
 }
 
 func TestLifeformWorkbookAllDetailVectorsOnlyChangeDetails(t *testing.T) {
+	t.Parallel()
 	lf, at := lifeformWorkbookFixture(t, func(su *vprocore.ProjectMetadataTable) { su.Rows = su.Rows[:2] })
 	labels := []string{"nSRankDetail", "nWetland_Ind", "nWeedStatusDetail", "nRedBlueListDetail", "nASMRDetail", "nClimateDetail"}
 	for mask := 0; mask < 64; mask++ {
@@ -300,6 +303,7 @@ func TestLifeformWorkbookAllDetailVectorsOnlyChangeDetails(t *testing.T) {
 }
 
 func TestLifeformWorkbookNullEmptyNamesFormulaTextAndSurrogateBoundaries(t *testing.T) {
+	t.Parallel()
 	lf, at := lifeformWorkbookFixture(t, func(su *vprocore.ProjectMetadataTable) {
 		su.Rows = append(su.Rows, vprocore.ProjectMetadataRow{RowID: "7", Cells: []vprocore.ProjectMetadataCell{
 			vprotest.MetadataText("P"), vprotest.MetadataText("")}})
@@ -340,6 +344,7 @@ func TestLifeformWorkbookNullEmptyNamesFormulaTextAndSurrogateBoundaries(t *test
 }
 
 func TestLifeformWorkbookRejectsMalformedOwnedSourceWithoutPartialBytes(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name   string
 		mutate func(*LifeformSummaryPreview, *SpeciesAttributeSummaryPreview)
@@ -465,6 +470,7 @@ func TestLifeformWorkbookRejectsMalformedOwnedSourceWithoutPartialBytes(t *testi
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
 			lf, at := lifeformWorkbookFixture(t, nil)
 			test.mutate(&lf, &at)
 			result, err := prepareLifeformSummaryWorkbook(context.Background(), lf, at, lifeformWorkbookLayout{})
@@ -478,6 +484,7 @@ func TestLifeformWorkbookRejectsMalformedOwnedSourceWithoutPartialBytes(t *testi
 		{"NoName4", "other"}, {"_VPRO_Source", "other"},
 		{strings.Repeat("a", 30) + "😀", "other"}} {
 		t.Run("names/"+codes[0], func(t *testing.T) {
+			t.Parallel()
 			lf, at := lifeformWorkbookFixture(t, nil)
 			renameLifeformWorkbookUnit(&lf, &at, 0, codes[0])
 			renameLifeformWorkbookUnit(&lf, &at, 1, codes[1])
@@ -504,6 +511,7 @@ func (ctx *lifeformWorkbookCancelContext) Err() error {
 }
 
 func TestLifeformWorkbookCancellationNoBytesIncludingFinalSerialization(t *testing.T) {
+	t.Parallel()
 	lf, at := lifeformWorkbookFixture(t, nil)
 	canceled, cancel := context.WithCancel(context.Background())
 	cancel()

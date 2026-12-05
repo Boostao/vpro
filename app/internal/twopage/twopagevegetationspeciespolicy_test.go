@@ -14,6 +14,7 @@ import (
 )
 
 func TestTwoPageVegetationSpeciesDefinitionSourceRangePolicy(t *testing.T) {
+	t.Parallel()
 	for _, test := range []struct {
 		name             string
 		cell             vprocore.ProjectMetadataCell
@@ -38,6 +39,7 @@ func TestTwoPageVegetationSpeciesDefinitionSourceRangePolicy(t *testing.T) {
 	} {
 		for _, personal := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%s/personal-%t", test.name, personal), func(t *testing.T) {
+				t.Parallel()
 				references := sftest.SiviSpeciesTestReferences(t)
 				raw := references.Master
 				expected := test.master

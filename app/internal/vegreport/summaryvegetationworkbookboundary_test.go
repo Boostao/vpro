@@ -15,6 +15,7 @@ import (
 )
 
 func TestSummaryVegetationWorkbookNullableLiteralOrdering(t *testing.T) {
+	t.Parallel()
 	input := summaryVegetationWorkbookFixture()
 	template := input.Vegetation.Rows[0]
 	input.Vegetation.Rows = nil
@@ -44,6 +45,7 @@ func TestSummaryVegetationWorkbookNullableLiteralOrdering(t *testing.T) {
 }
 
 func TestSummaryVegetationWorkbookExistingOptionTransport(t *testing.T) {
+	t.Parallel()
 	for _, average := range []int{1, 2} {
 		for _, display := range []int{1, 2, 3, 4, 5, 6} {
 			classes := []int{0}
@@ -52,6 +54,7 @@ func TestSummaryVegetationWorkbookExistingOptionTransport(t *testing.T) {
 			}
 			for _, class := range classes {
 				t.Run(fmt.Sprintf("%d/%d/%d", average, display, class), func(t *testing.T) {
+					t.Parallel()
 					input := summaryVegetationWorkbookFixture()
 					input.Vegetation.Average, input.Vegetation.Display, input.Vegetation.ShowClass = average, display, class
 					result, err := prepareSummaryVegetationWorkbook(t.Context(), input)
@@ -70,6 +73,7 @@ func TestSummaryVegetationWorkbookExistingOptionTransport(t *testing.T) {
 }
 
 func TestSummaryVegetationWorkbookEnvironmentalMismatchAndRowOverflow(t *testing.T) {
+	t.Parallel()
 	for _, edit := range []func(*summaryEnvironmentalWorkbookInput){
 		func(p *summaryEnvironmentalWorkbookInput) { p.FirstRow = 4 },
 		func(p *summaryEnvironmentalWorkbookInput) { p.English = true },
@@ -94,6 +98,7 @@ func TestSummaryVegetationWorkbookEnvironmentalMismatchAndRowOverflow(t *testing
 }
 
 func TestSummaryVegetationWorkbookPostSerializationCancellation(t *testing.T) {
+	t.Parallel()
 	input := summaryVegetationWorkbookFixture()
 	observed := &summaryHeaderCancellingContext{Context: context.Background(), remaining: 1000}
 	if result, err := prepareSummaryVegetationWorkbook(observed, input); err != nil || len(result.Bytes) == 0 {
@@ -110,6 +115,7 @@ func TestSummaryVegetationWorkbookPostSerializationCancellation(t *testing.T) {
 }
 
 func TestSummaryWorkbookRendererRejectsInvalidPlacement(t *testing.T) {
+	t.Parallel()
 	text := vprotest.MetadataText("literal")
 	for _, test := range []struct {
 		name string

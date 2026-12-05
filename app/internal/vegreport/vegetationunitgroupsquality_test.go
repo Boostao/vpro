@@ -13,6 +13,7 @@ import (
 )
 
 func TestLongVegetationNoneUnitsQualifiedSummaryRetainsOriginalUnitsAndIndices(t *testing.T) {
+	t.Parallel()
 	private, state := vegetationWorkbookServiceFixture(t, false)
 	contexts, owner := private.contexts, private.contexts.Projects.Sqlite
 	project, err := sql.Open("sqlite3", sqlutil.SqliteFileURI(state.ProjectPath, "rw"))

@@ -61,6 +61,7 @@ func assertSummaryLayerRows(t *testing.T, result summaryVegetationLayerReport, c
 }
 
 func TestSummaryVegetationLayerSourceJoins(t *testing.T) {
+	t.Parallel()
 	for _, scenario := range []string{"canonical-layer", "same-name-fanout", "different-name-fanout", "null-layer"} {
 		for _, average := range []int{1, 2} {
 			raw, su, stage, master, personal, layers := summaryLayerFixture()
@@ -119,6 +120,7 @@ func TestSummaryVegetationLayerSourceJoins(t *testing.T) {
 }
 
 func TestSummaryVegetationLayerSourcePivotTyping(t *testing.T) {
+	t.Parallel()
 	null := vprocore.ProjectMetadataCell{Storage: "null"}
 	for _, scenario := range []string{"floor1", "floor2", "mixed1", "mixed2", "null", "mixed-null", "final-empty-B"} {
 		raw, su, stage, master, personal, layers := summaryLayerFixture()
@@ -188,6 +190,7 @@ func summaryRawLayerFixture() (raw, su, master, personal, layers vprocore.Projec
 }
 
 func TestSummaryVegetationLayerRawPreparationAndSourceOrigins(t *testing.T) {
+	t.Parallel()
 	raw, su, master, personal, layers := summaryRawLayerFixture()
 	duplicate := vprocore.ProjectMetadataRow{RowID: "5", Cells: append([]vprocore.ProjectMetadataCell{}, raw.Rows[0].Cells...)}
 	duplicate.Cells[2] = vprotest.StrataReal(9)
@@ -231,6 +234,7 @@ func TestSummaryVegetationLayerRawPreparationAndSourceOrigins(t *testing.T) {
 }
 
 func TestSummaryVegetationLayerRawBoundaryAndCancellation(t *testing.T) {
+	t.Parallel()
 	for _, mutate := range []func(*vprocore.ProjectMetadataTable, *vprocore.ProjectMetadataTable){
 		func(raw, su *vprocore.ProjectMetadataTable) {
 			raw.Rows[0].Cells[0] = vprotest.MetadataText("12345678")
@@ -279,6 +283,7 @@ func TestSummaryVegetationLayerRawBoundaryAndCancellation(t *testing.T) {
 }
 
 func TestSummaryVegetationLayerStrictErrorsAndCancellation(t *testing.T) {
+	t.Parallel()
 	for _, mutate := range []func(*vprocore.ProjectMetadataTable, *vprocore.ProjectMetadataTable, *vprocore.ProjectMetadataTable){
 		func(stage, _, _ *vprocore.ProjectMetadataTable) { stage.Rows[0].Cells[3] = vprotest.StrataReal(0.1) },
 		func(stage, _, _ *vprocore.ProjectMetadataTable) {
@@ -343,6 +348,7 @@ func TestSummaryVegetationLayerStrictErrorsAndCancellation(t *testing.T) {
 }
 
 func TestSummaryVegetationLayerUnionNullFallbackAndOwnership(t *testing.T) {
+	t.Parallel()
 	raw, su, stage, master, _, layers := summaryLayerFixture()
 	personal := sftest.LifeformReferenceFixture(master.Rows[0].Cells)
 	result, err := planSummaryVegetationLayer(context.Background(), raw, su, stage, master, personal, layers, 1)

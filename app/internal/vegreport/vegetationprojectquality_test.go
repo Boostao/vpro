@@ -24,6 +24,7 @@ func projectUnitQualityFixture() (vprocore.ProjectMetadataTable, vprocore.Projec
 }
 
 func TestProjectUnitQualityOriginalMembershipExistence(t *testing.T) {
+	t.Parallel()
 	env, admin, su, quality := projectUnitQualityFixture()
 	quality.Occurrences = append(quality.Occurrences, quality.Occurrences[0], quality.Occurrences[0])
 	quality.Occurrences = append(quality.Occurrences, vegetationQualityOccurrence{
@@ -63,6 +64,7 @@ func TestProjectUnitQualityOriginalMembershipExistence(t *testing.T) {
 }
 
 func TestProjectUnitQualityRefusesForgedWitnesses(t *testing.T) {
+	t.Parallel()
 	for _, mutate := range []func(*vegetationQualityOccurrence){
 		func(q *vegetationQualityOccurrence) { q.Membership.RowID = "missing" },
 		func(q *vegetationQualityOccurrence) { q.Membership.RowID = "1" },
@@ -111,6 +113,7 @@ func TestProjectUnitQualityRefusesForgedWitnesses(t *testing.T) {
 }
 
 func TestProjectUnitQualityBuildsCompleteProjectionBeforePrune(t *testing.T) {
+	t.Parallel()
 	for _, qualityEmpty := range []bool{false, true} {
 		env, admin, su, quality := projectUnitQualityFixture()
 		if qualityEmpty {
@@ -141,6 +144,7 @@ func TestProjectUnitQualityBuildsCompleteProjectionBeforePrune(t *testing.T) {
 }
 
 func TestProjectUnitQualityCancellationEveryObservation(t *testing.T) {
+	t.Parallel()
 	env, admin, su, quality := projectUnitQualityFixture()
 	run := func(ctx context.Context) (bool, error) {
 		rows, err := planLongVegetationQualifiedProjectSelectedUnits(ctx, env, admin, su, []string{"Zone", "Comment"}, quality)

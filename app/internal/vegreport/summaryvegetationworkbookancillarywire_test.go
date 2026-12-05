@@ -15,6 +15,7 @@ import (
 )
 
 func TestSummaryAncillaryDesktopClientWire(t *testing.T) {
+	t.Parallel()
 	service, state := summaryAncillaryDesktopFixture(t, false)
 	wire := map[string]*SummaryVegetationWorkbookReview{}
 	for _, item := range []struct {

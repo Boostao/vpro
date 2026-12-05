@@ -18,7 +18,7 @@ import (
 
 func profileRunFixture(t *testing.T) (*vprocore.ContextService, vprocore.ProjectState, ProjectPlotProfileRunRequest) {
 	t.Helper()
-	service, state := vprotest.ContextServiceFixture(t)
+	service, state := classificationContextServiceFixture(t)
 	review, err := ReviewProjectPlotProfile(service, context.Background(), state.ContextID)
 	if err != nil {
 		t.Fatal(err)
@@ -31,6 +31,7 @@ func profileRunFixture(t *testing.T) (*vprocore.ContextService, vprocore.Project
 }
 
 func TestProjectProfilingOriginalRulesRunWithoutStoredWrites(t *testing.T) {
+	t.Parallel()
 	service, state, request := profileRunFixture(t)
 	files := vprotest.DatabaseBytes(t, service.Projects.Sqlite.Attachments)
 	for _, combine := range []bool{false, true} {
@@ -98,6 +99,7 @@ func profileSQLFixture(t *testing.T) *sql.Conn {
 }
 
 func TestSourceProfileEquivalentLayerOperationMatrix(t *testing.T) {
+	t.Parallel()
 	conn := profileSQLFixture(t)
 	ctx := context.Background()
 	for _, table := range []string{"Veg", "Lump"} {
@@ -171,6 +173,7 @@ func TestSourceProfileEquivalentLayerOperationMatrix(t *testing.T) {
 }
 
 func TestSourceProfileSQLNullBooleanLiteralAndAbsentSumB(t *testing.T) {
+	t.Parallel()
 	conn := profileSQLFixture(t)
 	ctx := context.Background()
 	env := []vprocore.ProjectMetadataColumn{{Name: "Code", DeclaredType: "TEXT"}, {Name: "Flag", DeclaredType: "BOOLEAN"}}
@@ -209,6 +212,7 @@ func TestSourceProfileSQLNullBooleanLiteralAndAbsentSumB(t *testing.T) {
 	}
 }
 func TestProjectProfilingRejectsStaleCancelledChangedRulesAndLumps(t *testing.T) {
+	t.Parallel()
 	service, state, request := profileRunFixture(t)
 	if _, err := RunProjectPlotProfile(service, context.Background(), "stale", request); err == nil {
 		t.Fatal("stale scope accepted")
@@ -248,6 +252,7 @@ func TestProjectProfilingRejectsStaleCancelledChangedRulesAndLumps(t *testing.T)
 }
 
 func TestSourceProfileSingleMaxAndLayerDifferences(t *testing.T) {
+	t.Parallel()
 	for _, sample := range []struct {
 		values   []any
 		expected float64
@@ -276,6 +281,7 @@ func TestSourceProfileSingleMaxAndLayerDifferences(t *testing.T) {
 }
 
 func TestSourceProfileCompilerRejectsUnobservedAmbiguousAndUnverifiedRules(t *testing.T) {
+	t.Parallel()
 	makeRule := func(fields map[string]string) vprocore.ProjectMetadataTable {
 		names := []string{"Order", "Table", "Field", "Operator", "Layer", "Species", "Criteria", "Operation", "PlotCount"}
 		values := map[string]string{"Table": "Veg", "Field": "Species", "Operator": ">", "Layer": "Any",
@@ -354,6 +360,7 @@ func TestSourceProfileCompilerRejectsUnobservedAmbiguousAndUnverifiedRules(t *te
 }
 
 func TestProjectProfilingMidRunFailureIsIsolatedAndRetryRetainsInputs(t *testing.T) {
+	t.Parallel()
 	service, state, request := profileRunFixture(t)
 	db, _, release, err := service.Plots.GetActiveDB()
 	if err != nil {

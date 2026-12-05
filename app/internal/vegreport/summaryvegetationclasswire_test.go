@@ -12,6 +12,7 @@ import (
 )
 
 func TestSummaryVegetationClassClientWireFixture(t *testing.T) {
+	t.Parallel()
 	service, state := summaryVegetationServiceFixture(t, false)
 	cases := []SummaryVegetationPreview{}
 	for _, display := range []int{4, 5} {

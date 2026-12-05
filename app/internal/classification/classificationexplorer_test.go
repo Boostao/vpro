@@ -13,8 +13,9 @@ func strPtrTest(s string) *string { return &s }
 func int64PtrTest(v int64) *int64 { return &v }
 
 func TestSUExplorerCreateTreeAssignUndoAndInspector(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
-	service, state := vprotest.ContextServiceFixture(t)
+	service, state := classificationContextServiceFixture(t)
 	bec := vprotest.BecFixture(t)
 
 	// Reserved names 'Sample' and 'None' must be rejected.
@@ -113,8 +114,9 @@ func TestSUExplorerCreateTreeAssignUndoAndInspector(t *testing.T) {
 }
 
 func TestCreateSUFromEnvFieldsExistingAndNewTableModes(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
-	service, state := vprotest.ContextServiceFixture(t)
+	service, state := classificationContextServiceFixture(t)
 
 	// 1. Create an existing SU table and manually assign '108050' (which has MH / un / 02 in Sample_Env) to 'CUSTOM/99'
 	suRes, err := CreateSUTable(ctx, service, state.ContextID, CreateSUTableRequest{
@@ -197,8 +199,9 @@ func TestCreateSUFromEnvFieldsExistingAndNewTableModes(t *testing.T) {
 }
 
 func TestHierarchyExplorerHybridTreeFlatTableCyclesAndBreakpoints(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
-	service, state := vprotest.ContextServiceFixture(t)
+	service, state := classificationContextServiceFixture(t)
 
 	// Create and activate a fresh hierarchy table
 	created, err := CreateHierarchyTable(ctx, service, state.ContextID, CreateHierarchyTableRequest{

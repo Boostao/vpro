@@ -5,11 +5,10 @@ import (
 	"slices"
 	"strings"
 	"testing"
-
-	"github.com/boostao/vpro/app/internal/vprocore/vprotest"
 )
 
 func TestUXClass004DoubleTildeNormalizationAndToggle(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		raw       string
 		wantClean string
@@ -33,7 +32,7 @@ func TestUXClass004DoubleTildeNormalizationAndToggle(t *testing.T) {
 	}
 
 	ctx := context.Background()
-	service, state := vprotest.ContextServiceFixture(t)
+	service, state := classificationContextServiceFixture(t)
 	created, err := CreateHierarchyTable(ctx, service, state.ContextID, CreateHierarchyTableRequest{
 		Name:        "QA_DoubleTilde",
 		Destination: "project",
@@ -120,8 +119,9 @@ func collectTreeIDs(nodes []HierarchyExplorerNode) []int64 {
 }
 
 func TestUXClass005SurfacesExistingCyclesAndAllowsTreeRepair(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
-	service, state := vprotest.ContextServiceFixture(t)
+	service, state := classificationContextServiceFixture(t)
 	created, err := CreateHierarchyTable(ctx, service, state.ContextID, CreateHierarchyTableRequest{
 		Name:        "QA_CycleHier",
 		Destination: "project",
@@ -224,8 +224,9 @@ func TestUXClass005SurfacesExistingCyclesAndAllowsTreeRepair(t *testing.T) {
 }
 
 func TestUXClass005DeleteAndPromoteKidsBreaksCyclesWithoutOrphaning(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
-	service, state := vprotest.ContextServiceFixture(t)
+	service, state := classificationContextServiceFixture(t)
 	created, err := CreateHierarchyTable(ctx, service, state.ContextID, CreateHierarchyTableRequest{
 		Name:        "QA_CyclePromote",
 		Destination: "project",

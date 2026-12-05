@@ -13,9 +13,11 @@ import (
 )
 
 func TestTwoPageParentOwnedLocalExternalRawSnapshotsAndNoWrites(t *testing.T) {
+	t.Parallel()
 	for _, external := range []bool{false, true} {
 		t.Run(map[bool]string{false: "local", true: "external"}[external], func(t *testing.T) {
-			service, state := vprotest.ContextServiceFixture(t)
+			t.Parallel()
+			service, state := twopageContextServiceFixture(t)
 			if external {
 				path := filepath.Join(t.TempDir(), "external # two page.db")
 				data, err := os.ReadFile(state.ProjectPath)
@@ -61,7 +63,8 @@ func TestTwoPageParentOwnedLocalExternalRawSnapshotsAndNoWrites(t *testing.T) {
 }
 
 func TestTwoPageParentOwnedCancellationAndRetry(t *testing.T) {
-	service, state := vprotest.ContextServiceFixture(t)
+	t.Parallel()
+	service, state := twopageContextServiceFixture(t)
 	before, err := ReadTwoPageParent(service, context.Background(), state.ContextID, "108050", "FS882-8x6XL")
 	if err != nil {
 		t.Fatal(err)

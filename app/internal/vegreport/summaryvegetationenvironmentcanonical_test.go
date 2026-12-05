@@ -19,6 +19,7 @@ import (
 )
 
 func TestSummaryEnvironmentalCanonicalAllDefinitionsOwnedSnapshot(t *testing.T) {
+	t.Parallel()
 	catalogue, err := csv.NewReader(strings.NewReader(summaryEnvironmentalCanonicalFieldListCSV)).ReadAll()
 	if err != nil || len(catalogue) != 55 || !reflect.DeepEqual(catalogue[0], summaryVegetationFieldListColumns) {
 		t.Fatal("exact54 source definitions required", len(catalogue), err)
@@ -34,6 +35,7 @@ func TestSummaryEnvironmentalCanonicalAllDefinitionsOwnedSnapshot(t *testing.T) 
 	})
 	for _, external := range []bool{false, true} {
 		t.Run(fmt.Sprintf("external=%t", external), func(t *testing.T) {
+			t.Parallel()
 			service, state := summaryEnvironmentalLifeformServiceFixture(t, external)
 			owner := service.environment.report.contexts.Projects.Sqlite
 			env := vprocore.QuoteHeaderIdentifier(state.ActiveProject + "_Env")

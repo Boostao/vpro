@@ -67,8 +67,10 @@ func authorizeProfileFixture(t *testing.T, service *vprocore.ContextService, sta
 }
 
 func TestProfileWriteOwnershipSelectedFileTableHistoryAndSessionLifetime(t *testing.T) {
+	t.Parallel()
 	for _, otherTable := range []bool{false, true} {
 		t.Run(map[bool]string{false: "external-file", true: "other-project-table"}[otherTable], func(t *testing.T) {
+			t.Parallel()
 			service, state, path := independentProfileFixture(t, otherTable)
 			c := service.Projects.Sqlite
 			files := vprotest.DatabaseBytes(t, c.Attachments)
@@ -158,6 +160,7 @@ func TestProfileWriteOwnershipSelectedFileTableHistoryAndSessionLifetime(t *test
 }
 
 func TestProfileWriteOwnershipRejectsStaleUnconfirmedCancelledAndSupportAliases(t *testing.T) {
+	t.Parallel()
 	service, state, _ := independentProfileFixture(t, false)
 	review, err := ReviewProjectPlotProfile(service, context.Background(), state.ContextID)
 	if err != nil {
@@ -205,6 +208,7 @@ func TestProfileWriteOwnershipRejectsStaleUnconfirmedCancelledAndSupportAliases(
 }
 
 func TestProfileWriteOwnershipExternalRollbackCancellationRetryAndReservedIDs(t *testing.T) {
+	t.Parallel()
 	service, state, _ := independentProfileFixture(t, false)
 	next := authorizeProfileFixture(t, service, state, true)
 	c := service.Projects.Sqlite
@@ -265,6 +269,7 @@ func TestProfileWriteOwnershipExternalRollbackCancellationRetryAndReservedIDs(t 
 }
 
 func TestProfileWriteOwnershipStrictTransport(t *testing.T) {
+	t.Parallel()
 	for _, raw := range []string{
 		`{}`, `{"review":null,"enabled":true,"confirmed":true}`,
 		`{"review":{},"enabled":null,"confirmed":true}`,
@@ -293,6 +298,7 @@ func TestProfileWriteOwnershipStrictTransport(t *testing.T) {
 }
 
 func TestProfileWriteOwnershipReservationsAreTableQualified(t *testing.T) {
+	t.Parallel()
 	service, state, path := independentProfileFixture(t, true)
 	ctx := context.Background()
 	project, err := service.SelectPlotProfile(state.ContextID, vprocore.PlotProfileSource{Name: "Sample", Path: path})
@@ -336,6 +342,7 @@ func TestProfileWriteOwnershipReservationsAreTableQualified(t *testing.T) {
 }
 
 func TestProfileWriteOwnershipReplacementBeforeCommitRollsBack(t *testing.T) {
+	t.Parallel()
 	service, state, path := independentProfileFixture(t, false)
 	state = authorizeProfileFixture(t, service, state, true)
 	c := service.Projects.Sqlite

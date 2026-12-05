@@ -14,9 +14,11 @@ import (
 )
 
 func TestTwoPageSoilWriteLargeMemoCacheSpill(t *testing.T) {
+	t.Parallel()
 	for _, external := range []bool{false, true} {
 		for _, form := range []string{"SoilHumusXL", "SoilMineralXL"} {
 			t.Run(fmt.Sprintf("%s/external-%v", form, external), func(t *testing.T) {
+				t.Parallel()
 				service, state, db, request := soilWriteFixture(t, external, form, 3)
 				column := "Comment"
 				if form == "SoilMineralXL" {
@@ -47,12 +49,14 @@ func TestTwoPageSoilWriteLargeMemoCacheSpill(t *testing.T) {
 }
 
 func TestTwoPageSoilWriteFinalScopeUsesUncommittedParentRows(t *testing.T) {
+	t.Parallel()
 	for _, external := range []bool{false, true} {
 		for _, scope := range []string{"Env", "Admin", "SU"} {
 			if external && scope == "SU" {
 				continue
 			}
 			t.Run(fmt.Sprintf("%s/external-%v", scope, external), func(t *testing.T) {
+				t.Parallel()
 				service, state, db, request := soilWriteFixture(t, external, "SoilHumusXL", 3)
 				priorAudits := soilWriteCount(t, db, "Sample_Audit")
 				query := `DELETE FROM "Sample_Env" WHERE PlotNumber='108050'`
@@ -80,6 +84,7 @@ func TestTwoPageSoilWriteFinalScopeUsesUncommittedParentRows(t *testing.T) {
 }
 
 func TestTwoPageSoilWriteExternalSUReservedThroughCommit(t *testing.T) {
+	t.Parallel()
 	service, state, _, request := soilWriteFixture(t, true, "SoilMineralXL", 3)
 	su, err := sql.Open("sqlite3", sqlutil.SqliteFileURI(service.Projects.Sqlite.Attachments["su"], "rw")+"&_busy_timeout=20")
 	if err != nil {
@@ -104,6 +109,7 @@ func TestTwoPageSoilWriteExternalSUReservedThroughCommit(t *testing.T) {
 }
 
 func TestTwoPageSoilWriteExternalSUWALRefusalAndCorrection(t *testing.T) {
+	t.Parallel()
 	service, state, db, request := soilWriteFixture(t, true, "SoilHumusXL", 3)
 	su, err := sql.Open("sqlite3", sqlutil.SqliteFileURI(service.Projects.Sqlite.Attachments["su"], "rw"))
 	if err != nil {
@@ -133,6 +139,7 @@ func TestTwoPageSoilWriteExternalSUWALRefusalAndCorrection(t *testing.T) {
 }
 
 func TestTwoPageSoilWriteLargeMemoCancellationRollsBackAndRetries(t *testing.T) {
+	t.Parallel()
 	service, state, db, request := soilWriteFixture(t, true, "SoilMineralXL", 3)
 	request.Edits = []twoPageSoilEdit{soilPlanEdit(request.Original, "Comments", vprotest.MetadataText(strings.Repeat("large memo", 150000)))}
 	ctx, cancel := context.WithCancel(context.Background())

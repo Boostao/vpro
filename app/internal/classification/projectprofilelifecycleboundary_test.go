@@ -12,9 +12,11 @@ import (
 )
 
 func TestProfileLifecycleScopedAPIsRejectSnapshotAndSupportDrift(t *testing.T) {
+	t.Parallel()
 	for _, action := range []string{"create", "delete"} {
 		for _, mode := range []string{"stale snapshot", "support replacement", "support alias"} {
 			t.Run(action+"/"+mode, func(t *testing.T) {
+				t.Parallel()
 				service, state, request := profileRunFixture(t)
 				c := service.Projects.Sqlite
 				path, info := c.Attachments["VLists"], c.AttachmentInfo["VLists"]
@@ -63,6 +65,7 @@ func TestProfileLifecycleScopedAPIsRejectSnapshotAndSupportDrift(t *testing.T) {
 }
 
 func TestProfileLifecycleDeletionHistoryFailureRetainsOriginalForRetry(t *testing.T) {
+	t.Parallel()
 	service, state, request := profileRunFixture(t)
 	c := service.Projects.Sqlite
 	row, err := CreateProjectPlotProfileRule(service, context.Background(), state.ContextID, blankProfileCreation(request.OriginalRules))

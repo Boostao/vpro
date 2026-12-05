@@ -10,6 +10,7 @@ import (
 )
 
 func TestProfileSURejectsChangedPhysicalTemplateWithoutRepair(t *testing.T) {
+	t.Parallel()
 	for _, change := range []string{
 		`DROP INDEX uidx_USysSuTable_PlotNumber`,
 		`ALTER TABLE USysSuTable ADD COLUMN Extra TEXT`,
@@ -24,6 +25,7 @@ func TestProfileSURejectsChangedPhysicalTemplateWithoutRepair(t *testing.T) {
 		 CREATE INDEX idx_USysSuTable_SiteUnit ON USysSuTable(SiteUnit)`,
 	} {
 		t.Run(change, func(t *testing.T) {
+			t.Parallel()
 			service, state, request := profileSUFixture(t)
 			db, err := sql.Open("sqlite3", sqlutil.SqliteFileURI(service.Projects.Sqlite.Attachments["VPro64"], "rw"))
 			if err != nil {

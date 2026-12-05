@@ -27,6 +27,7 @@ func profileSUProjectFixture(t *testing.T) (*vprocore.ContextService, vprocore.P
 }
 
 func TestProfileSUProjectPreservesExistingDataDescriptionsAndIndependentSelection(t *testing.T) {
+	t.Parallel()
 	service, state, request := profileSUProjectFixture(t)
 	c, ctx := service.Projects.Sqlite, context.Background()
 	files := vprotest.DatabaseBytes(t, c.Attachments)
@@ -98,6 +99,7 @@ func TestProfileSUProjectPreservesExistingDataDescriptionsAndIndependentSelectio
 }
 
 func TestProfileSUProjectRejectsStaleTransportDestinationAndCollision(t *testing.T) {
+	t.Parallel()
 	service, state, request := profileSUProjectFixture(t)
 	before := vprotest.DatabaseBytes(t, service.Projects.Sqlite.Attachments)
 	for _, alter := range []func(*ProfileSUProjectCreation){
@@ -157,6 +159,7 @@ func TestProfileSUProjectRejectsStaleTransportDestinationAndCollision(t *testing
 }
 
 func TestProfileSUProjectAppendsIndependentCreationProposals(t *testing.T) {
+	t.Parallel()
 	service, state, request := profileSUProjectFixture(t)
 	ctx := context.Background()
 	for _, name := range []string{"First", "Second"} {
@@ -194,8 +197,10 @@ func TestProfileSUProjectAppendsIndependentCreationProposals(t *testing.T) {
 }
 
 func TestProfileSUProjectLateCancellationAndSourceDriftRollBackEverything(t *testing.T) {
+	t.Parallel()
 	for _, cancelLate := range []bool{true, false} {
 		t.Run(fmt.Sprint(cancelLate), func(t *testing.T) {
+			t.Parallel()
 			service, state, request := profileSUProjectFixture(t)
 			before := vprotest.DatabaseBytes(t, service.Projects.Sqlite.Attachments)
 			ctx, cancel := context.WithCancel(context.Background())

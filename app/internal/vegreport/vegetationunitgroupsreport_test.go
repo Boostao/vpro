@@ -10,6 +10,7 @@ import (
 )
 
 func TestLongVegetationNoneUnitsPreparationAllAdaptersKeepOuterJoinWeights(t *testing.T) {
+	t.Parallel()
 	veg, su, _ := vprotest.VegetationReportFixture(t)
 	_, master, layers := vegetationLayerFixture(t)
 	layers.Columns = append(layers.Columns, vprocore.ProjectMetadataColumn{Name: "Strata"})

@@ -33,6 +33,7 @@ func externalSUEnvironmentServiceFixture(t *testing.T) (*ExternalSUEnvironmentSe
 }
 
 func TestExternalSUEnvironmentServiceStrictRequests(t *testing.T) {
+	t.Parallel()
 	service, state, request, raw := externalSUEnvironmentServiceFixture(t)
 	before := vprotest.DatabaseBytes(t, service.contexts.Projects.Sqlite.Attachments)
 	unowned := NewExternalSUEnvironmentService(nil)
@@ -71,6 +72,7 @@ func TestExternalSUEnvironmentServiceStrictRequests(t *testing.T) {
 }
 
 func TestExternalSUEnvironmentServiceCommittedOnceAndImmutableRecovery(t *testing.T) {
+	t.Parallel()
 	service, state, request, raw := externalSUEnvironmentServiceFixture(t)
 	result, err := service.TransferReviewed(t.Context(), state.ContextID, raw)
 	if err != nil || result == nil || result.Status != "committed" || result.Receipt == nil ||
@@ -109,8 +111,10 @@ func TestExternalSUEnvironmentServiceCommittedOnceAndImmutableRecovery(t *testin
 }
 
 func TestExternalSUEnvironmentServiceApprovalAndUUIDOwnership(t *testing.T) {
+	t.Parallel()
 	for _, variant := range []string{"foreign-approval", "context", "session", "payload"} {
 		t.Run(variant, func(t *testing.T) {
+			t.Parallel()
 			service, state, request, raw := externalSUEnvironmentServiceFixture(t)
 			before := vprotest.DatabaseBytes(t, service.contexts.Projects.Sqlite.Attachments)
 			if variant == "payload" || variant == "context" {
@@ -140,6 +144,7 @@ func TestExternalSUEnvironmentServiceApprovalAndUUIDOwnership(t *testing.T) {
 }
 
 func TestExternalSUEnvironmentServiceHeldCommitRecoveryAndSealing(t *testing.T) {
+	t.Parallel()
 	service, state, _, raw := externalSUEnvironmentServiceFixture(t)
 	written, release := make(chan struct{}), make(chan struct{})
 	type response struct {
@@ -185,6 +190,7 @@ func TestExternalSUEnvironmentServiceHeldCommitRecoveryAndSealing(t *testing.T) 
 }
 
 func TestExternalSUEnvironmentServiceRecoveryBeforeArrivalAndRetiredOwner(t *testing.T) {
+	t.Parallel()
 	service, state, request, raw := externalSUEnvironmentServiceFixture(t)
 	before := vprotest.DatabaseBytes(t, service.contexts.Projects.Sqlite.Attachments)
 	recovery, err := service.RecoverOutcome(t.Context(), state.ContextID, raw)
@@ -212,8 +218,10 @@ func TestExternalSUEnvironmentServiceRecoveryBeforeArrivalAndRetiredOwner(t *tes
 }
 
 func TestExternalSUEnvironmentServiceSnapshotDriftCancellationAndCleanup(t *testing.T) {
+	t.Parallel()
 	for _, variant := range []string{"returned-review", "source-drift", "late-cancel", "cleanup"} {
 		t.Run(variant, func(t *testing.T) {
+			t.Parallel()
 			service, state, _, raw := externalSUEnvironmentServiceFixture(t)
 			if variant == "returned-review" {
 				review, err := service.GetReview(t.Context(), state.ContextID)

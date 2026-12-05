@@ -13,6 +13,7 @@ import (
 )
 
 func TestSummaryEnvironmentalNumericValueSourceWire(t *testing.T) {
+	t.Parallel()
 	type wireCase struct {
 		Function string                              `json:"function"`
 		Argument vprocore.ProjectMetadataCell        `json:"argument"`
@@ -120,6 +121,7 @@ func TestSummaryEnvironmentalNumericValueSourceWire(t *testing.T) {
 }
 
 func TestSummaryEnvironmentalNumericValueArgumentsAndContext(t *testing.T) {
+	t.Parallel()
 	text := func(value string) vprocore.ProjectMetadataCell {
 		return vprocore.ProjectMetadataCell{Storage: "text", Text: &value}
 	}

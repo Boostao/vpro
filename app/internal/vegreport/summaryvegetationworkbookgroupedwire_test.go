@@ -74,6 +74,7 @@ func assertSummaryWorkbookClientWire(t *testing.T, name string, wire map[string]
 }
 
 func TestSummaryGroupedDesktopClientWire(t *testing.T) {
+	t.Parallel()
 	service, state := summaryGroupedDesktopFixture(t, false)
 	wire := map[string]*SummaryVegetationWorkbookReview{}
 	for _, item := range []struct {

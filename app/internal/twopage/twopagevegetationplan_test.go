@@ -63,6 +63,7 @@ func cloneVegetationPlanOriginal(t *testing.T, original *twoPageVegetationOrigin
 }
 
 func TestTwoPageVegetationPlanBoundFieldsAndDuplicateLogicalIDs(t *testing.T) {
+	t.Parallel()
 	for _, test := range []struct {
 		form   string
 		fields []string
@@ -73,6 +74,7 @@ func TestTwoPageVegetationPlanBoundFieldsAndDuplicateLogicalIDs(t *testing.T) {
 		{"SubVegDXL", []string{"Cover7", "Cover8", "Cover9", "Collected"}},
 	} {
 		t.Run(test.form, func(t *testing.T) {
+			t.Parallel()
 			original := twoPageVegetationPlanFixture(t, test.form)
 			before := cloneVegetationPlanOriginal(t, original)
 			for _, column := range test.fields {
@@ -102,6 +104,7 @@ func TestTwoPageVegetationPlanBoundFieldsAndDuplicateLogicalIDs(t *testing.T) {
 }
 
 func TestTwoPageVegetationPlanRetainsHistoricalValuesAndSourceDeparture(t *testing.T) {
+	t.Parallel()
 	original := twoPageVegetationPlanFixture(t, "SubVegCXL")
 	*vegetationPlanCell(original, "-7", "Cover6") = vprotest.MetadataText("historical invalid numeric")
 	*vegetationPlanCell(original, "-7", "Collected") = vprotest.MetadataText("historical overlength")
@@ -129,6 +132,7 @@ func TestTwoPageVegetationPlanRetainsHistoricalValuesAndSourceDeparture(t *testi
 }
 
 func TestTwoPageVegetationPlanValueRefusalsAndTextBounds(t *testing.T) {
+	t.Parallel()
 	original := twoPageVegetationPlanFixture(t, "SubVegCXL")
 	for _, test := range []struct {
 		column string
@@ -156,6 +160,7 @@ func TestTwoPageVegetationPlanValueRefusalsAndTextBounds(t *testing.T) {
 }
 
 func TestTwoPageVegetationPlanOwnerAndPhysicalWitnessRefusals(t *testing.T) {
+	t.Parallel()
 	original := twoPageVegetationPlanFixture(t, "SubVegAXL_BC")
 	edit := vegetationPlanEdit(original, "Cover1", vprotest.SiviReal(1))
 	for _, change := range []func(*twoPageVegetationEdit){
@@ -217,6 +222,7 @@ func TestTwoPageVegetationPlanOwnerAndPhysicalWitnessRefusals(t *testing.T) {
 }
 
 func TestTwoPageVegetationEditStrictJSON(t *testing.T) {
+	t.Parallel()
 	original := twoPageVegetationPlanFixture(t, "SubVegCXL")
 	edit := vegetationPlanEdit(original, "Collected", vprotest.MetadataText("C"))
 	wire, err := json.Marshal(edit)
@@ -244,6 +250,7 @@ func TestTwoPageVegetationEditStrictJSON(t *testing.T) {
 }
 
 func TestTwoPageVegetationPlanExactRealWitness(t *testing.T) {
+	t.Parallel()
 	original := twoPageVegetationPlanFixture(t, "SubVegCXL")
 	*vegetationPlanCell(original, "-7", "Cover6") = vprotest.SiviReal(0)
 	edit := vegetationPlanEdit(original, "Cover6", vprotest.SiviReal(1))

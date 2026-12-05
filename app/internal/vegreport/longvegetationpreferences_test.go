@@ -28,6 +28,7 @@ func longVegetationTitleRequest(t *testing.T, expected, proposed string) string 
 }
 
 func TestLongVegetationPreferencesUnavailableGuards(t *testing.T) {
+	t.Parallel()
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	for _, service := range []*LongVegetationPreferencesService{nil, {}, NewLongVegetationPreferencesService(nil)} {
@@ -43,6 +44,7 @@ func TestLongVegetationPreferencesUnavailableGuards(t *testing.T) {
 }
 
 func TestLongVegetationPreferencesStrictWireAndYAMLOnly(t *testing.T) {
+	t.Parallel()
 	var wire struct {
 		Review  LongVegetationPreferencesReview  `json:"review"`
 		Request LongVegetationPreferencesRequest `json:"request"`
@@ -117,6 +119,7 @@ func TestLongVegetationPreferencesStrictWireAndYAMLOnly(t *testing.T) {
 }
 
 func TestLongVegetationPreferencesRefusalsNoopAndLiteralRetry(t *testing.T) {
+	t.Parallel()
 	contexts, state := vegreportPrepareKMLContextFixture(t)
 	service := NewLongVegetationPreferencesService(contexts)
 	store := contexts.Projects.Preferences
@@ -193,6 +196,7 @@ func TestLongVegetationPreferencesRefusalsNoopAndLiteralRetry(t *testing.T) {
 }
 
 func TestLongVegetationPreferencesHistoricalInvalidStorage(t *testing.T) {
+	t.Parallel()
 	for _, historical := range []any{"old\x00title", nil, true, 42} {
 		contexts, state := vegreportPrepareKMLContextFixture(t)
 		store := contexts.Projects.Preferences
@@ -229,6 +233,7 @@ func TestLongVegetationPreferencesHistoricalInvalidStorage(t *testing.T) {
 }
 
 func TestLongVegetationPreferencesCleanupOwnershipRollbackAndCommittedReceipt(t *testing.T) {
+	t.Parallel()
 	contexts, state := vegreportPrepareKMLContextFixture(t)
 	service := NewLongVegetationPreferencesService(contexts)
 	store := contexts.Projects.Preferences

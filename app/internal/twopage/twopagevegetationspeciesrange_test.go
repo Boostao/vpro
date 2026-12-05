@@ -11,8 +11,10 @@ import (
 )
 
 func TestTwoPageVegetationSpeciesReferencesMasterLONGConsumer(t *testing.T) {
+	t.Parallel()
 	for _, external := range []bool{false, true} {
 		t.Run(fmt.Sprint("external-", external), func(t *testing.T) {
+			t.Parallel()
 			contexts, state, _ := twoPageVegetationReadFixture(t, external, "TEXT")
 			vprotest.MutateContextFixture(t, contexts.Projects.Sqlite.Attachments["VLists"], `DELETE FROM USysAllSpecs;
 				INSERT INTO USysAllSpecs(rowid,Code,ScientificName,Lifeform,EnglishName,Codetype,OldCode) VALUES

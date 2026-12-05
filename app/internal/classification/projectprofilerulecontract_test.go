@@ -10,6 +10,7 @@ import (
 )
 
 func TestProfileRuleEditScopedServiceAndStrictJSONTransport(t *testing.T) {
+	t.Parallel()
 	service, state, review := profileRunFixture(t)
 	value := "literal"
 	request := ProjectPlotProfileEdit{OriginalRules: review.OriginalRules,

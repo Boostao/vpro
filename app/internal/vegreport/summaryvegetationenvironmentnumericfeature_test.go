@@ -11,6 +11,7 @@ import (
 )
 
 func TestSummaryEnvironmentalNumericReadSnapshotAndContextValidation(t *testing.T) {
+	t.Parallel()
 	service, state := summaryEnvironmentalNumericServiceFixture(t, false)
 	owner := service.report.contexts.Projects.Sqlite
 	before := vprotest.DatabaseBytes(t, owner.Attachments)

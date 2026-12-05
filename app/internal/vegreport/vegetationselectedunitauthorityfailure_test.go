@@ -10,6 +10,7 @@ import (
 )
 
 func TestSelectedUnitAuthorityHistorical2CannotInferSessionFields(t *testing.T) {
+	t.Parallel()
 	workbook, state := vegetationWorkbookServiceFixture(t, false)
 	contexts := workbook.contexts
 	values, err := contexts.Projects.Preferences.Snapshot()
@@ -45,6 +46,7 @@ func TestSelectedUnitAuthorityHistorical2CannotInferSessionFields(t *testing.T) 
 }
 
 func TestSelectedUnitAuthorityNew2CommitSurvivesReadCleanupFailureWithoutReplay(t *testing.T) {
+	t.Parallel()
 	workbook, state := vegetationWorkbookServiceFixture(t, false)
 	contexts := workbook.contexts
 	selection := NewLongVegetationSelectedUnitSelectionService(contexts)

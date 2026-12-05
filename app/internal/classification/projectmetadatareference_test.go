@@ -9,7 +9,8 @@ import (
 )
 
 func TestProjectMetadataEditorReferencesPreserveBoundNotesAndLiteralDuplicates(t *testing.T) {
-	service, state := vprotest.ProjectMetadataFixture(t)
+	t.Parallel()
+	service, state := classificationProjectMetadataFixture(t)
 	db, err := sql.Open("sqlite3", sqlutil.SqliteFileURI(service.Projects.SupportPaths["VLists"], "rw"))
 	if err != nil {
 		t.Fatal(err)
@@ -58,7 +59,8 @@ func TestProjectMetadataEditorReferencesPreserveBoundNotesAndLiteralDuplicates(t
 }
 
 func TestProjectMetadataEditorReferencesRejectMalformedTextAndStaleRequests(t *testing.T) {
-	service, state := vprotest.ProjectMetadataFixture(t)
+	t.Parallel()
+	service, state := classificationProjectMetadataFixture(t)
 	if _, err := ListProjectMetadataFields(service, t.Context(), "stale"); err == nil {
 		t.Fatal("stale metadata field definitions accepted")
 	}

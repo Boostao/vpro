@@ -11,6 +11,7 @@ import (
 )
 
 func TestProjectProfileSpeciesPresenceSharedWire(t *testing.T) {
+	t.Parallel()
 	data, err := os.ReadFile(resources.Path("testdata", "profiling-presence-wire.json"))
 	if err != nil {
 		t.Fatal(err)

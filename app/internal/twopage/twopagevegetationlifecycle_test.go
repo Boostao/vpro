@@ -6,11 +6,11 @@ import (
 	"testing"
 
 	"github.com/boostao/vpro/app/internal/vprocore"
-	"github.com/boostao/vpro/app/internal/vprocore/vprotest"
 )
 
 func TestTwoPageVegetationCreateDeleteRestoreAndNegativeCoverBounds(t *testing.T) {
-	contexts, state, db := vprotest.TwoPageSoilReadFixture(t, false, "TEXT")
+	t.Parallel()
+	contexts, state, db := twopageSoilReadFixture(t, false, "TEXT")
 	if err := contexts.Plots.SetAuditStrength(3); err != nil {
 		t.Fatal(err)
 	}
@@ -118,6 +118,7 @@ func TestTwoPageVegetationCreateDeleteRestoreAndNegativeCoverBounds(t *testing.T
 }
 
 func TestTwoPageSourceAuditRestoreSelectionAndExecution(t *testing.T) {
+	t.Parallel()
 	service, state, db := sourceAuditFixture(t, false, "TEXT")
 	ctx := context.Background()
 

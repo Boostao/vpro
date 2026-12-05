@@ -21,14 +21,33 @@ const vegetationWriteUUID = "b0cbfa00-1234-4123-8123-000000000001"
 
 func vegetationWriteFixture(t *testing.T, external bool, form string, strength int) (*vprocore.ContextService, vprocore.ProjectState, *sql.DB, twoPageVegetationRequest) {
 	t.Helper()
-	service, state, db := twoPageVegetationReadFixture(t, external, "TEXT")
-	if err := service.Plots.SetAuditStrength(strength); err != nil {
+	tpl, err := twopageTemplatesOnce()
+	if err != nil {
 		t.Fatal(err)
 	}
+	sampleBytes := tpl.sampleSoilTextInt
+	var extSU []byte
+	if external {
+		sampleBytes = tpl.sampleSoilTextExt
+		extSU = tpl.externalReportSU
+	}
+	auditStrength := strength
+	service, state := vprotest.StageContextServiceFixture(t, vprotest.StagedFixtureOptions{
+		SampleBytes:     sampleBytes,
+		SUName:          "Report",
+		ExternalSUBytes: extSU,
+		FamilyOverrides: map[string][]byte{"VLists": tpl.compactVLists},
+		AuditStrength:   &auditStrength,
+	})
+	db := openProjectRW(t, service)
 	service.Plots.Mu.Lock()
 	service.Plots.CurrentUser = "vegetation-review"
 	service.Plots.Mu.Unlock()
-	if _, err := db.Exec(`INSERT INTO Sample_Veg(rowid,ID,PlotNumber,Species,Cover1,Cover2,cover3,
+	if _, err := db.Exec(`DROP TABLE Sample_Veg; CREATE TABLE Sample_Veg(
+		ID, PlotNumber TEXT, Species TEXT, Cover1, Cover2, cover3, TotalA, Cover4, Cover5,
+		TotalB, Cover5a, Cover5b, Cover5c, Cover6, Cover7, Cover8, Cover9, Collected TEXT,
+		HeightB TEXT, Unmapped);
+		INSERT INTO Sample_Veg(rowid,ID,PlotNumber,Species,Cover1,Cover2,cover3,
 		TotalA,Cover4,Cover5,TotalB,Cover5a,Cover5b,Cover5c,Cover6,Cover7,Cover8,Cover9,Collected,Unmapped) VALUES
 		(-7,42,'108050','TEST',0,0,0,0,0,0,0,0,0,0,0,0,0,0,NULL,X'FF00'),
 		(3,42,'108050','PEER',0,0,0,0,0,0,0,0,0,0,0,0,0,0,'V',X'00FF'),
@@ -54,9 +73,11 @@ func vegetationWriteFixture(t *testing.T, external bool, form string, strength i
 }
 
 func TestTwoPageVegetationWriteAtomicStrengthsAndReadonlyRecovery(t *testing.T) {
+	t.Parallel()
 	for _, external := range []bool{false, true} {
 		for strength, auditCount := range []int{0, 1, 2, 3} {
 			t.Run(fmt.Sprintf("external-%v/strength-%d", external, strength), func(t *testing.T) {
+				t.Parallel()
 				service, state, db, request := vegetationWriteFixture(t, external, "SubVegAXL_BC", strength)
 				request.Edits = append(request.Edits[:1], vegetationPlanEdit(request.Original, "Cover2", vprocore.ProjectMetadataCell{Storage: "null"}), request.Edits[1])
 				before := vprotest.DatabaseBytes(t, service.Projects.Sqlite.Attachments)
@@ -120,6 +141,7 @@ func TestTwoPageVegetationWriteAtomicStrengthsAndReadonlyRecovery(t *testing.T) 
 }
 
 func TestTwoPageVegetationWriteAllBindingsAndSourceDeparture(t *testing.T) {
+	t.Parallel()
 	for _, test := range []struct {
 		form   string
 		fields []string
@@ -130,6 +152,7 @@ func TestTwoPageVegetationWriteAllBindingsAndSourceDeparture(t *testing.T) {
 		{"SubVegDXL", []string{"Cover7", "Cover8", "Cover9", "Collected"}},
 	} {
 		t.Run(test.form, func(t *testing.T) {
+			t.Parallel()
 			service, state, _, request := vegetationWriteFixture(t, true, test.form, 3)
 			request.Edits = nil
 			for _, column := range test.fields {
@@ -157,8 +180,10 @@ func TestTwoPageVegetationWriteAllBindingsAndSourceDeparture(t *testing.T) {
 }
 
 func TestTwoPageVegetationWriteRollbackCancelRetryAndCommittedErrors(t *testing.T) {
+	t.Parallel()
 	for _, cancelRequest := range []bool{false, true} {
 		t.Run(fmt.Sprint("cancel-", cancelRequest), func(t *testing.T) {
+			t.Parallel()
 			service, state, _, request := vegetationWriteFixture(t, true, "SubVegAXL_BC", 3)
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
@@ -192,8 +217,10 @@ func TestTwoPageVegetationWriteRollbackCancelRetryAndCommittedErrors(t *testing.
 }
 
 func TestTwoPageVegetationWriteSnapshotAndHistoryRefusals(t *testing.T) {
+	t.Parallel()
 	for _, drift := range []string{"peer", "schema", "history-view", "history-case", "parent"} {
 		t.Run(drift, func(t *testing.T) {
+			t.Parallel()
 			service, state, db, request := vegetationWriteFixture(t, false, "SubVegAXL_BC", 3)
 			queries := map[string]string{
 				"peer":         `UPDATE Sample_Veg SET Species='REPLACED' WHERE rowid=3`,
@@ -244,6 +271,7 @@ func TestTwoPageVegetationWriteSnapshotAndHistoryRefusals(t *testing.T) {
 }
 
 func TestTwoPageVegetationWriteConcurrentSameUUID(t *testing.T) {
+	t.Parallel()
 	service, state, db, request := vegetationWriteFixture(t, true, "SubVegAXL_BC", 3)
 	var wait sync.WaitGroup
 	wait.Add(2)
@@ -283,6 +311,7 @@ func TestTwoPageVegetationWriteConcurrentSameUUID(t *testing.T) {
 }
 
 func TestTwoPageVegetationRequestStrictBoundary(t *testing.T) {
+	t.Parallel()
 	service, _, _, request := vegetationWriteFixture(t, false, "SubVegAXL_BC", 3)
 	wire, err := json.Marshal(request)
 	if err != nil {
@@ -314,8 +343,10 @@ func TestTwoPageVegetationRequestStrictBoundary(t *testing.T) {
 }
 
 func TestTwoPageVegetationWriteExternalSUReservationAndWALRetry(t *testing.T) {
+	t.Parallel()
 	for _, wal := range []bool{false, true} {
 		t.Run(fmt.Sprint("wal-", wal), func(t *testing.T) {
+			t.Parallel()
 			service, state, db, request := vegetationWriteFixture(t, true, "SubVegAXL_BC", 3)
 			su, err := sql.Open("sqlite3", sqlutil.SqliteFileURI(service.Projects.Sqlite.Attachments["su"], "rw")+"&_busy_timeout=20")
 			if err != nil {
@@ -354,8 +385,10 @@ func TestTwoPageVegetationWriteExternalSUReservationAndWALRetry(t *testing.T) {
 }
 
 func TestTwoPageVegetationWriteUnavailableOwnersAndNoChange(t *testing.T) {
+	t.Parallel()
 	for _, refusal := range []string{"stale-context", "forged-context", "actor", "policy", "no-change"} {
 		t.Run(refusal, func(t *testing.T) {
+			t.Parallel()
 			service, state, _, request := vegetationWriteFixture(t, false, "SubVegAXL_BC", 3)
 			contextID := state.ContextID
 			switch refusal {
@@ -389,8 +422,10 @@ func TestTwoPageVegetationWriteUnavailableOwnersAndNoChange(t *testing.T) {
 }
 
 func TestTwoPageVegetationWriteLosslessAffinity(t *testing.T) {
+	t.Parallel()
 	for _, affinity := range []string{"REAL", "INTEGER"} {
 		t.Run(affinity, func(t *testing.T) {
+			t.Parallel()
 			service, state, db, _ := vegetationWriteFixture(t, false, "SubVegCXL", 3)
 			if _, err := db.Exec(`DROP TABLE Sample_Veg; CREATE TABLE Sample_Veg(
 					ID,PlotNumber TEXT,Species TEXT,Cover6 ` + affinity + `,Collected TEXT);
@@ -419,6 +454,7 @@ func TestTwoPageVegetationWriteLosslessAffinity(t *testing.T) {
 }
 
 func TestTwoPageVegetationWriteExactRealBitsAndUUIDWitness(t *testing.T) {
+	t.Parallel()
 	service, state, db, request := vegetationWriteFixture(t, false, "SubVegAXL_BC", 3)
 	if _, err := db.Exec(`UPDATE Sample_Veg SET Cover4=CAST(0 AS REAL) WHERE rowid=-7`); err != nil {
 		t.Fatal(err)

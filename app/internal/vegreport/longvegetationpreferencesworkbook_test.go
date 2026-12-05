@@ -11,8 +11,10 @@ import (
 )
 
 func TestLongVegetationPreferencesInvalidateWorkbookApproval(t *testing.T) {
+	t.Parallel()
 	for _, external := range []bool{false, true} {
 		t.Run(map[bool]string{false: "attached", true: "external"}[external], func(t *testing.T) {
+			t.Parallel()
 			private, state := vegetationWorkbookServiceFixture(t, external)
 			workbooks := &VegetationWorkbookService{Private: private}
 			titles := NewLongVegetationPreferencesService(private.contexts)

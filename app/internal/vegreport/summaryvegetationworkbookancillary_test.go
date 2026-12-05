@@ -24,20 +24,17 @@ const summaryAncillaryReviewedTime = "2026-10-17T02:00:00Z"
 
 func summaryAncillaryDesktopFixture(t *testing.T, external bool) (*SummaryVegetationWorkbookService, vprocore.ProjectState) {
 	t.Helper()
-	service, state := summaryDraftWorkbookFixture(t, external)
-	service.now = func() time.Time { return time.Date(2026, 10, 17, 2, 0, 0, 0, time.UTC) }
-	owner := service.source.environment.report.contexts.Projects.Sqlite
-	vprotest.MutateContextFixture(t, owner.Attachments["VLists"], `
-		DROP TABLE IF EXISTS MasterSiteUnitList;
-		CREATE TABLE MasterSiteUnitList(SiteSeries TEXT, SiteSeriesLongName TEXT);
-		INSERT INTO MasterSiteUnitList VALUES('A','=Alpha_x0041_'),('A','=Alpha_x0041_'),('B',NULL),('unused','Retain');
-		DROP TABLE IF EXISTS _table_metadata;
-		CREATE TABLE _table_metadata(table_name TEXT, description TEXT);
-		INSERT INTO _table_metadata VALUES('USysAllSpecs','fixture version');`)
-	return service, state
+	tpl, err := vegreportCachedDBSetOnce()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return vegreportStageSummaryWorkbook(t, external,
+		tpl.summaryLifeSampleInt, tpl.summaryLifeSampleExt,
+		tpl.summaryAncillaryVLists, tpl.summaryVegVUser, tpl.summaryLifeVPro64, true)
 }
 
 func TestSummaryAncillaryDesktopStrictOptionalRequests(t *testing.T) {
+	t.Parallel()
 	base := `{"title":"literal","average":1,"display":6,"showClass":0,"includeEnv":false`
 	for _, suffix := range []string{
 		`,"ancillary":null}`, `,"ancillary":{}}`, `,"ancillary":{"createSummary":null}}`,
@@ -91,6 +88,7 @@ func TestSummaryAncillaryDesktopStrictOptionalRequests(t *testing.T) {
 }
 
 func TestSummaryAncillaryDesktopModesReviewedTimeReopenAndZeroWrites(t *testing.T) {
+	t.Parallel()
 	externalModes := []bool{false, true}
 	averages := []int{1, 2}
 	if testing.Short() {
@@ -183,6 +181,7 @@ func TestSummaryAncillaryDesktopModesReviewedTimeReopenAndZeroWrites(t *testing.
 }
 
 func TestSummaryAncillaryDesktopSummaryOnlyInputs(t *testing.T) {
+	t.Parallel()
 	service, state := summaryAncillaryDesktopFixture(t, false)
 	options := SummaryVegetationWorkbookOptions{Average: 1, Display: 6}
 	legacy, err := service.GetReview(t.Context(), state.ContextID, vprotest.WorkbookRequest(t, options))
@@ -216,8 +215,10 @@ func TestSummaryAncillaryDesktopSummaryOnlyInputs(t *testing.T) {
 }
 
 func TestSummaryAncillaryDesktopAdditionalPeerDriftRetainsPublicationResult(t *testing.T) {
+	t.Parallel()
 	for _, phase := range []string{"reviewed", "staged", "published"} {
 		t.Run(phase, func(t *testing.T) {
+			t.Parallel()
 			service, state := summaryAncillaryDesktopFixture(t, true)
 			options := SummaryVegetationWorkbookOptions{Average: 1, Display: 6, IncludeEnv: true,
 				Ancillary: &SummaryVegetationWorkbookAncillaryOptions{CreateSummary: true}}
@@ -270,6 +271,7 @@ func TestSummaryAncillaryDesktopAdditionalPeerDriftRetainsPublicationResult(t *t
 }
 
 func TestSummaryAncillaryDesktopTimestampModeGateAndCollisionBindApproval(t *testing.T) {
+	t.Parallel()
 	service, state := summaryAncillaryDesktopFixture(t, false)
 	options := SummaryVegetationWorkbookOptions{Average: 1, Display: 6,
 		Ancillary: &SummaryVegetationWorkbookAncillaryOptions{CreateSummary: true}}
@@ -318,6 +320,7 @@ func TestSummaryAncillaryDesktopTimestampModeGateAndCollisionBindApproval(t *tes
 }
 
 func TestSummaryAncillaryDesktopReviewPreservesDescriptionAndEmptyCountStates(t *testing.T) {
+	t.Parallel()
 	base := summaryAncillaryWorkbookFixture(t, false)
 	for _, state := range []string{"metadata-unavailable", "missing-definition", "null", "literal"} {
 		input := cloneSummaryAncillaryWorkbook(t, base)

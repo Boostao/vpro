@@ -38,6 +38,7 @@ func summaryPresentationBytes(t *testing.T, store *vprocore.DesktopConfig) []byt
 }
 
 func TestSummaryVegetationPresentationDefaultsAnd128HistoricalStates(t *testing.T) {
+	t.Parallel()
 	store := summaryPresentationFixture(t, nil)
 	got, err := ReadSummaryVegetationPresentationPreferences(store, context.Background())
 	defaults := summaryVegetationPresentationPreferenceValues{Title: "Short veg report title", CreateSummary: true, GroupBy: 1, Display: 1}
@@ -111,6 +112,7 @@ func TestSummaryVegetationPresentationDefaultsAnd128HistoricalStates(t *testing.
 }
 
 func TestSummaryVegetationPresentationConstancySourceCallbackPlan(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	for _, finalConstancy := range []bool{false, true} {
 		for _, finalCommon := range []bool{false, true} {
@@ -186,6 +188,7 @@ func TestSummaryVegetationPresentationConstancySourceCallbackPlan(t *testing.T) 
 }
 
 func TestSummaryVegetationPresentationTitleLiteralCorrectionAndRefusal(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	for _, title := range []string{"", "  literal  ", "lowerCase", "O'Brien", "日本語😀", strings.Repeat("x", 10000)} {
 		store := summaryPresentationFixture(t, map[string]any{"SVReportTitle": "historical\x00title"})
@@ -224,6 +227,7 @@ func TestSummaryVegetationPresentationTitleLiteralCorrectionAndRefusal(t *testin
 }
 
 func TestSummaryVegetationPresentationSharedKeyCollisionAndStorageRefusal(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	changes := map[string]any{
 		"SVReportTitle": "external", "SVShowEnglishName": -1, "SVShowGuideName": -1,
@@ -266,6 +270,7 @@ func TestSummaryVegetationPresentationSharedKeyCollisionAndStorageRefusal(t *tes
 }
 
 func TestSummaryVegetationPresentationReplacementCancellationRetryAndOtherReaders(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	store := summaryPresentationFixture(t, nil)
 	expected, err := ReadSummaryVegetationPresentationPreferences(store, ctx)

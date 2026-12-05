@@ -50,6 +50,7 @@ func twoPageXLValue(column string, field twoPageXLField) vprocore.ProjectMetadat
 }
 
 func TestTwoPageXLExactSourceScopeAndCompletePhysicalPlan(t *testing.T) {
+	t.Parallel()
 	for _, form := range []string{"FS882-8x6XL", "FS882-8x6XL-CHARS"} {
 		parent := twoPageXLOriginal(t, form)
 		fields, err := twoPageXLFields(form)
@@ -93,6 +94,7 @@ func TestTwoPageXLExactSourceScopeAndCompletePhysicalPlan(t *testing.T) {
 }
 
 func TestTwoPageXLPhysicalThresholdsAndRawStorage(t *testing.T) {
+	t.Parallel()
 	fields, err := twoPageXLFields("FS882-8x6XL-CHARS")
 	if err != nil {
 		t.Fatal(err)
@@ -184,6 +186,7 @@ func TestTwoPageXLPhysicalThresholdsAndRawStorage(t *testing.T) {
 }
 
 func TestTwoPageXLHistoricalOmissionAndMasterAuthorization(t *testing.T) {
+	t.Parallel()
 	parent := twoPageXLOriginal(t, "FS882-8x6XL-CHARS")
 	historical := map[string]vprocore.ProjectMetadataCell{
 		"UserSiteUnit": vprotest.MetadataText(strings.Repeat("x", 101)), "BECSiteUnit": vprotest.MetadataText(strings.Repeat("x", 101)),
@@ -222,6 +225,7 @@ func TestTwoPageXLHistoricalOmissionAndMasterAuthorization(t *testing.T) {
 }
 
 func TestTwoPageXLOwnershipCollisionCancellationAndNoPartialPlan(t *testing.T) {
+	t.Parallel()
 	parent := twoPageXLOriginal(t, "FS882-8x6XL")
 	edit := sftest.SiviParentEdit(t, parent, "FieldNumber", vprotest.MetadataText("New"))
 	for _, change := range []func(*sourceform.SourceParentScalarEdit){

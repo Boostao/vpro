@@ -25,6 +25,7 @@ func summaryUnitTables(raw []vprocore.ProjectMetadataCell, members [][2]vprocore
 }
 
 func TestSummaryVegetationUnitsRawAdmissionAndOriginalCounts(t *testing.T) {
+	t.Parallel()
 	null := vprocore.ProjectMetadataCell{Storage: "null"}
 	veg, su := summaryUnitTables(
 		[]vprocore.ProjectMetadataCell{vprotest.MetadataText("P1"), vprotest.MetadataText("P1"), vprotest.MetadataText("P3"), null},
@@ -50,6 +51,7 @@ func TestSummaryVegetationUnitsRawAdmissionAndOriginalCounts(t *testing.T) {
 }
 
 func TestSummaryVegetationUnitsEmptyAndLiteralReadModel(t *testing.T) {
+	t.Parallel()
 	null := vprocore.ProjectMetadataCell{Storage: "null"}
 	for _, members := range [][][2]vprocore.ProjectMetadataCell{
 		nil,
@@ -74,6 +76,7 @@ func TestSummaryVegetationUnitsEmptyAndLiteralReadModel(t *testing.T) {
 }
 
 func TestSummaryVegetationUnitsOriginalGroupLimit(t *testing.T) {
+	t.Parallel()
 	for _, count := range []int{249, 250, 251} {
 		t.Run(fmt.Sprint(count), func(t *testing.T) {
 			members := [][2]vprocore.ProjectMetadataCell{}
@@ -109,6 +112,7 @@ func TestSummaryVegetationUnitsOriginalGroupLimit(t *testing.T) {
 }
 
 func TestSummaryVegetationUnitsStrictInputAndCancellation(t *testing.T) {
+	t.Parallel()
 	valid := vprotest.MetadataText("P")
 	for _, bad := range []vprocore.ProjectMetadataCell{
 		vprotest.MetadataInteger("1"), vprotest.MetadataText(string([]byte{0xff})),
@@ -153,6 +157,7 @@ func TestSummaryVegetationUnitsStrictInputAndCancellation(t *testing.T) {
 }
 
 func TestSummaryVegetationUnitsCancellationEveryObservation(t *testing.T) {
+	t.Parallel()
 	veg, su := summaryUnitTables([]vprocore.ProjectMetadataCell{vprotest.MetadataText("P"), vprotest.MetadataText("P")},
 		[][2]vprocore.ProjectMetadataCell{{vprotest.MetadataText("P"), vprotest.MetadataText("A")}, {vprotest.MetadataText("P"), vprotest.MetadataText("A")},
 			{vprotest.MetadataText("Absent"), vprotest.MetadataText("B")}})

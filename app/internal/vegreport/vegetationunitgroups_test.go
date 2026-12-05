@@ -11,6 +11,7 @@ import (
 )
 
 func TestLongVegetationNoneUnitsPhysicalJoinsAndNulls(t *testing.T) {
+	t.Parallel()
 	env := vprocore.ProjectMetadataTable{Columns: []vprocore.ProjectMetadataColumn{{Name: "PlotNumber"}, {Name: "Other"}},
 		Rows: []vprocore.ProjectMetadataRow{
 			{RowID: "1", Cells: []vprocore.ProjectMetadataCell{vprotest.MetadataText("P"), vprotest.MetadataText("env1")}},
@@ -48,6 +49,7 @@ func TestLongVegetationNoneUnitsPhysicalJoinsAndNulls(t *testing.T) {
 }
 
 func TestLongVegetationNoneUnitsQualityReferenceFanoutThenOuterEnvJoin(t *testing.T) {
+	t.Parallel()
 	su, env, admin, lists := vegetationQualityFixture()
 	env.Rows = append(env.Rows, vprocore.ProjectMetadataRow{RowID: "22", Cells: []vprocore.ProjectMetadataCell{vprotest.MetadataText("P")}})
 	admin.Rows = append(admin.Rows, vprocore.ProjectMetadataRow{RowID: "32", Cells: []vprocore.ProjectMetadataCell{
@@ -118,6 +120,7 @@ func TestLongVegetationNoneUnitsQualityReferenceFanoutThenOuterEnvJoin(t *testin
 }
 
 func TestLongVegetationNoneUnitsOwnershipMalformedAndCancellation(t *testing.T) {
+	t.Parallel()
 	su, env, admin, lists := vegetationQualityFixture()
 	quality, err := planLongVegetationQuality(context.Background(), su, env, admin, lists, vegetationQualityCriteria("Good", 0))
 	if err != nil {

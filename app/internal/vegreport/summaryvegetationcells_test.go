@@ -15,6 +15,7 @@ func summaryCellNumber(value float64) *float64 {
 }
 
 func TestSummaryVegetationCoverOriginalVariantHelperCases(t *testing.T) {
+	t.Parallel()
 	for _, test := range []struct {
 		value *float64
 		text  string
@@ -61,6 +62,7 @@ func TestSummaryVegetationCoverOriginalVariantHelperCases(t *testing.T) {
 }
 
 func TestSummaryVegetationCoverOriginalCrosstabScalars(t *testing.T) {
+	t.Parallel()
 	for _, test := range []struct {
 		input summaryVegetationCellInput
 		all   string
@@ -85,6 +87,7 @@ func TestSummaryVegetationCoverOriginalCrosstabScalars(t *testing.T) {
 }
 
 func TestSummaryVegetationCoverFormattedCountGate(t *testing.T) {
+	t.Parallel()
 	for _, test := range []struct {
 		plots  int64
 		refuse bool
@@ -110,6 +113,7 @@ func TestSummaryVegetationCoverFormattedCountGate(t *testing.T) {
 }
 
 func TestSummaryVegetationCoverRejectsInvalidAggregates(t *testing.T) {
+	t.Parallel()
 	valid := summaryVegetationCellInput{Count: 1, NumPlots: 1, Sum: summaryCellNumber(1), Average: summaryCellNumber(1)}
 	changes := []func(*summaryVegetationCellInput){
 		func(i *summaryVegetationCellInput) { i.Count = -1 },
@@ -146,6 +150,7 @@ func TestSummaryVegetationCoverRejectsInvalidAggregates(t *testing.T) {
 }
 
 func TestSummaryVegetationCoverCancellationAndIndependentValues(t *testing.T) {
+	t.Parallel()
 	input := summaryVegetationCellInput{Count: 1, NumPlots: 1, Sum: summaryCellNumber(0), Average: summaryCellNumber(0)}
 	cell, err := calculateSummaryVegetationCover(context.Background(), input, 1)
 	if err != nil || cell.Real == nil {

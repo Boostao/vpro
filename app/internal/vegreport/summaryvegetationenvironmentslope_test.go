@@ -52,6 +52,7 @@ func summaryEnvironmentalSlopePhysicalFixture(t *testing.T) (vprocore.ProjectMet
 }
 
 func TestSummaryEnvironmentalSlopeOriginalPhysicalCases(t *testing.T) {
+	t.Parallel()
 	env, su := summaryEnvironmentalSlopePhysicalFixture(t)
 	var source struct {
 		Observations []struct {
@@ -81,6 +82,7 @@ func TestSummaryEnvironmentalSlopeOriginalPhysicalCases(t *testing.T) {
 }
 
 func TestSummaryEnvironmentalSlopeRefusalsAndImmutableSource(t *testing.T) {
+	t.Parallel()
 	env, su := summaryEnvironmentalSlopePhysicalFixture(t)
 	before, _ := json.Marshal(env)
 	unit := "mixed"

@@ -10,6 +10,7 @@ import (
 )
 
 func TestSummaryVegetationQualityEnforceFiltersQualifiedPreviewAndRejectsMalformed(t *testing.T) {
+	t.Parallel()
 	service, state := summaryVegetationServiceFixture(t, false)
 	baseline, err := service.Preview(context.Background(), state.ContextID, 1, 6)
 	if err != nil {

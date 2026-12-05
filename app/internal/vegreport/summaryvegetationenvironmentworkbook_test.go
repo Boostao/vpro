@@ -63,8 +63,10 @@ func summaryEnvironmentalWorkbookSource(t *testing.T, book *excelize.File) []byt
 }
 
 func TestSummaryEnvironmentalWorkbookPlacementTagsAndDeterminism(t *testing.T) {
+	t.Parallel()
 	for _, english := range []bool{false, true} {
 		t.Run(fmt.Sprint(english), func(t *testing.T) {
+			t.Parallel()
 			input := summaryEnvironmentalWorkbookFixture(t)
 			input.English = english
 			before, err := json.Marshal(input)
@@ -145,10 +147,12 @@ func TestSummaryEnvironmentalWorkbookPlacementTagsAndDeterminism(t *testing.T) {
 }
 
 func TestSummaryEnvironmentalWorkbookLiteralStringsAndPrecision(t *testing.T) {
+	t.Parallel()
 	values := []string{"=SUM(A1:A2)", "+1", "-2", "@name", "001", "1E20", "1 - 2 - 3", "1/2",
 		"_x0001_", "_x005F_x0001_ _xFFFF_", " x \r\n\t\U0001f603 ", "<>&", strings.Repeat("\U0001f603", 8000)}
 	for _, value := range values {
 		t.Run(value[:min(len(value), 24)], func(t *testing.T) {
+			t.Parallel()
 			input := summaryEnvironmentalWorkbookFixture(t)
 			input.Rows[1].Values[0].Cell.Text = &value
 			result, err := prepareSummaryEnvironmentalWorkbook(t.Context(), input)
@@ -182,6 +186,7 @@ func TestSummaryEnvironmentalWorkbookLiteralStringsAndPrecision(t *testing.T) {
 }
 
 func TestSummaryEnvironmentalWorkbookRefusesWithoutPartialBytes(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name string
 		edit func(*summaryEnvironmentalWorkbookInput)
@@ -214,6 +219,7 @@ func TestSummaryEnvironmentalWorkbookRefusesWithoutPartialBytes(t *testing.T) {
 	}
 	for _, test := range cases {
 		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
 			input := summaryEnvironmentalWorkbookFixture(t)
 			test.edit(&input)
 			result, err := prepareSummaryEnvironmentalWorkbook(t.Context(), input)
@@ -234,6 +240,7 @@ func TestSummaryEnvironmentalWorkbookRefusesWithoutPartialBytes(t *testing.T) {
 }
 
 func TestSummaryEnvironmentalWorkbookCancellationAfterPlacementAndSerialization(t *testing.T) {
+	t.Parallel()
 	input := summaryEnvironmentalWorkbookFixture(t)
 	headerContext := &summaryHeaderCancellingContext{Context: context.Background(), remaining: 1000}
 	if _, err := prepareSummaryEnvironmentalHeader(headerContext, input.FirstRow, input.English, input.FieldList, input.Units, input.Rows); err != nil {

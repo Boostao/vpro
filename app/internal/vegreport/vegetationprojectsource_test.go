@@ -61,6 +61,7 @@ func projectOwnedSourceRead(ctx context.Context, contexts *vprocore.ContextServi
 }
 
 func TestProjectOwnedSourceOriginalPhysicalTuplesAcrossAdapters(t *testing.T) {
+	t.Parallel()
 	for _, external := range []bool{false, true} {
 		for _, none := range []bool{false, true} {
 			contexts, state, base := projectOwnedSourceFixture(t, external, none)
@@ -129,6 +130,7 @@ func TestProjectOwnedSourceOriginalPhysicalTuplesAcrossAdapters(t *testing.T) {
 }
 
 func TestProjectOwnedSourceQualityUsesOriginalSUWithoutProjectReweighting(t *testing.T) {
+	t.Parallel()
 	for _, external := range []bool{false, true} {
 		contexts, state, options := projectOwnedSourceFixture(t, external, false)
 		project, err := sql.Open("sqlite3", sqlutil.SqliteFileURI(state.ProjectPath, "rw"))
@@ -188,6 +190,7 @@ func TestProjectOwnedSourceQualityUsesOriginalSUWithoutProjectReweighting(t *tes
 }
 
 func TestProjectOwnedSourcePhysicalReadErrorsRemainUnavailableUntilCorrection(t *testing.T) {
+	t.Parallel()
 	contexts, state, options := projectOwnedSourceFixture(t, true, false)
 	db, err := sql.Open("sqlite3", sqlutil.SqliteFileURI(state.ProjectPath, "rw"))
 	if err != nil {
@@ -221,6 +224,7 @@ func TestProjectOwnedSourcePhysicalReadErrorsRemainUnavailableUntilCorrection(t 
 }
 
 func TestProjectOwnedSourceRefusalCancellationAndRetry(t *testing.T) {
+	t.Parallel()
 	contexts, state, options := projectOwnedSourceFixture(t, false, false)
 	criteria := [3]vegetationQualityCriterion{{Minimum: "Poor"}, {Minimum: "Poor"}, {Minimum: "Poor"}}
 	for _, fields := range [][]string{nil, {}, {"missing"}, {"PlotNumber", "PlotNumber"}} {

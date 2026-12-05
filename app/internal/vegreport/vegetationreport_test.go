@@ -20,6 +20,7 @@ import (
 )
 
 func TestLongVegetationPreparationSourceReductionAndTypedObservations(t *testing.T) {
+	t.Parallel()
 	veg, su, layers := vprotest.VegetationReportFixture(t)
 	result, err := prepareLongVegetation(context.Background(), "Project", "Selected", veg, su, layers)
 	if err != nil {
@@ -70,6 +71,7 @@ func TestLongVegetationPreparationSourceReductionAndTypedObservations(t *testing
 }
 
 func TestLongVegetationPreparationMatchesDisposableSQLiteMAX(t *testing.T) {
+	t.Parallel()
 	veg, su, layers := vprotest.VegetationReportFixture(t)
 	result, err := prepareLongVegetation(context.Background(), "Project", "Selected", veg, su, layers)
 	if err != nil {
@@ -134,6 +136,7 @@ func TestLongVegetationPreparationMatchesDisposableSQLiteMAX(t *testing.T) {
 }
 
 func TestLongVegetationPreparationOriginalLayerMetadataReadOnly(t *testing.T) {
+	t.Parallel()
 	veg, su, _ := vprotest.VegetationReportFixture(t)
 	path, err := filepath.Abs(resources.Path("resources", "database-family", "VPro64.db"))
 	if err != nil {
@@ -163,6 +166,7 @@ func TestLongVegetationPreparationOriginalLayerMetadataReadOnly(t *testing.T) {
 }
 
 func TestLongVegetationPreparationDeterminismIndependenceAndZeroTies(t *testing.T) {
+	t.Parallel()
 	veg, su, layers := vprotest.VegetationReportFixture(t)
 	expected, err := prepareLongVegetation(context.Background(), "Project", "Selected", veg, su, layers)
 	if err != nil {
@@ -232,6 +236,7 @@ func TestLongVegetationPreparationDeterminismIndependenceAndZeroTies(t *testing.
 }
 
 func TestLongVegetationPreparationCancellationAndMalformedStorage(t *testing.T) {
+	t.Parallel()
 	for _, change := range []func(*vprocore.ProjectMetadataTable, *vprocore.ProjectMetadataTable, *vprocore.ProjectMetadataTable){
 		func(v, s, l *vprocore.ProjectMetadataTable) { v.Columns = v.Columns[:len(v.Columns)-1] },
 		func(v, s, l *vprocore.ProjectMetadataTable) { v.Columns[2].Name = v.Columns[3].Name },

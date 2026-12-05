@@ -13,6 +13,7 @@ import (
 )
 
 func TestTwoPageVegetationClientUnauditedSignedZeroHistory(t *testing.T) {
+	t.Parallel()
 	raw, err := sqlutil.ReadWireFixture(filepath.Join("frontend", "tests", "fixtures", "twoPageVegetationReceipts.json"))
 	if err != nil {
 		t.Fatal(err)

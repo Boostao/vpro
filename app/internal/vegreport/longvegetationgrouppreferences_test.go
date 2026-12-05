@@ -30,6 +30,7 @@ func vegetationGroupRequest(t *testing.T, expected, proposed int) string {
 }
 
 func TestLongVegetationGroupPreferencesStrictWire(t *testing.T) {
+	t.Parallel()
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	for _, service := range []*LongVegetationGroupPreferencesService{nil, {}, NewLongVegetationGroupPreferencesService(nil)} {
@@ -122,6 +123,7 @@ func TestLongVegetationGroupPreferencesStrictWire(t *testing.T) {
 }
 
 func TestLongVegetationGroupPreferencesAllTransitions(t *testing.T) {
+	t.Parallel()
 	contexts, state := vegreportPrepareKMLContextFixture(t)
 	store := contexts.Projects.Preferences
 	service := NewLongVegetationGroupPreferencesService(contexts)
@@ -172,6 +174,7 @@ func TestLongVegetationGroupPreferencesAllTransitions(t *testing.T) {
 }
 
 func TestLongVegetationGroupPreferencesStorageStaleAndOwnership(t *testing.T) {
+	t.Parallel()
 	contexts, state := vegreportPrepareKMLContextFixture(t)
 	store := contexts.Projects.Preferences
 	service := NewLongVegetationGroupPreferencesService(contexts)
@@ -209,6 +212,7 @@ func TestLongVegetationGroupPreferencesStorageStaleAndOwnership(t *testing.T) {
 }
 
 func TestLongVegetationGroupPreferencesCleanupCollisionCancellationAndCommittedRetry(t *testing.T) {
+	t.Parallel()
 	contexts, state := vegreportPrepareKMLContextFixture(t)
 	service := NewLongVegetationGroupPreferencesService(contexts)
 	store := contexts.Projects.Preferences

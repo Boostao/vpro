@@ -44,6 +44,7 @@ func vegetationSummaryFixture() (vprocore.ProjectMetadataTable, vprocore.Project
 }
 
 func TestLongVegetationWorkbookSummaryMetadataCountsAndRefusals(t *testing.T) {
+	t.Parallel()
 	env, su, metadata := vegetationSummaryFixture()
 	for _, tc := range []struct {
 		name, status, display string
@@ -110,6 +111,7 @@ func TestLongVegetationWorkbookSummaryMetadataCountsAndRefusals(t *testing.T) {
 }
 
 func TestLongVegetationWorkbookSummarySourceCellsLegendAndProvenance(t *testing.T) {
+	t.Parallel()
 	env, su, metadata := vegetationSummaryFixture()
 	summary, err := prepareVegetationWorkbookSummary(context.Background(), "2026-10-06", env, su, metadata)
 	if err != nil {
@@ -205,6 +207,7 @@ func TestLongVegetationWorkbookSummarySourceCellsLegendAndProvenance(t *testing.
 }
 
 func TestLongVegetationWorkbookUnicodeFoldSheetCollisions(t *testing.T) {
+	t.Parallel()
 	preview := vegetationWorkbookFixture(t)
 	if len(preview.Report.Units) < 2 {
 		t.Fatal("fixture requires two physical units")

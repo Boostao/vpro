@@ -114,6 +114,7 @@ func summaryFieldListWriterAssertPreserved(t *testing.T, service *SummaryVegetat
 }
 
 func TestSummaryVegetationFieldListWriterCommitReplayIndependentSevenCells(t *testing.T) {
+	t.Parallel()
 	service, request, raw := summaryFieldListWriterFixture(t)
 	before := vprotest.DatabaseBytes(t, service.contexts.Projects.Sqlite.Attachments)
 	config, err := os.ReadFile(service.contexts.Projects.Preferences.Path)
@@ -178,6 +179,7 @@ func TestSummaryVegetationFieldListWriterCommitReplayIndependentSevenCells(t *te
 }
 
 func TestSummaryVegetationFieldListWriterNoopCreatesNothing(t *testing.T) {
+	t.Parallel()
 	for _, actions := range [][]SummaryVegetationFieldListAction{
 		{}, {{Kind: "row", RowID: "1"}}, {{Kind: "all", Selected: true}, {Kind: "none"}, {Kind: "row", RowID: "3", Selected: true}},
 	} {
@@ -200,6 +202,7 @@ func TestSummaryVegetationFieldListWriterNoopCreatesNothing(t *testing.T) {
 }
 
 func TestSummaryVegetationFieldListWriterGlobalNoneExistingAuditAndNoop(t *testing.T) {
+	t.Parallel()
 	service, request, _ := summaryFieldListWriterFixture(t)
 	summaryFieldListWriterExec(t, service, `CREATE TABLE USysAuditTrail (Sentinel TEXT NOT NULL);
 		INSERT INTO USysAuditTrail VALUES ('historical source audit')`)
@@ -241,8 +244,10 @@ func TestSummaryVegetationFieldListWriterGlobalNoneExistingAuditAndNoop(t *testi
 }
 
 func TestSummaryVegetationFieldListWriterLiteralProvenance(t *testing.T) {
+	t.Parallel()
 	for _, field := range []string{"context", "project", "projectPath", "su", "suPath", "sourcePath", "source"} {
 		t.Run(field, func(t *testing.T) {
+			t.Parallel()
 			service, request, _ := summaryFieldListWriterFixture(t)
 			switch field {
 			case "context":
@@ -274,8 +279,10 @@ func TestSummaryVegetationFieldListWriterLiteralProvenance(t *testing.T) {
 }
 
 func TestSummaryVegetationFieldListWriterReceiptInsertionAndTriggerDriftRollback(t *testing.T) {
+	t.Parallel()
 	for _, mode := range []string{"insertion", "assignmentDrift", "receiptDrift", "receiptPlan"} {
 		t.Run(mode, func(t *testing.T) {
+			t.Parallel()
 			service, request, raw := summaryFieldListWriterFixture(t)
 			statement := `CREATE TABLE ` + summaryFieldListReceiptSchema[len("CREATE TABLE "):] + `;`
 			switch mode {
@@ -305,6 +312,7 @@ func TestSummaryVegetationFieldListWriterReceiptInsertionAndTriggerDriftRollback
 }
 
 func TestSummaryVegetationFieldListWriterInFlightMutationCancellationAndRetry(t *testing.T) {
+	t.Parallel()
 	service, request, raw := summaryFieldListWriterFixture(t)
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
@@ -367,6 +375,7 @@ func TestSummaryVegetationFieldListWriterInFlightMutationCancellationAndRetry(t 
 }
 
 func TestSummaryVegetationFieldListWriterPersistedReceiptStrictness(t *testing.T) {
+	t.Parallel()
 	for _, mutation := range []string{
 		`UPDATE "__VPRO_SummaryFieldListReceipt" SET Plan='{}'`,
 		`UPDATE "__VPRO_SummaryFieldListReceipt" SET Request=Request || ' '`,
@@ -378,6 +387,7 @@ func TestSummaryVegetationFieldListWriterPersistedReceiptStrictness(t *testing.T
 		`UPDATE "__VPRO_SummaryFieldListReceipt" SET RequestID=CAST(RequestID AS BLOB)`,
 	} {
 		t.Run(mutation, func(t *testing.T) {
+			t.Parallel()
 			service, _, raw := summaryFieldListWriterFixture(t)
 			if outcome, err := commitSummaryVegetationFieldList(t.Context(), service, raw, summaryFieldListWriterHooks{}); err != nil || !outcome.Committed {
 				t.Fatal(outcome, err)
@@ -396,6 +406,7 @@ func TestSummaryVegetationFieldListWriterPersistedReceiptStrictness(t *testing.T
 }
 
 func TestSummaryVegetationFieldListWriterCancellationBeforeCommitRemovesNewReceiptTable(t *testing.T) {
+	t.Parallel()
 	service, request, raw := summaryFieldListWriterFixture(t)
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
@@ -415,6 +426,7 @@ func TestSummaryVegetationFieldListWriterCancellationBeforeCommitRemovesNewRecei
 }
 
 func TestSummaryVegetationFieldListWriterReplayReportsHistoricalCommitOnCurrentDrift(t *testing.T) {
+	t.Parallel()
 	service, _, raw := summaryFieldListWriterFixture(t)
 	if outcome, err := commitSummaryVegetationFieldList(t.Context(), service, raw, summaryFieldListWriterHooks{}); err != nil || !outcome.Committed {
 		t.Fatal(outcome, err)
@@ -431,6 +443,7 @@ func TestSummaryVegetationFieldListWriterReplayReportsHistoricalCommitOnCurrentD
 }
 
 func TestSummaryVegetationFieldListWriterOpenedOwnershipAliasAndRetry(t *testing.T) {
+	t.Parallel()
 	service, _, raw := summaryFieldListWriterFixture(t)
 	owner := service.contexts.Projects.Sqlite
 	path, info := owner.Attachments["VLists"], owner.AttachmentInfo["VLists"]
@@ -461,6 +474,7 @@ func TestSummaryVegetationFieldListWriterOpenedOwnershipAliasAndRetry(t *testing
 }
 
 func TestSummaryVegetationFieldListWriterPhysicalReplacementRefusalRetry(t *testing.T) {
+	t.Parallel()
 	service, _, raw := summaryFieldListWriterFixture(t)
 	owner := service.contexts.Projects.Sqlite
 	path := owner.Attachments["VPro64"]
@@ -510,6 +524,7 @@ func TestSummaryVegetationFieldListWriterPhysicalReplacementRefusalRetry(t *test
 }
 
 func TestSummaryVegetationFieldListWriterPostcommitCleanupRetainsReceipt(t *testing.T) {
+	t.Parallel()
 	service, _, raw := summaryFieldListWriterFixture(t)
 	cleanup := errors.New("owned writer cleanup witness")
 	outcome, err := commitSummaryVegetationFieldList(t.Context(), service, raw, summaryFieldListWriterHooks{
@@ -526,6 +541,7 @@ func TestSummaryVegetationFieldListWriterPostcommitCleanupRetainsReceipt(t *test
 }
 
 func TestSummaryVegetationFieldListWriterQueuedSwitchLeaseReleased(t *testing.T) {
+	t.Parallel()
 	service, request, raw := summaryFieldListWriterFixture(t)
 	state, err := service.contexts.Projects.GetState(t.Context())
 	if err != nil {

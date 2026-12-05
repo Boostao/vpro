@@ -29,6 +29,7 @@ func summaryFieldListPlanFixture(t *testing.T) vprocore.ProjectMetadataTable {
 }
 
 func TestSummaryVegetationFieldListPlanSourceGlobalAndPhysicalDuplicateActions(t *testing.T) {
+	t.Parallel()
 	table := summaryFieldListPlanFixture(t)
 	for _, test := range []struct {
 		name        string
@@ -71,6 +72,7 @@ func TestSummaryVegetationFieldListPlanSourceGlobalAndPhysicalDuplicateActions(t
 }
 
 func TestSummaryVegetationFieldListPlanStaleFullWitnessAndActualRowidReuse(t *testing.T) {
+	t.Parallel()
 	db, _ := summaryFieldListFixture(t)
 	if _, err := db.Exec(`INSERT INTO VPro64.USysShortVegSummaryFieldList VALUES(1,'Env','original','A',0,'sum','F1')`); err != nil {
 		t.Fatal(err)
@@ -108,6 +110,7 @@ func TestSummaryVegetationFieldListPlanStaleFullWitnessAndActualRowidReuse(t *te
 }
 
 func TestSummaryVegetationFieldListPlanInvalidInputsAndUnavailableRowCheckbox(t *testing.T) {
+	t.Parallel()
 	table := summaryFieldListPlanFixture(t)
 	for _, actions := range [][]summaryVegetationFieldListAction{
 		nil, {{Kind: "label", RowID: "1"}}, {{Kind: "all"}}, {{Kind: "none", Selected: true}},
@@ -146,6 +149,7 @@ func TestSummaryVegetationFieldListPlanInvalidInputsAndUnavailableRowCheckbox(t 
 }
 
 func TestSummaryVegetationFieldListPlanDetachedHistoricalCellsAndZeroNegativeIDs(t *testing.T) {
+	t.Parallel()
 	table := summaryFieldListPlanFixture(t)
 	table.Rows = table.Rows[:2]
 	table.Rows[0].RowID, table.Rows[1].RowID = "-1", "0"

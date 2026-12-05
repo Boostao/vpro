@@ -81,6 +81,7 @@ func nativeSingleCriterionWitness(t *testing.T, bits *string) any {
 }
 
 func TestSourceProfileCoverNativeCriterionMatrix(t *testing.T) {
+	t.Parallel()
 	fixture := readNativeCoverCriteriaFixture(t)
 	total := 0
 	for _, group := range fixture.Groups {
@@ -152,6 +153,7 @@ func TestSourceProfileCoverNativeCriterionMatrix(t *testing.T) {
 }
 
 func TestSourceProfileCoverSingleNativeMidpoints(t *testing.T) {
+	t.Parallel()
 	fixture := readNativeCoverCriteriaFixture(t)
 	if len(fixture.SingleMidpoints.Bits) != 18 || len(fixture.SingleMidpoints.Criteria) != 8 {
 		t.Fatal("independent native SINGLE midpoint matrix incomplete")
@@ -174,6 +176,7 @@ func TestSourceProfileCoverSingleNativeMidpoints(t *testing.T) {
 }
 
 func TestSourceProfileCoverSumRetainsNativeDoublePromotion(t *testing.T) {
+	t.Parallel()
 	fixture := readNativeCoverCriteriaFixture(t)
 	if len(fixture.SumPromotion.Bits) != 5 {
 		t.Fatal("native overflow/cancellation witness incomplete")
@@ -202,6 +205,7 @@ func TestSourceProfileCoverSumRetainsNativeDoublePromotion(t *testing.T) {
 }
 
 func TestSourceProfileCoverLiteralAndStorageBoundaries(t *testing.T) {
+	t.Parallel()
 	for _, table := range []string{"Veg", "Lump"} {
 		for _, test := range []struct {
 			raw     string
@@ -255,12 +259,13 @@ func TestSourceProfileCoverLiteralAndStorageBoundaries(t *testing.T) {
 }
 
 func TestProjectProfilingCoverCriteriaFullServiceReadonly(t *testing.T) {
+	t.Parallel()
 	fixture := readNativeCoverCriteriaFixture(t)
 	group := fixture.Groups[1]
 	if group.Name != "profile-cover-arithmetic-source" || len(group.Rows) != 7 {
 		t.Fatal("complete independent arithmetic source group required")
 	}
-	service, state := vprotest.ContextServiceFixture(t)
+	service, state := classificationContextServiceFixture(t)
 	db, _, release, err := service.Plots.GetActiveDB()
 	if err != nil {
 		t.Fatal(err)
@@ -321,6 +326,7 @@ func TestProjectProfilingCoverCriteriaFullServiceReadonly(t *testing.T) {
 }
 
 func TestSourceProfileCoverSingleSumNativeValues(t *testing.T) {
+	t.Parallel()
 	fixture := readNativeCoverCriteriaFixture(t)
 	conn := profileSQLFixture(t)
 	ctx := context.Background()

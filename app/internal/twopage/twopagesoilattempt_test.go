@@ -23,9 +23,11 @@ func soilAttemptJSON(t *testing.T, request twoPageSoilRequest) string {
 }
 
 func TestTwoPageSoilAttemptSealsUnseenLateDispatchWithoutWrites(t *testing.T) {
+	t.Parallel()
 	for _, external := range []bool{false, true} {
 		for _, form := range []string{"SoilHumusXL", "SoilMineralXL"} {
 			t.Run(fmt.Sprintf("%s/external-%v", form, external), func(t *testing.T) {
+				t.Parallel()
 				contexts, state, _, request := soilWriteFixture(t, external, form, 3)
 				enabled := soilFacade(t, contexts)
 				readonly := soilFacade(t, contexts)
@@ -60,6 +62,7 @@ func TestTwoPageSoilAttemptSealsUnseenLateDispatchWithoutWrites(t *testing.T) {
 }
 
 func TestTwoPageSoilAttemptRunningSharedFacadesAndCompletedReplay(t *testing.T) {
+	t.Parallel()
 	contexts, state, db, request := soilWriteFixture(t, true, "SoilHumusXL", 3)
 	first := soilFacade(t, contexts)
 	second := soilFacade(t, contexts)
@@ -142,6 +145,7 @@ func TestTwoPageSoilAttemptRunningSharedFacadesAndCompletedReplay(t *testing.T) 
 }
 
 func TestTwoPageSoilAttemptRollbackCancellationAndCorrectedNewUUID(t *testing.T) {
+	t.Parallel()
 	contexts, state, db, request := soilWriteFixture(t, false, "SoilHumusXL", 3)
 	service := soilFacade(t, contexts)
 	if _, err := db.Exec(`CREATE TRIGGER reject_soil BEFORE UPDATE ON Sample_Humus BEGIN SELECT RAISE(ABORT,'attempt rollback'); END`); err != nil {
@@ -184,8 +188,10 @@ func TestTwoPageSoilAttemptRollbackCancellationAndCorrectedNewUUID(t *testing.T)
 }
 
 func TestTwoPageSoilAttemptContextRotationNeverCertifiesAbsentOldHistory(t *testing.T) {
+	t.Parallel()
 	for _, commit := range []bool{false, true} {
 		t.Run(fmt.Sprint(commit), func(t *testing.T) {
+			t.Parallel()
 			contexts, state, _, request := soilWriteFixture(t, true, "SoilHumusXL", 3)
 			service := soilFacade(t, contexts)
 			raw := soilAttemptJSON(t, request)
@@ -221,6 +227,7 @@ func TestTwoPageSoilAttemptContextRotationNeverCertifiesAbsentOldHistory(t *test
 }
 
 func TestTwoPageSoilAttemptRecoveryStrictTransportAndLeaseCancellation(t *testing.T) {
+	t.Parallel()
 	contexts, state, _, request := soilWriteFixture(t, false, "SoilHumusXL", 3)
 	raw := soilAttemptJSON(t, request)
 	service := soilFacade(t, contexts)

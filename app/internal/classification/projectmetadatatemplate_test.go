@@ -56,6 +56,7 @@ func metadataTemplateFixture(t *testing.T) (*vprocore.ContextService, vprocore.P
 }
 
 func TestProjectMetadataTemplateMappingMatchesSourceInsertAndSelect(t *testing.T) {
+	t.Parallel()
 	source, err := os.ReadFile(resources.Path("testdata", "projectmetadata", "template-copy.vba"))
 	if err != nil {
 		t.Fatal(err)
@@ -76,6 +77,7 @@ func TestProjectMetadataTemplateMappingMatchesSourceInsertAndSelect(t *testing.T
 }
 
 func TestProjectMetadataTemplateCreationSelectsOneRowAndAuditsExplicitValues(t *testing.T) {
+	t.Parallel()
 	service, state, request := metadataTemplateFixture(t)
 	before := vprotest.MetadataFileBytes(t, service)
 	created, err := CreateProjectMetadataFromTemplate(service, t.Context(), state.ContextID, request)
@@ -122,6 +124,7 @@ func TestProjectMetadataTemplateCreationSelectsOneRowAndAuditsExplicitValues(t *
 }
 
 func TestProjectMetadataTemplateRejectsMissingChoicesCoercionIdentityAndCancelledRequests(t *testing.T) {
+	t.Parallel()
 	service, state, original := metadataTemplateFixture(t)
 	before := vprotest.MetadataFileBytes(t, service)
 	for _, mutate := range []func(*ProjectMetadataTemplateCreate){
@@ -187,6 +190,7 @@ func TestProjectMetadataTemplateRejectsMissingChoicesCoercionIdentityAndCancelle
 }
 
 func TestProjectMetadataTemplateLegacyDuplicateCandidatesRemainExplicit(t *testing.T) {
+	t.Parallel()
 	service, state, request := metadataTemplateFixture(t)
 	master, err := sql.Open("sqlite3", sqlutil.SqliteFileURI(service.Projects.SupportPaths["VMetaData"], "rw"))
 	if err != nil {
@@ -224,6 +228,7 @@ func TestProjectMetadataTemplateLegacyDuplicateCandidatesRemainExplicit(t *testi
 }
 
 func TestProjectMetadataTemplateStaleMasterAndParentDriftRollbackRetainRetry(t *testing.T) {
+	t.Parallel()
 	service, state, request := metadataTemplateFixture(t)
 	master, err := sql.Open("sqlite3", sqlutil.SqliteFileURI(service.Projects.SupportPaths["VMetaData"], "rw"))
 	if err != nil {

@@ -13,6 +13,7 @@ import (
 )
 
 func TestSummaryVegetationDisplayOriginalCrosstabs(t *testing.T) {
+	t.Parallel()
 	for _, scenario := range []string{"ordinary", "over-one", "null"} {
 		for _, mode := range []int{1, 2, 3} {
 			for _, average := range []int{1, 2} {
@@ -91,6 +92,7 @@ func TestSummaryVegetationDisplayOriginalCrosstabs(t *testing.T) {
 }
 
 func TestSummaryVegetationDisplayClassBoundariesAndFormattedPresence(t *testing.T) {
+	t.Parallel()
 	for _, point := range []struct {
 		value            float64
 		below, at, above string
@@ -147,6 +149,7 @@ func TestSummaryVegetationDisplayClassBoundariesAndFormattedPresence(t *testing.
 }
 
 func TestSummaryVegetationDisplayCancellationErrorsAndOwnership(t *testing.T) {
+	t.Parallel()
 	input := summaryVegetationCellInput{Count: 1, NumPlots: 1, Sum: summaryCellNumber(0), Average: summaryCellNumber(0)}
 	for _, mode := range []int{1, 2, 3, 6} {
 		probe := &projectUnitCancellationContext{Context: context.Background()}

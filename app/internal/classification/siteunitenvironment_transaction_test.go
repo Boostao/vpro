@@ -16,27 +16,18 @@ import (
 
 func siteUnitEnvironmentFixture(t *testing.T) (*vprocore.ContextService, vprocore.ProjectState, SiteUnitEnvironmentTransfer) {
 	t.Helper()
-	service, state, _ := environmentSiteUnitFixture(t)
-	c := service.Projects.Sqlite
-	for _, item := range []struct{ role, sql string }{
-		{"project", `UPDATE Sample_Env SET Flag=0 WHERE PlotNumber IN ('8229723','8428935');
-			UPDATE Sample_SU SET SiteUnit='  Review '' unit  ' WHERE PlotNumber='8229723';
-			UPDATE Sample_Admin SET UserSiteUnit='Old',SiteUnitShortName='Old short',SiteUnitLongName='Old long'
-			WHERE Plot='8229723'`},
-		{"VLists", `INSERT INTO MasterSiteUnitList(ID,SiteSeries,SiteSeriesLongName)
-			SELECT COALESCE(MAX(ID),0)+1,'  Review '' unit  ','Master long' FROM MasterSiteUnitList`},
-		{"VUser", `INSERT INTO UserSiteUnitList(ID,SiteSeries,SiteSeriesLongName)
-			SELECT COALESCE(MAX(ID),0)+1,'  Review '' unit  ','Personal long' FROM UserSiteUnitList`},
-	} {
-		db, err := sql.Open("sqlite3", sqlutil.SqliteFileURI(c.Attachments[item.role], "rw"))
-		if err != nil {
-			t.Fatal(err)
-		}
-		_, writeErr := db.Exec(item.sql)
-		if err := errors.Join(writeErr, db.Close()); err != nil {
-			t.Fatal(err)
-		}
+	tpl, err := classificationTemplatesOnce()
+	if err != nil {
+		t.Fatal(err)
 	}
+	service, state := vprotest.StageContextServiceFixture(t, vprotest.StagedFixtureOptions{
+		SampleBytes: tpl.suEnvSample,
+		SUName:      "Sample",
+		FamilyOverrides: map[string][]byte{
+			"VLists": tpl.suEnvVLists,
+			"VUser":  tpl.suEnvVUser,
+		},
+	})
 	review, err := ReviewSiteUnitEnvironment(service, t.Context(), state.ContextID)
 	if err != nil || len(review.Changes) != 4 {
 		t.Fatal("original owned reverse review unavailable", len(review.Changes), err)
@@ -45,6 +36,7 @@ func siteUnitEnvironmentFixture(t *testing.T) (*vprocore.ContextService, vprocor
 }
 
 func TestSiteUnitEnvironmentTransferCommitPreservationAndReplay(t *testing.T) {
+	t.Parallel()
 	service, state, request := siteUnitEnvironmentFixture(t)
 	c := service.Projects.Sqlite
 	before := vprotest.DatabaseBytes(t, c.Attachments)
@@ -137,8 +129,10 @@ func TestSiteUnitEnvironmentTransferCommitPreservationAndReplay(t *testing.T) {
 }
 
 func TestSiteUnitEnvironmentTransferDriftRollbackAndRetainedRetry(t *testing.T) {
+	t.Parallel()
 	for _, variant := range []string{"source", "target", "master", "personal", "duplicate", "locked", "abort", "late-other", "protected-history"} {
 		t.Run(variant, func(t *testing.T) {
+			t.Parallel()
 			service, state, request := siteUnitEnvironmentFixture(t)
 			c := service.Projects.Sqlite
 			role, statement := "project", ""
@@ -198,6 +192,7 @@ func TestSiteUnitEnvironmentTransferDriftRollbackAndRetainedRetry(t *testing.T) 
 }
 
 func TestSiteUnitEnvironmentTransferStrictTransportAndCancellation(t *testing.T) {
+	t.Parallel()
 	service, state, request := siteUnitEnvironmentFixture(t)
 	raw, err := json.Marshal(request)
 	if err != nil {

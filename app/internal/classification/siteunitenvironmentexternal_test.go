@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"errors"
 	"os"
-	"path/filepath"
 	"reflect"
 	"testing"
 
@@ -17,30 +16,7 @@ import (
 
 func externalSUEnvironmentFixture(t *testing.T) (*vprocore.ContextService, vprocore.ProjectState, *externalSUEnvironmentSource) {
 	t.Helper()
-	service, state, _ := siteUnitEnvironmentFixture(t)
-	path := filepath.Join(t.TempDir(), "selected ' # \u00e9.db")
-	bytes, err := os.ReadFile(state.ProjectPath)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(path, bytes, 0600); err != nil {
-		t.Fatal(err)
-	}
-	db, err := sql.Open("sqlite3", sqlutil.SqliteFileURI(path, "rw"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	_, writeErr := db.Exec(`ALTER TABLE Sample_SU RENAME TO External_SU;
-		UPDATE _table_metadata SET table_name='External_SU' WHERE table_name='Sample_SU'`)
-	if err := errors.Join(writeErr, db.Close()); err != nil {
-		t.Fatal(err)
-	}
-	selection := vprotest.ContextSelection(state)
-	selection.SU, selection.SUPath = "External", path
-	state, err = service.SwitchContext(state.ContextID, selection)
-	if err != nil {
-		t.Fatal(err)
-	}
+	service, state := stageExternalSUEnvironmentContext(t)
 	review, err := ReviewExternalSUEnvironment(service, t.Context(), state.ContextID)
 	if err != nil || review == nil || len(review.Review.Changes) != 4 {
 		t.Fatal("external reverse review unavailable", review, err)
@@ -49,6 +25,7 @@ func externalSUEnvironmentFixture(t *testing.T) (*vprocore.ContextService, vproc
 }
 
 func TestExternalSUEnvironmentCommitPreservationAndReplay(t *testing.T) {
+	t.Parallel()
 	service, state, approved := externalSUEnvironmentFixture(t)
 	owner := service.Projects.Sqlite
 	before := vprotest.DatabaseBytes(t, owner.Attachments)
@@ -86,8 +63,10 @@ func TestExternalSUEnvironmentCommitPreservationAndReplay(t *testing.T) {
 }
 
 func TestExternalSUEnvironmentDriftAndAtomicRollback(t *testing.T) {
+	t.Parallel()
 	for _, variant := range []string{"source", "master", "personal", "target", "metadata", "schema", "locked", "abort", "late-other", "history-schema"} {
 		t.Run(variant, func(t *testing.T) {
+			t.Parallel()
 			service, state, approved := externalSUEnvironmentFixture(t)
 			owner := service.Projects.Sqlite
 			role, statement := "project", ""
@@ -156,6 +135,7 @@ func TestExternalSUEnvironmentDriftAndAtomicRollback(t *testing.T) {
 }
 
 func TestExternalSUEnvironmentCancelledAndUnapprovedPreserveFiles(t *testing.T) {
+	t.Parallel()
 	service, state, approved := externalSUEnvironmentFixture(t)
 	before := vprotest.DatabaseBytes(t, service.Projects.Sqlite.Attachments)
 	ctx, cancel := context.WithCancel(t.Context())
@@ -176,9 +156,11 @@ func TestExternalSUEnvironmentCancelledAndUnapprovedPreserveFiles(t *testing.T) 
 }
 
 func TestExternalSUEnvironmentReservationsAndCancellation(t *testing.T) {
+	t.Parallel()
 	for _, journal := range []string{"DELETE", "WAL"} {
 		for _, cancelOperation := range []bool{false, true} {
 			t.Run(journal+map[bool]string{false: "/release", true: "/cancel"}[cancelOperation], func(t *testing.T) {
+				t.Parallel()
 				service, _, approved := externalSUEnvironmentFixture(t)
 				owner := service.Projects.Sqlite
 				for _, role := range []string{"project", "su", "VLists", "VUser"} {

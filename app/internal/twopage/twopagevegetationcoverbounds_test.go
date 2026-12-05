@@ -11,6 +11,7 @@ import (
 )
 
 func TestTwoPageVegetationSourceCoverControlBounds(t *testing.T) {
+	t.Parallel()
 	for _, test := range []struct {
 		form   string
 		fields []string
@@ -21,6 +22,7 @@ func TestTwoPageVegetationSourceCoverControlBounds(t *testing.T) {
 		{"SubVegDXL", []string{"Cover7", "Cover8", "Cover9"}},
 	} {
 		t.Run(test.form, func(t *testing.T) {
+			t.Parallel()
 			original := twoPageVegetationPlanFixture(t, test.form)
 			for _, column := range test.fields {
 				for _, invalid := range []float64{-math.MaxFloat32, -1, -0.25, math.Nextafter(100, math.Inf(-1)), 99.999999, 100, math.Nextafter(100, math.Inf(1)), 101} {

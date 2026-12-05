@@ -15,8 +15,10 @@ import (
 )
 
 func TestLongVegetationQualityServiceOwnedFanoutNullExclusionAndRetry(t *testing.T) {
+	t.Parallel()
 	for _, external := range []bool{false, true} {
 		t.Run(map[bool]string{false: "project", true: "external"}[external], func(t *testing.T) {
+			t.Parallel()
 			service, state := vegreportReportServiceFixture(t, external)
 			owner := service.Projects.Sqlite
 			db, err := sql.Open("sqlite3", sqlutil.SqliteFileURI(owner.Attachments["project"], "rw"))
@@ -185,6 +187,7 @@ func TestLongVegetationQualityServiceOwnedFanoutNullExclusionAndRetry(t *testing
 }
 
 func TestLongVegetationQualityTransportClonesEveryProvenanceBoundary(t *testing.T) {
+	t.Parallel()
 	su, env, admin, lists := vegetationQualityFixture()
 	selection, err := planLongVegetationQuality(context.Background(), su, env, admin, lists, vegetationQualityCriteria("Poor", 7))
 	if err != nil {

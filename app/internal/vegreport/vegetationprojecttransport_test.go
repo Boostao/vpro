@@ -27,6 +27,7 @@ func projectTransportFixture(t *testing.T, none bool) vegetationLayerReport {
 }
 
 func TestProjectTransportOriginalSourceKindTuplesIndexesAndExactWire(t *testing.T) {
+	t.Parallel()
 	for _, none := range []bool{false, true} {
 		source := projectTransportFixture(t, none)
 		kind := vprocore.VegetationProjectFieldsScope
@@ -95,6 +96,7 @@ func TestProjectTransportOriginalSourceKindTuplesIndexesAndExactWire(t *testing.
 }
 
 func TestProjectTransportRejectsForgedMixedMissingAndRepeatedOwnership(t *testing.T) {
+	t.Parallel()
 	for _, mutate := range []func(*vegetationLayerReport){
 		func(r *vegetationLayerReport) { r.Project = "" },
 		func(r *vegetationLayerReport) { r.SU = "" },
@@ -163,6 +165,7 @@ func TestProjectTransportRejectsForgedMixedMissingAndRepeatedOwnership(t *testin
 }
 
 func TestProjectTransportOwnedAdaptersRetainOriginalProvenance(t *testing.T) {
+	t.Parallel()
 	for _, none := range []bool{false, true} {
 		contexts, state, base := projectOwnedSourceFixture(t, true, none)
 		fields, kind := []string{"PlotNumber"}, vprocore.VegetationProjectFieldsScope
@@ -192,6 +195,7 @@ func TestProjectTransportOwnedAdaptersRetainOriginalProvenance(t *testing.T) {
 }
 
 func TestProjectTransportCancellationAndLegacyWireRemainDistinct(t *testing.T) {
+	t.Parallel()
 	source := projectTransportFixture(t, false)
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()

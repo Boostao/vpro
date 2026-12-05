@@ -11,12 +11,14 @@ import (
 )
 
 func TestLongVegetationSwitchPreferencesInvalidateWorkbookApproval(t *testing.T) {
+	t.Parallel()
 	externalModes := []bool{false, true}
 	if testing.Short() {
 		externalModes = []bool{false}
 	}
 	for _, external := range externalModes {
 		t.Run(map[bool]string{false: "attached", true: "external"}[external], func(t *testing.T) {
+			t.Parallel()
 			private, state := vegetationWorkbookServiceFixture(t, external)
 			workbooks := &VegetationWorkbookService{Private: private}
 			preferences := NewLongVegetationSwitchPreferencesService(private.contexts)

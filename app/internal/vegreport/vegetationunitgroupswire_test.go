@@ -14,6 +14,7 @@ import (
 )
 
 func TestLongVegetationNoneUnitsStrictClientWireMatchesPreparedKernel(t *testing.T) {
+	t.Parallel()
 	raw, err := sqlutil.ReadWireFixture(filepath.Join("frontend", "tests", "fixtures", "longVegetationNoneUnitsWire.json"))
 	if err != nil {
 		t.Fatal(err)

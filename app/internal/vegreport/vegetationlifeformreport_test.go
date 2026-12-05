@@ -61,6 +61,7 @@ func lifeformUnionFixture(t *testing.T, master, personal vprocore.ProjectMetadat
 }
 
 func TestLongVegetationLifeformCoverSelectionAndThreeSingleAssignments(t *testing.T) {
+	t.Parallel()
 	master := lifeformMasterFixture()
 	for _, name := range longVegetationCoverColumns() {
 		prepared := lifeformPreparedFixture()
@@ -108,6 +109,7 @@ func TestLongVegetationLifeformCoverSelectionAndThreeSingleAssignments(t *testin
 }
 
 func TestLongVegetationLifeformSelectedScopeMaxBeforeConversion(t *testing.T) {
+	t.Parallel()
 	veg := vprocore.ProjectMetadataTable{Columns: []vprocore.ProjectMetadataColumn{{Name: "PlotNumber"}, {Name: "Species"}}}
 	for _, name := range longVegetationCoverColumns() {
 		veg.Columns = append(veg.Columns, vprocore.ProjectMetadataColumn{Name: name})
@@ -145,6 +147,7 @@ func TestLongVegetationLifeformSelectedScopeMaxBeforeConversion(t *testing.T) {
 }
 
 func TestLongVegetationLifeformFormatterAndMissingDefinitions(t *testing.T) {
+	t.Parallel()
 	null := vprocore.ProjectMetadataCell{Storage: "null"}
 	for _, test := range []struct {
 		cell vprocore.ProjectMetadataCell
@@ -178,6 +181,7 @@ func TestLongVegetationLifeformFormatterAndMissingDefinitions(t *testing.T) {
 }
 
 func TestLongVegetationLifeformNullableInsertionSourceRows(t *testing.T) {
+	t.Parallel()
 	null := vprocore.ProjectMetadataCell{Storage: "null"}
 	for _, reference := range []struct {
 		name  string
@@ -199,6 +203,7 @@ func TestLongVegetationLifeformNullableInsertionSourceRows(t *testing.T) {
 			{"positive", 30, 30}, {"cap", 120, float64(float32(99.9))},
 		} {
 			t.Run(reference.name+"/"+cover.name, func(t *testing.T) {
+				t.Parallel()
 				prepared := lifeformPreparedFixture()
 				if cover.name != "all-null" {
 					lifeformSetCover(&prepared, 0, "Cover1", vprotest.StrataReal(cover.in))
@@ -223,6 +228,7 @@ func TestLongVegetationLifeformNullableInsertionSourceRows(t *testing.T) {
 }
 
 func TestLongVegetationLifeformQuestionLayerJoinPreservesNullMasterGroup(t *testing.T) {
+	t.Parallel()
 	prepared := lifeformPreparedFixture()
 	lifeformSetCover(&prepared, 0, "Cover1", vprotest.StrataReal(4))
 	missing := sftest.LifeformReferenceFixture()
@@ -273,6 +279,7 @@ func TestLongVegetationLifeformQuestionLayerJoinPreservesNullMasterGroup(t *test
 }
 
 func TestLongVegetationLifeformSeparateMasterLayerAndPhysicalFanout(t *testing.T) {
+	t.Parallel()
 	prepared := lifeformPreparedFixture()
 	lifeformSetCover(&prepared, 0, "Cover1", vprotest.StrataReal(4))
 	master := lifeformMasterFixture()
@@ -302,6 +309,7 @@ func TestLongVegetationLifeformSeparateMasterLayerAndPhysicalFanout(t *testing.T
 }
 
 func TestLongVegetationLifeformEnglishConstantFanoutNullKeysAndOrder(t *testing.T) {
+	t.Parallel()
 	prepared := lifeformPreparedFixture()
 	lifeformSetCover(&prepared, 0, "Cover1", vprotest.StrataReal(4))
 	master := lifeformMasterFixture()
@@ -334,6 +342,7 @@ func TestLongVegetationLifeformEnglishConstantFanoutNullKeysAndOrder(t *testing.
 }
 
 func TestLongVegetationLifeformErrorsAndCancellationAreAtomic(t *testing.T) {
+	t.Parallel()
 	master := lifeformMasterFixture()
 	for _, bad := range []vprocore.ProjectMetadataCell{vprotest.MetadataText("12"), vprotest.StrataReal(math.MaxFloat64), {Storage: "null", Text: new(string)}} {
 		prepared := lifeformPreparedFixture()
@@ -366,6 +375,7 @@ func TestLongVegetationLifeformErrorsAndCancellationAreAtomic(t *testing.T) {
 }
 
 func TestLongVegetationLifeformMissingPersonalMasterAndNoInventedConstantMatch(t *testing.T) {
+	t.Parallel()
 	prepared := lifeformPreparedFixture()
 	lifeformSetCover(&prepared, 0, "Cover1", vprotest.StrataReal(7))
 	personal := sftest.LifeformReferenceFixture(vprotest.LifeformReferenceRow("A", "Personal", vprotest.MetadataInteger("3"), vprotest.MetadataText("Personal name"), vprotest.MetadataText("U")))
@@ -409,6 +419,7 @@ func TestLongVegetationLifeformMissingPersonalMasterAndNoInventedConstantMatch(t
 }
 
 func TestLongVegetationLifeformSpeciesAndPresenceOrdering13And23(t *testing.T) {
+	t.Parallel()
 	prepared := lifeformPreparedFixture()
 	lifeformSetCover(&prepared, 0, "Cover1", vprotest.StrataReal(5))
 	prepared.Memberships = []reportcore.VegetationReportMembership{

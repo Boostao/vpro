@@ -43,6 +43,7 @@ func vegetationQualityCriteria(minimum string, mask int) [3]vegetationQualityCri
 }
 
 func TestLongVegetationQualityThresholdsAndAllNullToggleCombinations(t *testing.T) {
+	t.Parallel()
 	for _, test := range []struct {
 		label string
 		cell  vprocore.ProjectMetadataCell
@@ -61,6 +62,7 @@ func TestLongVegetationQualityThresholdsAndAllNullToggleCombinations(t *testing.
 		for mask := 0; mask < 8; mask++ {
 			for field := 0; field < 3; field++ {
 				t.Run(test.label+"/"+strconv.Itoa(mask)+"/"+strconv.Itoa(field), func(t *testing.T) {
+					t.Parallel()
 					su, env, admin, lists := vegetationQualityFixture()
 					admin.Rows[0].Cells[field+1] = test.cell
 					result, err := planLongVegetationQuality(context.Background(), su, env, admin, lists, vegetationQualityCriteria("Good", mask))
@@ -85,6 +87,7 @@ func TestLongVegetationQualityThresholdsAndAllNullToggleCombinations(t *testing.
 }
 
 func TestLongVegetationQualityPhysicalFanoutNullDomainAndNoAliases(t *testing.T) {
+	t.Parallel()
 	su, env, admin, lists := vegetationQualityFixture()
 	lists.Rows = append(lists.Rows, vprocore.ProjectMetadataRow{RowID: "10", Cells: []vprocore.ProjectMetadataCell{
 		vprotest.MetadataText("Good"), vprocore.ProjectMetadataCell{Storage: "null"}, vprotest.MetadataInteger("4")}})
@@ -121,6 +124,7 @@ func TestLongVegetationQualityPhysicalFanoutNullDomainAndNoAliases(t *testing.T)
 }
 
 func TestLongVegetationQualityNullOrderReferenceVersusNullJoin(t *testing.T) {
+	t.Parallel()
 	for _, include := range []bool{false, true} {
 		su, env, admin, lists := vegetationQualityFixture()
 		admin.Rows[0].Cells[1] = vprotest.MetadataText("ordered NULL")
@@ -137,6 +141,7 @@ func TestLongVegetationQualityNullOrderReferenceVersusNullJoin(t *testing.T) {
 }
 
 func TestLongVegetationQualityRequiresBothPhysicalParentsAndDoesNotJoinNullKeys(t *testing.T) {
+	t.Parallel()
 	for _, missing := range []string{"env", "admin", "null", "orphan"} {
 		su, env, admin, lists := vegetationQualityFixture()
 		switch missing {
@@ -158,6 +163,7 @@ func TestLongVegetationQualityRequiresBothPhysicalParentsAndDoesNotJoinNullKeys(
 }
 
 func TestLongVegetationQualityThresholdAmbiguityAndMalformedInput(t *testing.T) {
+	t.Parallel()
 	nan := math.NaN()
 	for _, test := range []struct {
 		label string
@@ -216,6 +222,7 @@ func TestLongVegetationQualityThresholdAmbiguityAndMalformedInput(t *testing.T) 
 }
 
 func TestLongVegetationQualityCancellationAndStrictActiveCriteria(t *testing.T) {
+	t.Parallel()
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	su, env, admin, lists := vegetationQualityFixture()
@@ -233,6 +240,7 @@ func TestLongVegetationQualityCancellationAndStrictActiveCriteria(t *testing.T) 
 }
 
 func TestLongVegetationQualityPreparationWeightsOriginalMembershipsAndStatistics(t *testing.T) {
+	t.Parallel()
 	veg, _, _ := vprotest.VegetationReportFixture(t)
 	_, species, layers := vegetationLayerFixture(t)
 	_, env, admin, lists := vegetationQualityFixture()

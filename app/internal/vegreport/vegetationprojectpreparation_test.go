@@ -38,6 +38,7 @@ func projectEntryFixture(t *testing.T) (vprocore.ProjectMetadataTable, vprocore.
 }
 
 func TestProjectEntryPreparationIndependentMAX(t *testing.T) {
+	t.Parallel()
 	veg, su, layers, env, admin := projectEntryFixture(t)
 	before, err := json.Marshal([]vprocore.ProjectMetadataTable{veg, su, layers, env, admin})
 	if err != nil {
@@ -122,6 +123,7 @@ func TestProjectEntryPreparationIndependentMAX(t *testing.T) {
 }
 
 func TestProjectEntryQualityScopesReductionWithoutReweighting(t *testing.T) {
+	t.Parallel()
 	veg, su, layers, env, admin := projectEntryFixture(t)
 	q := vegetationQualitySelection{Occurrences: []vegetationQualityOccurrence{
 		{Membership: reportcore.VegetationReportMembership{RowID: "1", PlotNumber: vprotest.MetadataText("P1"), SiteUnit: vprotest.MetadataText("U")},
@@ -146,6 +148,7 @@ func TestProjectEntryQualityScopesReductionWithoutReweighting(t *testing.T) {
 }
 
 func TestProjectEntryStorageTieAndLayerMultiplicity(t *testing.T) {
+	t.Parallel()
 	var first vegetationReportEntries
 	for reverse := 0; reverse < 2; reverse++ {
 		veg, su, layers, env, admin := projectEntryFixture(t)
@@ -173,6 +176,7 @@ func TestProjectEntryStorageTieAndLayerMultiplicity(t *testing.T) {
 }
 
 func TestProjectEntryPreparationRefusalsAndCancellation(t *testing.T) {
+	t.Parallel()
 	for _, mutate := range []func(*vprocore.ProjectMetadataTable, *vprocore.ProjectMetadataTable, *vprocore.ProjectMetadataTable){
 		func(v, s, l *vprocore.ProjectMetadataTable) { v.Columns = v.Columns[:2] },
 		func(v, s, l *vprocore.ProjectMetadataTable) { v.Columns[2].Name = v.Columns[3].Name },
@@ -227,6 +231,7 @@ func TestProjectEntryPreparationRefusalsAndCancellation(t *testing.T) {
 }
 
 func TestProjectEntryNoSUCallerUsesMAX(t *testing.T) {
+	t.Parallel()
 	veg, _, layers, env, admin := projectEntryFixture(t)
 	got, err := prepareLongVegetationProjectSelectedUnits(context.Background(), "Project", "None",
 		veg, layers, env, admin, vprocore.ProjectMetadataTable{}, []string{"Unit"}, nil)
@@ -257,6 +262,7 @@ func TestProjectEntryNoSUCallerUsesMAX(t *testing.T) {
 }
 
 func TestProjectEntryNoneOriginalEnvAndMAX(t *testing.T) {
+	t.Parallel()
 	veg, _, layers, env, _ := projectEntryFixture(t)
 	before, err := json.Marshal([]vprocore.ProjectMetadataTable{veg, layers, env})
 	if err != nil {
@@ -300,6 +306,7 @@ func TestProjectEntryNoneOriginalEnvAndMAX(t *testing.T) {
 }
 
 func TestProjectEntryNoneCancellationAndMalformedInputs(t *testing.T) {
+	t.Parallel()
 	for _, mutate := range []func(*vprocore.ProjectMetadataTable, *vprocore.ProjectMetadataTable, *vprocore.ProjectMetadataTable){
 		func(v, l, e *vprocore.ProjectMetadataTable) { e.Rows[1].RowID = "101" },
 		func(v, l, e *vprocore.ProjectMetadataTable) { e.Rows[0].Cells = nil },

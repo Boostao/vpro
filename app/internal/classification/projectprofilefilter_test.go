@@ -15,6 +15,7 @@ import (
 )
 
 func TestProfileNavigationRevalidatesExactScopedPreviewAndPreservesEveryFile(t *testing.T) {
+	t.Parallel()
 	service, state, input := profileRunFixture(t)
 	ctx := context.Background()
 	preview, err := RunProjectPlotProfile(service, ctx, state.ContextID, input)
@@ -77,6 +78,7 @@ func TestProfileNavigationRevalidatesExactScopedPreviewAndPreservesEveryFile(t *
 }
 
 func TestProfileNavigationStrictTransportRejectsRepairAndMissingInputs(t *testing.T) {
+	t.Parallel()
 	for _, raw := range []string{
 		`{"input":null,"preview":{}}`, `{"input":{}}`,
 		`{"input":{},"preview":{},"unknown":true}`,
@@ -93,6 +95,7 @@ func TestProfileNavigationStrictTransportRejectsRepairAndMissingInputs(t *testin
 }
 
 func TestProfileNavigationRejectsChangedStoredInputs(t *testing.T) {
+	t.Parallel()
 	service, state, input := profileRunFixture(t)
 	ctx := context.Background()
 	preview, err := RunProjectPlotProfile(service, ctx, state.ContextID, input)
@@ -115,8 +118,10 @@ func TestProfileNavigationRejectsChangedStoredInputs(t *testing.T) {
 }
 
 func TestProfileNavigationExactThresholdsAndLiteralIdentities(t *testing.T) {
+	t.Parallel()
 	for _, count := range []int{0, 200, 201} {
 		t.Run(fmt.Sprint(count), func(t *testing.T) {
+			t.Parallel()
 			service, state, _ := profileRunFixture(t)
 			db, _, release, err := service.Plots.GetActiveDB()
 			if err != nil {

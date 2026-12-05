@@ -14,8 +14,10 @@ import (
 )
 
 func TestSelectedUnitOwnedSourceTypedTransportAndSummary(t *testing.T) {
+	t.Parallel()
 	for _, external := range []bool{false, true} {
 		t.Run(map[bool]string{false: "attached", true: "external"}[external], func(t *testing.T) {
+			t.Parallel()
 			service, state := vegetationWorkbookServiceFixture(t, external)
 			contexts := service.contexts
 			before := vprotest.DatabaseBytes(t, contexts.Projects.Sqlite.Attachments)

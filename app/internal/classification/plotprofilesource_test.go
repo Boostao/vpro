@@ -18,6 +18,7 @@ import (
 )
 
 func TestPlotProfileSelectionPreservesProjectAndAllStoredData(t *testing.T) {
+	t.Parallel()
 	service, state, input := profileRunFixture(t)
 	ctx := context.Background()
 	owner := service.Projects.Sqlite
@@ -99,6 +100,7 @@ func TestPlotProfileSelectionPreservesProjectAndAllStoredData(t *testing.T) {
 }
 
 func TestPlotProfileSelectionFailedPublicationRetainsContextAndYAML(t *testing.T) {
+	t.Parallel()
 	service, state, _ := profileRunFixture(t)
 	before, err := os.ReadFile(service.Projects.Preferences.Path)
 	if err != nil {
@@ -130,6 +132,7 @@ func TestPlotProfileSelectionFailedPublicationRetainsContextAndYAML(t *testing.T
 }
 
 func TestPlotProfileSelectionRejectsMalformedTransport(t *testing.T) {
+	t.Parallel()
 	for _, raw := range []string{
 		`{}`, `{"name":"Sample","path":null}`, `{"name":null,"path":""}`,
 		`{"name":"Sample","path":"C:\\x.db","unknown":true}`,
@@ -143,6 +146,7 @@ func TestPlotProfileSelectionRejectsMalformedTransport(t *testing.T) {
 }
 
 func TestPlotProfileLiteralTableMetadataAndParentWriterRemainIndependent(t *testing.T) {
+	t.Parallel()
 	service, state, _ := profileRunFixture(t)
 	ctx := context.Background()
 	path := filepath.Join(t.TempDir(), "literal external profile.db")
@@ -239,6 +243,7 @@ func TestPlotProfileLiteralTableMetadataAndParentWriterRemainIndependent(t *test
 }
 
 func TestPlotProfileDiscoveryCancellationAndUnavailableSchemaAreExplicit(t *testing.T) {
+	t.Parallel()
 	service, state, _ := profileRunFixture(t)
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()

@@ -25,6 +25,7 @@ func enabledAttributeSummary(t *testing.T, contexts *vprocore.ContextService) *S
 }
 
 func TestSpeciesAttributeSummaryServiceOwnedZeroWrites(t *testing.T) {
+	t.Parallel()
 	unowned, err := NewSpeciesAttributeSummaryService(nil)
 	if err != nil {
 		t.Fatal(err)
@@ -58,6 +59,7 @@ func TestSpeciesAttributeSummaryServiceOwnedZeroWrites(t *testing.T) {
 }
 
 func TestSpeciesAttributeSummaryServiceCancellationOwnershipAndSnapshotRefusal(t *testing.T) {
+	t.Parallel()
 	contexts, state := vegreportReportServiceFixture(t, true)
 	service := enabledAttributeSummary(t, contexts)
 	owner := contexts.Projects.Sqlite
@@ -115,6 +117,7 @@ func TestSpeciesAttributeSummaryServiceCancellationOwnershipAndSnapshotRefusal(t
 }
 
 func TestSpeciesAttributeSummaryServicePhysicalSchemaAndBorrowedLifetime(t *testing.T) {
+	t.Parallel()
 	contexts, state := vegreportReportServiceFixture(t, false)
 	service := enabledAttributeSummary(t, contexts)
 	mutate := func(role, statement string) {

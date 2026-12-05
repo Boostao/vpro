@@ -48,6 +48,7 @@ func summaryEnvironmentalHeaderFixture(t *testing.T, selected bool) (vprocore.Pr
 }
 
 func TestSummaryEnvironmentalHeaderOriginalFourLayouts(t *testing.T) {
+	t.Parallel()
 	var source []struct {
 		Selected bool    `json:"selected"`
 		English  int     `json:"english"`
@@ -59,6 +60,7 @@ func TestSummaryEnvironmentalHeaderOriginalFourLayouts(t *testing.T) {
 	}
 	for _, original := range source {
 		t.Run(fmt.Sprintf("%t/%d", original.Selected, original.English), func(t *testing.T) {
+			t.Parallel()
 			fields, units, rows := summaryEnvironmentalHeaderFixture(t, original.Selected)
 			plan, err := prepareSummaryEnvironmentalHeader(t.Context(), 4, original.English != 0, fields, units, rows)
 			if err != nil {
@@ -115,6 +117,7 @@ func TestSummaryEnvironmentalHeaderOriginalFourLayouts(t *testing.T) {
 }
 
 func TestSummaryEnvironmentalHeaderMixedWireAndClones(t *testing.T) {
+	t.Parallel()
 	var preview SummaryVegetationEnvironmentalLifeformPreview
 	if err := json.Unmarshal([]byte(summaryEnvironmentalHeaderMixedWire), &preview); err != nil || len(preview.Rows) != 30 {
 		t.Fatal("strict-Go full thirty-row fixture required", err)
@@ -167,6 +170,7 @@ func (c *summaryHeaderCancellingContext) Err() error {
 }
 
 func TestSummaryEnvironmentalHeaderRefusalAndBounds(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name string
 		edit func(*vprocore.ProjectMetadataTable, *[]summaryVegetationUnit, *[]SummaryVegetationEnvironmentalNumericRow)

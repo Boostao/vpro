@@ -28,6 +28,7 @@ func vegetationSwitchRequest(t *testing.T, expected, proposed LongVegetationSwit
 }
 
 func TestLongVegetationSwitchPreferencesStrictWire(t *testing.T) {
+	t.Parallel()
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	for _, service := range []*LongVegetationSwitchPreferencesService{nil, {}, NewLongVegetationSwitchPreferencesService(nil)} {
@@ -90,6 +91,7 @@ func TestLongVegetationSwitchPreferencesStrictWire(t *testing.T) {
 }
 
 func TestLongVegetationSwitchPreferencesRejectMalformedBooleanRequests(t *testing.T) {
+	t.Parallel()
 	contexts, state := vegreportPrepareKMLContextFixture(t)
 	service := NewLongVegetationSwitchPreferencesService(contexts)
 	values := LongVegetationSwitchPreferenceValues{true, false, true, true}
@@ -125,6 +127,7 @@ func TestLongVegetationSwitchPreferencesRejectMalformedBooleanRequests(t *testin
 }
 
 func TestLongVegetationSwitchPreferencesAllSixteenCombinationsAndNoop(t *testing.T) {
+	t.Parallel()
 	contexts, state := vegreportPrepareKMLContextFixture(t)
 	service := NewLongVegetationSwitchPreferencesService(contexts)
 	beforeDB := vprotest.DatabaseBytes(t, contexts.Projects.Sqlite.Attachments)
@@ -184,6 +187,7 @@ func TestLongVegetationSwitchPreferencesAllSixteenCombinationsAndNoop(t *testing
 }
 
 func TestLongVegetationSwitchPreferencesHistoricalStoragePreservedAndInvalidUnavailable(t *testing.T) {
+	t.Parallel()
 	contexts, state := vegreportPrepareKMLContextFixture(t)
 	service := NewLongVegetationSwitchPreferencesService(contexts)
 	store := contexts.Projects.Preferences
@@ -246,6 +250,7 @@ func TestLongVegetationSwitchPreferencesHistoricalStoragePreservedAndInvalidUnav
 }
 
 func TestLongVegetationSwitchPreferencesOwnershipCleanupReplacementCancellationAndRetry(t *testing.T) {
+	t.Parallel()
 	contexts, state := vegreportPrepareKMLContextFixture(t)
 	service := NewLongVegetationSwitchPreferencesService(contexts)
 	store := contexts.Projects.Preferences

@@ -18,6 +18,7 @@ func enforcementFixtureObserver(context.Context) (vprocore.PrinterObservation, e
 }
 
 func TestLongVegetationEnforcementIndependentQualification(t *testing.T) {
+	t.Parallel()
 	contexts, state := vegreportReportServiceFixture(t, false)
 	owner := contexts.Projects.Sqlite
 	project, err := sql.Open("sqlite3", sqlutil.SqliteFileURI(owner.Attachments["project"], "rw"))
@@ -80,12 +81,14 @@ func TestLongVegetationEnforcementIndependentQualification(t *testing.T) {
 }
 
 func TestLongVegetationEnforcementWorkbookStaleApprovalAndReset(t *testing.T) {
+	t.Parallel()
 	externalModes := []bool{false, true}
 	if testing.Short() {
 		externalModes = []bool{false}
 	}
 	for _, external := range externalModes {
 		t.Run(map[bool]string{false: "attached", true: "external"}[external], func(t *testing.T) {
+			t.Parallel()
 			private, state := vegetationWorkbookServiceFixture(t, external)
 			workbooks := &VegetationWorkbookService{Private: private}
 			preferences := NewLongVegetationEnforcementPreferencesService(private.contexts)

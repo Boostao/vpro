@@ -12,6 +12,7 @@ import (
 )
 
 func TestTwoPageSoilReferencesStrictGoClientWire(t *testing.T) {
+	t.Parallel()
 	raw, err := sqlutil.ReadWireFixture(filepath.Join("frontend", "tests", "fixtures", "twoPageSoilReferenceWire.json"))
 	if err != nil {
 		t.Fatal(err)

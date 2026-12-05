@@ -18,7 +18,7 @@ import (
 
 func summaryFieldListOwnedFixture(t *testing.T) (*SummaryVegetationFieldListService, string) {
 	t.Helper()
-	contexts, state := vprotest.ContextServiceFixture(t)
+	contexts, state := vegreportAll52ContextFixture(t)
 	path := contexts.Projects.Sqlite.Attachments["VPro64"]
 	db, err := sql.Open("sqlite3", sqlutil.SqliteFileURI(path, "rw"))
 	if err != nil {
@@ -50,6 +50,7 @@ func summaryFieldListAssertOwnedUnchanged(t *testing.T, service *SummaryVegetati
 }
 
 func TestSummaryVegetationFieldListFacadeOwnedPhysicalAndWire(t *testing.T) {
+	t.Parallel()
 	service, id := summaryFieldListOwnedFixture(t)
 	owner := service.contexts.Projects.Sqlite
 	before := vprotest.DatabaseBytes(t, owner.Attachments)
@@ -103,6 +104,7 @@ func TestSummaryVegetationFieldListFacadeOwnedPhysicalAndWire(t *testing.T) {
 }
 
 func TestSummaryVegetationFieldListFacadeGateAndRequestRefusals(t *testing.T) {
+	t.Parallel()
 	for _, service := range []*SummaryVegetationFieldListService{nil, {}, NewSummaryVegetationFieldListService(nil)} {
 		if got, err := service.GetSummaryVegetationFieldList(t.Context(), "id"); got != nil || err == nil {
 			t.Fatal(got, err)
@@ -132,6 +134,7 @@ func TestSummaryVegetationFieldListFacadeGateAndRequestRefusals(t *testing.T) {
 }
 
 func TestSummaryVegetationFieldListFacadeCleanupAndCancellationRetry(t *testing.T) {
+	t.Parallel()
 	service, id := summaryFieldListOwnedFixture(t)
 	before := vprotest.DatabaseBytes(t, service.contexts.Projects.Sqlite.Attachments)
 	config, err := os.ReadFile(service.contexts.Projects.Preferences.Path)
@@ -163,6 +166,7 @@ func TestSummaryVegetationFieldListFacadeCleanupAndCancellationRetry(t *testing.
 }
 
 func TestSummaryVegetationFieldListFacadeUnownedAttachmentRefusesAndRestores(t *testing.T) {
+	t.Parallel()
 	service, id := summaryFieldListOwnedFixture(t)
 	owner := service.contexts.Projects.Sqlite
 	path, identity := owner.Attachments["VPro64"], owner.AttachmentInfo["VPro64"]
@@ -182,6 +186,7 @@ func TestSummaryVegetationFieldListFacadeUnownedAttachmentRefusesAndRestores(t *
 }
 
 func TestSummaryVegetationFieldListFacadePhysicalAvailableDespiteIndexStorageRefusal(t *testing.T) {
+	t.Parallel()
 	service, id := summaryFieldListOwnedFixture(t)
 	path := service.contexts.Projects.Sqlite.Attachments["VPro64"]
 	db, err := sql.Open("sqlite3", sqlutil.SqliteFileURI(path, "rw"))

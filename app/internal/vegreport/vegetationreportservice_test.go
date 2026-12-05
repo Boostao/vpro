@@ -18,8 +18,10 @@ import (
 )
 
 func TestLongVegetationServiceOwnedIdentitySettingsAndZeroWrites(t *testing.T) {
+	t.Parallel()
 	for _, external := range []bool{false, true} {
 		t.Run(map[bool]string{false: "project", true: "external"}[external], func(t *testing.T) {
+			t.Parallel()
 			service, state := vegreportReportServiceFixture(t, external)
 			before := vprotest.DatabaseBytes(t, service.Projects.Sqlite.Attachments)
 			config, err := os.ReadFile(service.Projects.Preferences.Path)
@@ -70,6 +72,7 @@ func TestLongVegetationServiceOwnedIdentitySettingsAndZeroWrites(t *testing.T) {
 }
 
 func TestLongVegetationServiceReadsUnitNamesInOwnedSnapshot(t *testing.T) {
+	t.Parallel()
 	service, state := vegreportReportServiceFixture(t, true)
 	owner := service.Projects.Sqlite
 	db, err := sql.Open("sqlite3", sqlutil.SqliteFileURI(owner.Attachments["VLists"], "rw"))
@@ -118,6 +121,7 @@ func TestLongVegetationServiceReadsUnitNamesInOwnedSnapshot(t *testing.T) {
 }
 
 func TestLongVegetationServiceCancellationStaleNoneAndOwnership(t *testing.T) {
+	t.Parallel()
 	service, state := vegreportReportServiceFixture(t, true)
 	owner := service.Projects.Sqlite
 	owner.LockForTest()
@@ -177,6 +181,7 @@ func TestLongVegetationServiceCancellationStaleNoneAndOwnership(t *testing.T) {
 }
 
 func TestLongVegetationServiceUsesCurrentStrictConfiguration(t *testing.T) {
+	t.Parallel()
 	service, state := vegreportReportServiceFixture(t, false)
 	if err := service.Projects.Preferences.Update("ReportOptions", map[string]any{
 		"LVReportTitle": "  Remembered \u00e9 title  ", "LVAvgType": 20,
@@ -207,6 +212,7 @@ func TestLongVegetationServiceUsesCurrentStrictConfiguration(t *testing.T) {
 }
 
 func TestLongVegetationTransportPreservesNullEmptyFanoutAndAliases(t *testing.T) {
+	t.Parallel()
 	empty, name, zero := "", "name", 0.0
 	null := vprocore.ProjectMetadataCell{Storage: "null"}
 	text := vprocore.ProjectMetadataCell{Storage: "text", Text: &empty}

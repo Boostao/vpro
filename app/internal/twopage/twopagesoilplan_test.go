@@ -62,11 +62,13 @@ func soilPlanEdit(original *twoPageSoilOriginal, column string, value vprocore.P
 }
 
 func TestTwoPageSoilPlanSourceBindingsAndDetachedAssignments(t *testing.T) {
+	t.Parallel()
 	integerFields := map[string]bool{"vonPost": true, "ASP": true, "PercentCoarseFragsGravel": true,
 		"PercentCoarseFragsCobbles": true, "PercentCoarseFragsStones": true, "PercentCoarseFragsTotal": true}
 	realFields := map[string]bool{"UpperDepth": true, "LowerDepth": true, "HumusFormpH": true, "MineralFormpH": true}
 	for form, fields := range soilPlanSourceFields {
 		t.Run(form, func(t *testing.T) {
+			t.Parallel()
 			original := soilPlanFixture(form)
 			before, err := json.Marshal(original)
 			if err != nil {
@@ -108,6 +110,7 @@ func TestTwoPageSoilPlanSourceBindingsAndDetachedAssignments(t *testing.T) {
 }
 
 func TestTwoPageSoilPlanPhysicalDomainsAndNull(t *testing.T) {
+	t.Parallel()
 	textLimits := map[string]map[string]int{
 		"SoilHumusXL": {"Horizon": 8, "HumusStructureDegree": 1, "HumusStructureKind": 5,
 			"MycelAbundance": 1, "FecalAbundance": 1, "RootsAbundance": 6, "RootsSize": 6, "Comment": 0},
@@ -118,6 +121,7 @@ func TestTwoPageSoilPlanPhysicalDomainsAndNull(t *testing.T) {
 	for form, limits := range textLimits {
 		for column, maximum := range limits {
 			t.Run(form+"/"+column, func(t *testing.T) {
+				t.Parallel()
 				original := soilPlanFixture(form)
 				limit := maximum
 				if limit == 0 {
@@ -164,6 +168,7 @@ func TestTwoPageSoilPlanPhysicalDomainsAndNull(t *testing.T) {
 			[]vprocore.ProjectMetadataCell{vprotest.MetadataText("1"), vprotest.SiviReal(-0.1), vprotest.SiviReal(14.1), vprotest.SiviReal(20), vprotest.SiviReal(-math.MaxFloat64)}},
 	} {
 		t.Run(test.form+"/"+test.column, func(t *testing.T) {
+			t.Parallel()
 			original := soilPlanFixture(test.form)
 			for _, cell := range test.valid {
 				if got, err := planTwoPageSoilEdits(context.Background(), original,
@@ -200,6 +205,7 @@ func TestTwoPageSoilPlanPhysicalDomainsAndNull(t *testing.T) {
 }
 
 func TestTwoPageSoilPlanOwnershipSchemaAndIdentityRefusals(t *testing.T) {
+	t.Parallel()
 	for name, change := range map[string]func(*twoPageSoilOriginal, *twoPageSoilEdit){
 		"context": func(_ *twoPageSoilOriginal, e *twoPageSoilEdit) { e.ContextID += "-stale" },
 		"form":    func(_ *twoPageSoilOriginal, e *twoPageSoilEdit) { e.Form = "SoilMineralXL" },
@@ -238,6 +244,7 @@ func TestTwoPageSoilPlanOwnershipSchemaAndIdentityRefusals(t *testing.T) {
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			original := soilPlanFixture("SoilHumusXL")
 			edit := soilPlanEdit(original, "Horizon", vprotest.MetadataText("LF"))
 			change(original, &edit)
@@ -273,6 +280,7 @@ func TestTwoPageSoilPlanOwnershipSchemaAndIdentityRefusals(t *testing.T) {
 }
 
 func TestTwoPageSoilPlanStrictEditTransport(t *testing.T) {
+	t.Parallel()
 	original := soilPlanFixture("SoilHumusXL")
 	edit := soilPlanEdit(original, "Horizon", vprotest.MetadataText("LF"))
 	raw, err := json.Marshal(edit)
@@ -307,8 +315,9 @@ func TestTwoPageSoilPlanStrictEditTransport(t *testing.T) {
 }
 
 func TestTwoPageSoilPlanActualReadBoundaryAndNoMutation(t *testing.T) {
+	t.Parallel()
 	for _, external := range []bool{false, true} {
-		service, state, db := vprotest.TwoPageSoilReadFixture(t, external, "TEXT")
+		service, state, db := twopageSoilReadFixture(t, external, "TEXT")
 		for _, test := range []struct{ form, kind string }{{"SoilHumusXL", "Humus"}, {"SoilMineralXL", "Mineral"}} {
 			if _, err := db.Exec(`INSERT INTO "Sample_` + test.kind + `"(rowid,ID,PlotNumber,Horizon,Unmapped)
 				VALUES(-7,0,'108050',NULL,X'FF00'),(2,NULL,'108050','historical too long',NULL)`); err != nil {
@@ -333,6 +342,7 @@ func TestTwoPageSoilPlanActualReadBoundaryAndNoMutation(t *testing.T) {
 }
 
 func TestTwoPageSoilPlanMineralCoarseFragmentsCrossColumnBounds(t *testing.T) {
+	t.Parallel()
 	original := soilPlanFixture("SoilMineralXL")
 	colIdx := func(name string) int {
 		for i, c := range original.Records.Columns {

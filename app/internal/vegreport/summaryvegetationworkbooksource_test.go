@@ -26,8 +26,10 @@ func summaryWorkbookFixtureSource(ctx context.Context, service *SummaryVegetatio
 }
 
 func TestSummaryWorkbookOwnedSourcePhysicalInputsAndBytes(t *testing.T) {
+	t.Parallel()
 	for _, external := range []bool{false, true} {
 		t.Run(fmt.Sprintf("external=%t", external), func(t *testing.T) {
+			t.Parallel()
 			service, state := summaryEnvironmentalLifeformServiceFixture(t, external)
 			owner := service.environment.report.contexts.Projects.Sqlite
 			vprotest.MutateContextFixture(t, owner.Attachments["VUser"], `INSERT INTO USysUserSpp
@@ -92,6 +94,7 @@ func TestSummaryWorkbookOwnedSourcePhysicalInputsAndBytes(t *testing.T) {
 }
 
 func TestSummaryWorkbookOwnedSourceRetainsInvisiblePeerChanges(t *testing.T) {
+	t.Parallel()
 	service, state := summaryEnvironmentalLifeformServiceFixture(t, false)
 	owner := service.environment.report.contexts.Projects.Sqlite
 	vprotest.MutateContextFixture(t, owner.Attachments["VUser"], `INSERT INTO USysUserSpp
@@ -116,6 +119,7 @@ func TestSummaryWorkbookOwnedSourceRetainsInvisiblePeerChanges(t *testing.T) {
 }
 
 func TestSummaryWorkbookOwnedSourceCanonicalSelection(t *testing.T) {
+	t.Parallel()
 	definitions, err := csv.NewReader(strings.NewReader(summaryEnvironmentalCanonicalFieldListCSV)).ReadAll()
 	if err != nil || len(definitions) != 55 {
 		t.Fatal("54 independent canonical field definitions required", err)
@@ -160,6 +164,7 @@ func TestSummaryWorkbookOwnedSourceCanonicalSelection(t *testing.T) {
 }
 
 func TestSummaryWorkbookOwnedSourceCleanupCancellationAndRetry(t *testing.T) {
+	t.Parallel()
 	service, state := summaryEnvironmentalLifeformServiceFixture(t, false)
 	options := summaryVegetationWorkbookOptions{Average: 1, Display: 6, IncludeEnv: true}
 	failure := errors.New("owned source cleanup refused")

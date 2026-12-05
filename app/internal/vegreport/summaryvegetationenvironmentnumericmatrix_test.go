@@ -11,6 +11,7 @@ import (
 )
 
 func TestSummaryEnvironmentalNumericMatrixPreservesLegacyRows(t *testing.T) {
+	t.Parallel()
 	env, su := summaryEnvironmentalCategoryPreparationFixture()
 	fields := summaryEnvironmentalConsumerFields(t, [][]any{
 		{nil, "Env", "Nutrient", nil, int64(-1), "SVSnr", nil},
@@ -38,6 +39,7 @@ func TestSummaryEnvironmentalNumericMatrixPreservesLegacyRows(t *testing.T) {
 }
 
 func TestSummaryEnvironmentalNumericMatrixEmptyAndWholeResultRefusal(t *testing.T) {
+	t.Parallel()
 	env, su := summaryEnvironmentalDepthPhysicalFixture(t)
 	fields := summaryEnvironmentalConsumerFields(t, [][]any{
 		{nil, "Env", "Seepage", nil, int64(-1), "SVSeepage", nil},
@@ -79,6 +81,7 @@ func TestSummaryEnvironmentalNumericMatrixEmptyAndWholeResultRefusal(t *testing.
 }
 
 func TestSummaryEnvironmentalNumericMatrixAllCoverSuffixes(t *testing.T) {
+	t.Parallel()
 	env, su := summaryEnvironmentalCoverPhysicalFixture(t)
 	values := [][]any{}
 	for _, spec := range []struct {

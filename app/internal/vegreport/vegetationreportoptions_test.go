@@ -21,6 +21,7 @@ func longVegetationOptionsFixture(t *testing.T) vprocore.ConfigValues {
 }
 
 func TestDecodeLongVegetationQualityCriteriaPreservesDefaultInitAndRuntimeTypes(t *testing.T) {
+	t.Parallel()
 	values := longVegetationOptionsFixture(t)
 	before, err := yaml.Marshal(values)
 	if err != nil {
@@ -57,6 +58,7 @@ func TestDecodeLongVegetationQualityCriteriaPreservesDefaultInitAndRuntimeTypes(
 }
 
 func TestDecodeLongVegetationQualityCriteriaRejectsMissingNullAndMalformedSettings(t *testing.T) {
+	t.Parallel()
 	for _, domain := range []string{"Site", "Veg", "Soil"} {
 		for suffix, badValues := range map[string][]any{
 			"NullLV": {nil, 1, "true", "FALSE", " True ", uint64(0), float64(0), []string{"True"}},
@@ -86,6 +88,7 @@ func TestDecodeLongVegetationQualityCriteriaRejectsMissingNullAndMalformedSettin
 }
 
 func TestDecodeLongVegetationOptionsDefaults(t *testing.T) {
+	t.Parallel()
 	values := longVegetationOptionsFixture(t)
 	got, err := decodeLongVegetationOptions(values)
 	want := longVegetationOptions{Title: "Long Vegetation Report", Average: "all-plots",
@@ -99,12 +102,14 @@ func TestDecodeLongVegetationOptionsDefaults(t *testing.T) {
 }
 
 func TestDecodeLongVegetationOptionsSourceEnums(t *testing.T) {
+	t.Parallel()
 	// USysLongVegOptions: Calculate 10/20; Order 10/20; Show 0/1/2.
 	for _, average := range []int{10, 20} {
 		for _, order := range []int{10, 20} {
 			for _, show := range []int{0, 1, 2} {
 				for _, constant := range []any{-1, 0, true, false} {
 					t.Run(fmt.Sprintf("%d/%d/%d/%v", average, order, show, constant), func(t *testing.T) {
+						t.Parallel()
 						values := longVegetationOptionsFixture(t)
 						fields := values["ReportOptions"].(map[string]any)
 						fields["LVAvgType"], fields["LVOrderBy"], fields["LVShowEnglishName"] = average, order, show
@@ -131,12 +136,14 @@ func TestDecodeLongVegetationOptionsSourceEnums(t *testing.T) {
 }
 
 func TestDecodeLongVegetationOptionsUnavailableModes(t *testing.T) {
+	t.Parallel()
 	for key, modes := range map[string][]any{
 		"LVUnitGroups":      {2},
 		"LVShowEnglishName": {4},
 	} {
 		for _, mode := range modes {
 			t.Run(fmt.Sprintf("%s/%v", key, mode), func(t *testing.T) {
+				t.Parallel()
 				values := longVegetationOptionsFixture(t)
 				values["ReportOptions"].(map[string]any)[key] = mode
 				got, err := decodeLongVegetationOptions(values)
@@ -149,6 +156,7 @@ func TestDecodeLongVegetationOptionsUnavailableModes(t *testing.T) {
 }
 
 func TestDecodeLongVegetationOptionsStrictTypesAndMissing(t *testing.T) {
+	t.Parallel()
 	fields := map[string][]any{
 		"LVReportTitle":              {0, false, []any{"title"}, "bad\x00title", string([]byte{0xff})},
 		"LVAvgType":                  {0, 1, 11, 19, 21, 10.0, "10", true},
@@ -165,6 +173,7 @@ func TestDecodeLongVegetationOptionsStrictTypesAndMissing(t *testing.T) {
 		invalid = append(invalid, nil)
 		for i, value := range invalid {
 			t.Run(fmt.Sprintf("%s/%d", key, i), func(t *testing.T) {
+				t.Parallel()
 				values := longVegetationOptionsFixture(t)
 				values["ReportOptions"].(map[string]any)[key] = value
 				got, err := decodeLongVegetationOptions(values)
@@ -174,6 +183,7 @@ func TestDecodeLongVegetationOptionsStrictTypesAndMissing(t *testing.T) {
 			})
 		}
 		t.Run(key+"/missing", func(t *testing.T) {
+			t.Parallel()
 			values := longVegetationOptionsFixture(t)
 			delete(values["ReportOptions"].(map[string]any), key)
 			if _, err := decodeLongVegetationOptions(values); err == nil || !strings.Contains(err.Error(), key) {
@@ -189,6 +199,7 @@ func TestDecodeLongVegetationOptionsStrictTypesAndMissing(t *testing.T) {
 }
 
 func TestDecodeLongVegetationOptionsUnicodeAndThresholds(t *testing.T) {
+	t.Parallel()
 	for _, title := range []string{"", "  Forêt 🌲 e\u0301 中文\nrapport  ", strings.Repeat("🌲", 1000)} {
 		values := longVegetationOptionsFixture(t)
 		fields := values["ReportOptions"].(map[string]any)
@@ -215,6 +226,7 @@ func TestDecodeLongVegetationOptionsUnicodeAndThresholds(t *testing.T) {
 }
 
 func TestDecodeLongVegetationOptionsYAMLAndNoMutation(t *testing.T) {
+	t.Parallel()
 	for _, input := range []string{
 		"LVConstantSppList: true\nDataQualityFilterEnforceLV: false\nLVPresenceGreaterThan: 2.5\nLVCoverGreaterThan: 7\n",
 		"LVConstantSppList: -1\nDataQualityFilterEnforceLV: 0\nLVPresenceGreaterThan: 18446744073709551616\nLVCoverGreaterThan: 9223372036854775808\n",

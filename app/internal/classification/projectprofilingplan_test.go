@@ -7,6 +7,7 @@ import (
 )
 
 func TestSourceProfileCombinedLumpUsesOriginalUnionAndNormalizedBoolean(t *testing.T) {
+	t.Parallel()
 	conn := profileSQLFixture(t)
 	ctx := context.Background()
 	if _, err := conn.ExecContext(ctx, `ATTACH ':memory:' AS vlists;
@@ -46,6 +47,7 @@ func TestSourceProfileCombinedLumpUsesOriginalUnionAndNormalizedBoolean(t *testi
 }
 
 func TestSourceProfileStepCountsDescribeUniqueSetChanges(t *testing.T) {
+	t.Parallel()
 	conn := profileSQLFixture(t)
 	ctx := context.Background()
 	tx, err := conn.BeginTx(ctx, nil)

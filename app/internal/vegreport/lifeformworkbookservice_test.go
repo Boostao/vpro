@@ -39,6 +39,7 @@ func lifeformWorkbookExportJSON(t *testing.T, details [6]bool, approval, destina
 }
 
 func TestLifeformWorkbookServiceOwnedReviewPublicationDeterminismAndCollision(t *testing.T) {
+	t.Parallel()
 	for _, external := range []bool{false, true} {
 		service, state := lifeformWorkbookServiceFixture(t, external)
 		before := vprotest.DatabaseBytes(t, service.contexts.Projects.Sqlite.Attachments)
@@ -90,6 +91,7 @@ func TestLifeformWorkbookServiceOwnedReviewPublicationDeterminismAndCollision(t 
 }
 
 func TestLifeformWorkbookServiceRawShapeRefusal(t *testing.T) {
+	t.Parallel()
 	unowned, err := NewLifeformWorkbookService(nil)
 	if err != nil {
 		t.Fatal(err)
@@ -140,8 +142,10 @@ func TestLifeformWorkbookServiceRawShapeRefusal(t *testing.T) {
 }
 
 func TestLifeformWorkbookServiceReadFailureCancellationAndKnownRetry(t *testing.T) {
+	t.Parallel()
 	for _, phase := range []string{"first-commit", "first-cleanup", "prelink-cleanup", "published-cleanup", "prelink-cancel", "published-cancel"} {
 		t.Run(phase, func(t *testing.T) {
+			t.Parallel()
 			service, state := lifeformWorkbookServiceFixture(t, false)
 			review, err := service.GetReview(context.Background(), state.ContextID, lifeformWorkbookReviewJSON(t, [6]bool{}))
 			if err != nil {
@@ -213,6 +217,7 @@ func TestLifeformWorkbookServiceReadFailureCancellationAndKnownRetry(t *testing.
 }
 
 func TestLifeformWorkbookServiceCompleteRawSourceDriftAndStaleOwner(t *testing.T) {
+	t.Parallel()
 	service, state := lifeformWorkbookServiceFixture(t, true)
 	review, err := service.GetReview(context.Background(), state.ContextID, lifeformWorkbookReviewJSON(t, [6]bool{}))
 	if err != nil {

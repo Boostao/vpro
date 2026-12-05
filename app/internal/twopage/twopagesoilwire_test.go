@@ -14,6 +14,7 @@ import (
 )
 
 func TestTwoPageSoilClientStrictGoSharedWire(t *testing.T) {
+	t.Parallel()
 	raw, err := sqlutil.ReadWireFixture(filepath.Join("frontend", "tests", "fixtures", "twoPageSoilWire.json"))
 	if err != nil {
 		t.Fatal(err)

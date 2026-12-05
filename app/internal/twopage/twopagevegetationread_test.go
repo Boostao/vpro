@@ -17,7 +17,7 @@ import (
 
 func twoPageVegetationReadFixture(t *testing.T, external bool, affinity string) (*vprocore.ContextService, vprocore.ProjectState, *sql.DB) {
 	t.Helper()
-	service, state, db := vprotest.TwoPageSoilReadFixture(t, external, "TEXT")
+	service, state, db := twopageSoilReadFixture(t, external, "TEXT")
 	if _, err := db.Exec(`DROP TABLE Sample_Veg; CREATE TABLE Sample_Veg(
 		ID, PlotNumber ` + affinity + `, Species TEXT, Cover1, Cover2, cover3, TotalA, Cover4, Cover5,
 		TotalB, Cover5a, Cover5b, Cover5c, Cover6, Cover7, Cover8, Cover9, Collected TEXT,
@@ -28,8 +28,10 @@ func twoPageVegetationReadFixture(t *testing.T, external bool, affinity string) 
 }
 
 func TestTwoPageVegetationOriginalPhysicalStorageAndMembership(t *testing.T) {
+	t.Parallel()
 	for _, external := range []bool{false, true} {
 		t.Run(fmt.Sprint("external-", external), func(t *testing.T) {
+			t.Parallel()
 			service, state, db := twoPageVegetationReadFixture(t, external, "TEXT")
 			if _, err := db.Exec(`INSERT INTO Sample_Veg
 				(rowid,ID,PlotNumber,Species,Cover5a,Cover6,Cover7,Collected,HeightB,Unmapped) VALUES
@@ -83,6 +85,7 @@ func TestTwoPageVegetationOriginalPhysicalStorageAndMembership(t *testing.T) {
 }
 
 func TestTwoPageVegetationOriginalExhaustiveSourceMasks(t *testing.T) {
+	t.Parallel()
 	service, state, db := twoPageVegetationReadFixture(t, false, "TEXT")
 	tx, err := db.Begin()
 	if err != nil {
@@ -143,8 +146,10 @@ func TestTwoPageVegetationOriginalExhaustiveSourceMasks(t *testing.T) {
 }
 
 func TestTwoPageVegetationOriginalLiteralAffinities(t *testing.T) {
+	t.Parallel()
 	for _, affinity := range []string{"TEXT", "INTEGER", "NUMERIC", "REAL", "BLOB", ""} {
 		t.Run(affinity, func(t *testing.T) {
+			t.Parallel()
 			service, state, db := twoPageVegetationReadFixture(t, false, affinity)
 			if _, err := db.Exec(`INSERT INTO Sample_Veg(rowid,PlotNumber,Cover6) VALUES
 				(1,'108050',0),(2,108050,0),(3,CAST('108050' AS BLOB),0),
@@ -170,6 +175,7 @@ func TestTwoPageVegetationOriginalLiteralAffinities(t *testing.T) {
 }
 
 func TestTwoPageVegetationOriginalScopeSchemaAndRetry(t *testing.T) {
+	t.Parallel()
 	service, state, db := twoPageVegetationReadFixture(t, false, "TEXT")
 	ctx := context.Background()
 	for _, test := range []struct{ contextID, plot, form string }{
@@ -216,8 +222,10 @@ func TestTwoPageVegetationOriginalScopeSchemaAndRetry(t *testing.T) {
 }
 
 func TestTwoPageVegetationOriginalPhysicalIdentityRefusals(t *testing.T) {
+	t.Parallel()
 	for _, column := range []string{`rowid TEXT`, `_rowid_ INTEGER`, `oid TEXT`, `Generated TEXT GENERATED ALWAYS AS ('source drift') VIRTUAL`} {
 		t.Run(column, func(t *testing.T) {
+			t.Parallel()
 			service, state, db := twoPageVegetationReadFixture(t, false, "TEXT")
 			ddl := `ALTER TABLE Sample_Veg ADD COLUMN ` + column
 			if !strings.HasPrefix(column, "Generated ") {
@@ -234,6 +242,7 @@ func TestTwoPageVegetationOriginalPhysicalIdentityRefusals(t *testing.T) {
 }
 
 func TestTwoPageVegetationOriginalCancellationAndRetry(t *testing.T) {
+	t.Parallel()
 	service, state, _ := twoPageVegetationReadFixture(t, false, "TEXT")
 	owner := service.Projects.Sqlite
 	owner.LockForTest()
@@ -250,9 +259,11 @@ func TestTwoPageVegetationOriginalCancellationAndRetry(t *testing.T) {
 }
 
 func TestTwoPageVegetationOriginalParentRefusals(t *testing.T) {
+	t.Parallel()
 	for _, parent := range []struct{ table, column string }{{"Env", "PlotNumber"}, {"Admin", "Plot"}} {
 		for _, drift := range []string{"duplicate", "missing-column", "view"} {
 			t.Run(parent.table+"/"+drift, func(t *testing.T) {
+				t.Parallel()
 				service, state, db := twoPageVegetationReadFixture(t, false, "TEXT")
 				table := vprocore.QuoteHeaderIdentifier("Sample_" + parent.table)
 				var query, diagnostic string
@@ -283,9 +294,11 @@ func TestTwoPageVegetationOriginalParentRefusals(t *testing.T) {
 }
 
 func TestTwoPageVegetationOriginalAfterActualContextSwitch(t *testing.T) {
+	t.Parallel()
 	for _, external := range []bool{false, true} {
 		t.Run(fmt.Sprint("external-", external), func(t *testing.T) {
-			service, state, db := vprotest.TwoPageSoilReadFixture(t, external, "TEXT")
+			t.Parallel()
+			service, state, db := twopageSoilReadFixture(t, external, "TEXT")
 			if _, err := db.Exec(`INSERT INTO Sample_Veg(ID,PlotNumber,Species,Cover5c,Cover6,Cover9) VALUES(1299001,'108050','TEST',0,0,0)`); err != nil {
 				t.Fatal(err)
 			}

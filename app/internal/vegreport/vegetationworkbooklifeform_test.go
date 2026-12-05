@@ -11,6 +11,7 @@ import (
 )
 
 func TestLongVegetationWorkbookLifeformIntegerCellsNullGapsAndStrictStorage(t *testing.T) {
+	t.Parallel()
 	preview := vegetationWorkbookFixture(t)
 	preview.Settings.Grouping = "lifeform"
 	preview.Report.Units = preview.Report.Units[:1]

@@ -16,24 +16,15 @@ import (
 
 func environmentSiteUnitFixture(t *testing.T) (*vprocore.ContextService, vprocore.ProjectState, EnvironmentSiteUnitTransfer) {
 	t.Helper()
-	service, state := vprotest.ContextServiceFixture(t)
-	db, err := sql.Open("sqlite3", sqlutil.SqliteFileURI(state.ProjectPath, "rw"))
+	tpl, err := classificationTemplatesOnce()
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer db.Close()
-	if _, err := db.Exec(`DELETE FROM Sample_SU;
-		INSERT INTO Sample_SU(PlotNumber,SiteUnit) VALUES('8229723','Original'),('8428935',''),('Foreign','Untouched');
-		UPDATE Sample_Admin SET UserSiteUnit='  Literal '' unit  ' WHERE Plot='8229723';
-		UPDATE Sample_Admin SET UserSiteUnit=NULL WHERE Plot='8428935'`); err != nil {
-		t.Fatal(err)
-	}
-	state, err = service.SwitchContext(state.ContextID, vprocore.ContextSelection{
-		Project: state.ActiveProject, ProjectPath: state.ProjectPath, SU: "Sample", SUPath: state.ProjectPath,
-		Hierarchy: state.ActiveHierarchy, HierarchyPath: state.HierarchyPath})
-	if err != nil {
-		t.Fatal(err)
-	}
+	service, state := vprotest.StageContextServiceFixture(t, vprotest.StagedFixtureOptions{
+		SampleBytes:     tpl.envSUSample,
+		SUName:          "Sample",
+		FamilyOverrides: map[string][]byte{"VLists": tpl.compactVLists},
+	})
 	review, err := ReviewEnvironmentSiteUnits(service, t.Context(), state.ContextID)
 	if err != nil || len(review.Changes) != 2 {
 		t.Fatal("explicit current SU review unavailable", review.Changes, err)
@@ -42,6 +33,7 @@ func environmentSiteUnitFixture(t *testing.T) (*vprocore.ContextService, vprocor
 }
 
 func TestEnvironmentSiteUnitTransferReviewCommitHistoryAndReplay(t *testing.T) {
+	t.Parallel()
 	service, state, request := environmentSiteUnitFixture(t)
 	c := service.Projects.Sqlite
 	files := vprotest.DatabaseBytes(t, c.Attachments)
@@ -129,6 +121,7 @@ func TestEnvironmentSiteUnitTransferReviewCommitHistoryAndReplay(t *testing.T) {
 }
 
 func TestEnvironmentSiteUnitTransferRollbackRetainedRetryAndDrift(t *testing.T) {
+	t.Parallel()
 	for name, sqlText := range map[string]string{
 		"source": `UPDATE Sample_Admin SET UserSiteUnit='Independent' WHERE Plot='8229723'`,
 		"target": `UPDATE Sample_SU SET SiteUnit='Independent' WHERE PlotNumber='8229723'`,
@@ -143,6 +136,7 @@ func TestEnvironmentSiteUnitTransferRollbackRetainedRetryAndDrift(t *testing.T) 
 			WHEN OLD.PlotNumber<>'Foreign' BEGIN UPDATE Sample_SU SET SiteUnit='Unreviewed trigger' WHERE PlotNumber='Foreign'; END`,
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			service, state, request := environmentSiteUnitFixture(t)
 			db, err := sql.Open("sqlite3", sqlutil.SqliteFileURI(state.ProjectPath, "rw"))
 			if err != nil {
@@ -170,6 +164,7 @@ func TestEnvironmentSiteUnitTransferRollbackRetainedRetryAndDrift(t *testing.T) 
 }
 
 func TestEnvironmentSiteUnitTransferStrictTransportCancellationAndOwnership(t *testing.T) {
+	t.Parallel()
 	service, state, request := environmentSiteUnitFixture(t)
 	raw, err := json.Marshal(request)
 	if err != nil {

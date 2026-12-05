@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/boostao/vpro/app/internal/vprocore"
@@ -20,9 +21,13 @@ import (
 
 func summaryGroupedDesktopFixture(t *testing.T, external bool) (*SummaryVegetationWorkbookService, vprocore.ProjectState) {
 	t.Helper()
-	service, state := summaryDraftWorkbookFixture(t, external)
-	qualifySummaryGroupedDesktopFixture(t, service, state)
-	return service, state
+	tpl, err := vegreportCachedDBSetOnce()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return vegreportStageSummaryWorkbook(t, external,
+		tpl.summaryGroupedSampleInt, tpl.summaryGroupedSampleExt,
+		tpl.summaryLifeVLists, tpl.summaryVegVUser, tpl.summaryGroupedVPro64, false)
 }
 
 func qualifySummaryGroupedDesktopFixture(t *testing.T, service *SummaryVegetationWorkbookService, state vprocore.ProjectState) {
@@ -35,6 +40,7 @@ func qualifySummaryGroupedDesktopFixture(t *testing.T, service *SummaryVegetatio
 }
 
 func TestSummaryGroupedDesktopStrictAuthorityAndIndependentGate(t *testing.T) {
+	t.Parallel()
 	prefix := `{"title":"literal","average":1,"display":6,"showClass":0,"includeEnv":false`
 	for _, suffix := range []string{
 		`,"groupAndOrder":null}`, `,"groupAndOrder":"12"}`, `,"groupAndOrder":12.0}`,
@@ -86,112 +92,120 @@ func TestSummaryGroupedDesktopStrictAuthorityAndIndependentGate(t *testing.T) {
 }
 
 func TestSummaryGroupedDesktopOwnedModesTypedOutputAndZeroWrites(t *testing.T) {
-	count := 0
+	t.Parallel()
+	var count atomic.Int64
 	externalModes := []bool{false, true}
 	averages := []int{1, 2}
 	displays := []int{1, 2, 3, 4, 5, 6}
-	wantCount := 224
+	wantCount := int64(224)
 	if testing.Short() {
 		externalModes = []bool{false}
 		averages = []int{1}
 		displays = []int{4, 6}
 		wantCount = 18
 	}
-	for _, external := range externalModes {
-		service, state := summaryGroupedDesktopFixture(t, external)
-		contexts := service.source.environment.report.contexts
-		before := vprotest.DatabaseBytes(t, contexts.Projects.Sqlite.Attachments)
-		config, err := os.ReadFile(contexts.Projects.Preferences.Path)
-		if err != nil {
-			t.Fatal(err)
-		}
-		for _, grouping := range []int{12, 13, 14} {
-			for _, average := range averages {
-				for _, display := range displays {
-					if grouping != 14 && display == 2 {
-						continue
+	t.Run("matrix", func(t *testing.T) {
+		for _, external := range externalModes {
+			for _, grouping := range []int{12, 13, 14} {
+				t.Run(fmt.Sprintf("ext-%v/group-%d", external, grouping), func(t *testing.T) {
+					t.Parallel()
+					service, state := summaryGroupedDesktopFixture(t, external)
+					contexts := service.source.environment.report.contexts
+					before := vprotest.DatabaseBytes(t, contexts.Projects.Sqlite.Attachments)
+					config, err := os.ReadFile(contexts.Projects.Preferences.Path)
+					if err != nil {
+						t.Fatal(err)
 					}
-					shows := []int{1}
-					if display == 4 || display == 5 {
-						shows = []int{1, 10, 20}
-						if testing.Short() {
-							shows = []int{1, 20}
+					for _, average := range averages {
+						for _, display := range displays {
+							if grouping != 14 && display == 2 {
+								continue
+							}
+							shows := []int{1}
+							if display == 4 || display == 5 {
+								shows = []int{1, 10, 20}
+								if testing.Short() {
+									shows = []int{1, 20}
+								}
+							}
+							for _, show := range shows {
+								for _, includeEnv := range []bool{false, true} {
+									g := grouping
+									options := SummaryVegetationWorkbookOptions{Title: "=literal 001", Average: average,
+										Display: display, ShowClass: show, IncludeEnv: includeEnv, GroupAndOrder: &g}
+									review, err := service.GetReview(t.Context(), state.ContextID, vprotest.WorkbookRequest(t, options))
+									if err != nil || review == nil || review.Scope != summaryVegetationGroupedWorkbookScope ||
+										!reflect.DeepEqual(review.Options, options) || review.Preview.GroupAndOrder != grouping ||
+										review.Preview.Source != "literal-normal-su-grouped" || (review.Environment != nil) != includeEnv {
+										t.Fatal("owned grouped review differs", external, grouping, average, display, show, includeEnv, err)
+									}
+									source := readSummaryAncillaryDesktopSource(t, service, state, options, "")
+									material, err := prepareSummaryWorkbookSource(t.Context(), source, options)
+									if err != nil {
+										t.Fatal(err)
+									}
+									hash := sha256.Sum256(material.Bytes)
+									if hex.EncodeToString(hash[:]) != review.WorkbookSHA256 || len(material.Bytes) != review.Bytes {
+										t.Fatal("review hash/bytes do not match the complete grouped source")
+									}
+									book := openSummaryEnvironmentalWorkbook(t, summaryEnvironmentalWorkbook{Bytes: material.Bytes})
+									if !includeEnv {
+										group, err := book.GetCellValue(review.Sheet, "A5")
+										if err != nil || group != review.Preview.GroupField.Name {
+											t.Fatal("original group label differs", group, err)
+										}
+									} else if review.FirstVegetationRow != 36 || len(review.Environment.Rows) != 30 {
+										t.Fatal("grouping changed complete environmental placement", review.FirstVegetationRow)
+									}
+									found := false
+									for i, row := range review.Preview.Rows {
+										if display == 6 && row.Order.Storage != "real" ||
+											display != 6 && row.Order.Storage != "text" || grouping == 14 && row.Layer.Storage != "null" {
+											t.Fatal("source typed output lost", grouping, display, row)
+										}
+										if average == 1 && display == 6 && *row.Species.Text == "Lifeform 1" {
+											found = true
+											if *row.Covers[0].Text != "1.56" || *row.Order.Real != 1.56 {
+												t.Fatal("independent duplicated-membership mean differs", grouping, row)
+											}
+											value, err := book.GetCellValue(review.Sheet, fmt.Sprintf("C%d", review.FirstVegetationRow+i))
+											if err != nil || value != "1.56" {
+												t.Fatal("grouped real Order not independently reopened", value, err)
+											}
+										}
+									}
+									if average == 1 && display == 6 && !found {
+										t.Fatal("required independent numeric group absent")
+									}
+									encoded, err := json.Marshal(struct {
+										Source  summaryVegetationWorkbookSource
+										Options SummaryVegetationWorkbookOptions
+										Scope   string
+									}{source, options, summaryVegetationGroupedWorkbookScope})
+									if err != nil || !bytes.Equal(encoded, summaryEnvironmentalWorkbookSource(t, book)) {
+										t.Fatal("full grouped source/options/scope provenance differs", err)
+									}
+									count.Add(1)
+								}
+							}
 						}
 					}
-					for _, show := range shows {
-						for _, includeEnv := range []bool{false, true} {
-							options := SummaryVegetationWorkbookOptions{Title: "=literal 001", Average: average,
-								Display: display, ShowClass: show, IncludeEnv: includeEnv, GroupAndOrder: &grouping}
-							review, err := service.GetReview(t.Context(), state.ContextID, vprotest.WorkbookRequest(t, options))
-							if err != nil || review == nil || review.Scope != summaryVegetationGroupedWorkbookScope ||
-								!reflect.DeepEqual(review.Options, options) || review.Preview.GroupAndOrder != grouping ||
-								review.Preview.Source != "literal-normal-su-grouped" || (review.Environment != nil) != includeEnv {
-								t.Fatal("owned grouped review differs", external, grouping, average, display, show, includeEnv, err)
-							}
-							source := readSummaryAncillaryDesktopSource(t, service, state, options, "")
-							material, err := prepareSummaryWorkbookSource(t.Context(), source, options)
-							if err != nil {
-								t.Fatal(err)
-							}
-							hash := sha256.Sum256(material.Bytes)
-							if hex.EncodeToString(hash[:]) != review.WorkbookSHA256 || len(material.Bytes) != review.Bytes {
-								t.Fatal("review hash/bytes do not match the complete grouped source")
-							}
-							book := openSummaryEnvironmentalWorkbook(t, summaryEnvironmentalWorkbook{Bytes: material.Bytes})
-							if !includeEnv {
-								group, err := book.GetCellValue(review.Sheet, "A5")
-								if err != nil || group != review.Preview.GroupField.Name {
-									t.Fatal("original group label differs", group, err)
-								}
-							} else if review.FirstVegetationRow != 36 || len(review.Environment.Rows) != 30 {
-								t.Fatal("grouping changed complete environmental placement", review.FirstVegetationRow)
-							}
-							found := false
-							for i, row := range review.Preview.Rows {
-								if display == 6 && row.Order.Storage != "real" ||
-									display != 6 && row.Order.Storage != "text" || grouping == 14 && row.Layer.Storage != "null" {
-									t.Fatal("source typed output lost", grouping, display, row)
-								}
-								if average == 1 && display == 6 && *row.Species.Text == "Lifeform 1" {
-									found = true
-									if *row.Covers[0].Text != "1.56" || *row.Order.Real != 1.56 {
-										t.Fatal("independent duplicated-membership mean differs", grouping, row)
-									}
-									value, err := book.GetCellValue(review.Sheet, fmt.Sprintf("C%d", review.FirstVegetationRow+i))
-									if err != nil || value != "1.56" {
-										t.Fatal("grouped real Order not independently reopened", value, err)
-									}
-								}
-							}
-							if average == 1 && display == 6 && !found {
-								t.Fatal("required independent numeric group absent")
-							}
-							encoded, err := json.Marshal(struct {
-								Source  summaryVegetationWorkbookSource
-								Options SummaryVegetationWorkbookOptions
-								Scope   string
-							}{source, options, summaryVegetationGroupedWorkbookScope})
-							if err != nil || !bytes.Equal(encoded, summaryEnvironmentalWorkbookSource(t, book)) {
-								t.Fatal("full grouped source/options/scope provenance differs", err)
-							}
-							count++
-						}
+					vprotest.AssertProfileSUFiles(t, contexts, before)
+					after, err := os.ReadFile(contexts.Projects.Preferences.Path)
+					if err != nil || !bytes.Equal(config, after) {
+						t.Fatal("grouped review wrote preferences", err)
 					}
-				}
+				})
 			}
 		}
-		vprotest.AssertProfileSUFiles(t, contexts, before)
-		after, err := os.ReadFile(contexts.Projects.Preferences.Path)
-		if err != nil || !bytes.Equal(config, after) {
-			t.Fatal("grouped review wrote preferences", err)
-		}
-	}
-	if count != wantCount {
-		t.Fatal("grouped desktop matrix coverage differs", count, wantCount)
+	})
+	if got := count.Load(); got != wantCount {
+		t.Fatal("grouped desktop matrix coverage differs", got, wantCount)
 	}
 }
 
 func TestSummaryGroupedDesktopMissingPivotColumnRefusesAndRecovers(t *testing.T) {
+	t.Parallel()
 	service, state := summaryGroupedDesktopFixture(t, false)
 	owner := service.source.environment.report.contexts.Projects.Sqlite
 	statement := `UPDATE ` + vprocore.QuoteHeaderIdentifier(state.ActiveProject+"_Veg") + ` SET Cover1=`
@@ -213,6 +227,7 @@ func TestSummaryGroupedDesktopMissingPivotColumnRefusesAndRecovers(t *testing.T)
 }
 
 func TestSummaryGroupedDesktopPublicationAuthorityCollisionAndRetry(t *testing.T) {
+	t.Parallel()
 	service, state := summaryGroupedDesktopFixture(t, true)
 	grouping := 12
 	options := SummaryVegetationWorkbookOptions{Average: 1, Display: 6, IncludeEnv: true, GroupAndOrder: &grouping}
@@ -265,8 +280,10 @@ func TestSummaryGroupedDesktopPublicationAuthorityCollisionAndRetry(t *testing.T
 }
 
 func TestSummaryGroupedDesktopPhysicalPeerDriftAndCancellation(t *testing.T) {
+	t.Parallel()
 	for _, phase := range []string{"staged", "published", "cancel"} {
 		t.Run(phase, func(t *testing.T) {
+			t.Parallel()
 			service, state := summaryGroupedDesktopFixture(t, false)
 			grouping := 13
 			options := SummaryVegetationWorkbookOptions{Average: 1, Display: 6, GroupAndOrder: &grouping}

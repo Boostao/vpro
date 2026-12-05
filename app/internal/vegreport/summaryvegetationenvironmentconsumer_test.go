@@ -25,6 +25,7 @@ func summaryEnvironmentalConsumerFields(t *testing.T, values [][]any) vprocore.P
 }
 
 func TestSummaryEnvironmentalConsumerSelectedPhysicalOrderAndValues(t *testing.T) {
+	t.Parallel()
 	env, su := summaryEnvironmentalCategoryPreparationFixture()
 	fields := summaryEnvironmentalConsumerFields(t, [][]any{
 		{int64(0), "Env", "n Plots", nil, int64(-1), "SVnPlots", nil},
@@ -77,6 +78,7 @@ func TestSummaryEnvironmentalConsumerSelectedPhysicalOrderAndValues(t *testing.T
 }
 
 func TestSummaryEnvironmentalConsumerUnsupportedAndCorrection(t *testing.T) {
+	t.Parallel()
 	env, su := summaryEnvironmentalCategoryPreparationFixture()
 	units := []summaryVegetationUnit{{Code: "mixed"}}
 	for _, tc := range []struct {
@@ -110,6 +112,7 @@ func TestSummaryEnvironmentalConsumerUnsupportedAndCorrection(t *testing.T) {
 }
 
 func TestSummaryEnvironmentalConsumerInvalidFramesCancellation(t *testing.T) {
+	t.Parallel()
 	env, su := summaryEnvironmentalCategoryPreparationFixture()
 	fields := summaryEnvironmentalConsumerFields(t, [][]any{{int64(0), "Env", "n Plots", nil, int64(-1), "SVnPlots", nil}})
 	for _, units := range [][]summaryVegetationUnit{
@@ -144,6 +147,7 @@ func TestSummaryEnvironmentalConsumerInvalidFramesCancellation(t *testing.T) {
 }
 
 func TestSummaryEnvironmentalConsumerEveryDirectFunction(t *testing.T) {
+	t.Parallel()
 	unit, plot := "unit", "P"
 	text := func(value string) vprocore.ProjectMetadataCell {
 		return vprocore.ProjectMetadataCell{Storage: "text", Text: &value}

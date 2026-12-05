@@ -16,6 +16,7 @@ import (
 )
 
 func TestSummaryVegetationGroupedAdditionalSourceOutcomes(t *testing.T) {
+	t.Parallel()
 	data, err := os.ReadFile(resources.Path("testdata", "summaryVegetationGroupAdditionalSource.json"))
 	if err != nil {
 		t.Fatal(err)
@@ -111,6 +112,7 @@ func TestSummaryVegetationGroupedAdditionalSourceOutcomes(t *testing.T) {
 }
 
 func TestSummaryVegetationGroupedAdditionalRawCancellationAndNulls(t *testing.T) {
+	t.Parallel()
 	for _, grouping := range []int{12, 13, 14} {
 		for _, mode := range [][2]int{{1, 0}, {3, 0}, {4, 20}, {5, 10}, {2, 0}} {
 			if grouping != 14 && mode[0] == 2 {

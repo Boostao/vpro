@@ -32,6 +32,7 @@ func bareProfileFixture(t *testing.T) (*vprocore.ContextService, vprocore.Projec
 }
 
 func TestProfileMetadataGenuineAbsenceSupportsSelectionReviewAndOwnedBlankRules(t *testing.T) {
+	t.Parallel()
 	service, state, path := bareProfileFixture(t)
 	ctx := context.Background()
 	files := vprotest.DatabaseBytes(t, service.Projects.Sqlite.Attachments)
@@ -80,12 +81,14 @@ func TestProfileMetadataGenuineAbsenceSupportsSelectionReviewAndOwnedBlankRules(
 }
 
 func TestProfileMetadataPresentMalformedAndViewAreNotAbsence(t *testing.T) {
+	t.Parallel()
 	for _, definition := range []string{
 		`CREATE TABLE _table_metadata(table_name TEXT)`,
 		`CREATE TABLE _table_metadata(description TEXT)`,
 		`CREATE VIEW _table_metadata AS SELECT 'Bare_Profile' AS table_name,NULL AS description`,
 	} {
 		t.Run(definition, func(t *testing.T) {
+			t.Parallel()
 			service, state, path := bareProfileFixture(t)
 			db, err := sql.Open("sqlite3", sqlutil.SqliteFileURI(path, "rw"))
 			if err != nil {
@@ -116,6 +119,7 @@ func TestProfileMetadataPresentMalformedAndViewAreNotAbsence(t *testing.T) {
 }
 
 func TestProfileMetadataAbsenceVersusEmptyPhysicalTableGuardsAuthorization(t *testing.T) {
+	t.Parallel()
 	service, state, path := bareProfileFixture(t)
 	ctx := context.Background()
 	next, err := service.SelectPlotProfile(state.ContextID, vprocore.PlotProfileSource{Name: "Bare", Path: path})

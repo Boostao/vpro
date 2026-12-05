@@ -26,6 +26,7 @@ func summaryPresentationRequest(t *testing.T, expected, proposed SummaryVegetati
 }
 
 func TestSummaryPresentationFacadeStrictRequiredWire(t *testing.T) {
+	t.Parallel()
 	value := SummaryVegetationPresentationPreferenceValues{
 		Title: "Short veg report title", CreateSummary: true, GroupBy: 1, Display: 1,
 	}
@@ -76,6 +77,7 @@ func TestSummaryPresentationFacadeStrictRequiredWire(t *testing.T) {
 }
 
 func TestSummaryPresentationFacadeIndependentGateAndOwner(t *testing.T) {
+	t.Parallel()
 	for _, service := range []*SummaryVegetationPresentationPreferencesService{nil, {}, NewSummaryVegetationPresentationPreferencesService(nil)} {
 		if got, err := service.GetSummaryVegetationPresentationPreferences(context.Background(), "id"); got != nil || err == nil {
 			t.Fatal(got, err)
@@ -111,6 +113,7 @@ func TestSummaryPresentationFacadeIndependentGateAndOwner(t *testing.T) {
 }
 
 func TestSummaryPresentationFacadeCleanupCancellationReplacementAndCommittedReceipt(t *testing.T) {
+	t.Parallel()
 	contexts, state := vegreportPrepareKMLContextFixture(t)
 	service := NewSummaryVegetationPresentationPreferencesService(contexts)
 	store := contexts.Projects.Preferences
@@ -186,6 +189,7 @@ func TestSummaryPresentationFacadeCleanupCancellationReplacementAndCommittedRece
 }
 
 func TestSummaryPresentationFacadeConstancyAwayBackAndNoDatabaseChanges(t *testing.T) {
+	t.Parallel()
 	contexts, state := vegreportPrepareKMLContextFixture(t)
 	service := NewSummaryVegetationPresentationPreferencesService(contexts)
 	store := contexts.Projects.Preferences
@@ -232,6 +236,7 @@ func TestSummaryPresentationFacadeConstancyAwayBackAndNoDatabaseChanges(t *testi
 }
 
 func TestSummaryPresentationFacadeUnavailableHierarchyGuardAndHistoricalOmission(t *testing.T) {
+	t.Parallel()
 	for _, historical := range []int{0, -1} {
 		contexts, state := vegreportPrepareKMLContextFixture(t)
 		service := NewSummaryVegetationPresentationPreferencesService(contexts)
@@ -270,6 +275,7 @@ func TestSummaryPresentationFacadeUnavailableHierarchyGuardAndHistoricalOmission
 }
 
 func TestSummaryPresentationFacadeEmitActualGoWire(t *testing.T) {
+	t.Parallel()
 	directory := t.TempDir()
 	contexts, state := vegreportPrepareKMLContextFixture(t)
 	service := NewSummaryVegetationPresentationPreferencesService(contexts)

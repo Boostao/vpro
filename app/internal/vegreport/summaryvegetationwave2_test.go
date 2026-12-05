@@ -29,6 +29,7 @@ func wave2SummaryWorkbookService(t *testing.T, service *SummaryVegetationService
 }
 
 func TestSummaryVegetationWave2QualityFilterEnforceAndReasons(t *testing.T) {
+	t.Parallel()
 	service, state := summaryVegetationServiceFixture(t, false)
 	owner := service.contexts.Projects.Sqlite
 	vprotest.MutateContextFixture(t, owner.Attachments["VLists"], `DELETE FROM USysTableOfLists WHERE ListName IN ('DataQuality', 'OtherList', 'BEC_Use');
@@ -125,6 +126,7 @@ func TestSummaryVegetationWave2QualityFilterEnforceAndReasons(t *testing.T) {
 }
 
 func TestSummaryVegetationWave2UnitScopesAndHierarchyHeaderWorkbook(t *testing.T) {
+	t.Parallel()
 	service, state := summaryVegetationServiceFixture(t, false)
 	owner := service.contexts.Projects.Sqlite
 	vprotest.MutateContextFixture(t, owner.Attachments["project"], `
@@ -220,6 +222,7 @@ func TestSummaryVegetationWave2UnitScopesAndHierarchyHeaderWorkbook(t *testing.T
 }
 
 func TestSummaryVegetationWave2VariantsLumpGoldstreamAndPreferenceSync(t *testing.T) {
+	t.Parallel()
 	service, state := summaryVegetationServiceFixture(t, false)
 	owner := service.contexts.Projects.Sqlite
 	vprotest.MutateContextFixture(t, owner.Attachments["VLists"], `DELETE FROM USysAllSpecs;

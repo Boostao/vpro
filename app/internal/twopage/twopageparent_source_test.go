@@ -13,6 +13,7 @@ import (
 )
 
 func TestTwoPageParentSourceVariantsAndDuplicateBindings(t *testing.T) {
+	t.Parallel()
 	sources, err := twoPageParentSources()
 	if err != nil {
 		t.Fatal(err)
@@ -60,6 +61,7 @@ func TestTwoPageParentSourceVariantsAndDuplicateBindings(t *testing.T) {
 }
 
 func TestTwoPageParentRawProjectionPairsAndCloneSafety(t *testing.T) {
+	t.Parallel()
 	for _, form := range []string{"FS882-8x6XL", "FS882-8x6XL-CHARS"} {
 		env, admin := vprotest.SiviParentTables(t)
 		env.Rows = append(env.Rows, env.Rows[0])
@@ -89,6 +91,7 @@ func TestTwoPageParentRawProjectionPairsAndCloneSafety(t *testing.T) {
 }
 
 func TestTwoPageParentRefusesUnknownVariantAndCancelledOrUnownedProjection(t *testing.T) {
+	t.Parallel()
 	env, admin := vprotest.SiviParentTables(t)
 	for _, form := range []string{"", "fs882-8x6xl", "FS882-8x6XL ", "frmSIVIsite", "FS882-6x4XL"} {
 		if got, err := ProjectTwoPageParent(context.Background(), "owned", "Sample", "108050", form, env, admin); err == nil || got != nil {
@@ -108,6 +111,7 @@ func TestTwoPageParentRefusesUnknownVariantAndCancelledOrUnownedProjection(t *te
 }
 
 func TestTwoPageParentRequiresEveryAdditionalPhysicalOwnerAndLiteralMembership(t *testing.T) {
+	t.Parallel()
 	for _, column := range []string{"ActiveLayerDepth", "SV_WaterTableCM", "SV_FullCruiseCard", "PlotSize",
 		"ProvinceStateTerritory", "SiteUnitLongName", "GIS_BGC", "GIS_BGC_VER", "BEC_Use"} {
 		env, admin := vprotest.SiviParentTables(t)
