@@ -18,7 +18,7 @@ knitr::opts_chunk$set(
 
 ## Shared Plot Climate Cache with VPro Desktop
 
-`vpro` and **VPro Desktop** (**Reports -> R Analytics, climr aSMR & Quarto Guides**) share the exact same plot climate cache inside your project `.db`, keyed by plot coordinates, elevation, and climate normal period. Plots downscaled in R via `climr` (or evaluated with the offline BGC lapse fallback when working without local rasters) are immediate cache hits in VPro Desktop, and vice versa:
+`vpro` and **VPro Desktop** (**Analysis -> R Climate, aSMR & Multivariate Clustering**) share the exact same plot climate cache inside your project `.db`, keyed by plot coordinates, elevation, and climate normal period. Plots downscaled in R via `climr` (or evaluated with the offline BGC lapse fallback when working without local rasters) are immediate cache hits in VPro Desktop, and vice versa:
 
 ```{r}
 library(vpro)
@@ -53,7 +53,7 @@ if (requireNamespace("ggplot2", quietly = TRUE)) {
 
 ## Publishing Self-Contained Quarto BEC Field Guides
 
-`vpro_render_guide()` compiles standalone HTML or PDF site-unit guides, BGC subzone synopses, vegetation summary books, and QC audit reports with embedded `BC Sans` typography, dual edatopic SVGs, and 8-sector aspect roses:
+Available directly inside VPro Desktop under **Reports -> Quarto Unit Report** (which also renders an instant HTML preview even when R or Quarto is not installed locally), `vpro_render_guide()` compiles standalone HTML or PDF site-unit guides, BGC subzone synopses, vegetation summary books, and QC audit reports with `BC Sans` typography, dual edatopic grids, and 8-sector aspect roses:
 
 ```{r}
 out_guide <- tempfile("unit-guide-", fileext = ".html")

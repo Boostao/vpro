@@ -46,7 +46,7 @@ navbar:
         href: articles/bec-diagnostics-and-synthesis.html
       - text: Climate Normals, aSMR, and Edatopic Grids
         href: articles/climate-asmr-and-edatopic-grids.html
-      - text: Cloud BECMaster Governance, Merge, and Snapshots
+      - text: VPro Account Sign-In, Cloud BECMaster Sync, and Snapshots
         href: articles/cloud-becmaster-governance-and-sync.html
 
 reference:
