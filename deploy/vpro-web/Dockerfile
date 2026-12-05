@@ -13,7 +13,7 @@ ARG QUARTO_VERSION=1.6.42
 # ------------------------------------------------------------------------------
 # Stage 1: Frontend Web Bundle (Svelte 5 + TypeScript + Web RPC Map Check)
 # ------------------------------------------------------------------------------
-FROM --platform=$BUILDPLATFORM node:24-bookworm-slim AS frontend-builder
+FROM --platform=$BUILDPLATFORM node:26-bookworm-slim AS frontend-builder
 
 WORKDIR /src
 
