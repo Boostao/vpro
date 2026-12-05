@@ -17,11 +17,44 @@ import (
 
 func isLoopbackPGHost(host string) bool {
 	trimmed := strings.TrimSpace(host)
+	if trimmed == "" {
+		return true
+	}
+	if strings.ContainsRune(trimmed, ',') {
+		for _, part := range strings.Split(trimmed, ",") {
+			p := strings.TrimSpace(part)
+			if p == "" || !isSingleLoopbackPGHost(p) {
+				return false
+			}
+		}
+		return true
+	}
+	return isSingleLoopbackPGHost(trimmed)
+}
+
+func isSingleLoopbackPGHost(host string) bool {
+	trimmed := strings.TrimSpace(host)
+	if trimmed == "" {
+		return true
+	}
+	if strings.ContainsRune(trimmed, ',') {
+		return false
+	}
+	if strings.HasPrefix(trimmed, "/") || strings.HasPrefix(trimmed, "@") {
+		return true
+	}
 	if strings.EqualFold(trimmed, "localhost") {
 		return true
 	}
-	if addr, err := netip.ParseAddr(trimmed); err == nil {
-		return addr.IsLoopback()
+	unbracketed := trimmed
+	if strings.HasPrefix(unbracketed, "[") && strings.HasSuffix(unbracketed, "]") {
+		unbracketed = unbracketed[1 : len(unbracketed)-1]
+	}
+	if strings.ContainsAny(unbracketed, "[]") {
+		return false
+	}
+	if addr, err := netip.ParseAddr(unbracketed); err == nil {
+		return addr.Unmap().IsLoopback()
 	}
 	return false
 }
@@ -30,11 +63,15 @@ func requirePGTLSForRemoteHost(cfg *pgx.ConnConfig) error {
 	if cfg == nil {
 		return nil
 	}
-	if !isLoopbackPGHost(cfg.Host) && !strings.HasPrefix(cfg.Host, "/") && cfg.TLSConfig == nil {
+	hasRemoteHostAddr := false
+	if hostAddr := strings.TrimSpace(cfg.RuntimeParams["hostaddr"]); hostAddr != "" && !isLoopbackPGHost(hostAddr) {
+		hasRemoteHostAddr = true
+	}
+	if (hasRemoteHostAddr || !isLoopbackPGHost(cfg.Host)) && cfg.TLSConfig == nil {
 		return errors.New("TLS is required for remote PostgreSQL auth hosts (configure sslmode=require)")
 	}
 	for _, fb := range cfg.Fallbacks {
-		if fb != nil && !isLoopbackPGHost(fb.Host) && !strings.HasPrefix(fb.Host, "/") && fb.TLSConfig == nil {
+		if fb != nil && (hasRemoteHostAddr || !isLoopbackPGHost(fb.Host)) && fb.TLSConfig == nil {
 			return errors.New("TLS is required for remote PostgreSQL auth hosts (configure sslmode=require)")
 		}
 	}

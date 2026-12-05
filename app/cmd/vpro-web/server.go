@@ -100,6 +100,8 @@ func (b *webReferenceCatalogs) initMasterWorkingUnits(ctx context.Context, pool 
 		ContextID:    p.ContextID,
 	}
 	wu, err := vprocore.NewWorkingUnitService(proxy, b.configDir)
+	// Clear pooled SQLiteContext pointer before lease.Release() so masterWU never retains a released pool handle.
+	proxy.Sqlite = nil
 	if err != nil {
 		log.Printf("vpro-web warning: master WorkingUnitService unavailable: %v", err)
 		return

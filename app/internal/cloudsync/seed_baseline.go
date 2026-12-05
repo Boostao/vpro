@@ -492,17 +492,24 @@ func copySQLiteRetiredChildIdentities(ctx context.Context, tx pgx.Tx, sqliteDB *
 		`, quotedName)
 		rows, err := sqliteDB.QueryContext(ctx, q, rawName, quotedName)
 		if err != nil {
-			continue
+			if strings.Contains(strings.ToLower(err.Error()), "no such table") {
+				continue
+			}
+			return fmt.Errorf("query retired child identities for %s: %w", rawName, err)
 		}
-		func() {
+		if err := func() error {
 			defer rows.Close()
 			for rows.Next() {
 				var id int64
-				if rows.Scan(&id) == nil {
-					pairs = append(pairs, [2]any{sp.pgName, id})
+				if sErr := rows.Scan(&id); sErr != nil {
+					return sErr
 				}
+				pairs = append(pairs, [2]any{sp.pgName, id})
 			}
-		}()
+			return rows.Err()
+		}(); err != nil {
+			return fmt.Errorf("scan retired child identities for %s: %w", rawName, err)
+		}
 	}
 	if len(pairs) == 0 {
 		return nil

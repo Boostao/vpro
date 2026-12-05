@@ -63,10 +63,6 @@ func errForbidden(format string, args ...any) error {
 	return &rpcError{status: http.StatusForbidden, message: fmt.Sprintf(format, args...)}
 }
 
-func errConflict(format string, args ...any) error {
-	return &rpcError{status: http.StatusConflict, message: fmt.Sprintf(format, args...)}
-}
-
 func errServiceUnavailable(msg string, retryAfter int) error {
 	return &rpcError{status: http.StatusServiceUnavailable, message: msg, retryAfter: retryAfter}
 }

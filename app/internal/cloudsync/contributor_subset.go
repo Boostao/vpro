@@ -148,25 +148,38 @@ func (m *Manager) PreviewBECMasterSubset(ctx context.Context, filter SubsetFilte
 	if err != nil {
 		return SubsetPreview{}, wrapRedactedError("preview BECMaster zone breakdown", err, creds)
 	}
-	defer zRows.Close()
-	for zRows.Next() {
-		var z string
-		var c int
-		if sErr := zRows.Scan(&z, &c); sErr == nil {
+	if err := func() error {
+		defer zRows.Close()
+		for zRows.Next() {
+			var z string
+			var c int
+			if sErr := zRows.Scan(&z, &c); sErr != nil {
+				return sErr
+			}
 			zones[z] = c
 		}
+		return zRows.Err()
+	}(); err != nil {
+		return SubsetPreview{}, wrapRedactedError("preview BECMaster zone breakdown", err, creds)
 	}
 
 	samplePlots := []string{}
 	sRows, err := pool.Query(ctx, cte+` SELECT "PlotNumber" FROM matched ORDER BY "PlotNumber" LIMIT 20`, args...)
-	if err == nil {
+	if err != nil {
+		return SubsetPreview{}, wrapRedactedError("preview BECMaster sample plots", err, creds)
+	}
+	if err := func() error {
+		defer sRows.Close()
 		for sRows.Next() {
 			var p string
-			if sRows.Scan(&p) == nil {
-				samplePlots = append(samplePlots, p)
+			if sErr := sRows.Scan(&p); sErr != nil {
+				return sErr
 			}
+			samplePlots = append(samplePlots, p)
 		}
-		sRows.Close()
+		return sRows.Err()
+	}(); err != nil {
+		return SubsetPreview{}, wrapRedactedError("preview BECMaster sample plots", err, creds)
 	}
 
 	sensitivePlots := 0
@@ -635,13 +648,19 @@ func streamSubsetMetadataPGToSQLite(
 	if pErr != nil {
 		return 0, pErr
 	}
-	defer projIDRows.Close()
 	var refProjIDs []string
-	for projIDRows.Next() {
-		var pid string
-		if projIDRows.Scan(&pid) == nil {
+	if err := func() error {
+		defer projIDRows.Close()
+		for projIDRows.Next() {
+			var pid string
+			if sErr := projIDRows.Scan(&pid); sErr != nil {
+				return sErr
+			}
 			refProjIDs = append(refProjIDs, pid)
 		}
+		return projIDRows.Err()
+	}(); err != nil {
+		return 0, err
 	}
 
 	metaN := 0

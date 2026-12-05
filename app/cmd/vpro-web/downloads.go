@@ -205,7 +205,8 @@ func (s *DownloadStore) Register(filePath, dirPath, filename string) (token, dow
 }
 
 // ServeDownload streams the file for token with attachment headers and deletes
-// the backing temp file immediately after serving.
+// the backing temp file immediately after serving a GET request. HEAD requests
+// inspect metadata without consuming or deleting the single-use token.
 func (s *DownloadStore) ServeDownload(w http.ResponseWriter, r *http.Request, token string) {
 	if r.Method != http.MethodGet && r.Method != http.MethodHead {
 		w.Header().Set("Allow", "GET, HEAD")
@@ -218,10 +219,20 @@ func (s *DownloadStore) ServeDownload(w http.ResponseWriter, r *http.Request, to
 		return
 	}
 
+	isHead := r.Method == http.MethodHead
+	now := time.Now()
+	consume := false
+
 	s.mu.Lock()
 	entry, ok := s.entries[token]
 	if ok {
-		delete(s.entries, token)
+		if now.After(entry.expiresAt) {
+			delete(s.entries, token)
+			consume = true
+		} else if !isHead {
+			delete(s.entries, token)
+			consume = true
+		}
 	}
 	s.mu.Unlock()
 
@@ -229,10 +240,27 @@ func (s *DownloadStore) ServeDownload(w http.ResponseWriter, r *http.Request, to
 		writeJSONError(w, http.StatusNotFound, "download token not found or expired")
 		return
 	}
-	defer s.removeEntryFiles(entry)
+	if consume {
+		defer s.removeEntryFiles(entry)
+	}
 
-	if time.Now().After(entry.expiresAt) {
+	if now.After(entry.expiresAt) {
 		writeJSONError(w, http.StatusGone, "download token expired")
+		return
+	}
+
+	if isHead {
+		info, err := os.Stat(entry.filePath)
+		if err != nil {
+			writeJSONError(w, http.StatusNotFound, "download artifact is no longer available")
+			return
+		}
+		w.Header().Set("Content-Type", entry.contentType)
+		w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename=%q`, entry.filename))
+		w.Header().Set("Content-Length", fmt.Sprintf("%d", info.Size()))
+		w.Header().Set("Cache-Control", "no-store")
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		w.WriteHeader(http.StatusOK)
 		return
 	}
 
@@ -255,9 +283,7 @@ func (s *DownloadStore) ServeDownload(w http.ResponseWriter, r *http.Request, to
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.WriteHeader(http.StatusOK)
-	if r.Method != http.MethodHead {
-		_, _ = io.Copy(w, f)
-	}
+	_, _ = io.Copy(w, f)
 }
 
 func (s *DownloadStore) removeEntryFiles(entry *downloadEntry) {

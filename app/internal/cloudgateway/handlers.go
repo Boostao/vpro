@@ -9,7 +9,6 @@ import (
 	"fmt"
 	"io"
 	"mime"
-	"mime/multipart"
 	"net/http"
 	"os"
 	"strconv"
@@ -163,24 +162,24 @@ func (s *Server) handlePublishStandards(w http.ResponseWriter, r *http.Request, 
 		}
 	}()
 
-	if fh := firstFormFile(form, "vlists"); fh != nil {
-		p, ok := s.materializeUploadedSQLite(w, fh, "vpro-vlists-", maxUncompressedUploadBytes)
+	if fp := firstFormFile(form, "vlists"); fp != "" {
+		p, ok := s.materializeUploadedSQLite(w, fp, "vpro-vlists-", maxUncompressedUploadBytes)
 		if !ok {
 			return
 		}
 		tmpFiles = append(tmpFiles, p)
 		req.VListsPath = p
 	}
-	if fh := firstFormFile(form, "becdb"); fh != nil {
-		p, ok := s.materializeUploadedSQLite(w, fh, "vpro-becdb-", maxUncompressedUploadBytes)
+	if fp := firstFormFile(form, "becdb"); fp != "" {
+		p, ok := s.materializeUploadedSQLite(w, fp, "vpro-becdb-", maxUncompressedUploadBytes)
 		if !ok {
 			return
 		}
 		tmpFiles = append(tmpFiles, p)
 		req.BECDBPath = p
 	}
-	if fh := firstFormFile(form, "vmetadata"); fh != nil {
-		p, ok := s.materializeUploadedSQLite(w, fh, "vpro-vmetadata-", maxUncompressedUploadBytes)
+	if fp := firstFormFile(form, "vmetadata"); fp != "" {
+		p, ok := s.materializeUploadedSQLite(w, fp, "vpro-vmetadata-", maxUncompressedUploadBytes)
 		if !ok {
 			return
 		}
@@ -214,9 +213,12 @@ func (s *Server) handleSubsetPull(w http.ResponseWriter, r *http.Request, actor 
 	if !s.decodeJSONBody(w, r, &req, false) {
 		return
 	}
-	// Defense-in-depth: unconditionally force rare-plant redaction ON for non-custodians at the HTTP layer.
+	// Defense-in-depth: unconditionally force rare-plant redaction AND download audit logging ON
+	// for non-custodians at the HTTP layer.
 	if !actor.IsCustodian() {
 		req.MaskSensitiveCoordinates = true
+		forceLog := true
+		req.LogDownload = &forceLog
 	}
 
 	tmpPath, err := s.newTempSQLitePath("vpro-subset-")
@@ -335,8 +337,13 @@ func (s *Server) handleSubmitStaging(w http.ResponseWriter, r *http.Request, act
 		return
 	}
 
-	// Enforce compliance gate at the HTTP boundary as well as in ServerExecutor.
-	if !meta.Compliance.Passed && !(meta.CustodianOverride && actor.IsCustodian()) {
+	// Honor custodianOverride ONLY when the live-verified actor is a custodian.
+	if !actor.IsCustodian() {
+		meta.CustodianOverride = false
+	}
+
+	// Enforce compliance gate at the HTTP boundary as well as server-side in ServerExecutor.
+	if !meta.Compliance.Passed && !meta.CustodianOverride {
 		s.writeError(
 			w,
 			http.StatusUnprocessableEntity,
@@ -347,7 +354,7 @@ func (s *Server) handleSubmitStaging(w http.ResponseWriter, r *http.Request, act
 	}
 
 	dbFile := firstFormFile(form, "database")
-	if dbFile == nil {
+	if dbFile == "" {
 		s.writeError(w, http.StatusBadRequest, ErrCodeBadRequest, "Multipart file 'database' (.db or .db.gz) is required.")
 		return
 	}
@@ -422,8 +429,8 @@ func (s *Server) handleMergePreview(w http.ResponseWriter, r *http.Request, acto
 			}
 		}
 		req.BaseDBPath = ""
-		if fh := firstFormFile(form, "baseDatabase"); fh != nil {
-			p, ok := s.materializeUploadedSQLite(w, fh, "vpro-merge-base-", maxUncompressedUploadBytes)
+		if fp := firstFormFile(form, "baseDatabase"); fp != "" {
+			p, ok := s.materializeUploadedSQLite(w, fp, "vpro-merge-base-", maxUncompressedUploadBytes)
 			if !ok {
 				return
 			}
@@ -472,8 +479,8 @@ func (s *Server) handleMergeExecute(w http.ResponseWriter, r *http.Request, acto
 			return
 		}
 		req.BaseDBPath = ""
-		if fh := firstFormFile(form, "baseDatabase"); fh != nil {
-			p, ok := s.materializeUploadedSQLite(w, fh, "vpro-merge-base-", maxUncompressedUploadBytes)
+		if fp := firstFormFile(form, "baseDatabase"); fp != "" {
+			p, ok := s.materializeUploadedSQLite(w, fp, "vpro-merge-base-", maxUncompressedUploadBytes)
 			if !ok {
 				return
 			}
@@ -613,7 +620,7 @@ func (s *Server) handleSeedBaseline(w http.ResponseWriter, r *http.Request, acto
 	req.SourceDBPath = ""
 
 	dbFile := firstFormFile(form, "database")
-	if dbFile == nil {
+	if dbFile == "" {
 		s.writeError(w, http.StatusBadRequest, ErrCodeBadRequest, "Multipart file 'database' (.db or .db.gz) is required.")
 		return
 	}
@@ -665,7 +672,23 @@ func (s *Server) decodeJSONBody(w http.ResponseWriter, r *http.Request, dst any,
 	return true
 }
 
-func (s *Server) parseMultipartRequest(w http.ResponseWriter, r *http.Request, maxBytes int64) (*multipart.Form, func(), bool) {
+type streamedMultipartForm struct {
+	values map[string][]string
+	files  map[string][]string // field name -> spilled temp file path inside s.tempDir
+}
+
+func (f *streamedMultipartForm) removeAll() {
+	if f == nil {
+		return
+	}
+	for _, paths := range f.files {
+		for _, p := range paths {
+			_ = os.Remove(p)
+		}
+	}
+}
+
+func (s *Server) parseMultipartRequest(w http.ResponseWriter, r *http.Request, maxBytes int64) (*streamedMultipartForm, func(), bool) {
 	if !isMultipartRequest(r) {
 		s.writeError(w, http.StatusBadRequest, ErrCodeBadRequest, "Expected multipart/form-data request.")
 		return nil, nil, false
@@ -676,24 +699,91 @@ func (s *Server) parseMultipartRequest(w http.ResponseWriter, r *http.Request, m
 		s.writeError(w, http.StatusBadRequest, ErrCodeBadRequest, "Invalid multipart/form-data body.")
 		return nil, nil, false
 	}
-	form, err := mr.ReadForm(multipartMemLimitBytes)
-	if err != nil {
+
+	form := &streamedMultipartForm{
+		values: map[string][]string{},
+		files:  map[string][]string{},
+	}
+	cleanup := func() {
+		form.removeAll()
+	}
+	handleReadErr := func(err error) {
+		cleanup()
 		var maxErr *http.MaxBytesError
 		if errors.As(err, &maxErr) || strings.Contains(strings.ToLower(err.Error()), "request body too large") {
 			s.writeError(w, http.StatusRequestEntityTooLarge, ErrCodePayloadTooLarge, "Multipart upload exceeds size limit.")
-			return nil, nil, false
+			return
 		}
 		s.writeError(w, http.StatusBadRequest, ErrCodeBadRequest, "Unable to parse multipart upload.")
-		return nil, nil, false
 	}
-	cleanup := func() {
-		_ = form.RemoveAll()
+
+	var valueBytesUsed int64
+	for {
+		part, err := mr.NextPart()
+		if errors.Is(err, io.EOF) {
+			break
+		}
+		if err != nil {
+			handleReadErr(err)
+			return nil, nil, false
+		}
+		name := part.FormName()
+		if name == "" {
+			_ = part.Close()
+			continue
+		}
+		if part.FileName() == "" {
+			remaining := multipartMemLimitBytes - valueBytesUsed
+			if remaining < 0 {
+				remaining = 0
+			}
+			raw, readErr := io.ReadAll(io.LimitReader(part, remaining+1))
+			_ = part.Close()
+			if readErr != nil {
+				handleReadErr(readErr)
+				return nil, nil, false
+			}
+			if int64(len(raw)) > remaining {
+				cleanup()
+				s.writeError(w, http.StatusRequestEntityTooLarge, ErrCodePayloadTooLarge, "Multipart metadata field exceeds size limit.")
+				return nil, nil, false
+			}
+			valueBytesUsed += int64(len(raw))
+			form.values[name] = append(form.values[name], string(raw))
+			continue
+		}
+
+		// Spill uploaded file parts directly into s.tempDir instead of os.TempDir().
+		tmpFile, tmpErr := os.CreateTemp(s.tempDir, "vpro-mp-*.part")
+		if tmpErr != nil {
+			_ = part.Close()
+			cleanup()
+			s.writeError(w, http.StatusInternalServerError, ErrCodeInternalError, "Unable to allocate temporary upload storage.")
+			return nil, nil, false
+		}
+		tmpPath := tmpFile.Name()
+		_ = tmpFile.Chmod(0o600)
+		form.files[name] = append(form.files[name], tmpPath)
+
+		_, copyErr := io.Copy(tmpFile, part)
+		closeErr := tmpFile.Close()
+		_ = part.Close()
+		if copyErr != nil {
+			handleReadErr(copyErr)
+			return nil, nil, false
+		}
+		if closeErr != nil {
+			cleanup()
+			s.writeError(w, http.StatusInternalServerError, ErrCodeInternalError, "Unable to finalize temporary upload part.")
+			return nil, nil, false
+		}
 	}
+
 	return form, cleanup, true
 }
 
-func (s *Server) materializeUploadedSQLite(w http.ResponseWriter, fh *multipart.FileHeader, prefix string, maxUncompressed int64) (string, bool) {
-	src, err := fh.Open()
+func (s *Server) materializeUploadedSQLite(w http.ResponseWriter, srcPath string, prefix string, maxUncompressed int64) (string, bool) {
+	src, err := os.Open(srcPath)
 	if err != nil {
 		s.writeError(w, http.StatusBadRequest, ErrCodeBadRequest, "Unable to read uploaded database file.")
 		return "", false
@@ -848,24 +938,24 @@ func isMultipartRequest(r *http.Request) bool {
 	return strings.EqualFold(mediaType, "multipart/form-data")
 }
 
-func firstFormValue(form *multipart.Form, key string) string {
+func firstFormValue(form *streamedMultipartForm, key string) string {
 	if form == nil {
 		return ""
 	}
-	vals := form.Value[key]
+	vals := form.values[key]
 	if len(vals) == 0 {
 		return ""
 	}
 	return vals[0]
 }
 
-func firstFormFile(form *multipart.Form, key string) *multipart.FileHeader {
+func firstFormFile(form *streamedMultipartForm, key string) string {
 	if form == nil {
-		return nil
+		return ""
 	}
-	files := form.File[key]
+	files := form.files[key]
 	if len(files) == 0 {
-		return nil
+		return ""
 	}
 	return files[0]
 }

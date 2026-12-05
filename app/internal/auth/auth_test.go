@@ -16,12 +16,16 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/jackc/pgx/v5"
 )
 
 type mockOIDCProvider struct {
@@ -786,5 +790,136 @@ func TestTelemetryOfflineQueueAndHTTPAndPostgresFlush(t *testing.T) {
 	// 4. Reject non-HTTPS remote URLs cleanly.
 	if err := requireHTTPSOrLoopback("http://telemetry.example.gov.bc.ca/events"); err == nil {
 		t.Fatal("expected non-HTTPS remote telemetry URL to be rejected")
+	}
+}
+
+func TestTelemetryCoalescedFlushWorkerAndRedirectGuard(t *testing.T) {
+	// 1. Coalesced worker: burst of 30 events while first flush blocks must coalesce into <= 3 batches, never 30 concurrent goroutines.
+	firstBatchStarted := make(chan struct{})
+	releaseFirstBatch := make(chan struct{})
+	var batchCount atomic.Int32
+	var inFlight atomic.Int32
+	var maxInFlight atomic.Int32
+	var mu sync.Mutex
+	seenIDs := map[string]bool{}
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		cur := inFlight.Add(1)
+		for {
+			prev := maxInFlight.Load()
+			if cur <= prev || maxInFlight.CompareAndSwap(prev, cur) {
+				break
+			}
+		}
+		defer inFlight.Add(-1)
+
+		n := batchCount.Add(1)
+		if n == 1 {
+			close(firstBatchStarted)
+			<-releaseFirstBatch
+		}
+		var payload struct {
+			Events []ActivityEvent `json:"events"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		mu.Lock()
+		for _, evt := range payload.Events {
+			seenIDs[evt.EventID] = true
+		}
+		mu.Unlock()
+		w.WriteHeader(http.StatusAccepted)
+	}))
+	defer srv.Close()
+
+	mgr := NewManager(t.TempDir(), mapEnv(map[string]string{
+		"VPRO_TELEMETRY_URL": srv.URL + "/events",
+	}), WithHTTPClient(srv.Client()))
+
+	if _, err := mgr.RecordActivity(context.Background(), EventKindDatasetDownload, "DS0", 1); err != nil {
+		t.Fatal(err)
+	}
+	<-firstBatchStarted
+
+	// Queue 29 more events while the first HTTP batch is blocked.
+	for i := 1; i < 30; i++ {
+		if _, err := mgr.RecordActivity(context.Background(), EventKindDatasetDownload, "DS", i); err != nil {
+			t.Fatal(err)
+		}
+	}
+	close(releaseFirstBatch)
+
+	deadline := time.Now().Add(3 * time.Second)
+	for time.Now().Before(deadline) {
+		mu.Lock()
+		got := len(seenIDs)
+		mu.Unlock()
+		if got == 30 && mgr.PendingActivityCount() == 0 {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	mu.Lock()
+	gotSeen := len(seenIDs)
+	mu.Unlock()
+	if gotSeen != 30 {
+		t.Fatalf("expected all 30 coalesced events delivered, got %d", gotSeen)
+	}
+	if maxInFlight.Load() != 1 {
+		t.Fatalf("expected max 1 concurrent telemetry HTTP flush, saw %d", maxInFlight.Load())
+	}
+	if batchCount.Load() > 3 {
+		t.Fatalf("expected burst of 30 events coalesced into <= 3 batches, got %d", batchCount.Load())
+	}
+
+	// 2. Cross-origin redirect MUST be rejected and NEVER forward VPRO_TELEMETRY_TOKEN.
+	var evilHit atomic.Bool
+	evilSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		evilHit.Store(true)
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer evilSrv.Close()
+
+	redirectSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, evilSrv.URL+"/steal", http.StatusTemporaryRedirect)
+	}))
+	defer redirectSrv.Close()
+
+	redirMgr := NewManager(t.TempDir(), mapEnv(map[string]string{
+		"VPRO_TELEMETRY_URL":   redirectSrv.URL + "/events",
+		"VPRO_TELEMETRY_TOKEN": "top-secret-telemetry-token",
+	}), WithHTTPClient(redirectSrv.Client()))
+
+	err := redirMgr.postActivityBatchHTTP(context.Background(), redirectSrv.URL+"/events", []ActivityEvent{{EventID: "e1", EventKind: EventKindAppDownload}})
+	if err == nil || !strings.Contains(err.Error(), "cross-origin redirect") {
+		t.Fatalf("expected cross-origin redirect rejection, got: %v", err)
+	}
+	if strings.Contains(err.Error(), "top-secret-telemetry-token") {
+		t.Fatalf("telemetry token leaked in error: %v", err)
+	}
+	if evilHit.Load() {
+		t.Fatal("cross-origin redirect target should never have received request")
+	}
+
+	// 3. Telemetry PG TLS guard must reject hostaddr remote bypass.
+	cfg, err := pgx.ParseConfig("host=localhost hostaddr=203.0.113.10 port=5432 dbname=becmaster user=vpro sslmode=disable")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := requirePGTLSForRemoteHost(cfg); err == nil {
+		t.Fatal("expected requirePGTLSForRemoteHost to reject remote hostaddr without TLS")
+	}
+
+	// 4. startAndReapCommand starts and reaps a child process cleanly.
+	var cmd *exec.Cmd
+	if runtime.GOOS == "windows" {
+		cmd = exec.Command("cmd", "/c", "exit", "0")
+	} else {
+		cmd = exec.Command("true")
+	}
+	if err := startAndReapCommand(cmd); err != nil {
+		t.Fatalf("startAndReapCommand failed: %v", err)
 	}
 }

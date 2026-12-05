@@ -84,6 +84,7 @@ type mockBackend struct {
 	lastPullReq            cloudsync.PullSubsetGatewayRequest
 	lastEnvReq             cloudsync.QueryEnvRequest
 	lastStagingPath        string
+	lastStagingMeta        cloudsync.StagingIngestMeta
 	lastStagingFileBytes   []byte
 	lastMergePreviewReq    cloudsync.StagingMergePreviewRequest
 	lastMergeExecuteReq    cloudsync.StagingMergeExecuteRequest
@@ -265,6 +266,7 @@ func (m *mockBackend) IngestStagingSubmission(_ context.Context, actor cloudsync
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.lastActor = actor
+	m.lastStagingMeta = meta
 	m.lastStagingPath = sqlitePath
 	raw, err := os.ReadFile(sqlitePath)
 	if err != nil {
@@ -396,6 +398,9 @@ func setupTestGateway(t *testing.T) (*Server, *authserver.TokenSigner, *fakeUser
 			},
 			"44444444-4444-4444-4444-444444444444": {
 				ID: "44444444-4444-4444-4444-444444444444", Email: "disabled@gov.bc.ca", DisplayName: "Disabled", Role: "custodian", Disabled: true,
+			},
+			"55555555-5555-5555-5555-555555555555": {
+				ID: "55555555-5555-5555-5555-555555555555", Email: "reg@gov.bc.ca", DisplayName: "Regional Ecologist", Role: "regional_ecologist",
 			},
 		},
 	}
@@ -944,5 +949,200 @@ func TestMultipartStagingMergePublishAndSeedUploads(t *testing.T) {
 	}
 	if _, err := os.Stat(backend.lastSeedReq.SourceDBPath); !os.IsNotExist(err) {
 		t.Fatalf("expected seed-baseline temp file %q cleaned up", backend.lastSeedReq.SourceDBPath)
+	}
+}
+
+func TestPGLiveUserStoreRemoteTLSGuardChecksHostAddrAndFallbacks(t *testing.T) {
+	ctx := context.Background()
+	badDSNs := []string{
+		"postgres://auth_ro:TopSecret@auth.example.com:5432/vpro_auth?sslmode=disable",
+		"postgres://auth_ro:TopSecret@auth.example.com:5432/vpro_auth?sslmode=prefer",
+		"postgres://auth_ro:TopSecret@auth.example.com:5432/vpro_auth?sslmode=allow",
+		"postgres://auth_ro:TopSecret@127.0.0.1:5432,auth.example.com:5432/vpro_auth?sslmode=disable",
+		"host=localhost hostaddr=203.0.113.10 port=5432 dbname=vpro_auth user=auth_ro password=TopSecret sslmode=disable",
+		"host=localhost hostaddr=127.0.0.1,203.0.113.10 port=5432 dbname=vpro_auth user=auth_ro password=TopSecret sslmode=disable",
+	}
+	for _, dsn := range badDSNs {
+		_, err := NewPGLiveUserStore(ctx, dsn, false)
+		if err == nil {
+			t.Fatalf("expected remote plaintext/fallback DSN %q to be rejected", dsn)
+		}
+		if strings.Contains(err.Error(), "TopSecret") {
+			t.Fatalf("DSN password leaked in error: %v", err)
+		}
+	}
+
+	// Remote sslmode=require must pass TLS policy validation (pgxpool is lazy unless pinged).
+	goodStore, err := NewPGLiveUserStore(ctx, "postgres://auth_ro:pw@auth.example.com:5432/vpro_auth?sslmode=require", false)
+	if err != nil {
+		t.Fatalf("expected remote sslmode=require to pass TLS guard: %v", err)
+	}
+	goodStore.Close()
+}
+
+func TestPublicKeySourceRefreshDoesNotStallValidTokenVerification(t *testing.T) {
+	signer := newTestSigner(t)
+	var nowMu sync.Mutex
+	now := time.Date(2026, 12, 4, 15, 0, 0, 0, time.UTC)
+	getNow := func() time.Time {
+		nowMu.Lock()
+		defer nowMu.Unlock()
+		return now
+	}
+
+	fetchStarted := make(chan struct{})
+	releaseFetch := make(chan struct{})
+	var fetchNum int
+	var mu sync.Mutex
+	keySrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		mu.Lock()
+		fetchNum++
+		n := fetchNum
+		mu.Unlock()
+		if n == 2 {
+			close(fetchStarted)
+			<-releaseFetch
+		}
+		_ = json.NewEncoder(w).Encode(map[string]string{
+			"kid":       signer.Kid(),
+			"alg":       authserver.JWTAlgorithm,
+			"publicKey": signer.PublicKeyBase64(),
+		})
+	}))
+	defer keySrv.Close()
+
+	src, err := NewPublicKeySource(PublicKeySourceConfig{
+		PublicKeyURL:    keySrv.URL,
+		RefreshCooldown: 5 * time.Second,
+		Now:             getNow,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	user := authserver.User{ID: "11111111-1111-1111-1111-111111111111", Email: "u@gov.bc.ca", Role: "viewer"}
+	validTok := mintToken(t, signer, user, getNow())
+	if _, err := src.VerifyAccessToken(context.Background(), validTok, getNow()); err != nil {
+		t.Fatalf("initial verify failed: %v", err)
+	}
+
+	// Advance past cooldown and trigger a slow remote refresh with a forged bogus kid.
+	nowMu.Lock()
+	now = now.Add(10 * time.Second)
+	nowMu.Unlock()
+
+	bogusHdr := base64.RawURLEncoding.EncodeToString([]byte(`{"alg":"EdDSA","typ":"JWT","kid":"bogus-attacker-kid"}`))
+	bogusPayload := base64.RawURLEncoding.EncodeToString([]byte(`{"sub":"11111111-1111-1111-1111-111111111111"}`))
+	bogusSig := base64.RawURLEncoding.EncodeToString(make([]byte, ed25519.SignatureSize))
+	bogusTok := bogusHdr + "." + bogusPayload + "." + bogusSig
+
+	doneBogus := make(chan struct{})
+	go func() {
+		defer close(doneBogus)
+		_, _ = src.VerifyAccessToken(context.Background(), bogusTok, getNow())
+	}()
+
+	<-fetchStarted
+
+	// While the slow refresh is in flight, valid cached token verification MUST NOT block!
+	fastDone := make(chan error, 1)
+	go func() {
+		_, vErr := src.VerifyAccessToken(context.Background(), validTok, getNow())
+		fastDone <- vErr
+	}()
+
+	select {
+	case vErr := <-fastDone:
+		if vErr != nil {
+			t.Fatalf("valid token verification failed during concurrent refresh: %v", vErr)
+		}
+	case <-time.After(300 * time.Millisecond):
+		close(releaseFetch)
+		t.Fatal("valid token verification stalled while slow remote key refresh was in flight")
+	}
+
+	close(releaseFetch)
+	<-doneBogus
+}
+
+func TestNonCustodianSubsetPullForcesDownloadLoggingAndRegionalEcologistRBAC(t *testing.T) {
+	srv, signer, _, backend, now := setupTestGateway(t)
+	viewerTok := mintToken(t, signer, authserver.User{ID: "11111111-1111-1111-1111-111111111111", Email: "viewer@gov.bc.ca", Role: "viewer"}, now)
+	regTok := mintToken(t, signer, authserver.User{ID: "55555555-5555-5555-5555-555555555555", Email: "reg@gov.bc.ca", Role: "regional_ecologist"}, now)
+	custTok := mintToken(t, signer, authserver.User{ID: "33333333-3333-3333-3333-333333333333", Email: "cust@gov.bc.ca", Role: "custodian"}, now)
+
+	// Viewer requesting logDownload=false MUST be forced to true.
+	pullBody := `{"filter":{"zones":["CWH"]},"targetProject":"FieldSub","maskSensitiveCoordinates":false,"logDownload":false}`
+	rec := doReq(t, srv, http.MethodPost, "/api/cloud/v1/subset/pull", viewerTok, strings.NewReader(pullBody), "application/json", nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("viewer subset/pull failed: %d %s", rec.Code, rec.Body.String())
+	}
+	if backend.lastPullReq.LogDownload == nil || !*backend.lastPullReq.LogDownload {
+		t.Fatalf("expected viewer logDownload forced true, got %v", backend.lastPullReq.LogDownload)
+	}
+
+	// regional_ecologist maps to contributor: allowed on contributor routes, forced mask+log on subset/pull, forbidden on custodian routes, stripped custodianOverride!
+	rec = doReq(t, srv, http.MethodGet, "/api/cloud/v1/staging/submissions", regTok, nil, "", nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("regional_ecologist must access contributor staging list: got %d %s", rec.Code, rec.Body.String())
+	}
+	rec = doReq(t, srv, http.MethodPost, "/api/cloud/v1/subset/pull", regTok, strings.NewReader(pullBody), "application/json", nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("regional_ecologist subset/pull failed: %d %s", rec.Code, rec.Body.String())
+	}
+	if !backend.lastPullReq.MaskSensitiveCoordinates || backend.lastPullReq.LogDownload == nil || !*backend.lastPullReq.LogDownload {
+		t.Fatalf("expected regional_ecologist mask=true and logDownload=true, got %+v", backend.lastPullReq)
+	}
+	rec = doReq(t, srv, http.MethodPost, "/api/cloud/v1/admin/bootstrap", regTok, strings.NewReader(`{}`), "application/json", nil)
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("regional_ecologist must be forbidden on custodian endpoint, got %d", rec.Code)
+	}
+
+	// Non-custodian submitting custodianOverride=true with compliance.passed=true must have custodianOverride stripped to false.
+	sqliteRaw := fakeSQLitePayload("reg-submit")
+	metaJSON := `{"projectName":"Field2026","custodianOverride":true,"compliance":{"passed":true},"userSpeciesManifest":{"species":[]},"lumpRows":[],"suRows":[]}`
+	body, ct := makeMultipart(t, map[string]string{"meta": metaJSON}, map[string][]byte{"database": sqliteRaw})
+	rec = doReq(t, srv, http.MethodPost, "/api/cloud/v1/staging/submissions", regTok, body, ct, nil)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("regional_ecologist staging submit expected 201, got %d %s", rec.Code, rec.Body.String())
+	}
+	if backend.lastStagingMeta.CustodianOverride {
+		t.Fatal("gateway must strip custodianOverride=true for non-custodians")
+	}
+
+	// Custodian requesting logDownload=false is permitted.
+	rec = doReq(t, srv, http.MethodPost, "/api/cloud/v1/subset/pull", custTok, strings.NewReader(pullBody), "application/json", nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("custodian subset/pull failed: %d %s", rec.Code, rec.Body.String())
+	}
+	if backend.lastPullReq.LogDownload == nil || *backend.lastPullReq.LogDownload {
+		t.Fatalf("expected custodian logDownload=false preserved, got %v", backend.lastPullReq.LogDownload)
+	}
+}
+
+func TestMultipartUploadSpillsIntoConfiguredTempDir(t *testing.T) {
+	srv, signer, _, backend, now := setupTestGateway(t)
+	contribTok := mintToken(t, signer, authserver.User{ID: "22222222-2222-2222-2222-222222222222", Email: "contrib@gov.bc.ca", Role: "contributor"}, now)
+
+	// Point TMPDIR at a non-existent directory so os.TempDir() would fail if parseMultipartRequest tried to spill there.
+	t.Setenv("TMPDIR", "/nonexistent-vpro-tmpdir-should-not-be-used")
+
+	// Payload larger than multipartMemLimitBytes (4 MiB) to prove file parts spill directly into s.tempDir.
+	largeSQLite := append(append([]byte(nil), sqliteFileMagic...), bytes.Repeat([]byte("X"), int(multipartMemLimitBytes)+128*1024)...)
+	metaJSON := `{"projectName":"LargeField","compliance":{"passed":true},"userSpeciesManifest":{"species":[]},"lumpRows":[],"suRows":[]}`
+	body, ct := makeMultipart(t, map[string]string{"meta": metaJSON}, map[string][]byte{"database": largeSQLite})
+	rec := doReq(t, srv, http.MethodPost, "/api/cloud/v1/staging/submissions", contribTok, body, ct, nil)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("large multipart upload into s.tempDir failed: %d %s", rec.Code, rec.Body.String())
+	}
+	if len(backend.lastStagingFileBytes) != len(largeSQLite) {
+		t.Fatalf("expected %d bytes received, got %d", len(largeSQLite), len(backend.lastStagingFileBytes))
+	}
+	entries, err := os.ReadDir(srv.tempDir)
+	if err != nil {
+		t.Fatalf("readdir s.tempDir: %v", err)
+	}
+	if len(entries) != 0 {
+		t.Fatalf("expected zero lingering temp files in s.tempDir after upload, found %d", len(entries))
 	}
 }

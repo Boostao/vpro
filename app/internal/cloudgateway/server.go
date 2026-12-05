@@ -169,7 +169,7 @@ func roleRank(role string) int {
 	switch strings.ToLower(strings.TrimSpace(role)) {
 	case cloudsync.RoleModeCustodian:
 		return 3
-	case cloudsync.RoleModeContributor:
+	case cloudsync.RoleModeContributor, "regional_ecologist":
 		return 2
 	case cloudsync.RoleModeViewer:
 		return 1
