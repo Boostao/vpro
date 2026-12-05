@@ -18,13 +18,6 @@ function load(name, dependencies = {}) {
   return exports;
 }
 const helpers = load('workingUnitEditor.ts', { './becEditor': load('becEditor.ts') });
-const masterHelpers = load('masterBECEditor.ts', {
-  './workingUnitEditor': helpers,
-  './referenceCodeEditor': load('referenceCodeEditor.ts', {
-    './becEditor': load('becEditor.ts'),
-    './qualityEditor': load('qualityEditor.ts', { './becEditor': load('becEditor.ts') })
-  })
-});
 const { WorkingUnitLookup, workingUnitMode, workingUnitLengthError, workingUnitGroups, workingUnitDefinitions,
   workingUnitValidation, workingUnitCopy, workingUnitAcknowledged, rememberWorkingUnitAcknowledgement } = helpers;
 const serialize = value => JSON.parse(JSON.stringify(value));
@@ -44,20 +37,8 @@ const api = overrides => ({
   ...overrides
 });
 
-test('Source-positioned component gates ordinary copy and separate authorized Master editing without reverse writes', () => {
-  const source = readFileSync(srcPath('WorkingUnitFields.svelte'), 'utf8');
-  const result = compile(source, { filename: 'WorkingUnitFields.svelte', generate: 'client' });
-  assert.equal(result.warnings.length, 0);
-  assert.match(source, /data-column="BECSiteUnit"[\s\S]*?readonly/);
-  assert.match(source, /style=\{position\(control\)\}/);
-  assert.match(source, /Confirm draft replacement/);
-  assert.match(source, /proposal\.identity !== draft/);
-  assert.match(source, /rememberWorkingUnitAcknowledgement\(draft, draft\.userSiteUnit, accepted\)/);
-  assert.match(source, /!masterAllowed \|\| disabled/);
-  assert.match(source, /readonly=\{!masterAllowed\}/);
-  assert.match(source, /disabled=\{disabled \|\| capabilities\.becSiteUnit !== true \|\| !control\.enabled \|\| \(masterAllowed && view\.busy\)\}/);
-  assert.doesNotMatch(source, /PlotService|UpdatePlot|CreatePlot|onmousedown|oncontextmenu/);
-  for (const file of ['HeaderEditor.svelte', 'FS882Form.svelte']) {
+test('FS882Form and FS882CardSite compile warning-free', () => {
+  for (const file of ['FS882Form.svelte', 'FS882CardSite.svelte']) {
     assert.equal(compile(readFileSync(srcPath(file), 'utf8'), { filename: file, generate: 'client' }).warnings.length, 0);
   }
 });
@@ -70,51 +51,6 @@ test('Working Unit uses exact nullable raw strings and100 UTF-16 bounds without 
   assert.equal(workingUnitLengthError('😀'.repeat(50)), null);
   assert.match(workingUnitLengthError('😀'.repeat(51)), /100 UTF-16/);
   assert.equal(workingUnitLengthError('old'.repeat(100), 'old'.repeat(100)), null);
-});
-test('Master policy, physical errors and acknowledgements are independent of Working Unit drafts', () => {
-  const view = ready();
-  const { masterBECValidation, masterBECAcknowledged, rememberMasterBECAcknowledgement } = masterHelpers;
-  assert.equal(masterBECValidation('historical'.repeat(20), 'historical'.repeat(20), false, view, false), null);
-  assert.match(masterBECValidation(null, '01', false, view, true), /restricted/);
-  assert.equal(masterBECValidation('01', null, true, view, false), null);
-  for (const raw of ['', '\ud800', 'x'.repeat(101), '😀'.repeat(51)]) {
-    assert.ok(masterBECValidation(raw, null, true, view, true));
-  }
-  assert.match(masterBECValidation('unknown', null, true, view, false), /acknowledge/);
-  assert.equal(masterBECValidation('unknown', null, true, view, true), null);
-  assert.match(masterBECValidation('01', null, true, { ...view, masterReady: false }, false), /acknowledge/);
-  assert.match(masterBECValidation('01', null, true, { ...view, busy: true }, true), /Wait/);
-  const draft = codes('unknown', 'unknown');
-  rememberWorkingUnitAcknowledgement(draft, draft.userSiteUnit, true);
-  assert.equal(masterBECAcknowledged(draft, draft), false);
-  rememberMasterBECAcknowledgement(draft, draft, true);
-  draft.userSiteUnit = 'different';
-  assert.equal(masterBECAcknowledged(draft, draft), true);
-  draft.becSiteUnit = 'different';
-  assert.equal(masterBECAcknowledged(draft, draft), false);
-  assert.equal(masterBECAcknowledged({ ...draft }, draft), false);
-});
-test('Actual source Master input overrides source Locked only under its loaded policy', () => {
-  const { serverComponent } = require('./svelteTestHelpers.cjs');
-  const { render } = require('svelte/server');
-  const source = readFileSync(srcPath('WorkingUnitFields.svelte'), 'utf8');
-  for (const allowed of [true, false]) {
-    const Component = serverComponent(source, 'WorkingUnitFields.svelte', {
-      './workingUnitEditor': helpers, './masterBECEditor': masterHelpers,
-      '../bindings/github.com/boostao/vpro/app': { WorkingUnitService: {} }
-    });
-    const fixture = `<script>import Fields from './Fields.svelte';let draft={userSiteUnit:null,becSiteUnit:'old'};</script>
-      <Fields bind:draft original={{userSiteUnit:null,becSiteUnit:'old'}} controls={[{controlId:'master',controlName:'BECSiteUnit',enabled:true,locked:true}]}
-        position={()=>''} capabilities={{becSiteUnit:true}} disabled={false} masterAllowed={${allowed}}
-        onchange={()=>{}} onerror={()=>{}} onvalidation={()=>{}} session={{mode:null}}>
-        {#snippet children(inputs)}{@render inputs()}{/snippet}
-      </Fields>`;
-    const Wrapper = serverComponent(fixture, 'MasterFixture.svelte', { './Fields.svelte': { default: Component } });
-    const html = render(Wrapper).body;
-    assert.equal((html.match(/data-column="BECSiteUnit"/g) || []).length, 1);
-    assert.equal(/\sreadonly(?:\s|=|>)/.test(html), !allowed);
-    assert.match(html, /value="old"/);
-  }
 });
 test('Duplicate definitions retain every nullable metadata row and signed-string identity', () => {
   const rows = [row('9007199254740993', '01', 'first'), row('2', '02'), row('3', '01', 'conflicting'),
@@ -229,7 +165,6 @@ test('Concurrent preference writes refused explicitly and disposal never publish
 });
 test('Header lifecycle and all mutation gates include Working Unit preference/lookup ownership', () => {
   const { createFS882TestController } = require('./svelteTestHelpers.cjs');
-  const siteTab = readFileSync(srcPath('FS882SiteTab.svelte'), 'utf8');
   const h = createFS882TestController();
   try {
     assert.equal(h.ctrl.headerWorkflowBusy, false);
@@ -241,7 +176,6 @@ test('Header lifecycle and all mutation gates include Working Unit preference/lo
   } finally {
     h.dispose();
   }
-  assert.match(siteTab, /onWorkingUnitBusyChange=\{\(pending\) => \{\s*workingUnitBusy = pending;\s*\}\}/);
 });
 test('Same editor mode survives Site remount and Undo without rerunning source Form_Load fallback', async () => {
   let loads = 0;

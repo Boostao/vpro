@@ -16,7 +16,6 @@ import { workbookWorksheetName, workbookFoldedName, workbookText, freezeWorkbook
 import { PublicationSession } from '../shared/publicationSession';
 import { validateEnvironmentWorkbookOutcome } from './environmentWorkbook';
 
-export type SiteUnitSummaryWorkbookOwner = GoogleEarthScope;
 export type ValidatedSiteUnitSummaryWorkbookReview = Omit<SiteUnitSummaryWorkbookReview, 'preview' | 'sheets'> & {
   preview: ValidatedSiteUnitSummary;
   sheets: NonNullable<SiteUnitSummaryWorkbookReview['sheets']>;

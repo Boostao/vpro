@@ -197,17 +197,15 @@ test('pointInPolygonRing, materializeWorkbenchPlots, and buildMapLibreGeospatial
   assert.ok(styleWMS.sources.bc_openmaps_wms);
 });
 
-test('GeospatialWorkbench, Navigation, App, and CoordinateFields compile cleanly with BC Gov styling and zero emojis', () => {
+test('GeospatialWorkbench, Navigation, and App compile cleanly with BC Gov styling and zero emojis', () => {
   const wbSource = readFileSync(srcPath('GeospatialWorkbench.svelte'), 'utf8');
   const navSource = readFileSync(srcPath('Navigation.svelte'), 'utf8');
   const appSource = readFileSync(srcPath('App.svelte'), 'utf8');
-  const coordSource = readFileSync(srcPath('CoordinateFields.svelte'), 'utf8');
 
   for (const [name, src] of [
     ['GeospatialWorkbench.svelte', wbSource],
     ['Navigation.svelte', navSource],
     ['App.svelte', appSource],
-    ['CoordinateFields.svelte', coordSource],
   ]) {
     const compiled = compile(src, { filename: name, generate: 'client' });
     assert.equal(compiled.warnings.length, 0, `${name} emitted compiler warnings`);
@@ -233,12 +231,11 @@ test('GeospatialWorkbench, Navigation, App, and CoordinateFields compile cleanly
   assert.match(wbSource, /maplibre-gl\/dist\/maplibre-gl-worker\.mjs\?worker&url/);
   assert.match(wbSource, /setWorkerUrl\(/);
 
-  // Lazy route in ShellDeferredViews.svelte, Spatial entry in Navigation.svelte, Auto-1 button in CoordinateFields.svelte
+  // Lazy route in ShellDeferredViews.svelte and Spatial entry in Navigation.svelte
   const { readShellComposite } = require('./svelteTestHelpers.cjs');
   assert.match(readShellComposite(), /import\('\.\.?\/spatial\/GeospatialWorkbench\.svelte'\)/);
   assert.match(navSource, /data-nav-top="Map"/);
   assert.match(navSource, /navigate\('geospatial-map'\)/);
-  assert.match(coordSource, /data-auto1-spatial-stamp/);
 
   // SSR render smoke check of GeospatialWorkbench.svelte
   const SSRWorkbench = serverComponent(wbSource, 'GeospatialWorkbench.svelte', {

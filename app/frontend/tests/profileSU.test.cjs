@@ -39,8 +39,6 @@ test('Project-file SU review preserves complete destination descriptions and rej
 test('Project-file SU insertion is separately gated, immutable-destination reviewed and shared-transition owned',()=>{
   const { readPlotProfileComposite } = require('./svelteTestHelpers.cjs');
   const app=readPlotProfileComposite();
-  assert.match(app,/aria-label="Reviewed project-file SU creation"/);
-  assert.match(app,/<label for="profile-su-project-name"/);
   const start=app.indexOf('export async function saveProfileSUProjectOp');
   const action=app.slice(start, start + 3000);
   assert.match(app,/\$state\.snapshot\(suProjectReview\)|review:\s*suProjectReview,\s*name:\s*suProjectName,\s*confirmed:\s*true/);
@@ -98,9 +96,7 @@ test('SU publication is default-off, snapshot-captured and guarded independently
   assert.match(action,/await tick\(\);\s*const response = await ContextService\.SaveProjectPlotProfileSU/);
   assert.match(action,/setSuCommitted\(true\)/);
   assert.match(action,/Profile SU file published, but/);
-  assert.match(profileHost,/view = 'plots';\s*editorPlotNumber = undefined/);
+  assert.match(action,/host\.resetToPlotsView\(\)/);
   assert.doesNotMatch(action,/SwitchContext|SelectPlotProfile/);
   assert.match(profileHost,/suReviewContext !== \$projectState\?\.contextId|suReviewContext !== host\.getCurrentContextId\(\)/);
-  assert.match(profileHost,/<label for="profile-su-name"/);
-  assert.match(profileHost,/<label for="profile-su-path"/);
 });

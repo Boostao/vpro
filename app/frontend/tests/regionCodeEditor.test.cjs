@@ -33,21 +33,7 @@ const ready = () => ({
   Ecosection: { choices: [row('1', 'Ecosection', 'ABC'), row('2', 'Ecosection', 'DEF')],
     ready: true, busy: false, error: null }
 });
-test('Native-verified source controls compile with explicit opt-out, shared gates and no direct writes', () => {
-  const source = readFileSync(srcPath('RegionCodeFields.svelte'), 'utf8');
-  assert.equal(compile(source, { filename: 'RegionCodeFields.svelte', generate: 'client' }).warnings.length, 0);
-  assert.match(source, /style=\{position\(control\)\}/);
-  assert.match(source, /data-source-control=\{control.controlName\}/);
-  assert.match(source, /ListRegionChoices/);
-  assert.match(source, /ListEcosectionChoices/);
-  assert.match(source, /Retry \{index/);
-  assert.match(source, /data-value=\{JSON.stringify\(value\)\}/);
-  assert.doesNotMatch(source, /maxlength|\.slice\(|\.substring\(|\.trim\(|\.toUpperCase\(|PlotService|UpdatePlot|CreatePlot/);
-  const parent = readFileSync(srcPath('HeaderEditor.svelte'), 'utf8');
-  assert.equal(compile(parent, { filename: 'HeaderEditor.svelte', generate: 'client' }).warnings.length, 0);
-  assert.match(parent, /regionCodeKey\(control.column\)/);
-  assert.match(parent, /@render regionCodeInputs/);
-  assert.match(parent, /onbusy=\{onRegionCodeBusyChange\}/);
+test('Region code workflow busy state participates in FS882 headerWorkflowBusy gate', () => {
   const { createFS882TestController } = require('./svelteTestHelpers.cjs');
   const h = createFS882TestController();
   try {
@@ -57,8 +43,6 @@ test('Native-verified source controls compile with explicit opt-out, shared gate
   } finally {
     h.dispose();
   }
-  const siteTab = readFileSync(srcPath('FS882SiteTab.svelte'), 'utf8');
-  assert.match(siteTab, /onRegionCodeBusyChange=\{\(pending\) => \{\s*regionCodeBusy = pending;\s*\}\}/);
 });
 test('Measured7/3 UTF16 bounds reject new empty/malformed/overlength text without repair', () => {
   assert.deepEqual(plain(editor.regionCodeKeys), Object.keys(codes()));

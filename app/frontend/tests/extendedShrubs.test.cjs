@@ -90,9 +90,9 @@ test('shared option gates extended presentation and restricts heights without cl
   assert.match(helpers, /name === 'SubVegAXL_BC' \|\| name === 'SubVegAXL'/);
   assert.match(form, /hidden values, drafts and errors are retained/);
   assert.doesNotMatch(form, /onchange=\{[^}]*heightDrafts\s*=/);
-  const header = read('HeaderEditor.svelte');
-  assert.match(header, /data-column="SnowCoverregime"/);
-  assert.match(header, /data-column="ActiveLayerDepth"/);
+  const siteCard = read('FS882CardSite.svelte');
+  assert.match(siteCard, /data-column="SnowCoverregime"/);
+  assert.match(siteCard, /data-column="ActiveLayerDepth"/);
   const twoPage = read('TwoPageEntryEditor.svelte');
   assert.match(twoPage, /data-extended-shrubs/);
   assert.match(twoPage, /Show extended shrub layers/);
@@ -104,7 +104,7 @@ test('shared option gates extended presentation and restricts heights without cl
   assert.match(siviShared, /data-sivi-extended-shrubs/);
   assert.match(siviShared, /data-sivi-arctic-fields/);
   assert.match(siviShared, /Show extended shrub layers/);
-  for (const file of ['FS882Form.svelte', 'HeaderEditor.svelte', 'TwoPageEntryEditor.svelte', 'SIVIParentSharedFields.svelte', 'SourcePage.svelte', 'SourceChild.svelte']) {
+  for (const file of ['FS882Form.svelte', 'FS882CardSite.svelte', 'TwoPageEntryEditor.svelte', 'SIVIParentSharedFields.svelte', 'SourcePage.svelte', 'SourceChild.svelte']) {
     assert.equal(compile(read(file), { filename: file, generate: 'client' }).warnings.length, 0);
   }
 });

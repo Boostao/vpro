@@ -9,9 +9,6 @@ const workingUnitControls = [
   'Option457',
   'Option459',
 ] as const;
-export function isWorkingUnitControl(name: string | undefined): boolean {
-  return workingUnitControls.some((control) => control === name);
-}
 export interface WorkingUnitCodes {
   userSiteUnit: string | null;
   becSiteUnit: string | null;
@@ -60,7 +57,7 @@ export function workingUnitLengthError(value: string | null, original?: string |
   if (value === '') return 'Clear Working Unit to NULL instead of an empty string.';
   return value.length > 100 ? 'Working Unit must be at most 100 UTF-16 characters.' : null;
 }
-export function workingUnitChanged(codes: WorkingUnitCodes, original: WorkingUnitCodes | null): boolean {
+function workingUnitChanged(codes: WorkingUnitCodes, original: WorkingUnitCodes | null): boolean {
   return codes.userSiteUnit !== (original?.userSiteUnit ?? null);
 }
 export function workingUnitGroups(rows: WorkingUnitChoice[]) {
@@ -69,7 +66,7 @@ export function workingUnitGroups(rows: WorkingUnitChoice[]) {
 export function workingUnitDefinitions(rows: WorkingUnitChoice[], code: string | null): WorkingUnitChoice[] {
   return rows.filter((row) => row.selectable && equalCode(row.code, code));
 }
-export function workingUnitWarnings(code: string | null, view: WorkingUnitView): string[] {
+function workingUnitWarnings(code: string | null, view: WorkingUnitView): string[] {
   if (view.busy || code === null) return [];
   if (!view.ready) return [view.error ?? 'Working Unit choices are unavailable; this code has not been checked.'];
   return workingUnitDefinitions(view.choices, code).length === 0

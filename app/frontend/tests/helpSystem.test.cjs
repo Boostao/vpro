@@ -307,7 +307,7 @@ test('Navigation Help menu exposes all 6 active items, unread badge, Tour target
 
   // Verify entry forms carry data-help-id without static component imports
   for (const [entryLabel, src] of [
-    ['HeaderEditor.svelte', readSrc('HeaderEditor.svelte')],
+    ['FS882CardSite.svelte', readSrc('FS882CardSite.svelte')],
     ['FS882Form.svelte', readSrc('FS882Form.svelte')],
     ['TwoPageEntryEditor.svelte', readTwoPageComposite()],
     ['TwoPageSoilPanel.svelte', readSrc('TwoPageSoilPanel.svelte') + '\n' + readSrc('TwoPageSoilRecordFields.svelte')],

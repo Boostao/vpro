@@ -29,31 +29,20 @@ test('actual root native close and context transition reject retained summary pu
   assert.equal(navigated, 1);
 });
 
-test('actual background plot state hierarchy and profile reads cannot overlap retained summary publication', async () => {
+test('actual background plot state and hierarchy reads cannot overlap retained summary publication', async () => {
   const baseState = {
     lifeformPublicationBusy: true, summaryPublicationBusy: false, vegetationPublicationBusy: false, pictureCreationBusy: false, pictureLifecycleBusy: false, twoPageSoilBusy: false, view: 'home', editorBusy: false,
     busy: false, transitionWorking: false, pendingTransition: null, closeRequest: '',
     request: 0, stateRequest: 0, hierarchyRequest: 0, plotFindEnabled: true,
-    $projectState: { contextId: 'owned' }, profileSourceError: '', profileFileError: '', profileTableError: '',
+    $projectState: { contextId: 'owned' },
   };
   const context = functions('App.svelte', ['loadPlots', 'refresh', 'loadHierarchy', 'findScopedPlot'], baseState);
-  const profileContext = functions('PlotProfilePanel.svelte', ['inspectProfileSources',
-    'reviewProfileSU', 'reviewProfileWriteOwnership', 'reviewBlankProfileFile', 'reviewBlankProfileTable'], baseState);
   await context.actions.loadPlots(0);
   await context.actions.refresh();
   await context.actions.loadHierarchy();
   await context.actions.findScopedPlot();
-  await profileContext.actions.inspectProfileSources();
-  await profileContext.actions.reviewProfileWriteOwnership();
-  await profileContext.actions.reviewBlankProfileFile();
-  await profileContext.actions.reviewBlankProfileTable();
-  await assert.rejects(profileContext.actions.reviewProfileSU({}, 'owned'), /Wait/);
   assert.equal(context.request, 0); assert.equal(context.stateRequest, 0); assert.equal(context.hierarchyRequest, 0);
   assert.equal(context.busy, false);
-  assert.equal(profileContext.busy, false);
-  assert.match(profileContext.profileSourceError, /Wait/);
-  assert.match(profileContext.profileFileError, /Wait/);
-  assert.match(profileContext.profileTableError, /Wait/);
 });
 
 test('actual parent preview and cancellation preserve the persistent workbook acknowledgement barrier', async () => {

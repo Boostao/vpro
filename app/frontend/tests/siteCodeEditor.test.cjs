@@ -38,19 +38,7 @@ const ready = () => ({
     row('130', 'Exposure', 'X'), row('131', 'Exposure', 'NA')],
     ready: true, busy: false, error: null }
 });
-test('Native-verified five source slots compile with explicit opt-out and no implicit rewriting or direct writes', () => {
-  const source = readFileSync(srcPath('SiteCodeFields.svelte'), 'utf8');
-  assert.equal(compile(source, { filename: 'SiteCodeFields.svelte', generate: 'client' }).warnings.length, 0);
-  assert.match(source, /style=\{position\(control\)\}/);
-  assert.match(source, /data-source-control=\{control.controlName\}/);
-  assert.match(source, /ListSiteDisturbanceChoices/);
-  assert.match(source, /ListExposureChoices/);
-  assert.match(source, /Use \{suggestion.code\}/);
-  assert.doesNotMatch(source, /maxlength|\.slice\(|\.substring\(|\.trim\(|\.toUpperCase\(|PlotService|UpdatePlot|CreatePlot/);
-  const parent = readFileSync(srcPath('HeaderEditor.svelte'), 'utf8');
-  assert.match(parent, /siteCodeKey\(control.column\)/);
-  assert.match(parent, /@render siteCodeInputs/);
-  assert.match(parent, /onbusy=\{onSiteCodeBusyChange\}/);
+test('Site code workflow busy state participates in FS882 headerWorkflowBusy gate', () => {
   const { createFS882TestController } = require('./svelteTestHelpers.cjs');
   const h = createFS882TestController();
   try {
@@ -60,8 +48,6 @@ test('Native-verified five source slots compile with explicit opt-out and no imp
   } finally {
     h.dispose();
   }
-  const siteTab = readFileSync(srcPath('FS882SiteTab.svelte'), 'utf8');
-  assert.match(siteTab, /onSiteCodeBusyChange=\{\(pending\) => \{\s*siteCodeBusy = pending;\s*\}\}/);
 });
 test('All five nullable text fields use exact measured8/2 UTF-16 bounds and reject malformed new input', () => {
   assert.deepEqual(plain(siteCodeKeys), Object.keys(codes()));

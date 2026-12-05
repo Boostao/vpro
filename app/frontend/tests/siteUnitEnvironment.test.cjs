@@ -87,7 +87,7 @@ test('Reverse uses shared persistent panel and independent source gate, retiring
   const { readFS882Composite } = require('./svelteTestHelpers.cjs');
   const root=readFS882Composite();
   const panel=readFileSync(srcPath('EnvironmentSUTransfer.svelte'),'utf8');
-  for(const file of ['FS882Form.svelte','FS882SiteTab.svelte','FS882Modals.svelte','EnvironmentSUTransfer.svelte']) {
+  for(const file of ['FS882Form.svelte','FS882CardSite.svelte','FS882Modals.svelte','EnvironmentSUTransfer.svelte']) {
     assert.equal(compile(readFileSync(srcPath(file),'utf8'),{filename:file,generate:'client'}).warnings.length,0);
   }
   assert.match(root,/data-source-control="btnSuIntoEnv"/);

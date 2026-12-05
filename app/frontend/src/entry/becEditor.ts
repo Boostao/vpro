@@ -43,26 +43,17 @@ export interface BECView {
   ready: boolean;
   error: string | null;
 }
-export const becLengths: Record<BECKey, number> = { zone: 4, subZone: 8, siteSeries: 5 };
-export const becLabels: Record<BECKey, string> = {
+const becLengths: Record<BECKey, number> = { zone: 4, subZone: 8, siteSeries: 5 };
+const becLabels: Record<BECKey, string> = {
   zone: 'BEC zone',
   subZone: 'BEC subzone / variant',
   siteSeries: 'Site series',
 };
 const becKeys = ['zone', 'subZone', 'siteSeries'] as const;
-export function becKey(column: string | undefined): BECKey | undefined {
-  return column === 'Zone'
-    ? 'zone'
-    : column === 'SubZone'
-      ? 'subZone'
-      : column === 'SiteSeries'
-        ? 'siteSeries'
-        : undefined;
-}
 function becFingerprint(codes: BECCodes): string {
   return JSON.stringify(becKeys.map((key) => codes[key]));
 }
-export function becChanged(codes: BECCodes, original: BECCodes | null): boolean {
+function becChanged(codes: BECCodes, original: BECCodes | null): boolean {
   return becKeys.some((key) => codes[key] !== (original?.[key] ?? null));
 }
 export function becLengthError(codes: BECCodes, original: BECCodes | null = null): string | null {

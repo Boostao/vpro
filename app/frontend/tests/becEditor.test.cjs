@@ -21,17 +21,6 @@ const ready = () => ({ zones: [{ zone: 'BG', description: 'Bunchgrass' }],
 const deferred = () => { let resolve, reject; const promise = new Promise((yes, no) => { resolve = yes; reject = no; }); return { promise, resolve, reject }; };
 const serialize = value => JSON.parse(JSON.stringify(value));
 
-test('Source-positioned BEC component compiles without warnings and retains prior SiteSeries editing when gated', () => {
-  const source = readFileSync(srcPath('BECFields.svelte'), 'utf8');
-  const result = compile(source, { filename: 'BECFields.svelte', generate: 'client' });
-  assert.equal(result.warnings.length, 0);
-  assert.match(source, /style=\{position\(control\)\}/);
-  assert.match(source, /capabilities\[key\] !== true/);
-  assert.match(source, /value === '' \? null : value/);
-  assert.match(source, /definition\.rowId/);
-  assert.match(source, /rememberBECAcknowledgement\(draft, draft, accepted\)/);
-  assert.doesNotMatch(source, /draft\.(subZone|siteSeries)\s*=\s*null/);
-});
 test('Source code bounds preserve leading zeros, raw case and Access UTF-16 lengths', () => {
   assert.equal(becLengthError(codes('bg', 'Xh1', '001')), null);
   assert.equal(becLengthError(codes('ABCD', '12345678', '12345')), null);

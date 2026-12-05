@@ -156,8 +156,7 @@ test('Parent component renders exactly its source slots and metadata distinction
     assert.doesNotMatch(html, /position:absolute/);
   }
   const { createFS882TestController } = require('./svelteTestHelpers.cjs');
-  const form = read('FS882SiteTab.svelte') + '\n' + read('FS882SoilTab.svelte') + '\n' + read('fs882FormLoadSave.ts'), soilSection = read('FS882SoilHorizonSection.svelte'), header = read('HeaderEditor.svelte');
-  assert.match(form, /scope="site"/);
+  const form = read('FS882SoilTab.svelte') + '\n' + read('fs882FormLoadSave.ts'), soilSection = read('FS882SoilHorizonSection.svelte');
   assert.match(soilSection, /scope="soils"/);
   const h = createFS882TestController();
   try {
@@ -168,5 +167,4 @@ test('Parent component renders exactly its source slots and metadata distinction
     h.dispose();
   }
   assert.match(form, /headerValidation\['parentCodes-soils'\]/);
-  assert.match(header, /editor\.input\(\s*control,\s*position\(control\)\s*\)/);
 });

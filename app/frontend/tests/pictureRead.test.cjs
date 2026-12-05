@@ -181,18 +181,15 @@ test('picture transport/backend errors route to notifications and can be explici
 test('picture source slot is independently gated and participates in root pending lifecycle', () => {
   const { readFS882Composite } = require('./svelteTestHelpers.cjs');
   const root = readFS882Composite();
-  const header = readFileSync(srcPath('HeaderEditor.svelte'), 'utf8');
+  const siteCard = readFileSync(srcPath('FS882CardSite.svelte'), 'utf8');
   const panel = readFileSync(srcPath('PicturePanel.svelte'), 'utf8');
-  assert.match(root, /pictureEditor=\{!twoPageOpen \? linkedPictures : undefined\}/);
+  assert.match(siteCard, /<PicturePanel[\s\S]*?plotNumber=\{ctrl\.original\.plotNumber\}/);
   assert.match(root, /<TwoPageEntryEditor[\s\S]*?pictureReaderAvailable=\{true\}/);
   const entry = readFileSync(srcPath('TwoPageEntryEditor.svelte'), 'utf8');
   assert.match(entry, /pictureReaderAvailable = false/);
   assert.match(entry, /<TwoPageEntryLayout[\s\S]*?\{form\}[\s\S]*?\{pictureReaderAvailable\}/);
   assert.match(root, /const headerWorkflowBusy = \$derived\([\s\S]*?pictureBusy/);
   assert.match(root, /busy:\s*busy \|\| headerWorkflowBusy/);
-  assert.match(root, /plotNumber=\{original\.plotNumber\}/);
-  assert.match(header, /control\.controlName === 'frmVPics'/);
-  assert.match(header, /Form\.frmVPicsXL/);
   assert.match(panel, /onDestroy\(cancel\)/);
   assert.match(panel, /ondblclick/);
   assert.match(panel, /viewer\.showModal\(\)/);
@@ -305,16 +302,6 @@ test('actual complete-entry picture child reuses owned readonly child policy onl
       assert.doesNotMatch(fallback, /data-two-page-picture-child|Load linked pictures/);
       assert.equal(captured.length, before);
     }
-  }
-});
-
-test('actual ordinary picture snippet is absent while complete-entry owns the source picture surface', () => {
-  const form = readFileSync(srcPath('FS882SiteTab.svelte'), 'utf8');
-  const expression = form.match(/pictureEditor=\{([^}]+) \? linkedPictures : undefined\}/)?.[1];
-  assert.ok(expression);
-  const enabled = new Function('twoPageOpen', `return ${expression};`);
-  for (const open of [false, true]) {
-    assert.equal(enabled(open), !open);
   }
 });
 

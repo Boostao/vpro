@@ -10,7 +10,7 @@ export const substrateKeys = [
 ] as const;
 export type SubstrateKey = (typeof substrateKeys)[number];
 export type SubstrateValues = Record<SubstrateKey, number | null>;
-export const substrateLabels: Record<SubstrateKey, string> = {
+const substrateLabels: Record<SubstrateKey, string> = {
   substrateOrganicMatter: 'Substrate organic matter',
   substrateRocks: 'Substrate rocks',
   substrateDecWood: 'Substrate decaying wood',

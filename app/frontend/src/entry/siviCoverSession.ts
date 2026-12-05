@@ -1,9 +1,4 @@
-import {
-  SIVIChildWriteSession,
-  type SIVIChildWritePort,
-  type SIVIChildWriteResult,
-  type SIVIChildWriteView,
-} from './siviChildWriteSession';
+import { SIVIChildWriteSession, type SIVIChildWritePort, type SIVIChildWriteView } from './siviChildWriteSession';
 import {
   stageSIVICover,
   siviCoverDirty,
@@ -16,7 +11,6 @@ import {
 } from './siviCoverEditor';
 import { siviChildSourceNotices } from './siviChildSourceNotices';
 
-export type SIVICoverWriteResult = SIVIChildWriteResult;
 export type SIVICoverPort = SIVIChildWritePort;
 export type SIVICoverView = SIVIChildWriteView<SIVICoverDrafts>;
 

@@ -6,14 +6,14 @@ export type RegionCodeKey = (typeof regionCodeKeys)[number];
 export type RegionCodes = Record<RegionCodeKey, string | null>;
 export type RegionCodeList = 'Region' | 'Ecosection';
 export type RegionCodeViews = Record<RegionCodeList, QualityView>;
-export const regionCodeLabels: Record<RegionCodeKey, string> = {
+const regionCodeLabels: Record<RegionCodeKey, string> = {
   fsRegionDistrict: 'Region/district',
   ecosection: 'Ecosection',
 };
 export function regionCodeKey(column: string | undefined): RegionCodeKey | undefined {
   return column === 'FSRegionDistrict' ? 'fsRegionDistrict' : column === 'Ecosection' ? 'ecosection' : undefined;
 }
-export function regionCodeList(key: RegionCodeKey): RegionCodeList {
+function regionCodeList(key: RegionCodeKey): RegionCodeList {
   return key === 'fsRegionDistrict' ? 'Region' : 'Ecosection';
 }
 const limits: Record<RegionCodeList, number> = { Region: 7, Ecosection: 3 };
@@ -24,8 +24,7 @@ const reference = createReferenceCodeEditor({
   limits,
 });
 export const regionCodeValueError = reference.valueError;
-export const regionCodesChanged = reference.changed;
-export const regionCodeLengthError = reference.lengthError;
+const regionCodesChanged = reference.changed;
 export const regionCodeGroups = reference.groups;
 export const regionCodeDefinitions = reference.definitions;
 export const regionCodeSuggestions = reference.suggestions;
@@ -46,7 +45,7 @@ export function regionCodeWarnings(codes: RegionCodes, original: RegionCodes | n
       : [`${regionCodeLabels[key]} "${codes[key]}" is not a listed Item. It will be kept exactly as entered.`];
   });
 }
-export function regionCodeFieldError(
+function regionCodeFieldError(
   key: RegionCodeKey,
   value: string | null,
   original: string | null,

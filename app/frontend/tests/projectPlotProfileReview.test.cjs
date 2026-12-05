@@ -102,10 +102,9 @@ test('Profile selection is independently default-off and uses shared draft publi
   assert.doesNotMatch(action,/structuredClone\(source\)/);
   assert.match(action,/await host\.requestTransition/);
   assert.match(action,/await tick\(\);\s*const state = await ContextService\.SelectPlotProfile/);
-  assert.match(app,/projectState\.set\(state\);\s*profileNavigation = null;\s*profileSources = \[\]/);
+  assert.match(action,/host\.resetContextAfterProfileSwitch\(state\)/);
   assert.match(action,/selection committed, but refresh failed; do not replay selection/);
-  assert.match(app,/profileSourceContext !== \$projectState\?\.contextId|profileSourceContext !== \$projectState\.contextId/);
-  assert.match(app,/sources\.map\(validatePlotProfileSource\)/);
+  assert.match(app,/profileSourceContext !== \$projectState\.contextId/);
   assert.match(form,/plotProfileWritable = \$derived\(ctrl\.pState\?\.plotProfile\?\.writable === true\)/);
   assert.match(form,/allowEditing=\{ctrl\.pState\?\.plotProfile\?\.writable === true\}/);
 });

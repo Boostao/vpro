@@ -471,7 +471,10 @@ test('ENG-FE-003: onContextDisposed evicts prior contextId entries across sessio
 });
 
 test('ENG-FE-005 & ENG-FE-012: svelteTestHelpers has zero canon === branches, throws on duplicate basenames, and scope.ts owns ProjectSUScope/ownedScope', () => {
-  const helperSrc = readFileSync(path.join(__dirname, 'svelteTestHelpers.cjs'), 'utf8');
+  const helperSrc =
+    readFileSync(path.join(__dirname, 'svelteTestHelpers.cjs'), 'utf8') +
+    '\n' +
+    readFileSync(path.join(__dirname, 'helpers', 'moduleLoader.cjs'), 'utf8');
   assert.equal((helperSrc.match(/canon === '\.\/longVegetation/g) || []).length, 0);
 
   const tmp = mkdtempSync(path.join(os.tmpdir(), 'vpro-dup-idx-'));
@@ -976,10 +979,10 @@ test('UX-SHELL-008: shell modals/hubs/guides eliminate internal DB/schema/route 
     assert.doesNotMatch(src, forbidden, `${file} must not expose ${forbidden}`);
   }
 
-  // 3. docs-src/guides.json uses "Projects & context" instead of "Session Context bar"
+  // 3. docs-src/guides.json uses "Work Space" (D-15) instead of "Session Context bar"
   const guidesJson = readFileSync(path.resolve(__dirname, '../../../docs-src/guides.json'), 'utf8');
   assert.doesNotMatch(guidesJson, /Session Context bar/i);
-  assert.match(guidesJson, /Projects & context/i);
+  assert.match(guidesJson, /Work Space/i);
 
   // 4. switchContext failure emits a single error notification (setting lastPushedError so $effect does not duplicate)
   const pushed = [];

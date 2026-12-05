@@ -4,7 +4,7 @@ import type {
   PlotLabelPDFExportOutcome,
   PlotLabelPDFExportReview,
 } from '../../bindings/github.com/boostao/vpro/app';
-import type { CancellableRead, ReadRequests } from '../shared/readRequests';
+import type { ReadRequests } from '../shared/readRequests';
 import type { PublicationView } from '../shared/publicationSession';
 import type { plotLabelFromHeader, PlotLabelPreview } from './plotLabelPreview';
 import type { validatePlotLabelRegionalPreview, PlotLabelRegionalEvidence } from './plotLabelRegional';
