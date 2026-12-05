@@ -881,14 +881,26 @@ vpro_import_access <- function(
     valid_plot_vec <- ls(q_state$valid_plots, all.names = TRUE)
 
     for (csfx in c("Veg", "Humus", "Mineral", "Other")) {
-      .vpro_import_stream_child_table(mdb_con, sq_con, tbl_lookup, src_prj, dst_prj, ver, batch_rows, valid_plot_vec, q_state, csfx, "PlotNumber", req_env = TRUE, bool_cols = "Flag")
+      .vpro_import_stream_child_table(
+        mdb_con, sq_con, tbl_lookup, src_prj, dst_prj, ver, batch_rows, valid_plot_vec, q_state, csfx, "PlotNumber",
+        req_env = TRUE, bool_cols = "Flag"
+      )
     }
-    .vpro_import_stream_child_table(mdb_con, sq_con, tbl_lookup, src_prj, dst_prj, ver, batch_rows, valid_plot_vec, q_state, "Audit", plot_col = NULL, req_env = FALSE, bool_cols = c("Restore", "Flag"))
+    .vpro_import_stream_child_table(
+      mdb_con, sq_con, tbl_lookup, src_prj, dst_prj, ver, batch_rows, valid_plot_vec, q_state, "Audit",
+      plot_col = NULL, req_env = FALSE, bool_cols = c("Restore", "Flag")
+    )
     if (ver %in% c("VP07", "VP08")) {
-      .vpro_import_stream_child_table(mdb_con, sq_con, tbl_lookup, src_prj, dst_prj, ver, batch_rows, valid_plot_vec, q_state, "Metadata", plot_col = NULL, req_env = FALSE, bool_cols = character())
+      .vpro_import_stream_child_table(
+        mdb_con, sq_con, tbl_lookup, src_prj, dst_prj, ver, batch_rows, valid_plot_vec, q_state, "Metadata",
+        plot_col = NULL, req_env = FALSE, bool_cols = character()
+      )
     }
     if (ver == "VP08") {
-      .vpro_import_stream_child_table(mdb_con, sq_con, tbl_lookup, src_prj, dst_prj, ver, batch_rows, valid_plot_vec, q_state, "Admin", "Plot", req_env = TRUE, dedupe = TRUE, bool_cols = "UpdatedFromCards")
+      .vpro_import_stream_child_table(
+        mdb_con, sq_con, tbl_lookup, src_prj, dst_prj, ver, batch_rows, valid_plot_vec, q_state, "Admin", "Plot",
+        req_env = TRUE, dedupe = TRUE, bool_cols = "UpdatedFromCards"
+      )
     }
 
     vpro_seed_imported_child_identities(sq_con, src_prj, dst_prj)

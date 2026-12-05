@@ -76,10 +76,6 @@ vpro_lexical_clean_path <- function(p, convert_backslash = (.Platform$OS.type ==
   paste(stk, collapse = "/")
 }
 
-vpro_clean_posix_path <- function(p) {
-  vpro_lexical_clean_path(p, convert_backslash = TRUE)
-}
-
 vpro_abs_path <- function(
   p,
   home = Sys.getenv("HOME", unset = ""),

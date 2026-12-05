@@ -268,7 +268,10 @@ vpro_extract_su_memberships <- function(memberships) {
     }
   }
   if (is.null(df) || !is.data.frame(df)) {
-    cli::cli_abort("`memberships` must be a `vpro_clusters` object or a `data.frame` containing `PlotNumber` and `SiteUnit` (or `Cluster`).", class = c("vpro_error_writeback", "vpro_error"))
+    cli::cli_abort(
+      "`memberships` must be a `vpro_clusters` object or a `data.frame` containing `PlotNumber` and `SiteUnit` (or `Cluster`).",
+      class = c("vpro_error_writeback", "vpro_error")
+    )
   }
 
   nms_low <- tolower(names(df))
@@ -443,7 +446,10 @@ vpro_append_project_audit_in_tx <- function(
     params = list(audit_cand)
   )
   if (nrow(found) == 0L) {
-    cli::cli_abort(.vpro_cli_escape(paste0("Required project audit table `", audit_cand, "` does not exist; aborting write-back.")), class = c("vpro_error_writeback", "vpro_error"))
+    cli::cli_abort(
+      .vpro_cli_escape(paste0("Required project audit table `", audit_cand, "` does not exist; aborting write-back.")),
+      class = c("vpro_error_writeback", "vpro_error")
+    )
   }
   actual_audit <- as.character(found$name[[1L]])
   q_audit <- vpro_quote_ident(actual_audit)
