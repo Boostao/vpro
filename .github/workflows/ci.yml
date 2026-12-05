@@ -484,8 +484,59 @@ jobs:
           fi
           "${yaml_py}" -c 'import yaml; yaml.safe_load(open("deploy/vpro-web/docker-compose.yml", encoding="utf-8"))'
 
-  # Extension point: wire `web-e2e-playwright` smoke job here once the Playwright suite lands,
-  # gated on `needs: [changes]` and `needs.changes.outputs.web == 'true'`.
+  app-web-playwright:
+    name: Web Read-Only Playwright Smoke & Responsive QA (Chromium)
+    needs: changes
+    if: needs.changes.outputs.app_frontend == 'true' || needs.changes.outputs.web == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      CGO_ENABLED: '1'
+      GOTOOLCHAIN: go1.27.4+auto
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/fix-ubuntu-mirror
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: app/frontend/package-lock.json
+      - uses: actions/setup-go@v7
+        with:
+          go-version: '1.27.4'
+          cache-dependency-path: app/go.sum
+      - name: Cache Go build cache (GOCACHE)
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/go-build
+          key: go-build-web-${{ runner.os }}-${{ runner.arch }}-go1.27.4-${{ hashFiles('app/go.sum') }}-${{ hashFiles('app/cmd/vpro-web/**', 'app/cmd/vpro-snapshot/**', 'app/internal/**/*.go') }}
+          restore-keys: |
+            go-build-web-${{ runner.os }}-${{ runner.arch }}-go1.27.4-${{ hashFiles('app/go.sum') }}-
+            go-build-web-${{ runner.os }}-${{ runner.arch }}-go1.27.4-
+      - name: Install frontend dependencies
+        working-directory: app/frontend
+        run: npm ci
+      - name: Cache Playwright Chromium binaries
+        id: playwright-cache
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-chromium-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('app/frontend/package-lock.json') }}
+          restore-keys: |
+            playwright-chromium-${{ runner.os }}-${{ runner.arch }}-
+      - name: Install Playwright Chromium browser and system dependencies
+        working-directory: app/frontend
+        run: |
+          set -euo pipefail
+          chromium_bin="$(node -e 'import("playwright").then((m) => process.stdout.write(m.chromium.executablePath()))')"
+          if [ "${{ steps.playwright-cache.outputs.cache-hit }}" = "true" ] && [ -x "${chromium_bin}" ]; then
+            npx playwright install-deps chromium
+          else
+            npx playwright install --with-deps chromium
+          fi
+      - name: Build hermetic vpro-web + Sample.db snapshot and run Playwright smoke suite (4 viewports)
+        working-directory: app/frontend
+        run: npm run test:e2e:smoke
 
   r-cmd-check-linux:
     name: R CMD check (${{ matrix.os }}, R ${{ matrix.r }}, Live PG16)
