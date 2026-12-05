@@ -907,19 +907,19 @@
       "slug": "migrating-from-vpro64",
       "category": "Onboarding & Migration",
       "title": "Moving from Microsoft Access VPro 64 to VPro 2.0",
-      "summary": "How familiar VPro 64 tools—the Data Centre, Access project files, species lists, Site Units, and diagnostic workbooks—carry over into VPro 2.0 projects.",
+      "summary": "How familiar VPro 64 tools—the Data Centre, Access project files, species lists, Site Units, and diagnostic workbooks—carry over into the 8-menu VPro Work Space.",
       "sections": [
         {
           "heading": "No Microsoft Access Needed",
-          "body": "VPro 2.0 opens legacy Microsoft Access .mdb and .accdb project files directly without installing Microsoft Access or switching between 32-bit and 64-bit Access drivers. Working projects are stored in self-contained VPro project files (.db) that support safe simultaneous reading."
+          "body": "VPro opens legacy Microsoft Access .mdb and .accdb project files directly without installing Microsoft Access or switching between 32-bit and 64-bit Access drivers. Working projects are stored in self-contained VPro project files (.db) that support safe simultaneous reading alongside R."
         },
         {
-          "heading": "From Floating Data Centre to Projects & Context",
-          "body": "The left Projects & context panel replaces the old floating Data Centre window, keeping your active Project, Site Unit, Hierarchy, Lump, and Theme tables visible at all times and protected against accidental overwrites."
+          "heading": "From Floating Data Centre to Work Space & 8-Menu Navigation",
+          "body": "The left Work Space panel replaces the old floating Data Centre window with unified Attach, Remove, and New controls for your active Project, Site Unit, and Hierarchy, direct Access .accdb/.mdb conversion on attach, and one-click Export to VPro64. Top-level menus are organized cleanly into Work Space, Forms, Reports, Analysis, Project Management, Map, Interchange, and Help."
         },
         {
           "heading": "Importing BECMaster and Field Projects Safely",
-          "body": "Open Project Admin or the Interchange Hub to import .accdb and .mdb archives. Any malformed entries or unmatched vegetation and soil rows with no matching plot header are placed in an import quarantine log with a full audit receipt instead of being silently dropped."
+          "body": "Attach an .accdb or .mdb file right from Work Space, or open Project Management -> Project Lifecycle, QA & Merge for batch project work. Any malformed entries or unmatched vegetation and soil rows with no matching plot header are placed in an import quarantine log with a full audit receipt instead of being silently dropped."
         }
       ]
     },
@@ -927,37 +927,41 @@
       "id": "fs882-sivi-datasheet-entry",
       "slug": "fs882-sivi-datasheet-entry",
       "category": "Data Entry & Validation",
-      "title": "FS882, Two-Page, SIVI & Multi-Plot Datasheet Entry",
-      "summary": "Fast keyboard plot entry, live LMH25 (2023) field checks, NotInList species matching, and multi-plot spreadsheet editing.",
+      "title": "Classic 4-Card FS882, Mensuration, SIVI & Multi-Plot Datasheet",
+      "summary": "Fast keyboard plot entry across Site, Soil, Vegetation, and Mensuration cards, live LMH25 (2023) field checks, NotInList species matching, and 11-table multi-plot spreadsheet editing.",
       "sections": [
         {
-          "heading": "FS882, Two-Page & SIVI Forms",
-          "body": "Press Enter to move smoothly across plot header fields and down vegetation and soil grids. Turn on \"Show extended shrub layers\" only when recording northern or subalpine shrub sub-layers (Cover5a to 5c), SnowCoverRegime, or ActiveLayerDepth."
+          "heading": "Classic 4-Card FS882, Mensuration & SIVI Forms",
+          "body": "Edit plots across the four classic LMH25 cards—Site, Soil, Vegetation, and Mensuration Card 4 (_TreePlot and _Trees)—in Single, Side-by-Side, Top-Down, or Grid layouts, and move through records with the sticky Access-style Record Selector and exact PlotNumber search. Press Enter to move smoothly across fields and down grids, open Two-Page or SIVI forms when needed, and turn on \"Show extended shrub layers\" only for northern or subalpine shrub sub-layers (Cover5a to 5c), SnowCoverRegime, or ActiveLayerDepth."
         },
         {
           "heading": "F1 LMH25 (2023) Field Help",
           "body": "Focus any Site, Soil, Vegetation, or SIVI field and press F1 to open the offline LMH25 (2023) reference, picklist codes, humus depth measurement rules, and interactive rSMR and rSNR keys."
         },
         {
-          "heading": "Multi-Plot 9-Table Datasheet",
-          "body": "Review and edit Site Environment, Vegetation, Humus, Mineral Soil, Other, Admin, Audit, Site Unit, and Hierarchy tables in a fast multi-plot spreadsheet with tab-separated clipboard paste, Find and Replace, and automatic audit history."
+          "heading": "Multi-Plot Datasheet (11 Tables & Mensuration)",
+          "body": "Review and edit Site Environment, Admin, Vegetation, Humus, Mineral Soil, Other, Site Unit, Lump, and Hierarchy tables—plus read-only Audit and Metadata views, and optional Mensuration Plot (_TreePlot) and Trees (_Trees) tables when present—in a fast multi-plot spreadsheet with tab-separated clipboard paste, Find and Replace, and automatic audit history."
         }
       ]
     },
     {
       "id": "classification-lumping-diagnostics",
       "slug": "classification-lumping-diagnostics",
-      "category": "Classification & BEC Synthesis",
-      "title": "Site Unit Explorer, Taxon Lumping & Live BEC Diagnostics",
-      "summary": "Dual-pane Site Unit and Hierarchy management, Lumping Presets & Rules, and live BEC differential species synthesis.",
+      "category": "Classification, Analysis & Reports",
+      "title": "Site Units, Lumping, BEC Analysis & Compact Reports",
+      "summary": "Dual-pane Site Unit and Hierarchy management, Combine Species lumping presets, live BEC differential synthesis under Analysis, and compact VPro64-style reports with instant HTML preview and Quarto Unit Reports.",
       "sections": [
         {
           "heading": "Dual-Pane Site Unit & Hierarchy Explorer",
-          "body": "Drag or reassign plots across Site Units, organize 12-level classifications with tilde (~) report breakpoints, synchronize assignments between Site Units and plot records, and filter .support, .poor, or .nudum units from summary tables."
+          "body": "Open Project Management -> SU & Hierarchy Explorer to drag or reassign plots across Site Units, organize 12-level classifications with tilde (~) report breakpoints, synchronize assignments between Site Units and plot records, and filter .support, .poor, or .nudum units from summary tables. Use Combine Species to build repeatable lumping presets without altering original field plot codes."
         },
         {
-          "heading": "Live BEC Differential & Pairwise Synthesis",
-          "body": "Replaces legacy Excel diagnostic macros: calculates Presence Class (I–V), Goldstream Mean Cover, Differential Value (d, d1–d3, dd1–dd4, cd), and Cramér or Sørensen pairwise similarity. Results update immediately as plots move between units and export to a formatted 4-sheet VPro diagnostic Excel workbook (.xlsx)."
+          "heading": "Live BEC Differential & Pairwise Synthesis (Analysis Menu)",
+          "body": "Under the dedicated Analysis menu (BEC Diagnostic & Pairwise Synthesis), calculate Presence Class (I–V), Goldstream Mean Cover, Differential Value (d, d1–d3, dd1–dd4, cd), and Cramér or Sørensen pairwise similarity. Results update immediately as plots move between units and export to a formatted 4-sheet VPro diagnostic Excel workbook (.xlsx)."
+        },
+        {
+          "heading": "Compact VPro64-Style Reports, HTML Preview & Quarto Unit Report",
+          "body": "All six Vegetation and Environment reports under Reports (Summary Vegetation, Long Vegetation, Lifeform & Species Attributes, Summary Environment, Long Environment, and Subzone Matrix of Units) use compact VPro64-style options with saved defaults, one-click Export to Spreadsheet (.xlsx), and in-app Display Report previews. Quarto Unit Report sits directly in the Reports menu, rendering BC Gov styled Site Unit and BGC guides with instant HTML preview even when R or Quarto is not installed locally."
         }
       ]
     },
@@ -965,50 +969,58 @@
       "id": "geospatial-and-r-sidecar",
       "slug": "geospatial-and-r-sidecar",
       "category": "Spatial QA & R / Quarto Analytics",
-      "title": "3D Map Spatial QA, climr aSMR & Quarto Guides",
-      "summary": "Offline 3D Map with BGC v13 boundary checks, lasso selection into Site Units, climr climate normals, candidate plot clustering, and Quarto BEC guides.",
+      "title": "Live BGC v13 Map, Offline Field Caching & R Analytics",
+      "summary": "Interactive 3D Map with live BC BGC v13 boundaries, offline field caching, hybrid basemaps, lasso Site Unit selection, climr aSMR grids, and Quarto BEC guides.",
       "sections": [
         {
-          "heading": "Offline 3D Map & Spatial Checks",
-          "body": "View provincial BGC v13, Ecosections, and Natural Resource Districts on an offline 3D Map, flag swapped coordinates or BGC boundary mismatches in the field, and select plots directly into Site Units with a lasso tool."
+          "heading": "Live BGC v13 Map, Hybrid Basemaps & Offline Field Caching",
+          "body": "Open Map to browse up-to-date BC BGC v13 zones live as you pan and zoom, inspect BGC polygons on hover or click, toggle BC Forest Regions, Ecosections, and NR Districts, and switch between Offline Neutral, Satellite Hybrid, Google Hybrid, OpenStreetMap, and BC Gov Topographic basemaps. In Layers & Sync, pre-cache the provincial BC Overview or your current fieldwork area for offline map viewing and automatic BGC lookup in the field, flag swapped coordinates or BGC boundary mismatches, and select plots directly into Site Units with a lasso tool."
         },
         {
           "heading": "R Companion Tools (climr, Clustering & Quarto)",
-          "body": "When R is installed locally, VPro stores downscaled climate normals in the plot climate cache, maps climate moisture deficit to aSMR alongside rSMR by rSNR edatopic grids, saves non-destructive candidate Site Unit tables, and renders BC Gov styled Quarto HTML or PDF Site Unit and BGC guides."
+          "body": "Under Analysis -> R Climate, aSMR & Multivariate Clustering (or Reports -> Quarto Unit Report), when R is installed locally, VPro stores downscaled climr climate normals in the plot climate cache, maps climate moisture deficit to aSMR alongside rSMR by rSNR edatopic grids, saves non-destructive candidate Site Unit tables, and renders BC Gov styled Quarto HTML or PDF Site Unit and BGC guides."
         }
       ]
     },
     {
       "id": "standards-and-interchange",
       "slug": "standards-and-interchange",
-      "category": "Standards & Open Interchange",
-      "title": "2026 BC BEC Standards & Open Data Exchange",
-      "summary": "Built-in BECdb v13 (2026) and BCPlantTaxonomy v19 (2026) reference lists plus clean exchange with VPro64, TurboVeg 3, GeoPackage, CSV, and R .rds.",
+      "category": "Standards, Interchange & Web Explorer",
+      "title": "2026 BC Standards, VPro64 Export & Web BECMaster Explorer",
+      "summary": "Built-in BECdb v13 (2026) and BCPlantTaxonomy v19 (2026) reference lists, lossless VPro64 export, open scientific formats, and the Map-First Web BECMaster Explorer.",
       "sections": [
         {
           "heading": "Pinned 2026 Provincial Standards",
-          "body": "Every VPro 2.0 release includes verified built-in standards for BECdb v13 (2026-05-28) and BCPlantTaxonomy v19 (2026-02-09) alongside LMH25 (2023) rules, viewable anytime under Help, About VPro & Standards Libraries."
+          "body": "Every VPro release includes verified built-in standards for BECdb v13 (2026-05-28) and BCPlantTaxonomy v19 (2026-02-09) alongside LMH25 (2023) rules, viewable anytime under Help -> About."
         },
         {
-          "heading": "Open Ecosystem Interchange",
-          "body": "Export clean VPro64 project files (.db) for Access VPro 64, and exchange TurboVeg 3 archives, OGC GeoPackage (.gpkg in BC Albers EPSG:3005 or WGS84 EPSG:4326), Long and Wide CSV matrices, and native R (.rds) project snapshots."
+          "heading": "VPro64 Export & Open Scientific Interchange",
+          "body": "Use Work Space -> Export to VPro64 or Interchange -> Export to VPro64 & Interchange Hub to save a clean VPro64 project file (.db)—optionally bundled with active Site Unit, Hierarchy, Mensuration tables, and the offline V7mdlImportSQLite.bas Access importer for 64-bit VPro 64. Exchange data cleanly with TurboVeg 3 (archives and XML), OGC GeoPackage (.gpkg in BC Albers EPSG:3005 or WGS84 EPSG:4326), Long and Wide CSV matrices, and native R (.rds) project snapshots."
+        },
+        {
+          "heading": "Map-First Web BECMaster Explorer",
+          "body": "Explore published BECMaster snapshots directly in your browser without installing software. Filter plots by Region, Project, Bounding Box, BGC zone, survey year, status, or quality on a live BGC v13 map, inspect read-only FS882 plot cards, run Datasheet, Reports, and Analysis views, and download filtered subsets in VPro64, CSV, GeoPackage, R, TurboVeg 3, or KML formats with automatic 10 km rare-species coordinate protection."
         }
       ]
     },
     {
       "id": "cloud-becmaster-sync",
       "slug": "cloud-becmaster-sync",
-      "category": "Cloud BECMaster Sync",
-      "title": "Cloud BECMaster Sync & Ministry Certificate Setup",
-      "summary": "Provincial Cloud BECMaster staging and custodian merges over encrypted connections, with support for custom enterprise root certificates on Windows and macOS.",
+      "category": "Account Access & Cloud BECMaster Sync",
+      "title": "VPro Account Sign-In, Custodian Roles & Cloud BECMaster Sync",
+      "summary": "Sign in once with your VPro Account to unlock local editing, manage Custodian user roles, and sync with Cloud BECMaster in Desktop and R—no separate database password required.",
       "sections": [
         {
-          "heading": "Enterprise Root Certificates (SSL_CERT_FILE & SSL_CERT_DIR)",
-          "body": "Remote Cloud BECMaster connections always require encrypted TLS. Alongside the system certificate store on Windows, macOS, and Linux, VPro checks SSL_CERT_FILE (certificate file path) and SSL_CERT_DIR (certificate folder) so BC Gov enterprise or custom root certificates can be trusted without changing system keychains."
+          "heading": "VPro Account Sign-In, Offline Access & Edit Protection",
+          "body": "Desktop projects open read-only until you sign in from Work Space or Project Management -> Sign In & Access. Create a VPro Account or sign in once per computer to unlock editing on your own local projects immediately while keeping BECMaster read-only by default. Your verified sign-in stays active offline in the field, and forgotten passwords can be reset with an 8-character email code."
         },
         {
-          "heading": "Pre-Upload Checks & Custodian Merge",
-          "body": "Submitted plots pass pre-upload compliance checks before entering staging, and custodian reviews run as a conflict-checked custodian merge with tamper-evident audit history."
+          "heading": "Custodian Users & Roles",
+          "body": "Custodians can open Users & Roles from Sign In & Access, Cloud BECMaster Sync, or the Web Explorer to assign Read-only (edit local projects, read-only BECMaster), Staging (3-way merge) (submit reviewed project updates to staging), or Direct Edit & Admin (edit BECMaster directly, approve staged merges, cut snapshots, and manage accounts)."
+        },
+        {
+          "heading": "Unified Cloud BECMaster Sync in Desktop & R",
+          "body": "Your signed-in VPro Account connects Project Management -> Cloud BECMaster Sync in Desktop—and vpro_login() in the vpro R package—automatically over an encrypted web connection with no becmaster.env file or separate database password needed. Regional downloads and queries automatically protect conservation-listed rare-species coordinates at 10 km resolution on the server, submitted plots pass pre-upload compliance checks before entering staging, and custodian reviews run as conflict-checked 3-way merges with tamper-evident audit history. For custom enterprise root certificates, VPro also reads SSL_CERT_FILE and SSL_CERT_DIR, and an optional Advanced: Direct PostgreSQL Connection panel remains available for standalone custom servers."
         }
       ]
     }
@@ -1016,55 +1028,55 @@
   "tours": [
     {
       "id": "tour-session-import",
-      "title": "Tour 1 — Session Context & Access Import",
+      "title": "Tour 1 — Work Space, Account Access & Import",
       "duration": "90 sec",
-      "description": "Explore the left Session Context bar (replacing the old Data Centre) and see how .accdb and .mdb projects import into VPro project files.",
+      "description": "Explore the left Work Space panel (replacing the old Data Centre), sign in with your VPro Account, attach .accdb or .mdb projects, and export for VPro64 or open formats.",
       "steps": [
         {
           "target": "#project-context",
           "view": "home",
-          "title": "Persistent Session Context Bar",
-          "body": "Replaces the floating VPro 64 Data Centre. Your active Project, Site Unit, Hierarchy, and Lump tables stay visible in one place and protected against accidental overwrites."
+          "title": "Work Space Panel & Account Access",
+          "body": "Replaces the floating VPro 64 Data Centre. Switch, Attach, Remove, or create Projects, Site Units, and Hierarchies, convert legacy Access .accdb/.mdb files directly, export to VPro64, and sign in with your VPro Account to unlock editing."
         },
         {
           "target": "[data-tour=\"project-admin-root\"]",
           "view": "project-admin",
-          "title": "Project Admin & Access .accdb/.mdb Import",
-          "body": "Create projects, run 3-way merges, clean duplicate vegetation records, or import legacy Access projects with an import quarantine log for any unmatched rows."
+          "title": "Project Management, Cloud Sync & Access Import",
+          "body": "Create or merge projects, clean duplicate vegetation records, import legacy Access files with an import quarantine log, or sync with Cloud BECMaster using your VPro Account—no separate database password required."
         },
         {
           "target": "[data-tour=\"interchange-hub-root\"]",
           "view": "interchange-hub",
-          "title": "Open Scientific Interchange Hub",
-          "body": "Exchange data cleanly with VPro64, TurboVeg 3, GeoPackage (BC Albers EPSG:3005), CSV matrices, and R .rds."
+          "title": "VPro64 Export & Scientific Interchange Hub",
+          "body": "Export clean VPro64 project files (.db) with the optional Access importer, or exchange data with TurboVeg 3, GeoPackage (BC Albers EPSG:3005), CSV matrices, and R .rds."
         }
       ]
     },
     {
       "id": "tour-card-datasheet",
-      "title": "Tour 2 — Fast FS882 Card & Datasheet Entry",
+      "title": "Tour 2 — Classic 4-Card FS882 & Datasheet Entry",
       "duration": "90 sec",
-      "description": "Navigate FS882, Two-Page, and SIVI forms, live LMH25 field checks, extended shrub layers, and the multi-plot 9-table Datasheet.",
+      "description": "Navigate Classic 4-Card FS882 (Site, Soil, Vegetation, and Mensuration Card 4), SIVI forms, live LMH25 field checks, and the 11-table multi-plot Datasheet.",
       "steps": [
         {
           "target": "[data-tour=\"fs882-form-root\"]",
           "view": "fs882",
-          "title": "FS882 Ecological Field Card",
-          "body": "Enter Site, Soil, and Vegetation strata with Enter-key grid navigation, percent cover from 0 to under 100% (e.g. 99.9%), and F1 LMH25 help on any field."
+          "title": "Classic 4-Card FS882 & Mensuration Form",
+          "body": "Edit Site, Soil, Vegetation, and Mensuration Card 4 (_TreePlot and _Trees) in Single, Side-by-Side, Top-Down, or Grid layouts. Step through plots with the Record Selector, press Enter to move across fields, enter percent cover from 0 to under 100% (e.g. 99.9%), and press F1 on any field for offline LMH25 help."
         },
         {
           "target": "[data-tour=\"datasheet-grid-root\"]",
           "view": "datasheet",
-          "title": "Multi-Plot 9-Table Datasheet",
-          "body": "Review and batch-edit Site Environment, Vegetation, Humus, Mineral Soil, Audit, and Site Unit tables with clipboard paste and automatic audit history."
+          "title": "Multi-Plot Datasheet (11 Tables & Mensuration)",
+          "body": "Review and batch-edit Site Environment, Admin, Vegetation, Humus, Mineral Soil, Other, Site Unit, Lump, and Hierarchy tables—plus Audit, Metadata, and optional Mensuration (_TreePlot and _Trees) tables when present—with clipboard paste, Find and Replace, and automatic audit history."
         }
       ]
     },
     {
       "id": "tour-classification-profiling",
-      "title": "Tour 3 — Classification Explorer & Taxon Lumping",
+      "title": "Tour 3 — Site Unit Explorer & Combine Species",
       "duration": "90 sec",
-      "description": "Manage Site Unit assignments, 12-level Hierarchies with tilde (~) breakpoints, and repeatable species lumping tables.",
+      "description": "Manage Site Unit assignments, 12-level Hierarchies with tilde (~) report breakpoints, and repeatable species lumping tables.",
       "steps": [
         {
           "target": "[data-tour=\"classification-explorer-root\"]",
@@ -1075,34 +1087,34 @@
         {
           "target": "[data-tour=\"lump-editor-root\"]",
           "view": "lump-editor",
-          "title": "Taxon Lumping & Presets",
-          "body": "Build repeatable species lumping tables for regional synthesis without altering your original field plot codes."
+          "title": "Combine Species & Lumping Presets",
+          "body": "Build repeatable species lumping tables and presets for regional synthesis without altering your original field plot codes."
         }
       ]
     },
     {
       "id": "tour-map-diagnostics-reports",
-      "title": "Tour 4 — 3D Map, BEC Diagnostics & Reports",
+      "title": "Tour 4 — Live BGC v13 Map, Analysis & Reports",
       "duration": "90 sec",
-      "description": "Verify BGC v13 plot locations on the offline 3D Map, run live BEC Differential Synthesis, and export Excel workbooks or Quarto guides.",
+      "description": "Browse live BGC v13 zones and cache fieldwork areas offline, run live BEC Differential Synthesis under Analysis, and publish Excel or Quarto Unit Reports.",
       "steps": [
         {
           "target": "[data-tour=\"geospatial-workbench-root\"]",
           "view": "geospatial-map",
-          "title": "Offline 3D Map & Spatial QA",
-          "body": "Explore provincial BGC v13 and Ecosection layers offline, check plot coordinates against regional boundaries, and select plots directly into Site Units."
+          "title": "Live BGC v13 3D Map & Offline Field Cache",
+          "body": "Browse live BC BGC v13 zones over Satellite Hybrid, OpenStreetMap, or BC Gov Topographic basemaps, save the BC Overview or your fieldwork area for offline BGC lookup, check plot coordinates against regional boundaries, and select plots directly into Site Units."
         },
         {
           "target": "[data-tour=\"diagnostic-synthesis-root\"]",
           "view": "diagnostic-synthesis",
           "title": "Live BEC Differential & Pairwise Synthesis",
-          "body": "Inspect Presence Class, Differential Value (d1–d3, dd1–dd4), and Cramér similarity—results update immediately as plots move between units and export to a 4-sheet Excel workbook (.xlsx)."
+          "body": "Inspect Presence Class, Differential Value (d1–d3, dd1–dd4), and Cramér similarity under the Analysis menu—results update immediately as plots move between units and export to a 4-sheet VPro diagnostic Excel workbook (.xlsx)."
         },
         {
           "target": "[data-tour=\"r-sidecar-root\"]",
           "view": "r-sidecar",
           "title": "R Companion: climr aSMR, Clustering & Quarto Guides",
-          "body": "Save downscaled climate normals in the plot climate cache, compare rSMR and aSMR edatopic grids, run candidate plot clustering, and publish Quarto Site Unit and BGC guides."
+          "body": "Save downscaled climate normals in the plot climate cache, compare rSMR and aSMR edatopic grids, run candidate plot clustering, and publish BC Gov styled Quarto Unit Reports and BGC guides."
         }
       ]
     }
@@ -1121,7 +1133,7 @@
     {
       "keys": "Enter",
       "scope": "FS882, Two-Page, SIVI & Datasheet",
-      "action": "Move to the next plot field or down to the next table row"
+      "action": "Move to the next plot field, down to the next table row, or jump to a record number"
     },
     {
       "keys": "Shift+Enter",
@@ -1135,13 +1147,13 @@
     },
     {
       "keys": "Ctrl+F",
-      "scope": "Plots, Datasheet & Explorer",
+      "scope": "Plots, Datasheet & SU / Hierarchy Explorer",
       "action": "Jump to the quick plot, table, or Site Unit filter box"
     },
     {
       "keys": "Esc",
-      "scope": "Drawers, Tours, Dialogs & Cell Editing",
-      "action": "Close the open drawer, tour, or dialog, or cancel editing a cell"
+      "scope": "Drawers, Tours, Previews, Dialogs & Cell Editing",
+      "action": "Close the open drawer, tour, report preview, or dialog, or cancel editing a cell"
     },
     {
       "keys": "Ctrl+K",
@@ -1157,15 +1169,16 @@
   "whatsNew": [
     {
       "version": "2.1.0",
-      "date": "2026-12-03",
+      "date": "2026-12-04",
       "channel": "preview",
       "highlights": [
-        "Classic 4-Card FS882 data entry with Mensuration Card 4—edit Site, Soil, Vegetation, and Tree Mensuration cards in Single, Side-by-Side, Top-Down, or Grid layouts, and move through plots with a sticky Access-style Record Selector and PlotNumber search.",
-        "Streamlined 8-menu Work Space and VPro64 exchange—work across Work Space, Forms, Reports, Analysis, Project Management, Map, Interchange, and Help menus, manage Projects, Site Units, and Hierarchies from unified Attach, Remove, and New sidebar controls, attach legacy Access .accdb/.mdb files directly, and export clean VPro64 project files (.db) for VPro 64.",
-        "VPro account sign-in, offline access, and Custodian user roles—create a VPro account or sign in once per computer to unlock editing on your own local projects while keeping BECMaster read-only by default, stay signed in offline in the field, reset forgotten passwords by email code, and let custodians assign Read-only, Staging (3-way merge), or Direct Edit & Admin roles from Desktop or Web.",
-        "VPro64-style Reports, HTML preview, and Analysis menu—all six Vegetation and Environment reports use compact VPro64-style options with automatic defaults, one-click Export to Spreadsheet and Display Report previews, an elevated Quarto Unit Report entry under Reports, and a dedicated Analysis menu for BEC Diagnostics and R Climate and Clustering.",
-        "Live BGC v13 map with offline field caching and hybrid basemaps—browse up-to-date BC BGC v13 biogeoclimatic zones live as you pan and zoom, save the provincial BC Overview or your current fieldwork area for offline map viewing and automatic BGC lookup in the field, switch between Satellite Hybrid, Google Hybrid, OpenStreetMap, and BC Gov Topo basemaps, and toggle BC Forest Regions boundaries.",
-        "Map-First Web BECMaster Explorer—browse published BECMaster snapshots directly on an interactive BC map with live BGC v13 zones, Region, Project, Bounding Box, BGC, and plot-quality filters, inspect read-only FS882 plot cards, run reports, manage VPro user roles as a custodian, and download filtered subsets in VPro64, CSV, GeoPackage, R, TurboVeg, or KML formats."
+        "Classic 4-Card FS882 with Mensuration Card 4 — edit Site, Soil, Vegetation, and Tree Mensuration cards in Single, Side-by-Side, Top-Down, or Grid layouts, and move through plots with a sticky Access-style Record Selector and exact PlotNumber search.",
+        "Streamlined 8-menu Work Space and VPro64 export — manage Projects, Site Units, and Hierarchies from unified Attach, Remove, and New sidebar controls, convert legacy Access .accdb/.mdb files directly on attach, and export clean VPro64 project files (.db) with the optional Access importer.",
+        "VPro Account sign-in, offline access, and Custodian roles — create a VPro Account or sign in once per computer to unlock editing on your local projects while keeping BECMaster read-only by default, stay signed in offline in the field, reset passwords by email code, and assign Read-only, Staging (3-way merge), or Direct Edit & Admin roles from Desktop or Web.",
+        "Unified Cloud BECMaster Sync in Desktop and R — your signed-in VPro Account now authenticates Cloud BECMaster Sync in Desktop and vpro_login() in the vpro R package automatically over an encrypted web connection, with no separate database credentials or becmaster.env file needed and automatic 10 km rare-species coordinate protection.",
+        "Compact VPro64-style Reports, HTML preview, and Analysis menu — all six Vegetation and Environment reports use compact options with saved defaults, one-click Export to Spreadsheet and Display Report previews, direct Quarto Unit Report access under Reports, and a dedicated Analysis menu for BEC Diagnostics and R Climate and Clustering.",
+        "Live BGC v13 map with offline field caching and hybrid basemaps — browse up-to-date BC BGC v13 zones live as you pan and zoom, save the provincial BC Overview or your current fieldwork area for offline viewing and automatic BGC lookup, switch between Satellite Hybrid, Google Hybrid, OpenStreetMap, and BC Gov Topographic basemaps, and toggle BC Forest Regions.",
+        "Map-First Web BECMaster Explorer — browse published BECMaster snapshots on an interactive BC map with live BGC v13 zones and Region, Project, Bounding Box, BGC, and quality filters, inspect read-only FS882 plot cards, run reports, manage user roles as a custodian, and download filtered subsets in VPro64, CSV, GeoPackage, R, TurboVeg 3, or KML."
       ]
     },
     {
