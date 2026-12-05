@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -816,9 +815,6 @@ func TestQuickRunWorkbookDownloadEndpointsUnderActiveSUNone(t *testing.T) {
 		})
 	}
 }
-
-// Unused import safeguard for io if needed in future subtests.
-var _ = io.Discard
 
 type testWebResetMailer struct {
 	mu       sync.Mutex
