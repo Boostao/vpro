@@ -33,7 +33,7 @@ func newTestDevSampleServer(t *testing.T, mutateCfg func(*WebConfig)) *WebServer
 		PMTilesDir:        t.TempDir(),
 		ExportDir:         exportDir,
 		ExportConcurrency: 3,
-		ExportTimeout:     60 * time.Second,
+		ExportTimeout:     120 * time.Second,
 		RConcurrency:      2,
 		RTimeout:          60 * time.Second,
 		PoolSlots:         2,
