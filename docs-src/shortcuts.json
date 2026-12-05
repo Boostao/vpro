@@ -12,7 +12,7 @@
   {
     "keys": "Enter",
     "scope": "FS882, Two-Page, SIVI & Datasheet",
-    "action": "Move to the next plot field or down to the next table row"
+    "action": "Move to the next plot field, down to the next table row, or jump to a record number"
   },
   {
     "keys": "Shift+Enter",
@@ -26,13 +26,13 @@
   },
   {
     "keys": "Ctrl+F",
-    "scope": "Plots, Datasheet & Explorer",
+    "scope": "Plots, Datasheet & SU / Hierarchy Explorer",
     "action": "Jump to the quick plot, table, or Site Unit filter box"
   },
   {
     "keys": "Esc",
-    "scope": "Drawers, Tours, Dialogs & Cell Editing",
-    "action": "Close the open drawer, tour, or dialog, or cancel editing a cell"
+    "scope": "Drawers, Tours, Previews, Dialogs & Cell Editing",
+    "action": "Close the open drawer, tour, report preview, or dialog, or cancel editing a cell"
   },
   {
     "keys": "Ctrl+K",

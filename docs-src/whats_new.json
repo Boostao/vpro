@@ -1,15 +1,16 @@
 [
   {
     "version": "2.1.0",
-    "date": "2026-12-03",
+    "date": "2026-12-04",
     "channel": "preview",
     "highlights": [
-      "Classic 4-Card FS882 data entry with Mensuration Card 4—edit Site, Soil, Vegetation, and Tree Mensuration cards in Single, Side-by-Side, Top-Down, or Grid layouts, and move through plots with a sticky Access-style Record Selector and PlotNumber search.",
-      "Streamlined 8-menu Work Space and VPro64 exchange—work across Work Space, Forms, Reports, Analysis, Project Management, Map, Interchange, and Help menus, manage Projects, Site Units, and Hierarchies from unified Attach, Remove, and New sidebar controls, attach legacy Access .accdb/.mdb files directly, and export clean VPro64 project files (.db) for VPro 64.",
-      "VPro account sign-in, offline access, and Custodian user roles—create a VPro account or sign in once per computer to unlock editing on your own local projects while keeping BECMaster read-only by default, stay signed in offline in the field, reset forgotten passwords by email code, and let custodians assign Read-only, Staging (3-way merge), or Direct Edit & Admin roles from Desktop or Web.",
-      "VPro64-style Reports, HTML preview, and Analysis menu—all six Vegetation and Environment reports use compact VPro64-style options with automatic defaults, one-click Export to Spreadsheet and Display Report previews, an elevated Quarto Unit Report entry under Reports, and a dedicated Analysis menu for BEC Diagnostics and R Climate and Clustering.",
-      "Live BGC v13 map with offline field caching and hybrid basemaps—browse up-to-date BC BGC v13 biogeoclimatic zones live as you pan and zoom, save the provincial BC Overview or your current fieldwork area for offline map viewing and automatic BGC lookup in the field, switch between Satellite Hybrid, Google Hybrid, OpenStreetMap, and BC Gov Topo basemaps, and toggle BC Forest Regions boundaries.",
-      "Map-First Web BECMaster Explorer—browse published BECMaster snapshots directly on an interactive BC map with live BGC v13 zones, Region, Project, Bounding Box, BGC, and plot-quality filters, inspect read-only FS882 plot cards, run reports, manage VPro user roles as a custodian, and download filtered subsets in VPro64, CSV, GeoPackage, R, TurboVeg, or KML formats."
+      "Classic 4-Card FS882 with Mensuration Card 4 — edit Site, Soil, Vegetation, and Tree Mensuration cards in Single, Side-by-Side, Top-Down, or Grid layouts, and move through plots with a sticky Access-style Record Selector and exact PlotNumber search.",
+      "Streamlined 8-menu Work Space and VPro64 export — manage Projects, Site Units, and Hierarchies from unified Attach, Remove, and New sidebar controls, convert legacy Access .accdb/.mdb files directly on attach, and export clean VPro64 project files (.db) with the optional Access importer.",
+      "VPro Account sign-in, offline access, and Custodian roles — create a VPro Account or sign in once per computer to unlock editing on your local projects while keeping BECMaster read-only by default, stay signed in offline in the field, reset passwords by email code, and assign Read-only, Staging (3-way merge), or Direct Edit & Admin roles from Desktop or Web.",
+      "Unified Cloud BECMaster Sync in Desktop and R — your signed-in VPro Account now authenticates Cloud BECMaster Sync in Desktop and vpro_login() in the vpro R package automatically over an encrypted web connection, with no separate database credentials or becmaster.env file needed and automatic 10 km rare-species coordinate protection.",
+      "Compact VPro64-style Reports, HTML preview, and Analysis menu — all six Vegetation and Environment reports use compact options with saved defaults, one-click Export to Spreadsheet and Display Report previews, direct Quarto Unit Report access under Reports, and a dedicated Analysis menu for BEC Diagnostics and R Climate and Clustering.",
+      "Live BGC v13 map with offline field caching and hybrid basemaps — browse up-to-date BC BGC v13 zones live as you pan and zoom, save the provincial BC Overview or your current fieldwork area for offline viewing and automatic BGC lookup, switch between Satellite Hybrid, Google Hybrid, OpenStreetMap, and BC Gov Topographic basemaps, and toggle BC Forest Regions.",
+      "Map-First Web BECMaster Explorer — browse published BECMaster snapshots on an interactive BC map with live BGC v13 zones and Region, Project, Bounding Box, BGC, and quality filters, inspect read-only FS882 plot cards, run reports, manage user roles as a custodian, and download filtered subsets in VPro64, CSV, GeoPackage, R, TurboVeg 3, or KML."
     ]
   },
   {

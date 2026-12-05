@@ -458,7 +458,7 @@ export function renderPortalHtml({
             <div>
               <span class="card-step-num">3</span>
               <h3>3. Check Standards &amp; Publish Reports</h3>
-              <p>Check plots against built-in <code>BECdb v13 (2026)</code>, <code>BCPlantTaxonomy v19 (2026)</code>, and <code>LMH25 (2023)</code> rules, run live BEC differential synthesis, inspect offline 3D maps, and export <code>.xlsx</code>, <code>.gpkg</code>, <code>VENUS 5.0</code>, <code>TurboVeg 3</code>, or R <code>.rds</code>.</p>
+              <p>Check plots against built-in <code>BECdb v13 (2026)</code>, <code>BCPlantTaxonomy v19 (2026)</code>, and <code>LMH25 (2023)</code> rules, run live BEC differential synthesis, browse live BGC maps with offline field caching, and export <code>VPro64 (.db)</code>, <code>.xlsx</code>, <code>.gpkg</code>, <code>TurboVeg 3</code>, or R <code>.rds</code>.</p>
             </div>
             <a href="#doc-standards-and-interchange">Explore standards &amp; exports</a>
           </div>
@@ -555,7 +555,7 @@ export function renderPortalHtml({
                 <span>VPro Web Explorer (Preview)</span>
                 <span class="os-tag">Browser · No Install Needed</span>
               </h3>
-              <p>Browse published <code>BECMaster</code> plots, interactive BGC maps, vegetation summaries, and site unit tables directly in your browser without installing software. Sign in with your VPro account to check your access level or manage team roles (custodians); use VPro Desktop to edit local project files offline.</p>
+              <p>Browse published <code>BECMaster</code> snapshots on a live BGC v13 map, filter by region, project, or map area, inspect read-only FS882 plot cards and reports, and download subsets with automatic 10 km rare-species coordinate protection—no install needed. Sign in with your VPro Account to check your access or manage team roles (custodians); use VPro Desktop or R to edit projects and sync with Cloud <code>BECMaster</code>.</p>
             </div>
             <div class="web-explorer-actions">
               <a id="web-explorer-link" class="web-explorer-btn" href="${escapeHtml(webExplorerURL)}" target="_blank" rel="noopener noreferrer">
@@ -578,7 +578,7 @@ export function renderPortalHtml({
                 <span>R Companion Package (<code>vpro</code>)</span>
                 <span class="os-tag">R &gt;= 4.4.0 · Scriptable</span>
               </h3>
-              <p>Scriptable R package sharing the same VPro project files (<code>.db</code>), <code>BECdb v13</code>, <code>BCPlantTaxonomy v19</code>, and <code>LMH25 (2023)</code> standards, BEC differential synthesis, climate and aSMR edatopic grids, Quarto guides, and Cloud <code>BECMaster</code> staging workflows.</p>
+              <p>Scriptable R package (92 functions) sharing the same VPro project files (<code>.db</code>), <code>BECdb v13</code>, <code>BCPlantTaxonomy v19</code>, and <code>LMH25 (2023)</code> standards—including BEC differential synthesis, climate and aSMR edatopic grids, Quarto guides, and unified VPro Account Cloud <code>BECMaster</code> sync via <code>vpro_login()</code> with no separate database credentials required.</p>
               <div class="arch-heading">Install from GitHub Subdirectory (<code>r/</code>)</div>
               <pre class="code-block mono" style="margin: 0.5rem 0 0.9rem; padding: 0.65rem 0.85rem; background: #F2F2F2; border-left: 3px solid #003366; overflow-x: auto;"><code>pak::pak("${escapeHtml(repository)}/r")
 # or: remotes::install_github("${escapeHtml(repository)}", subdir = "r")</code></pre>
@@ -757,7 +757,7 @@ sudo dnf install ./vpro-linux-amd64.rpm</pre>
       <div class="container">
         <div class="section-header">
           <h2 id="changelog-heading">Release History &amp; Standards Versions</h2>
-          <p>Version history for VPro 2.0 alongside the built-in 2026 BEC reference standards and verification checksums.</p>
+          <p>Version history for VPro alongside the built-in 2026 BEC reference standards and verification checksums.</p>
         </div>
 
         <div class="table-scroll table-scroll-spaced">
@@ -991,7 +991,7 @@ export function renderDevPortalHtml({
                 <span>VPro Web Explorer (Preview)</span>
                 <span class="os-tag">Browser · No Install Needed</span>
               </h3>
-              <p>Try the live browser version of VPro alongside these desktop development builds. Explore published <code>BECMaster</code> plots and BGC maps right in your browser, or sign in with your VPro account—the desktop development installers below connect to this same preview account server.</p>
+              <p>Try the live browser version of VPro alongside these desktop development builds. Explore published <code>BECMaster</code> plots and live BGC v13 maps right in your browser, or sign in with your VPro Account—the desktop development installers below and R <code>vpro_login()</code> connect to this same preview account and Cloud <code>BECMaster</code> sync server.</p>
             </div>
             <div class="web-explorer-actions">
               <a id="dev-web-explorer-link" class="web-explorer-btn" href="${escapeHtml(webExplorerURL)}" target="_blank" rel="noopener noreferrer">
