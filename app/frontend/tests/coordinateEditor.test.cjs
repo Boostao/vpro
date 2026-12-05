@@ -482,23 +482,7 @@ test('getMode failure never invokes decompose and recovers cleanly on retry', as
   assert.equal(editor.snapshot().axes.latitude.buffers.degrees, '58.1234550476074');
   assert.equal(editor.snapshot().axes.longitude.buffers.degrees, '123.629028320313');
 });
-test('coordinate inputs retain labelled relationships and configuration/schema/lock gates', () => {
-  const component = readFileSync(srcPath('CoordinateFields.svelte'), 'utf8');
-  const header = readFileSync(srcPath('HeaderEditor.svelte'), 'utf8');
-  for (const [filename, text] of [['CoordinateFields.svelte', component], ['HeaderEditor.svelte', header]]) {
-    const compiled = compile(text, { filename, generate: 'client' });
-    assert.equal(compiled.warnings.filter(w => w.code.startsWith('a11y')).length, 0);
-  }
-  assert.match(component, /placeholder=\{capabilities\[mapping\.axis\] !== true \? 'Pending' : ''\}/);
-  assert.match(component, /capabilities\[axis\] !== true/);
-  assert.match(component, /style=\{position\(control\)\}/);
-  assert.match(component, /Safety addition: explicit numeric signs/);
-  assert.match(component, /role=\{only \? undefined : 'radiogroup'\}/);
-  assert.match(component, /identity = draft;[\s\S]*editor\.syncDraft/);
-  assert.match(component, /coordinateBusy\(busyIdentity, busyOwner, value\)/);
-  assert.match(header, /paperPage\('Site', 'initial', coordinateMode\)/);
-  assert.match(header, /onCoordinateBusyChange\?:/);
-  assert.match(header, /isCoordinateControl\(control.controlName\)/);
+test('coordinate controls classification and FS882 header validation clearing stay intact', () => {
   const { createFS882TestController } = require('./svelteTestHelpers.cjs');
   const h = createFS882TestController();
   try {

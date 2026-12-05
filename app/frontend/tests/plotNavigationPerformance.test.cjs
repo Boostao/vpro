@@ -554,8 +554,7 @@ test('keyed boundaries, contextId wiring, and PicturePanel ownerKey reset compil
     'shell/ShellEntryHost.svelte',
     'entry/FS882Form.svelte',
     'entry/FS882WorkspaceBody.svelte',
-    'entry/FS882SiteTab.svelte',
-    'entry/HeaderEditor.svelte',
+    'entry/FS882CardSite.svelte',
     'entry/FS882SoilTab.svelte',
     'entry/FS882SoilHorizonSection.svelte',
     'entry/FS882Modals.svelte',
@@ -574,10 +573,6 @@ test('keyed boundaries, contextId wiring, and PicturePanel ownerKey reset compil
 
   const entryHost = readFileSync(srcPath('shell/ShellEntryHost.svelte'), 'utf8');
   assert.match(entryHost, /invalidateProjectIdChoices\(/);
-
-  const headerEditor = readFileSync(srcPath('entry/HeaderEditor.svelte'), 'utf8');
-  assert.match(headerEditor, /<WorkingUnitFields[\s\S]*?\{contextId\}/);
-  assert.match(headerEditor, /\{#key headerRevision\}[\s\S]*?<HeaderGroupGrid/);
 
   const picturePanel = readFileSync(srcPath('pictures/PicturePanel.svelte'), 'utf8');
   assert.match(picturePanel, /lastOwnerKey && lastOwnerKey !== key[\s\S]*?cancel\(\)/);

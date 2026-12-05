@@ -12,7 +12,7 @@ export type SiteCodeKey = (typeof siteCodeKeys)[number];
 export type SiteCodes = Record<SiteCodeKey, string | null>;
 export type SiteCodeList = 'SiteDisturbance' | 'Exposure';
 export type SiteCodeViews = Record<SiteCodeList, QualityView>;
-export const siteCodeLabels: Record<SiteCodeKey, string> = {
+const siteCodeLabels: Record<SiteCodeKey, string> = {
   siteDisturbance1: 'Site disturbance 1',
   siteDisturbance2: 'Site disturbance 2',
   siteDisturbance3: 'Site disturbance 3',
@@ -32,14 +32,14 @@ export function siteCodeKey(column: string | undefined): SiteCodeKey | undefined
             ? 'exposure2'
             : undefined;
 }
-export function siteCodeList(key: SiteCodeKey): SiteCodeList {
+function siteCodeList(key: SiteCodeKey): SiteCodeList {
   return key === 'exposure1' || key === 'exposure2' ? 'Exposure' : 'SiteDisturbance';
 }
 const limits: Record<SiteCodeList, number> = { SiteDisturbance: 8, Exposure: 2 };
 const reference = createReferenceCodeEditor({ keys: siteCodeKeys, labels: siteCodeLabels, list: siteCodeList, limits });
 export const siteCodeValueError = reference.valueError;
 export const siteCodeLengthError = reference.lengthError;
-export const siteCodesChanged = reference.changed;
+const siteCodesChanged = reference.changed;
 export const siteCodeGroups = reference.groups;
 export const siteCodeDefinitions = reference.definitions;
 export const siteCodeSuggestions = reference.suggestions;

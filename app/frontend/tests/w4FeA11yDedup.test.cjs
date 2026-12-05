@@ -413,7 +413,6 @@ test('ENG-FE-006 + UX-SHELL-006: all 9 owned custom dialog components mount Moda
     'datasheet/DatasheetHeader.svelte',
     'diagnostics/SynthesisMatrixTab.svelte',
     'diagnostics/SynthesisOutlierQueue.svelte',
-    'entry/CoordinateFields.svelte',
     'entry/CoordinateHelper.svelte',
     'entry/FS882ChildCreateModal.svelte',
     'entry/FS882SoilHorizonSection.svelte',

@@ -133,7 +133,7 @@ test('metadata wiring does not broaden image, creation/deletion or parent write 
     root,
     /pictureDisabled=\{ctrl\.busy\s*\|\|\s*ctrl\.otherHeaderWorkflowBusy\s*\|\|\s*!ctrl\.capabilitiesReady\s*\|\|\s*ctrl\.dirty\s*\|\|\s*ctrl\.childUnsaved\}/
   );
-  assert.match(source('FS882SiteTab.svelte'), /<PicturePanel[\s\S]*?disabled=\{pictureDisabled\}/);
+  assert.match(source('FS882CardSite.svelte'), /<PicturePanel[\s\S]*?disabled=\{pictureDisabled/);
   assert.match(panel, /metadataPending/);
   assert.match(panel, /if \(!update \|\| update\.revision === appliedMetadataRevision\) return/);
   assert.doesNotMatch(source('pictureMetadataSessions.ts'), /CreatePlot|SwitchContext|GetImage|Delete|Restore/);
@@ -159,15 +159,14 @@ test('every ordinary parent editor waits for picture ownership while retained pi
   } finally {
     h.dispose();
   }
-  const combinedMarkup = source('FS882SiteTab.svelte') + '\n' + source('FS882SoilHorizonSection.svelte');
-  for (const name of ['ParentCodeFields', 'OrdinaryFields', 'HeaderEditor',
-    'SoilCodeFields', 'GeologyCodeFields', 'DrainageFields']) {
-    const elements = [...combinedMarkup.matchAll(new RegExp(`<${name}\\b[\\s\\S]*?>`, 'g'))];
+  const soilMarkup = source('FS882SoilHorizonSection.svelte');
+  for (const name of ['ParentCodeFields', 'OrdinaryFields', 'SoilCodeFields', 'GeologyCodeFields', 'DrainageFields']) {
+    const elements = [...soilMarkup.matchAll(new RegExp(`<${name}\\b[\\s\\S]*?>`, 'g'))];
     assert.ok(elements.length, name);
     for (const [element] of elements) assert.match(element, /disabled=\{headerInputsDisabled/, name);
   }
   const recovery = root.match(/pictureMetadataDisabled=\{\s*([\s\S]*?)\s*\}\s*pictureMetadataSession=/)[1];
-  assert.match(source('FS882SiteTab.svelte'), /<PicturePanel[\s\S]*?metadataDisabled=\{pictureMetadataDisabled\}/);
+  assert.match(source('FS882CardSite.svelte'), /<PicturePanel[\s\S]*?metadataDisabled=\{pictureMetadataDisabled/);
   const makeCtrl = (o) => ({
     busy: o.busy,
     otherHeaderWorkflowBusy: o.otherHeaderWorkflowBusy,

@@ -22,20 +22,6 @@ const { substrateKeys, substrateKey, stageSubstrate, substrateErrors, substrateD
   substrateValidation, substrateSession, rememberSubstrateSession } = load('substrateEditor.ts', { './numericEditor': numeric });
 const plain = value => JSON.parse(JSON.stringify(value));
 const values = (value = null) => Object.fromEntries(substrateKeys.map(key => [key, value]));
-test('Native-verified substrate component compiles, stages lexical input and retains explicit opt-out', () => {
-  const source = readFileSync(srcPath('SubstrateFields.svelte'), 'utf8');
-  assert.equal(compile(source, { filename: 'SubstrateFields.svelte', generate: 'client' }).warnings.length, 0);
-  assert.match(source, /style=\{position\(control\)\}/);
-  assert.match(source, /type="text"\s+inputmode="decimal"/);
-  assert.match(source, /staged\[key\]\?\.raw \?\?/);
-  assert.match(source, /rememberSubstrateSession\(draft, staged, original\)/);
-  assert.match(source, /untrack\(\(\) => onvalidation\('substrate', message\)\)/);
-  assert.doesNotMatch(source, /PlotService|UpdatePlot|CreatePlot|Math\.fround|max="100"|min="0"/);
-  const parent = readFileSync(srcPath('HeaderEditor.svelte'), 'utf8');
-  assert.match(parent, /substrateKey\(control.column\)/);
-  assert.match(parent, /@render substrateInputs/);
-  assert.equal(compile(parent, { filename: 'HeaderEditor.svelte', generate: 'client' }).warnings.length, 0);
-});
 test('All six nullable substrate values accept negatives, fractions, 100, 101 and exact Single boundaries', () => {
   assert.equal(substrateKeys.length, 6);
   for (const key of substrateKeys) {

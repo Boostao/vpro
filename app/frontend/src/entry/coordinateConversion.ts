@@ -3,7 +3,6 @@ import { trackIfCancellable, type ReadRequests } from '../shared/readRequests';
 import type { CoordinateAPI, CoordinateAxis, CoordinateDisplayMode } from './coordinateEditor';
 import { getCachedCoordinateMode, peekCoordinateMode, setCachedCoordinateMode } from './entryReferenceCache';
 
-export type CoordinateHelperMode = 'dm' | 'dms' | 'utm';
 export type CoordinateHemisphere = 'N' | 'S' | 'E' | 'W';
 
 export interface SpatialCoordinateRuntimeService {

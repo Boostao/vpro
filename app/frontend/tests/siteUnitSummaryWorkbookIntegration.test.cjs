@@ -118,27 +118,19 @@ test('actual Summary root guards refuse native close and context changes with an
   assert.equal(navigated, 1);
 });
 
-test('actual Summary publication blocks background plot, hierarchy, state and profile reads', async () => {
+test('actual Summary publication blocks background plot, hierarchy, and state reads', async () => {
   const baseState = {
     summaryPublicationBusy: true, lifeformPublicationBusy: false, vegetationPublicationBusy: false, pictureCreationBusy: false, pictureLifecycleBusy: false, twoPageSoilBusy: false,
     view: 'home', editorBusy: false, busy: false, transitionWorking: false, pendingTransition: null,
     closeRequest: '', request: 0, stateRequest: 0, hierarchyRequest: 0, plotFindEnabled: true,
-    $projectState: { contextId: 'owned' }, profileSourceError: '', profileFileError: '', profileTableError: '',
+    $projectState: { contextId: 'owned' },
   };
   const context = componentFunctions('App.svelte', ['loadPlots', 'refresh', 'loadHierarchy', 'findScopedPlot'], baseState);
-  const profileContext = componentFunctions('PlotProfilePanel.svelte', ['inspectProfileSources',
-    'reviewProfileSU', 'reviewProfileWriteOwnership', 'reviewBlankProfileFile', 'reviewBlankProfileTable'], baseState);
   for (const name of ['loadPlots', 'refresh', 'loadHierarchy', 'findScopedPlot']) {
     await context.actions[name](0);
   }
-  for (const name of ['inspectProfileSources', 'reviewProfileWriteOwnership', 'reviewBlankProfileFile', 'reviewBlankProfileTable']) {
-    await profileContext.actions[name](0);
-  }
-  await assert.rejects(profileContext.actions.reviewProfileSU({}, 'owned'), /Wait/);
   assert.equal(context.request, 0); assert.equal(context.stateRequest, 0); assert.equal(context.hierarchyRequest, 0);
   assert.equal(context.busy, false);
-  assert.equal(profileContext.busy, false);
-  for (const name of ['profileSourceError', 'profileFileError', 'profileTableError']) assert.match(profileContext[name], /Wait/);
 });
 
 test('actual Summary parent prevents method, preview and preference changes while publication is held', async () => {

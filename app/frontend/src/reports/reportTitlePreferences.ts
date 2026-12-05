@@ -28,10 +28,6 @@ export function validateReportTitlePreferences(
   }
   return { ...scope, values: { title: value.values.title } };
 }
-export interface ReportTitlePreferenceRequest {
-  expected: ReportTitlePreferenceValues;
-  proposed: ReportTitlePreferenceValues;
-}
 export interface ReportPreferenceRequest<Values> {
   expected: Values;
   proposed: Values;
@@ -51,11 +47,6 @@ export interface ReportPreferencesView<Values, Draft> {
   error: string;
   draftError: string;
 }
-export type ReportTitlePreferenceReceipt = ReportPreferenceReceipt<ReportTitlePreferenceValues>;
-export type ReportTitlePreferencesView = ReportPreferencesView<
-  ReportTitlePreferenceValues,
-  ReportTitlePreferenceValues
->;
 interface ReportPreferencePolicy<Values, Draft, Review> {
   initialDraft: Draft;
   savedLabel: string;

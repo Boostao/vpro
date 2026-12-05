@@ -58,9 +58,9 @@ test('Wave 3 Guided Tour data-tour roots exist on outermost containers in all fo
   }
 });
 
-test('S1.1 / S1.4 / S1.6 / S1.7 / S1.10 / S4.3 FS882Form & HeaderEditor parity', () => {
+test('S1.1 / S1.4 / S1.6 / S1.7 / S1.10 / S4.3 FS882Form & FS882CardSite parity', () => {
   const fs882 = readFileSync(srcPath('FS882Form.svelte'), 'utf8');
-  const header = readFileSync(srcPath('HeaderEditor.svelte'), 'utf8');
+  const siteCard = readFileSync(srcPath('FS882CardSite.svelte'), 'utf8');
   const shared = readFileSync(srcPath('SIVIParentSharedFields.svelte'), 'utf8');
   const createTs = readFileSync(srcPath('siviParentCreate.ts'), 'utf8');
 
@@ -73,11 +73,11 @@ test('S1.1 / S1.4 / S1.6 / S1.7 / S1.10 / S4.3 FS882Form & HeaderEditor parity',
   assert.match(fs882, /export function applyDiagnosticSMR\(/);
   assert.match(fs882, /export function applyDiagnosticSNR\(/);
 
-  // S1.4 picture manager, ProjectID datalist, right-click SU copy, FS882StratumSummary retained
-  assert.match(header, /control\.controlName === 'btnManagePictures' && onOpenPictureManager/);
-  assert.match(header, /attachSuContextMenu/);
-  assert.match(header, /header-projectId-options/);
-  assert.doesNotMatch(header, /Deferred Phase 2/);
+  // S1.4 picture manager, ProjectID datalist, BEC-to-working-unit copy, zero deferred stubs
+  assert.match(siteCard, /onOpenPictureManager/);
+  assert.match(siteCard, /copyBecToWorkingUnit/);
+  assert.match(siteCard, /classic-projectId-options/);
+  assert.doesNotMatch(siteCard, /Deferred Phase 2/);
 
   // S1.6 accurate CHARS cover-only copy
   assert.match(fs882, /Cover5a–Cover5c only; Height5a–Height5c height fields are disabled/);

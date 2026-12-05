@@ -593,7 +593,7 @@ test('userSetupModal invalidates cached Master BEC policy after SetUserName / Se
   assert.equal(cache.peekPlotBundle('ctx-u2', '003'), undefined);
 });
 
-test('WorkingUnitFields picks up invalidateWorkingUnitChoices while mounted and clears copy notice across plots', async () => {
+test('WorkingUnitLookup picks up invalidateWorkingUnitChoices while mounted', async () => {
   const { cache, workingUnit } = createHarness();
   let envChoicesVersion = 1;
   let envFetches = 0;
@@ -653,10 +653,4 @@ test('WorkingUnitFields picks up invalidateWorkingUnitChoices while mounted and 
   assert.equal(envFetches, 2);
   assert.equal(masterFetches, 1);
   assert.deepEqual(lookup.snapshot().choices.map((r) => r.code), ['E1', 'E2']);
-
-  // WorkingUnitFields.svelte compiles cleanly, clears notice on draft/original change, and delegates to lookup.refresh()
-  const source = readFileSync(srcPath('entry/WorkingUnitFields.svelte'), 'utf8');
-  assert.equal(compile(source, { filename: 'WorkingUnitFields.svelte', generate: 'client' }).warnings.length, 0);
-  assert.match(source, /identity !== lastDraftIdentity \|\| orig !== lastOriginalIdentity[\s\S]*?notice = null/);
-  assert.match(source, /if \(!lookup\.snapshot\(\)\.busy\)\s*\{\s*void lookup\.refresh\(\);/);
 });

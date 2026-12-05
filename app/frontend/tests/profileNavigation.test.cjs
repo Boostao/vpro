@@ -96,8 +96,7 @@ test('Independent profile write authorization is default-off and shared-transiti
   assert.match(action,/await host\.requestTransition/);
   assert.match(action,/contextId !== profileWriteContext/);
   assert.match(action,/await tick\(\);\s*const state = await ContextService\.SetPlotProfileEditing/);
-  assert.match(app,/projectState\.set\(state\);\s*profileNavigation = null/);
-  assert.match(app,/view = 'plots'/);
+  assert.match(action,/host\.resetContextAfterProfileSwitch\(state\)/);
   assert.match(action,/do not replay/);
   assert.doesNotMatch(action,/SwitchContext|SelectPlotProfile|SaveProjectPlotProfile/);
 });
@@ -161,7 +160,7 @@ test('New profile-file publication is separately default-off, shared-transition 
   assert.match(action,/await tick\(\);\s*const response = await ContextService\.CreatePlotProfileFile/);
   assert.match(action,/setProfileFileCommitted\(true\)/);
   assert.match(action,/do not replay creation/);
-  assert.match(app,/view = 'plots';\s*editorPlotNumber = undefined/);
+  assert.match(action,/host\.resetToPlotsView\(\)/);
   assert.doesNotMatch(action,/SetPlotProfileEditing|SelectPlotProfile|SwitchContext/);
   assert.match(app,/profileFileCommitted\s*\|\|\s*!profileFileName\s*\|\|\s*!profileFilePath/);
 });
@@ -203,7 +202,7 @@ test('Existing-file creation is separately gated inside profile selection, share
   assert.match(action,/await tick\(\);\s*const response = await ContextService\.CreatePlotProfileTable/);
   assert.match(action,/setProfileTableCommitted\(true\)/);
   assert.match(action,/do not replay creation/);
-  assert.match(app,/view = 'plots';\s*editorPlotNumber = undefined/);
+  assert.match(action,/host\.resetToPlotsView\(\)/);
   assert.doesNotMatch(action,/SetPlotProfileEditing|SelectPlotProfile|SwitchContext/);
 });
 
@@ -267,82 +266,6 @@ function makeSelectionController(overrides = {}) {
     ...overrides,
   };
 }
-
-test('PlotProfilePanel omits global PlotProfileSelectionSection across non-profiling views while preserving slim navigation bar', () => {
-  const panelSrc = read('PlotProfilePanel.svelte');
-  assert.doesNotMatch(panelSrc, /PlotProfileSelectionSection/);
-  assert.doesNotMatch(panelSrc, /Stored plot profile selection/);
-
-  const stateStore = makeWritableStore({
-    contextId: 'owned',
-    activeProject: 'Sample',
-    projectPath: '/data/Sample.db',
-    activeSU: 'None',
-    plotProfile: {
-      source: { name: 'Sample', path: '/data/Sample.db' },
-      table: 'Sample_Profile',
-      available: true,
-      writable: true,
-      reason: '',
-    },
-  });
-  const PlotProfilePanel = serverComponent(panelSrc, 'PlotProfilePanel.svelte', {
-    '../../bindings/github.com/boostao/vpro/app': { ContextService: {} },
-    '../classification/profileFile': profileFile,
-    '../classification/profileSU': {},
-    '../classification/profileSUProject': {},
-    '../classification/profileTable': profileTable,
-    '../classification/projectPlotProfileReview': profile,
-    '../shared/readRequests': { formatError: (e) => String(e) },
-    '../shared/state': { projectState: stateStore },
-    './plotProfileOps': {},
-    './PlotProfileSUSection.svelte': { default: () => '' },
-  });
-
-  const baseProps = {
-    busy: false,
-    error: '',
-    editorPlotNumber: undefined,
-    profileNavigation: null,
-    selected: null,
-    page: null,
-    profileIndex: -1,
-    stateReads: { track: (p) => p },
-    requestTransition: async (fn) => fn('owned'),
-    loadPlots: async () => {},
-    navigateProfilePlot: async () => {},
-    clearProfileNavigation: async () => {},
-    cancelAllReads: () => {},
-  };
-
-  for (const view of ['home', 'geospatial-map', 'plots', 'classification-explorer', 'project-admin', 'summary-vegetation']) {
-    const html = render(PlotProfilePanel, { props: { ...baseProps, view } }).body;
-    assert.doesNotMatch(html, /Stored plot profile selection/, `Selector must not render globally on ${view}`);
-    assert.doesNotMatch(html, /Plot profile:/, `Global plot profile details must not render on ${view}`);
-    assert.doesNotMatch(html, /Active profile navigation/, `Nav bar must stay hidden when inactive on ${view}`);
-    assert.doesNotMatch(html, /<details\b/, `No global <details> box on ${view}`);
-  }
-
-  const activeNav = profile.validateProfileNavigation(navigation(), proposal, 'owned');
-  const fs882Html = render(PlotProfilePanel, {
-    props: { ...baseProps, view: 'fs882', profileNavigation: activeNav, profileIndex: 0 },
-  }).body;
-  assert.match(fs882Html, /aria-label="Active profile navigation"/);
-  assert.match(fs882Html, /2 of 4 stored plots in reviewed profile navigation\./);
-  assert.match(fs882Html, /Record 1 of 2/);
-  assert.match(fs882Html, /Previous profile plot/);
-  assert.match(fs882Html, /Next profile plot/);
-  assert.match(fs882Html, /Clear profile navigation/);
-  assert.doesNotMatch(fs882Html, /Stored plot profile selection/);
-
-  const plotsNavHtml = render(PlotProfilePanel, {
-    props: { ...baseProps, view: 'plots', profileNavigation: activeNav, profileIndex: -1 },
-  }).body;
-  assert.match(plotsNavHtml, /aria-label="Active profile navigation"/);
-  assert.match(plotsNavHtml, /Clear profile navigation/);
-  assert.doesNotMatch(plotsNavHtml, /Record 1 of 2/);
-  assert.doesNotMatch(plotsNavHtml, /Stored plot profile selection/);
-});
 
 test('PlotProfileSelectionSection renders inside ProjectPlotProfileReview including None, external write-ownership, and blank creation', () => {
   const noneState = makeWritableStore({
@@ -716,7 +639,6 @@ test('End-to-end profile selection, None, write-ownership, and blank creation ke
 
 test('Relocated Plot Profile selector wiring compiles warning-free and is reachable from FS882, Two-Page, and Plots', () => {
   for (const file of [
-    'shell/PlotProfilePanel.svelte',
     'shell/PlotProfileSelectionSection.svelte',
     'shell/ShellWorkspaceRouter.svelte',
     'shell/ShellEntryHost.svelte',

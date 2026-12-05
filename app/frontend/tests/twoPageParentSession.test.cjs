@@ -338,7 +338,7 @@ test('additional-field review excludes ordinary parent drafts until its owner is
   } finally {
     h.dispose();
   }
-  for (const component of ['HeaderEditor', 'ParentCodeFields', 'OrdinaryFields']) {
+  for (const component of ['ParentCodeFields', 'OrdinaryFields']) {
     assert.match(source, new RegExp(`<${component}[\\s\\S]*?disabled=\\{headerInputsDisabled`));
   }
 });

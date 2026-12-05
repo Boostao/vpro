@@ -3,7 +3,7 @@ import { becGroups, cleanEntryError, equalCode } from './becEditor';
 export const qualityKeys = ['sitePlotQuality', 'vegPlotQuality', 'soilPlotQuality'] as const;
 export type QualityKey = (typeof qualityKeys)[number];
 export type QualityCodes = Record<QualityKey, string | null>;
-export const qualityLabels: Record<QualityKey, string> = {
+const qualityLabels: Record<QualityKey, string> = {
   sitePlotQuality: 'Site data quality',
   vegPlotQuality: 'Vegetation data quality',
   soilPlotQuality: 'Soil data quality',
@@ -55,7 +55,7 @@ export function qualityLengthError(codes: QualityCodes, original: QualityCodes |
   }
   return null;
 }
-export function qualityValueError(key: QualityKey, value: string | null, original: string | null): string | null {
+function qualityValueError(key: QualityKey, value: string | null, original: string | null): string | null {
   if (value === null || value === original) return null;
   if (value === '') return `Clear ${qualityLabels[key]} to NULL instead of an empty string.`;
   if (!wellFormedUTF16(value))
@@ -64,7 +64,7 @@ export function qualityValueError(key: QualityKey, value: string | null, origina
     return `${qualityLabels[key]} must be at most 15 UTF-16 characters; the raw entry has not been truncated.`;
   return null;
 }
-export function qualityChanged(codes: QualityCodes, original: QualityCodes | null): boolean {
+function qualityChanged(codes: QualityCodes, original: QualityCodes | null): boolean {
   return qualityKeys.some((key) => codes[key] !== (original?.[key] ?? null));
 }
 export function qualityGroups(rows: PlotQualityChoice[]) {

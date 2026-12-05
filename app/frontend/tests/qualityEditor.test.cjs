@@ -29,17 +29,7 @@ const ready = () => ({ choices: [row('1', 'NA'), row('2', 'Excellent'), row('3')
   ready: true, busy: false, error: null });
 const deferred = () => { let resolve, reject; const promise = new Promise((yes, no) => { resolve = yes; reject = no; }); return { promise, resolve, reject }; };
 
-test('Native-verified quality source renderer compiles, preserves lexical input, and retains explicit opt-out', () => {
-  const source = readFileSync(srcPath('QualityFields.svelte'), 'utf8');
-  assert.equal(compile(source, { filename: 'QualityFields.svelte', generate: 'client' }).warnings.length, 0);
-  assert.match(source, /style=\{position\(control\)\}/);
-  assert.match(source, /data-column=\{control.column\}/);
-  assert.match(source, /oninput=\{\(event\) => setCode|oninput=\{event => setCode/);
-  assert.doesNotMatch(source, /maxlength|\.slice\(|\.substring\(|\.trim\(|PlotService|UpdatePlot|CreatePlot/);
-  const parent = readFileSync(srcPath('HeaderEditor.svelte'), 'utf8');
-  assert.match(parent, /qualityKey\(control.column\)/);
-  assert.match(parent, /@render qualityInputs/);
-  assert.match(parent, /onbusy=\{onQualityBusyChange\}/);
+test('Quality workflow busy state gates header workflows and FS882 toolbar lock action', () => {
   const { createFS882TestController } = require('./svelteTestHelpers.cjs');
   const h = createFS882TestController();
   try {
@@ -154,8 +144,6 @@ test('explicit catalogue Retry forces verification while normal refresh remains 
     ['ParentCodeFields.svelte', 'ReloadParentCodeCatalogue'],
     ['GeologyCodeFields.svelte', 'ReloadGeologyCodeCatalogue'],
     ['SoilCodeFields.svelte', 'ReloadSoilCodeCatalogue'],
-    ['SiteCodeFields.svelte', 'ReloadSiteCodeCatalogue'],
-    ['RegionCodeFields.svelte', 'ReloadRegionCodeCatalogue'],
     ['SoilCodeReference.svelte', 'ReloadSoilCodeCatalogue']
   ]) {
     const source = readFileSync(srcPath(file), 'utf8');

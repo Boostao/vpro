@@ -32,7 +32,8 @@ function restorationReview() {
 test('actual metadata opener and both existing buttons share the exact flag/parent/child/header guard',()=>{
   const { readFS882Composite } = require('./svelteTestHelpers.cjs');
   const form = readFS882Composite();
-  assert.equal((form.match(/metadataDisabled=\{!(?:ctrl\.)?canOpenProjectMetadata\(\)\}/g) ?? []).length, 2);
+  assert.match(form, /metadataDisabled=\{!(?:ctrl\.)?canOpenProjectMetadata\(\)\}/);
+  assert.match(form, /ctrl\.canOpenProjectMetadata\(\)/);
   for (const enabled of [false, true]) for (const parent of [false, true])
     for (const child of [false, true]) for (const invalid of [false, true]) {
       const context = componentFunctions('FS882Form.svelte', ['canOpenProjectMetadata', 'openProjectMetadata'], {

@@ -27,8 +27,6 @@ export const PHYTOSOCIOLOGICAL_RANK_COLUMNS = [
   { key: 'siteSeries', label: 'SiteSeries', level: 11 },
 ] as const;
 
-export type PhytosociologicalRankKey = (typeof PHYTOSOCIOLOGICAL_RANK_COLUMNS)[number]['key'];
-
 interface SUPlotLeaf {
   plotNumber: string;
   fieldNumber: string;

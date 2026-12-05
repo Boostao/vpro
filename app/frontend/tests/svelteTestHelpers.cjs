@@ -1161,7 +1161,11 @@ function readFS882Composite() {
     'entry/FS882ManagePlotBar.svelte',
     'entry/FS882TwoPagePlotPrompt.svelte',
     'entry/FS882WorkspaceBody.svelte',
-    'entry/FS882SiteTab.svelte',
+    'entry/FS882CardSite.svelte',
+    'entry/FS882CardSoil.svelte',
+    'entry/FS882CardVeg.svelte',
+    'entry/FS882CardMensuration.svelte',
+    'entry/FS882AccessRecordBar.svelte',
     'entry/FS882SoilTab.svelte',
     'entry/FS882SoilHorizonSection.svelte',
     'entry/FS882OtherRecordsSection.svelte',
@@ -1188,22 +1192,14 @@ function readFS882Composite() {
 }
 
 function readSidebarComposite() {
-  return [
-    'shell/WorkspaceSidebar.svelte',
-    'shell/WorkspaceAccessCandidateFields.svelte',
-    'shell/WorkspaceAccessProgressStatus.svelte',
-    'shell/WorkspaceExternalAttachSection.svelte',
-    'shell/workspaceSidebarOps.ts',
-  ]
+  return ['shell/WorkspaceSidebar.svelte', 'shell/workspaceSidebarOps.ts']
     .map((f) => readSrc(f))
     .join('\n');
 }
 
 function readPlotProfileComposite() {
   return [
-    'shell/PlotProfilePanel.svelte',
     'shell/PlotProfileSelectionSection.svelte',
-    'shell/PlotProfileSUSection.svelte',
     'shell/PlotProfileBlankReviews.svelte',
     'shell/plotProfileOps.ts',
   ]

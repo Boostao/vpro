@@ -4,14 +4,8 @@ import {
   ReportTitlePreferencesSession,
   reportTitlePreferencesRegistry,
   validateReportTitlePreferences,
-  type ReportTitlePreferenceRequest,
-  type ReportTitlePreferenceReceipt,
-  type ReportTitlePreferencesView,
 } from './reportTitlePreferences';
 
-export type LongVegetationPreferenceRequest = ReportTitlePreferenceRequest;
-export type LongVegetationPreferenceReceipt = ReportTitlePreferenceReceipt;
-export type LongVegetationPreferencesView = ReportTitlePreferencesView;
 export function validateLongVegetationPreferences(
   value: LongVegetationPreferencesReview | null,
   scope: GoogleEarthScope
