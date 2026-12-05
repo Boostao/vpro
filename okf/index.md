@@ -2,14 +2,14 @@
 okf_version: "0.3"
 title: "VPro 2.0 — Operational Knowledge Framework"
 description: "Master knowledge manifest, Past/Present/Future trajectory, document index, and starter prompt for Boostao/vpro."
-verified_at: "2026-12-04"
+verified_at: "2026-12-05"
 ---
 
 # VPro 2.0 — Operational Knowledge Framework (`okf`)
 
 **System:** VPro (*VENUS — Vegetation and Environment NexUS — Professional*) — B.C. Ministry of Forests BEC Program (Will H. MacKenzie, Contract `RE26OCF433`)  
 **Lineage:** Russell Klassen (`VENUSPro 97` → `VPro 64`, `1997–2023`) → BooSTAO IT Consultancy Ltd. (`Boostao/vpro`, `2026`)  
-**Baseline (`2026-12-04`):** Desktop `app/` (`v2.1.0-preview`, `12` Wails services) · `vpro-web` (`/api/auth/*`) + `vpro-sync` (`/api/cloud/v1/*`) / `vpro-snapshot` · R SDK `r/` (`v2.0.0`, `92` exports)
+**Baseline (`2026-12-05`):** Desktop `app/` (`v2.1.0-preview`, `12` Wails services) · `vpro-web` (`/api/auth/*`) + `vpro-sync` (`/api/cloud/v1/*`) / `vpro-snapshot` · R SDK `r/` (`92` exports, `58` files)
 
 ## 1. Executive Summary
 
@@ -18,8 +18,8 @@ VPro is BC's ecological informatics platform (**TurboVeg + JUICE** equivalent) f
 1. **Past (`1997–2023`):** `VENUSPro 97` → `VPro 64` (`VP01`–`VP08`) hit x64 `PtrSafe` crashes, dead 32-bit ActiveX, `2 GB` Access caps (`545 MB` `BECMaster`), single-user `QueryDef` mutation, and `11` confirmed VBA bugs ([Legacy Architecture](./01_history_and_evolution/legacy_architecture.md)).
 2. **Present (`2026` — Unified `Boostao/vpro`):** Three schema-compatible surfaces share one **7-DB SQLite `VP08` (`WAL`) + `config.yml` + Cloud `BECMaster`** contract ([System Architecture](./02_present_state/system_architecture.md), [Capability Matrix](./02_present_state/capability_matrix.md)):
    - **`app/` Desktop Workstation:** Go `1.27+`, Wails `v3.1.0`, Svelte 5 (8-menu shell), 4-layer DAG (`12` Wails services), CGO `libmdb`, 2026 `BECdb v13` + `BCPlantTaxonomy v19` + `LMH25 (2023)`, Editable 4-Card FS882 + Mensuration, VPro Account login (Ed25519 offline tokens + Custodian Users & Roles + optional OIDC) & central edit lock, Datasheet, Dual-Pane `SU`/`Hierarchy`, compact Reports + Quarto, MapLibre v6 + hybrid `BC_BGC_v13_26` cache + `PMTiles`, HTTPS/PG Cloud `BECMaster` (`D-18`), VPro64 ODBC & `TurboVeg 3` interchange, offline `F1` help, and BC Gov portal (`site/`).
-   - **`r/` Headless R SDK (`v2.0.0`, `92` exports):** Zero-Shiny `R >= 4.4.0` package (`45` files, `0E/0W/0N` `R CMD check`) for WAL reads, `vegan`/`vegclust`, `climr` → `aSMR`, BEC diagnostics, guarded `*_SU` write-back, `vpro_login()` + HTTPS/PG Cloud `BECMaster`, `6` vignettes, and Quarto guides.
-   - **`vpro-web`, `vpro-sync` & `vpro-snapshot` (`deploy/vpro-web/`):** Headless `-tags vpro_headless` services behind Caddy: read-only `vpro-web` (`ReadOnlyContextPool`, `306` RO RPCs, Map-First Explorer, `/api/auth/*`, `RedBlueList`-redacted snapshots, optional R sidecar) and isolated `vpro-sync` (`/api/cloud/v1/*` HTTPS gateway, live `auth.users` RBAC, server-side rare-plant redaction, VPC Postgres pools).
+   - **`r/` Headless R SDK (`92` exports):** Zero-Shiny `R >= 4.4.0` package (`58` `r/R/*.R` files, `0E/0W/0N` `R CMD check`) for WAL reads, `vegan`/`vegclust`, `climr` → `aSMR`, BEC diagnostics, guarded `*_SU` write-back, `vpro_login()` + HTTPS/PG Cloud `BECMaster`, `6` vignettes, and Quarto guides.
+   - **`vpro-web`, `vpro-sync` & `vpro-snapshot` (`deploy/vpro-web/`):** Headless `-tags vpro_headless` services behind Caddy: read-only `vpro-web` (`ReadOnlyContextPool`, `306` RO RPCs, Map-First Explorer, `/api/auth/*`, `RedBlueList`-redacted snapshots, optional R sidecar) and isolated `vpro-sync` (`/api/cloud/v1/*` HTTPS gateway, live `auth.users` RBAC, server-side compliance & rare-plant redaction, VPC Postgres pools).
 3. **Future (`2026–2027+`):** `BECWeb 2.0`, enterprise code signing, offline Field Tablet PWA + HITL card OCR (`Outcome 6`), and Phase 2 `VTrees`/CWD/WHA ([Target Stack](./03_future_architecture/target_stack_recommendation.md)).
 
 ## 2. Past → Present → Future Trajectory
@@ -32,8 +32,8 @@ flowchart TB
         P1 --> P2
     end
     subgraph Present["02. PRESENT (2026): Unified Boostao/vpro Monorepo"]
-        C1["app/ Desktop (Go 1.27 · Wails v3.1 · Svelte 5 · 12 Services · 4-Layer DAG)"]
-        C2["r/ Headless R SDK (v2.0 · 92 Exports · Zero Shiny · WAL + HTTPS/PG Cloud)"]
+        C1["app/ Desktop (v2.1.0-preview · Go 1.27 · Wails v3.1 · Svelte 5 · 12 Services)"]
+        C2["r/ Headless R SDK (92 Exports · 58 Files · Zero Shiny · WAL + HTTPS/PG Cloud)"]
         C4["vpro-web (306 RO RPCs · /api/auth) + vpro-sync (/api/cloud/v1 · Caddy)"]
         C3["Delivery: 2026 Standards · Offline F1 Help · Portal + /r/ + /blueprint/"]
         C1 <-->|"7-DB VP08 WAL + R Sidecar + /api/cloud/v1"| C2
