@@ -513,6 +513,10 @@ func buildFilteredVP08SubsetDB(
 				tableIndexes[tblName] = append(tableIndexes[tblName], ddl)
 			}
 		}
+		if err := rows.Err(); err != nil {
+			_ = rows.Close()
+			return fmt.Errorf("iterate source sqlite_master: %w", err)
+		}
 		if err := rows.Close(); err != nil {
 			return err
 		}

@@ -115,6 +115,9 @@ type Manager struct {
 	cachedPendingCount int
 	pendingKnown       bool
 	flushMu            sync.Mutex
+	flushWakeMu        sync.Mutex
+	flushRunning       bool
+	flushDirty         bool
 	pgSink             PGActivitySink
 }
 
@@ -1614,14 +1617,26 @@ func defaultOpenBrowser(rawURL string) error {
 	if err := requireHTTPSOrLoopback(rawURL); err != nil {
 		return err
 	}
+	var cmd *exec.Cmd
 	switch runtime.GOOS {
 	case "darwin":
-		return exec.Command("open", rawURL).Start()
+		cmd = exec.Command("open", rawURL)
 	case "windows":
-		return exec.Command("rundll32", "url.dll,FileProtocolHandler", rawURL).Start()
+		cmd = exec.Command("rundll32", "url.dll,FileProtocolHandler", rawURL)
 	default:
-		return exec.Command("xdg-open", rawURL).Start()
+		cmd = exec.Command("xdg-open", rawURL)
 	}
+	return startAndReapCommand(cmd)
+}
+
+func startAndReapCommand(cmd *exec.Cmd) error {
+	if err := cmd.Start(); err != nil {
+		return err
+	}
+	go func() {
+		_ = cmd.Wait()
+	}()
+	return nil
 }
 
 func renderCallbackHTML(ok bool, message string) string {

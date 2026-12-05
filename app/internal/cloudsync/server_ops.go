@@ -30,6 +30,13 @@ const (
 	maxServerContribConns   = 4
 	maxServerCustodianConns = 2
 	maxServerTotalConns     = 6
+	maxServerDedicatedConns = 2
+
+	// Hard server-side row caps for in-memory JSON analytical query endpoints.
+	// Callers needing larger exports must use streaming SQLite /api/cloud/v1/subset/pull.
+	maxJSONQueryEnvRows  = 10000
+	maxJSONQueryVegRows  = 100000
+	maxJSONQuerySoilRows = 50000
 )
 
 // Sentinel errors returned by ServerExecutor so HTTP handlers map status/codes deterministically.
@@ -67,7 +74,7 @@ func (a ServerActor) IsCustodian() bool {
 
 // CanSubmitStaging reports whether the verified live role can submit to staging.
 func (a ServerActor) CanSubmitStaging() bool {
-	r := strings.ToLower(strings.TrimSpace(a.Role))
+	r := a.NormalizedRole()
 	return r == RoleModeContributor || r == RoleModeCustodian
 }
 
@@ -76,7 +83,7 @@ func (a ServerActor) NormalizedRole() string {
 	switch strings.ToLower(strings.TrimSpace(a.Role)) {
 	case RoleModeCustodian:
 		return RoleModeCustodian
-	case RoleModeContributor:
+	case RoleModeContributor, "regional_ecologist":
 		return RoleModeContributor
 	default:
 		return RoleModeViewer
@@ -247,18 +254,18 @@ func (r *StagingIngestMeta) UnmarshalJSON(data []byte) error {
 
 // ServerExecutor provides stateless, concurrency-safe PostgreSQL operations for vpro-sync.
 type ServerExecutor struct {
-	contribPool   *pgxpool.Pool
-	custodianPool *pgxpool.Pool
-	contribCfg    *pgx.ConnConfig
-	custodianCfg  *pgx.ConnConfig
-	contribDBName string
-	contribSSL    string
-	redactCreds   *ResolvedCredentials
-	secrets       []string
+	contribPool      *pgxpool.Pool
+	custodianPool    *pgxpool.Pool
+	contribCfg       *pgx.ConnConfig
+	custodianCfg     *pgx.ConnConfig
+	contribDBName    string
+	contribSSL       string
+	redactCreds      *ResolvedCredentials
+	secrets          []string
+	dedicatedConnSem chan struct{}
 
-	tplOnce   sync.Once
+	tplMu     sync.Mutex
 	tplReview *vprocore.NewProjectTemplateReview
-	tplErr    error
 }
 
 // NewServerExecutor initializes bounded PostgreSQL pools (contrib <= 4, custodian <= 2, total <= 6).
@@ -347,14 +354,15 @@ func NewServerExecutor(ctx context.Context, cfg ServerConfig) (*ServerExecutor, 
 	}
 
 	return &ServerExecutor{
-		contribPool:   contribPool,
-		custodianPool: custodianPool,
-		contribCfg:    contribConnCfg,
-		custodianCfg:  custodianConnCfg,
-		contribDBName: contribConnCfg.Database,
-		contribSSL:    sslMode,
-		redactCreds:   redactCreds,
-		secrets:       secrets,
+		contribPool:      contribPool,
+		custodianPool:    custodianPool,
+		contribCfg:       contribConnCfg,
+		custodianCfg:     custodianConnCfg,
+		contribDBName:    contribConnCfg.Database,
+		contribSSL:       sslMode,
+		redactCreds:      redactCreds,
+		secrets:          secrets,
+		dedicatedConnSem: make(chan struct{}, maxServerDedicatedConns),
 	}, nil
 }
 
@@ -413,34 +421,71 @@ func (e *ServerExecutor) requireCustodianPool() (*pgxpool.Pool, error) {
 	return e.custodianPool, nil
 }
 
-func (e *ServerExecutor) openDedicatedCustodianConn(ctx context.Context) (*pgx.Conn, error) {
+func (e *ServerExecutor) acquireDedicatedConnSlot(ctx context.Context) (func(), error) {
+	if e == nil || e.dedicatedConnSem == nil {
+		return func() {}, nil
+	}
+	select {
+	case e.dedicatedConnSem <- struct{}{}:
+		var once sync.Once
+		return func() {
+			once.Do(func() {
+				<-e.dedicatedConnSem
+			})
+		}, nil
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+}
+
+func (e *ServerExecutor) openDedicatedCustodianConn(ctx context.Context) (*pgx.Conn, func(), error) {
 	if e.custodianCfg == nil {
-		return nil, ErrCustodianNotConfigured
+		return nil, nil, ErrCustodianNotConfigured
+	}
+	releaseSlot, err := e.acquireDedicatedConnSlot(ctx)
+	if err != nil {
+		return nil, nil, e.redactErr("wait for dedicated custodian PostgreSQL slot", err)
 	}
 	cfg := e.custodianCfg.Copy()
 	cfg.ConnectTimeout = 20 * time.Second
 	conn, err := pgx.ConnectConfig(ctx, cfg)
 	if err != nil {
-		return nil, e.redactErr("connect to PostgreSQL (custodian)", err)
+		releaseSlot()
+		return nil, nil, e.redactErr("connect to PostgreSQL (custodian)", err)
 	}
-	return conn, nil
+	return conn, func() {
+		closeCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		_ = conn.Close(closeCtx)
+		releaseSlot()
+	}, nil
 }
 
-func (e *ServerExecutor) openDedicatedConnForActor(ctx context.Context, actor ServerActor) (*pgx.Conn, error) {
+func (e *ServerExecutor) openDedicatedConnForActor(ctx context.Context, actor ServerActor) (*pgx.Conn, func(), error) {
 	baseCfg := e.contribCfg
 	if actor.IsCustodian() && e.custodianCfg != nil {
 		baseCfg = e.custodianCfg
 	}
 	if baseCfg == nil {
-		return nil, errors.New("PostgreSQL connection config is unavailable")
+		return nil, nil, errors.New("PostgreSQL connection config is unavailable")
+	}
+	releaseSlot, err := e.acquireDedicatedConnSlot(ctx)
+	if err != nil {
+		return nil, nil, e.redactErr("wait for dedicated PostgreSQL slot", err)
 	}
 	cfg := baseCfg.Copy()
 	cfg.ConnectTimeout = 20 * time.Second
 	conn, err := pgx.ConnectConfig(ctx, cfg)
 	if err != nil {
-		return nil, e.redactErr("connect to PostgreSQL", err)
+		releaseSlot()
+		return nil, nil, e.redactErr("connect to PostgreSQL", err)
 	}
-	return conn, nil
+	return conn, func() {
+		closeCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		_ = conn.Close(closeCtx)
+		releaseSlot()
+	}, nil
 }
 
 // Ping verifies live connectivity to the BECMaster PostgreSQL pool(s).
@@ -813,11 +858,11 @@ func (e *ServerExecutor) PublishStandards(ctx context.Context, actor ServerActor
 	}
 	defer vmetaSQLite.Close()
 
-	conn, err := e.openDedicatedCustodianConn(ctx)
+	conn, closeConn, err := e.openDedicatedCustodianConn(ctx)
 	if err != nil {
 		return PublishStandardsResult{}, err
 	}
-	defer conn.Close(ctx)
+	defer closeConn()
 
 	tx, err := conn.Begin(ctx)
 	if err != nil {
@@ -941,25 +986,38 @@ func (e *ServerExecutor) PreviewSubset(ctx context.Context, actor ServerActor, f
 	if err != nil {
 		return SubsetPreview{}, e.redactErr("preview BECMaster zone breakdown", err)
 	}
-	defer zRows.Close()
-	for zRows.Next() {
-		var z string
-		var c int
-		if sErr := zRows.Scan(&z, &c); sErr == nil {
+	if err := func() error {
+		defer zRows.Close()
+		for zRows.Next() {
+			var z string
+			var c int
+			if sErr := zRows.Scan(&z, &c); sErr != nil {
+				return sErr
+			}
 			zones[z] = c
 		}
+		return zRows.Err()
+	}(); err != nil {
+		return SubsetPreview{}, e.redactErr("preview BECMaster zone breakdown", err)
 	}
 
 	samplePlots := []string{}
 	sRows, err := pool.Query(ctx, cte+` SELECT "PlotNumber" FROM matched ORDER BY "PlotNumber" LIMIT 20`, args...)
-	if err == nil {
+	if err != nil {
+		return SubsetPreview{}, e.redactErr("preview BECMaster sample plots", err)
+	}
+	if err := func() error {
+		defer sRows.Close()
 		for sRows.Next() {
 			var p string
-			if sRows.Scan(&p) == nil {
-				samplePlots = append(samplePlots, p)
+			if sErr := sRows.Scan(&p); sErr != nil {
+				return sErr
 			}
+			samplePlots = append(samplePlots, p)
 		}
-		sRows.Close()
+		return sRows.Err()
+	}(); err != nil {
+		return SubsetPreview{}, e.redactErr("preview BECMaster sample plots", err)
 	}
 
 	sensitivePlots := 0
@@ -986,62 +1044,68 @@ func (e *ServerExecutor) PreviewSubset(ctx context.Context, actor ServerActor, f
 }
 
 func (e *ServerExecutor) loadEmbeddedTemplateReview(ctx context.Context) (*vprocore.NewProjectTemplateReview, error) {
-	e.tplOnce.Do(func() {
-		rawVPro64, err := resources.DatabaseFamilyFS.ReadFile("resources/database-family/VPro64.db")
-		if err != nil {
-			e.tplErr = fmt.Errorf("read embedded VPro64.db: %w", err)
-			return
+	if ctx != nil {
+		if err := ctx.Err(); err != nil {
+			return nil, err
 		}
-		tmpFile, err := os.CreateTemp("", "vpro-sync-vpro64-*.db")
-		if err != nil {
-			e.tplErr = fmt.Errorf("create temp VPro64.db: %w", err)
-			return
-		}
-		tmpPath := tmpFile.Name()
-		defer func() { _ = os.Remove(tmpPath) }()
-		if _, err := tmpFile.Write(rawVPro64); err != nil {
-			_ = tmpFile.Close()
-			e.tplErr = fmt.Errorf("write temp VPro64.db: %w", err)
-			return
-		}
-		if err := tmpFile.Close(); err != nil {
-			e.tplErr = fmt.Errorf("close temp VPro64.db: %w", err)
-			return
-		}
+	}
 
-		memDB, err := sqlutil.OpenMemorySQLite()
-		if err != nil {
-			e.tplErr = fmt.Errorf("open memory SQLite for templates: %w", err)
-			return
-		}
-		defer memDB.Close()
+	e.tplMu.Lock()
+	defer e.tplMu.Unlock()
+	if e.tplReview != nil {
+		return e.tplReview, nil
+	}
 
-		attachURI := sqlutil.SqliteFileURI(tmpPath, "ro")
-		if _, err := memDB.ExecContext(ctx, `ATTACH DATABASE ? AS "VPro64"`, attachURI); err != nil {
-			e.tplErr = fmt.Errorf("attach embedded VPro64.db: %w", err)
-			return
-		}
-		tx, err := memDB.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
-		if err != nil {
-			e.tplErr = fmt.Errorf("begin template read tx: %w", err)
-			return
-		}
-		defer func() { _ = tx.Rollback() }()
+	// Use a bounded internal context so a canceled caller request cannot permanently poison template loading.
+	loadCtx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
 
-		templates, present, err := vprocore.ReadNewProjectTemplateSnapshot(ctx, tx)
-		if err != nil {
-			e.tplErr = err
-			return
-		}
-		e.tplReview = &vprocore.NewProjectTemplateReview{
-			ContextID:                  "vpro-sync",
-			ProjectPath:                "subset.db",
-			TemplatePath:               "embedded://VPro64.db",
-			DescriptionMetadataPresent: present,
-			Templates:                  templates,
-		}
-	})
-	return e.tplReview, e.tplErr
+	rawVPro64, err := resources.DatabaseFamilyFS.ReadFile("resources/database-family/VPro64.db")
+	if err != nil {
+		return nil, fmt.Errorf("read embedded VPro64.db: %w", err)
+	}
+	tmpFile, err := os.CreateTemp("", "vpro-sync-vpro64-*.db")
+	if err != nil {
+		return nil, fmt.Errorf("create temp VPro64.db: %w", err)
+	}
+	tmpPath := tmpFile.Name()
+	defer func() { _ = os.Remove(tmpPath) }()
+	if _, err := tmpFile.Write(rawVPro64); err != nil {
+		_ = tmpFile.Close()
+		return nil, fmt.Errorf("write temp VPro64.db: %w", err)
+	}
+	if err := tmpFile.Close(); err != nil {
+		return nil, fmt.Errorf("close temp VPro64.db: %w", err)
+	}
+
+	memDB, err := sqlutil.OpenMemorySQLite()
+	if err != nil {
+		return nil, fmt.Errorf("open memory SQLite for templates: %w", err)
+	}
+	defer memDB.Close()
+
+	attachURI := sqlutil.SqliteFileURI(tmpPath, "ro")
+	if _, err := memDB.ExecContext(loadCtx, `ATTACH DATABASE ? AS "VPro64"`, attachURI); err != nil {
+		return nil, fmt.Errorf("attach embedded VPro64.db: %w", err)
+	}
+	tx, err := memDB.BeginTx(loadCtx, &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		return nil, fmt.Errorf("begin template read tx: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	templates, present, err := vprocore.ReadNewProjectTemplateSnapshot(loadCtx, tx)
+	if err != nil {
+		return nil, err
+	}
+	e.tplReview = &vprocore.NewProjectTemplateReview{
+		ContextID:                  "vpro-sync",
+		ProjectPath:                "subset.db",
+		TemplatePath:               "embedded://VPro64.db",
+		DescriptionMetadataPresent: present,
+		Templates:                  templates,
+	}
+	return e.tplReview, nil
 }
 
 func (e *ServerExecutor) mustMaskSensitive(actor ServerActor, clientRequestedMask bool) bool {
@@ -1050,6 +1114,14 @@ func (e *ServerExecutor) mustMaskSensitive(actor ServerActor, clientRequestedMas
 		return true
 	}
 	return clientRequestedMask
+}
+
+func (e *ServerExecutor) mustLogDownload(actor ServerActor, clientRequestedLog *bool) bool {
+	// Non-custodians are ALWAYS unconditionally logged in becmaster.download_log regardless of request flags.
+	if !actor.IsCustodian() {
+		return true
+	}
+	return clientRequestedLog == nil || *clientRequestedLog
 }
 
 // findSensitivePlotsServerFailClosed requires populated standards.usys_spp_attributes in PostgreSQL.
@@ -1166,7 +1238,7 @@ func (e *ServerExecutor) PullSubsetToFile(
 	}
 
 	var logID int64
-	shouldLog := req.LogDownload == nil || *req.LogDownload
+	shouldLog := e.mustLogDownload(actor, req.LogDownload)
 	if shouldLog {
 		filterRaw, _ := json.Marshal(req.Filter)
 		if err := pool.QueryRow(ctx, `
@@ -1192,9 +1264,26 @@ func (e *ServerExecutor) PullSubsetToFile(
 	}, nil
 }
 
+func validateJSONQueryRowLimit(requested, maxRows int, endpoint string) (int, error) {
+	if requested < 0 {
+		return 0, fmt.Errorf("%w: subset limit must be >= 0", ErrBadRequest)
+	}
+	if requested > maxRows {
+		return 0, fmt.Errorf("%w: %s limit %d exceeds maximum JSON row cap (%d); narrow your filter or use /api/cloud/v1/subset/pull for full SQLite exports", ErrBadRequest, endpoint, requested, maxRows)
+	}
+	if requested > 0 {
+		return requested, nil
+	}
+	return maxRows, nil
+}
+
 // QueryEnv executes a parameterized push-down query against becmaster.env (+ optional admin)
 // with unconditional fail-closed server-side coordinate truncation for non-custodians.
 func (e *ServerExecutor) QueryEnv(ctx context.Context, actor ServerActor, req QueryEnvRequest) (TableQueryResult, error) {
+	effectiveLimit, err := validateJSONQueryRowLimit(req.Filter.Limit, maxJSONQueryEnvRows, "query/env")
+	if err != nil {
+		return TableQueryResult{}, err
+	}
 	pool, err := e.poolForActor(actor)
 	if err != nil {
 		return TableQueryResult{}, err
@@ -1287,10 +1376,12 @@ func (e *ServerExecutor) QueryEnv(ctx context.Context, actor ServerActor, req Qu
 	if includeAdmin {
 		joinSQL = ` LEFT JOIN becmaster.admin AS a ON e."PlotNumber" = a."Plot"`
 	}
-	limitPart := ""
-	if req.Filter.Limit > 0 {
-		limitPart = fmt.Sprintf(" LIMIT %d", req.Filter.Limit)
+	queryLimit := effectiveLimit
+	if req.Filter.Limit == 0 {
+		// Fetch one extra row to detect truncation against the hard JSON row cap.
+		queryLimit = maxJSONQueryEnvRows + 1
 	}
+	limitPart := fmt.Sprintf(" LIMIT %d", queryLimit)
 	sqlQuery := fmt.Sprintf(
 		`SELECT %s FROM becmaster.env AS e%s %s ORDER BY e."PlotNumber"%s`,
 		strings.Join(selectParts, ", "),
@@ -1314,6 +1405,9 @@ func (e *ServerExecutor) QueryEnv(ctx context.Context, actor ServerActor, req Qu
 	outRows := [][]any{}
 	plotList := []string{}
 	for rows.Next() {
+		if len(outRows) >= maxJSONQueryEnvRows {
+			return TableQueryResult{}, fmt.Errorf("%w: query/env exceeded maximum JSON row cap (%d rows); narrow your filter or use /api/cloud/v1/subset/pull for full SQLite exports", ErrBadRequest, maxJSONQueryEnvRows)
+		}
 		vals, vErr := rows.Values()
 		if vErr != nil {
 			return TableQueryResult{}, e.redactErr("scan becmaster.env row", vErr)
@@ -1363,6 +1457,9 @@ func (e *ServerExecutor) QueryEnv(ctx context.Context, actor ServerActor, req Qu
 
 // QueryVeg executes a push-down query against becmaster.veg joined with becmaster.env/admin.
 func (e *ServerExecutor) QueryVeg(ctx context.Context, actor ServerActor, req QueryVegRequest) (TableQueryResult, error) {
+	if _, err := validateJSONQueryRowLimit(req.Filter.Limit, maxJSONQueryVegRows, "query/veg"); err != nil {
+		return TableQueryResult{}, err
+	}
 	pool, err := e.poolForActor(actor)
 	if err != nil {
 		return TableQueryResult{}, err
@@ -1424,7 +1521,8 @@ func (e *ServerExecutor) QueryVeg(ctx context.Context, actor ServerActor, req Qu
 		INNER JOIN matched AS m ON v."PlotNumber" = m."PlotNumber"
 		WHERE %s
 		ORDER BY v."PlotNumber", v."ID"
-	`, whereSQL, limitPart, strings.Join(selectCols, ", "), strings.Join(vegWhere, " AND "))
+		LIMIT %d
+	`, whereSQL, limitPart, strings.Join(selectCols, ", "), strings.Join(vegWhere, " AND "), maxJSONQueryVegRows+1)
 
 	rows, err := pool.Query(ctx, sqlQuery, args...)
 	if err != nil {
@@ -1434,6 +1532,9 @@ func (e *ServerExecutor) QueryVeg(ctx context.Context, actor ServerActor, req Qu
 
 	outRows := [][]any{}
 	for rows.Next() {
+		if len(outRows) >= maxJSONQueryVegRows {
+			return TableQueryResult{}, fmt.Errorf("%w: query/veg exceeded maximum JSON row cap (%d rows); narrow your filter or use /api/cloud/v1/subset/pull for full SQLite exports", ErrBadRequest, maxJSONQueryVegRows)
+		}
 		vals, vErr := rows.Values()
 		if vErr != nil {
 			return TableQueryResult{}, e.redactErr("scan becmaster.veg row", vErr)
@@ -1453,7 +1554,10 @@ func (e *ServerExecutor) QueryVeg(ctx context.Context, actor ServerActor, req Qu
 		outTypes = append(outTypes, "text", "text", "text", "int")
 		if len(outRows) > 0 {
 			resolveSyn := req.ResolveSynonyms == nil || *req.ResolveSynonyms
-			synMap, taxMap := loadPGStandardsTaxonomy(ctx, pool, resolveSyn)
+			synMap, taxMap, taxErr := loadPGStandardsTaxonomy(ctx, pool, resolveSyn)
+			if taxErr != nil {
+				return TableQueryResult{}, e.redactErr("load standards taxonomy", taxErr)
+			}
 			sppIdx := -1
 			for i, c := range outCols {
 				if c == "Species" {
@@ -1497,7 +1601,7 @@ type pgTaxEntry struct {
 	lf  any
 }
 
-func loadPGStandardsTaxonomy(ctx context.Context, pool *pgxpool.Pool, resolveSyn bool) (map[string]string, map[string]pgTaxEntry) {
+func loadPGStandardsTaxonomy(ctx context.Context, pool *pgxpool.Pool, resolveSyn bool) (map[string]string, map[string]pgTaxEntry, error) {
 	synMap := map[string]string{}
 	taxMap := map[string]pgTaxEntry{}
 	rows, err := pool.Query(ctx, `
@@ -1511,14 +1615,14 @@ func loadPGStandardsTaxonomy(ctx context.Context, pool *pgxpool.Pool, resolveSyn
 		WHERE "Code" IS NOT NULL AND TRIM("Code") <> ''
 	`)
 	if err != nil {
-		return synMap, taxMap
+		return nil, nil, err
 	}
 	defer rows.Close()
 	for rows.Next() {
 		var code, oldCode, codetype string
 		var sci, eng, lf any
 		if err := rows.Scan(&code, &oldCode, &sci, &eng, &lf, &codetype); err != nil {
-			continue
+			return nil, nil, err
 		}
 		if codetype == "S" {
 			if resolveSyn && oldCode != "" && code != "" && oldCode != code {
@@ -1536,11 +1640,17 @@ func loadPGStandardsTaxonomy(ctx context.Context, pool *pgxpool.Pool, resolveSyn
 			}
 		}
 	}
-	return synMap, taxMap
+	if err := rows.Err(); err != nil {
+		return nil, nil, err
+	}
+	return synMap, taxMap, nil
 }
 
 // QuerySoil queries becmaster.humus and/or becmaster.mineral ordered per LMH25 (2023).
 func (e *ServerExecutor) QuerySoil(ctx context.Context, actor ServerActor, req QuerySoilRequest) (QuerySoilResult, error) {
+	if _, err := validateJSONQueryRowLimit(req.Filter.Limit, maxJSONQuerySoilRows, "query/soil"); err != nil {
+		return QuerySoilResult{}, err
+	}
 	pool, err := e.poolForActor(actor)
 	if err != nil {
 		return QuerySoilResult{}, err
@@ -1578,11 +1688,12 @@ func (e *ServerExecutor) QuerySoil(ctx context.Context, actor ServerActor, req Q
 			}
 		}
 		sqlQuery := fmt.Sprintf(
-			`%s SELECT %s FROM becmaster.%s AS s INNER JOIN matched AS m ON s."PlotNumber" = m."PlotNumber" ORDER BY %s`,
+			`%s SELECT %s FROM becmaster.%s AS s INNER JOIN matched AS m ON s."PlotNumber" = m."PlotNumber" ORDER BY %s LIMIT %d`,
 			cteSQL,
 			strings.Join(selParts, ", "),
 			quotePGIdent(pgTbl),
 			orderSQL,
+			maxJSONQuerySoilRows+1,
 		)
 		rows, qErr := pool.Query(ctx, sqlQuery, args...)
 		if qErr != nil {
@@ -1591,6 +1702,9 @@ func (e *ServerExecutor) QuerySoil(ctx context.Context, actor ServerActor, req Q
 		defer rows.Close()
 		outRows := [][]any{}
 		for rows.Next() {
+			if len(outRows) >= maxJSONQuerySoilRows {
+				return nil, fmt.Errorf("%w: query/soil (%s) exceeded maximum JSON row cap (%d rows); narrow your filter or use /api/cloud/v1/subset/pull for full SQLite exports", ErrBadRequest, pgTbl, maxJSONQuerySoilRows)
+			}
 			vals, vErr := rows.Values()
 			if vErr != nil {
 				return nil, e.redactErr("scan becmaster."+pgTbl, vErr)
@@ -1765,14 +1879,21 @@ func (e *ServerExecutor) IngestStagingSubmission(
 	if !actor.CanSubmitStaging() {
 		return SubmitStagingResult{}, fmt.Errorf("%w: contributor or custodian role is required to submit to staging", ErrForbidden)
 	}
-	if !meta.Compliance.Passed {
-		if !(meta.CustodianOverride && actor.IsCustodian()) {
-			return SubmitStagingResult{}, fmt.Errorf(
-				"%w: staging upload blocked by pre-flight compliance gate (%d blocking violation(s))",
-				ErrComplianceFailed,
-				meta.Compliance.BlockingCount,
-			)
-		}
+	allowOverride := meta.CustodianOverride && actor.IsCustodian()
+	if !meta.Compliance.Passed && !allowOverride {
+		return SubmitStagingResult{}, fmt.Errorf(
+			"%w: staging upload blocked by pre-flight compliance gate (%d blocking violation(s))",
+			ErrComplianceFailed,
+			meta.Compliance.BlockingCount,
+		)
+	}
+	if len(meta.UserSpeciesManifest.Species) > maxUserSpeciesManifestEntries {
+		return SubmitStagingResult{}, fmt.Errorf(
+			"%w: userSpeciesManifest contains %d entries (maximum %d)",
+			ErrBadRequest,
+			len(meta.UserSpeciesManifest.Species),
+			maxUserSpeciesManifestEntries,
+		)
 	}
 
 	resolvedPath, projName, err := resolveProjectInSQLiteFile(ctx, sqlitePath, meta.ProjectName)
@@ -1803,6 +1924,20 @@ func (e *ServerExecutor) IngestStagingSubmission(
 		}
 	}
 
+	// Server-side VP08 Layer-1 compliance validation against the uploaded SQLite database.
+	// Never trust client-supplied meta.Compliance.Passed alone.
+	serverComp, vegSpeciesUpper, compErr := validateVP08SQLiteLayer1Compliance(ctx, sqliteDB, "", projName, scopePlots)
+	if compErr != nil {
+		return SubmitStagingResult{}, fmt.Errorf("%w: server-side compliance validation failed: %v", ErrComplianceFailed, compErr)
+	}
+	if !serverComp.Passed && !allowOverride {
+		return SubmitStagingResult{}, fmt.Errorf(
+			"%w: staging upload blocked by server-side VP08 compliance gate (%d blocking violation(s))",
+			ErrComplianceFailed,
+			serverComp.BlockingCount,
+		)
+	}
+
 	// Pre-count exact plot & veg rows before INSERT so staging.submissions header has exact counts without UPDATE.
 	prePlotCount, preVegCount, err := countSQLiteStagingRows(ctx, sqliteDB, projName, scopePlots)
 	if err != nil {
@@ -1812,17 +1947,48 @@ func (e *ServerExecutor) IngestStagingSubmission(
 		return SubmitStagingResult{}, fmt.Errorf("%w: project contains 0 valid text-keyed plots to submit", ErrBadRequest)
 	}
 
-	conn, err := e.openDedicatedConnForActor(ctx, actor)
+	conn, closeConn, err := e.openDedicatedConnForActor(ctx, actor)
 	if err != nil {
 		return SubmitStagingResult{}, err
 	}
-	defer conn.Close(ctx)
+	defer closeConn()
 
 	tx, err := conn.Begin(ctx)
 	if err != nil {
 		return SubmitStagingResult{}, e.redactErr("begin staging upload transaction", err)
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
+
+	// Server-side unlisted species validation against standards.usys_all_specs + submitted manifest.
+	unlistedSpp, unlistedErr := countUnlistedSpeciesPG(ctx, tx, vegSpeciesUpper, meta.UserSpeciesManifest.Species)
+	if unlistedErr != nil {
+		return SubmitStagingResult{}, e.redactErr("verify submitted species against standards catalogue", unlistedErr)
+	}
+	if unlistedSpp > 0 {
+		if serverComp.Summary == nil {
+			serverComp.Summary = map[string]int{}
+		}
+		serverComp.Summary["unlistedSpecies"] = unlistedSpp
+		serverComp.BlockingCount += unlistedSpp
+		serverComp.Passed = false
+		serverComp.ReportJSON, _ = json.Marshal(map[string]any{
+			"project": projName,
+			"passed":  false,
+			"summary": serverComp.Summary,
+		})
+	}
+	effectiveCompliancePassed := serverComp.Passed && meta.Compliance.Passed
+	if !effectiveCompliancePassed && !allowOverride {
+		blocking := serverComp.BlockingCount
+		if blocking == 0 {
+			blocking = meta.Compliance.BlockingCount
+		}
+		return SubmitStagingResult{}, fmt.Errorf(
+			"%w: staging upload blocked by server-side VP08 compliance gate (%d blocking violation(s))",
+			ErrComplianceFailed,
+			blocking,
+		)
+	}
 
 	var currentDBRole string
 	if err := tx.QueryRow(ctx, `SELECT current_user`).Scan(&currentDBRole); err != nil {
@@ -1844,6 +2010,9 @@ func (e *ServerExecutor) IngestStagingSubmission(
 		meta.SURows = []StagingSURow{}
 	}
 	compJSON := meta.Compliance.ReportJSON
+	if !serverComp.Passed || len(compJSON) == 0 {
+		compJSON = serverComp.ReportJSON
+	}
 	if len(compJSON) == 0 {
 		compJSON = json.RawMessage(`{}`)
 	}
@@ -1875,7 +2044,7 @@ func (e *ServerExecutor) IngestStagingSubmission(
 			$15, $16
 		)
 	`, subID, projName, projIDPtr, verifiedSubmitter, currentDBRole, nowUTC,
-		prePlotCount, preVegCount, dbSHA, meta.Compliance.Passed,
+		prePlotCount, preVegCount, dbSHA, effectiveCompliancePassed,
 		string(compJSON), string(manifestJSON), string(lumpJSON), string(suJSON),
 		notesPtr, baseSnapPtr,
 	); err != nil {
@@ -1931,9 +2100,70 @@ func (e *ServerExecutor) IngestStagingSubmission(
 		VegRowCount:      int(vegCopied),
 		UserSpeciesCount: meta.UserSpeciesManifest.RowCount,
 		SourceDBSHA256:   dbSHA,
-		CompliancePassed: meta.Compliance.Passed,
+		CompliancePassed: effectiveCompliancePassed,
 		SubmittedAt:      nowUTC.Format(time.RFC3339),
 	}, nil
+}
+
+func countUnlistedSpeciesPG(ctx context.Context, q pgxQueryRowOrQuery, vegSpeciesUpper map[string]struct{}, manifest []CloudUserSpeciesRecord) (int, error) {
+	if len(vegSpeciesUpper) == 0 || q == nil {
+		return 0, nil
+	}
+	var hasStandards bool
+	if err := q.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM standards.usys_all_specs LIMIT 1)`).Scan(&hasStandards); err != nil {
+		var pgErr *pgconn.PgError
+		if errors.As(err, &pgErr) && pgErr.Code == "42P01" {
+			return 0, nil
+		}
+		return 0, err
+	}
+	if !hasStandards {
+		return 0, nil
+	}
+
+	manifestSet := make(map[string]struct{}, len(manifest))
+	for _, sp := range manifest {
+		if u := strings.ToUpper(strings.TrimSpace(sp.Code)); u != "" {
+			manifestSet[u] = struct{}{}
+		}
+	}
+	toCheck := make([]string, 0, len(vegSpeciesUpper))
+	for code := range vegSpeciesUpper {
+		if _, ok := manifestSet[code]; !ok {
+			toCheck = append(toCheck, code)
+		}
+	}
+	if len(toCheck) == 0 {
+		return 0, nil
+	}
+
+	rows, err := q.Query(ctx, `
+		SELECT DISTINCT UPPER(TRIM("Code"))
+		FROM standards.usys_all_specs
+		WHERE UPPER(TRIM("Code")) = ANY($1)
+	`, toCheck)
+	if err != nil {
+		return 0, err
+	}
+	defer rows.Close()
+	known := make(map[string]struct{}, len(toCheck))
+	for rows.Next() {
+		var code string
+		if err := rows.Scan(&code); err != nil {
+			return 0, err
+		}
+		known[code] = struct{}{}
+	}
+	if err := rows.Err(); err != nil {
+		return 0, err
+	}
+	unlisted := 0
+	for _, code := range toCheck {
+		if _, ok := known[code]; !ok {
+			unlisted++
+		}
+	}
+	return unlisted, nil
 }
 
 func countSQLiteStagingRows(ctx context.Context, db *sql.DB, projName string, scopePlots map[string]struct{}) (int, int, error) {
@@ -1960,17 +2190,24 @@ func countSQLiteStagingRows(ctx context.Context, db *sql.DB, projName string, sc
 	}
 	vegRows, err := db.QueryContext(ctx, fmt.Sprintf(`SELECT "PlotNumber" FROM %s WHERE typeof("PlotNumber") = 'text'`, quotePGIdent(projName+"_Veg")))
 	if err != nil {
-		return len(plots), 0, nil
+		if strings.Contains(strings.ToLower(err.Error()), "no such table") {
+			return len(plots), 0, nil
+		}
+		return 0, 0, fmt.Errorf("read %s_Veg plots: %w", projName, err)
 	}
 	defer vegRows.Close()
 	vegCount := 0
 	for vegRows.Next() {
 		var p string
-		if vegRows.Scan(&p) == nil {
-			if _, ok := plots[p]; ok {
-				vegCount++
-			}
+		if err := vegRows.Scan(&p); err != nil {
+			return 0, 0, err
 		}
+		if _, ok := plots[p]; ok {
+			vegCount++
+		}
+	}
+	if err := vegRows.Err(); err != nil {
+		return 0, 0, err
 	}
 	return len(plots), vegCount, nil
 }
@@ -2111,26 +2348,11 @@ func (e *ServerExecutor) GetStagingSubmissionDetail(ctx context.Context, actor S
 	detail.Summary.LumpRowCount = len(detail.LumpRows)
 	detail.Summary.SURowCount = len(detail.SURows)
 
-	detail.ProvisionalSpeciesDiffs = []ProvisionalSpeciesDiff{}
-	for _, sp := range detail.UserSpeciesManifest.Species {
-		diff := ProvisionalSpeciesDiff{
-			Code:           sp.Code,
-			ScientificName: sp.ScientificName,
-			LifeForm:       sp.LifeForm,
-			Status:         "new_provisional",
-		}
-		var offCode, offSci string
-		if qErr := pool.QueryRow(ctx, `SELECT COALESCE("Code",''), COALESCE("ScientificName",'') FROM standards.usys_all_specs WHERE UPPER("Code") = UPPER($1) LIMIT 1`, sp.Code).Scan(&offCode, &offSci); qErr == nil && offCode != "" {
-			diff.Status = "matches_official"
-			diff.OfficialCode = offCode
-			diff.OfficialScientific = offSci
-		} else if qErr := pool.QueryRow(ctx, `SELECT COALESCE("Code",''), COALESCE("ScientificName",'') FROM standards.usys_all_specs WHERE UPPER("OldCode") = UPPER($1) LIMIT 1`, sp.Code).Scan(&offCode, &offSci); qErr == nil && offCode != "" {
-			diff.Status = "matches_synonym"
-			diff.OfficialCode = offCode
-			diff.OfficialScientific = offSci
-		}
-		detail.ProvisionalSpeciesDiffs = append(detail.ProvisionalSpeciesDiffs, diff)
+	diffs, err := resolveProvisionalSpeciesDiffs(ctx, pool, detail.UserSpeciesManifest.Species)
+	if err != nil {
+		return StagingSubmissionDetail{}, e.redactErr("resolve provisional species diffs", err)
 	}
+	detail.ProvisionalSpeciesDiffs = diffs
 	return detail, nil
 }
 
@@ -2170,11 +2392,11 @@ func (e *ServerExecutor) ExecuteStagingMerge(ctx context.Context, actor ServerAc
 	}
 	resolveChoice := buildCloudMergeChoiceResolver(req, defaultRes)
 
-	conn, err := e.openDedicatedCustodianConn(ctx)
+	conn, closeConn, err := e.openDedicatedCustodianConn(ctx)
 	if err != nil {
 		return StagingMergeResult{}, err
 	}
-	defer conn.Close(ctx)
+	defer closeConn()
 
 	tx, err := conn.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.Serializable})
 	if err != nil {
@@ -2531,11 +2753,11 @@ func (e *ServerExecutor) BootstrapSchemas(ctx context.Context, actor ServerActor
 	if !actor.IsCustodian() {
 		return SchemaBootstrapResult{}, fmt.Errorf("%w: custodian access required to bootstrap schemas", ErrForbidden)
 	}
-	conn, err := e.openDedicatedCustodianConn(ctx)
+	conn, closeConn, err := e.openDedicatedCustodianConn(ctx)
 	if err != nil {
 		return SchemaBootstrapResult{}, err
 	}
-	defer conn.Close(ctx)
+	defer closeConn()
 
 	contribRole := ""
 	if e.contribCfg != nil {
@@ -2580,11 +2802,11 @@ func (e *ServerExecutor) SeedBaseline(ctx context.Context, actor ServerActor, re
 	}
 	defer sqliteDB.Close()
 
-	conn, err := e.openDedicatedCustodianConn(ctx)
+	conn, closeConn, err := e.openDedicatedCustodianConn(ctx)
 	if err != nil {
 		return SeedBaselineResult{}, err
 	}
-	defer conn.Close(ctx)
+	defer closeConn()
 
 	tx, err := conn.Begin(ctx)
 	if err != nil {

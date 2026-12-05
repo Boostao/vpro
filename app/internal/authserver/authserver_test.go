@@ -37,9 +37,10 @@ type captureMail struct {
 }
 
 type mockMailer struct {
-	mu   sync.Mutex
-	sent []captureMail
-	err  error
+	mu     sync.Mutex
+	sent   []captureMail
+	err    error
+	notify chan struct{}
 }
 
 func (m *mockMailer) SendPasswordReset(_ context.Context, toEmail, displayName, code string, expiresIn time.Duration) error {
@@ -54,7 +55,31 @@ func (m *mockMailer) SendPasswordReset(_ context.Context, toEmail, displayName, 
 		Code:        code,
 		ExpiresIn:   expiresIn,
 	})
+	if m.notify != nil {
+		select {
+		case m.notify <- struct{}{}:
+		default:
+		}
+	}
 	return nil
+}
+
+func (m *mockMailer) WaitLast(t *testing.T, wantCount int) captureMail {
+	t.Helper()
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		m.mu.Lock()
+		n := len(m.sent)
+		if n >= wantCount {
+			last := m.sent[n-1]
+			m.mu.Unlock()
+			return last
+		}
+		m.mu.Unlock()
+		time.Sleep(5 * time.Millisecond)
+	}
+	t.Fatalf("timed out waiting for %d password reset email(s); got %d", wantCount, m.Count())
+	return captureMail{}
 }
 
 func (m *mockMailer) Last() (captureMail, bool) {
@@ -881,8 +906,8 @@ func TestAuthLifecycleEndpointsAndLiveDBChecks(t *testing.T) {
 	if fpRec.Code != http.StatusOK || !strings.Contains(fpRec.Body.String(), forgotPasswordGenericMessage) {
 		t.Fatalf("unexpected forgot-password response: %d %s", fpRec.Code, fpRec.Body.String())
 	}
-	sent, ok := mailer.Last()
-	if !ok || len(sent.Code) != ResetCodeLength {
+	sent := mailer.WaitLast(t, 1)
+	if len(sent.Code) != ResetCodeLength {
 		t.Fatalf("expected 8-char reset code email, got %+v", sent)
 	}
 
@@ -977,10 +1002,7 @@ func TestPasswordResetMaxAttemptsAndExpiryAndRateLimitHTTP(t *testing.T) {
 
 	// Request reset code, exhaust 5 wrong attempts, then verify real code is locked out.
 	_ = doJSONReq(t, srv, http.MethodPost, "/api/auth/forgot-password", "", map[string]any{"email": "reset.tester@example.com"})
-	sent1, ok := mailer.Last()
-	if !ok {
-		t.Fatal("expected reset email")
-	}
+	sent1 := mailer.WaitLast(t, 1)
 	for attempt := 1; attempt <= MaxResetAttempts; attempt++ {
 		rec := doJSONReq(t, srv, http.MethodPost, "/api/auth/reset-password", "", map[string]any{
 			"email":       "reset.tester@example.com",
@@ -1003,7 +1025,7 @@ func TestPasswordResetMaxAttemptsAndExpiryAndRateLimitHTTP(t *testing.T) {
 
 	// Request new reset code, advance 31m past 30m TTL -> must fail.
 	_ = doJSONReq(t, srv, http.MethodPost, "/api/auth/forgot-password", "", map[string]any{"email": "reset.tester@example.com"})
-	sent2, _ := mailer.Last()
+	sent2 := mailer.WaitLast(t, 2)
 	clock.Advance(31 * time.Minute)
 	expiredRec := doJSONReq(t, srv, http.MethodPost, "/api/auth/reset-password", "", map[string]any{
 		"email":       "reset.tester@example.com",
@@ -1120,10 +1142,7 @@ func TestConcurrentPasswordResetMaxAttemptsRace(t *testing.T) {
 
 	// 1. Fire 12 concurrent WRONG reset guesses: strictly at most MaxResetAttempts (5) may claim a slot.
 	_ = doJSONReq(t, srv, http.MethodPost, "/api/auth/forgot-password", "", map[string]any{"email": "race.reset@example.com"})
-	sent1, ok := mailer.Last()
-	if !ok {
-		t.Fatal("expected reset email")
-	}
+	sent1 := mailer.WaitLast(t, 1)
 
 	var wg sync.WaitGroup
 	for i := 0; i < 12; i++ {
@@ -1156,7 +1175,7 @@ func TestConcurrentPasswordResetMaxAttemptsRace(t *testing.T) {
 
 	// 2. Fresh reset code: 8 concurrent requests all submitting the VALID code -> strictly ONE succeeds!
 	_ = doJSONReq(t, srv, http.MethodPost, "/api/auth/forgot-password", "", map[string]any{"email": "race.reset@example.com"})
-	sent2, _ := mailer.Last()
+	sent2 := mailer.WaitLast(t, 2)
 	var okCount atomic.Int32
 	for i := 0; i < 8; i++ {
 		wg.Add(1)
@@ -1406,5 +1425,174 @@ func TestRemotePGTLSPolicyHasherOverload503AndPeriodicPrune(t *testing.T) {
 	}
 	if len(store.resets) != 0 {
 		t.Fatalf("expected expired password reset pruned, got %d", len(store.resets))
+	}
+}
+
+func TestRequirePGTLSForRemoteHostChecksHostAddrAndFallbacks(t *testing.T) {
+	badDSNs := []string{
+		"postgres://auth:pw@auth.example.com:5432/vpro?sslmode=disable",
+		"postgres://auth:pw@auth.example.com:5432/vpro?sslmode=prefer",
+		"postgres://auth:pw@auth.example.com:5432/vpro?sslmode=allow",
+		"postgres://auth:pw@127.0.0.1:5432,auth.example.com:5432/vpro?sslmode=disable",
+		"host=localhost hostaddr=203.0.113.10 port=5432 dbname=vpro user=auth password=pw sslmode=disable",
+		"host=localhost hostaddr=127.0.0.1,203.0.113.10 port=5432 dbname=vpro user=auth password=pw sslmode=disable",
+		"postgres://auth:pw@[::ffff:10.0.0.5]:5432/vpro?sslmode=disable",
+	}
+	for _, dsn := range badDSNs {
+		cfg, err := pgxpool.ParseConfig(dsn)
+		if err != nil {
+			t.Fatalf("ParseConfig(%q): %v", dsn, err)
+		}
+		if err := requirePGTLSForRemoteHost(cfg.ConnConfig); err == nil {
+			t.Fatalf("expected requirePGTLSForRemoteHost to reject %q", dsn)
+		}
+	}
+
+	goodDSNs := []string{
+		"postgres://auth:pw@127.0.0.1:5432/vpro?sslmode=disable",
+		"postgres://auth:pw@localhost:5432/vpro?sslmode=disable",
+		"postgres://auth:pw@[::1]:5432/vpro?sslmode=disable",
+		"host=localhost hostaddr=127.0.0.1 port=5432 dbname=vpro user=auth password=pw sslmode=disable",
+		"postgres://auth:pw@auth.example.com:5432/vpro?sslmode=require",
+	}
+	for _, dsn := range goodDSNs {
+		cfg, err := pgxpool.ParseConfig(dsn)
+		if err != nil {
+			t.Fatalf("ParseConfig(%q): %v", dsn, err)
+		}
+		if err := requirePGTLSForRemoteHost(cfg.ConnConfig); err != nil {
+			t.Fatalf("expected requirePGTLSForRemoteHost to accept %q, got: %v", dsn, err)
+		}
+	}
+}
+
+type blockingResetMailer struct {
+	started   chan struct{}
+	release   chan struct{}
+	delivered chan string
+}
+
+func (m *blockingResetMailer) SendPasswordReset(ctx context.Context, _, _, code string, _ time.Duration) error {
+	select {
+	case m.started <- struct{}{}:
+	default:
+	}
+	select {
+	case <-m.release:
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+	select {
+	case m.delivered <- code:
+	default:
+	}
+	return nil
+}
+
+func TestForgotPasswordTimingEqualizationAndAsyncMail(t *testing.T) {
+	// 1. Outbound mail timing is decoupled from HTTP response: even a blocked mailer returns 200 immediately.
+	slowMailer := &blockingResetMailer{
+		started:   make(chan struct{}, 1),
+		release:   make(chan struct{}),
+		delivered: make(chan string, 1),
+	}
+	overloadedHasher := NewPasswordHasher(Argon2Params{MemoryKiB: 1024, Time: 1, Threads: 1, SaltLen: 16, KeyLen: 32}, 1).WithAcquireTimeout(25 * time.Millisecond)
+	srv, store, _, _ := newTestAuthServer(t, func(cfg *Config) {
+		cfg.Mailer = slowMailer
+		cfg.Hasher = overloadedHasher
+	})
+
+	regRec := doJSONReq(t, srv, http.MethodPost, "/api/auth/register", "", map[string]any{
+		"email": "timing.user@example.com", "displayName": "Timing User", "password": "ValidPassword123!",
+	})
+	if regRec.Code != http.StatusCreated {
+		t.Fatalf("register failed: %d %s", regRec.Code, regRec.Body.String())
+	}
+
+	t0 := time.Now()
+	fpRec := doJSONReq(t, srv, http.MethodPost, "/api/auth/forgot-password", "", map[string]any{
+		"email": "timing.user@example.com",
+	})
+	elapsed := time.Since(t0)
+	if fpRec.Code != http.StatusOK {
+		t.Fatalf("forgot-password expected 200, got %d %s", fpRec.Code, fpRec.Body.String())
+	}
+	if elapsed > 200*time.Millisecond {
+		t.Fatalf("forgot-password waited on slow outbound mailer (%v)", elapsed)
+	}
+
+	select {
+	case <-slowMailer.started:
+	case <-time.After(time.Second):
+		t.Fatal("expected async reset mailer goroutine to start")
+	}
+	close(slowMailer.release)
+	select {
+	case code := <-slowMailer.delivered:
+		if len(code) != ResetCodeLength {
+			t.Fatalf("expected %d-char reset code, got %q", ResetCodeLength, code)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("expected async reset mailer to complete delivery")
+	}
+
+	// 2. Unknown email AND disabled user MUST still invoke Argon2id work (proven via semaphore saturation -> 503).
+	u, err := store.GetUserByEmail(context.Background(), "timing.user@example.com")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.UpdateUserStatus(context.Background(), u.ID, true, time.Now().UTC()); err != nil {
+		t.Fatal(err)
+	}
+
+	overloadedHasher.sem <- struct{}{}
+	missRec := doJSONReq(t, srv, http.MethodPost, "/api/auth/forgot-password", "", map[string]any{
+		"email": "nonexistent.person@example.com",
+	})
+	disabledRec := doJSONReq(t, srv, http.MethodPost, "/api/auth/forgot-password", "", map[string]any{
+		"email": "timing.user@example.com",
+	})
+	<-overloadedHasher.sem
+
+	if missRec.Code != http.StatusServiceUnavailable {
+		t.Fatalf("unknown email must run dummy Argon2id (expected 503 when saturated), got %d", missRec.Code)
+	}
+	if disabledRec.Code != http.StatusServiceUnavailable {
+		t.Fatalf("disabled email must run dummy Argon2id (expected 503 when saturated), got %d", disabledRec.Code)
+	}
+}
+
+func TestLoadOrGenerateKeyFileConcurrentAtomicLink(t *testing.T) {
+	keyPath := filepath.Join(t.TempDir(), "nested", "signing.key")
+	const workers = 16
+	start := make(chan struct{})
+	keys := make([]ed25519.PrivateKey, workers)
+	errs := make([]error, workers)
+
+	var wg sync.WaitGroup
+	for i := 0; i < workers; i++ {
+		wg.Add(1)
+		go func(idx int) {
+			defer wg.Done()
+			<-start
+			keys[idx], errs[idx] = loadOrGenerateKeyFile(keyPath)
+		}(i)
+	}
+	close(start)
+	wg.Wait()
+
+	var winner ed25519.PrivateKey
+	for i := 0; i < workers; i++ {
+		if errs[i] != nil {
+			t.Fatalf("worker %d failed atomic key init: %v", i, errs[i])
+		}
+		if len(keys[i]) != ed25519.PrivateKeySize {
+			t.Fatalf("worker %d returned invalid key length %d", i, len(keys[i]))
+		}
+		if i == 0 {
+			winner = keys[i]
+		} else if !bytes.Equal(keys[i], winner) {
+			t.Fatalf("worker %d observed divergent signing key", i)
+		}
 	}
 }

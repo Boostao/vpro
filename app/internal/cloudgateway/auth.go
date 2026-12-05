@@ -10,8 +10,8 @@ import (
 	"fmt"
 	"io"
 	"log"
-	"net"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"strings"
 	"sync"
@@ -66,6 +66,7 @@ type PublicKeySource struct {
 	refreshCooldown time.Duration
 	now             func() time.Time
 
+	refreshMu   sync.Mutex // serializes outbound HTTP key refreshes; NEVER hold mu across network I/O
 	mu          sync.RWMutex
 	cachedPub   ed25519.PublicKey
 	cachedKid   string
@@ -193,12 +194,24 @@ func (s *PublicKeySource) VerifyAccessToken(ctx context.Context, rawToken string
 }
 
 func (s *PublicKeySource) refreshRemoteKey(ctx context.Context) (ed25519.PublicKey, string, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	s.refreshMu.Lock()
+	defer s.refreshMu.Unlock()
+
+	s.mu.RLock()
+	cachedPub := s.cachedPub
+	cachedKid := s.cachedKid
+	lastRefresh := s.lastRefresh
+	s.mu.RUnlock()
 
 	now := s.now().UTC()
-	if len(s.cachedPub) == ed25519.PublicKeySize && !s.lastRefresh.IsZero() && now.Sub(s.lastRefresh) < s.refreshCooldown {
-		return s.cachedPub, s.cachedKid, nil
+	if len(cachedPub) == ed25519.PublicKeySize && !lastRefresh.IsZero() && now.Sub(lastRefresh) < s.refreshCooldown {
+		return cachedPub, cachedKid, nil
+	}
+
+	markRefreshAttempt := func() {
+		s.mu.Lock()
+		s.lastRefresh = s.now().UTC()
+		s.mu.Unlock()
 	}
 
 	reqCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
@@ -209,20 +222,21 @@ func (s *PublicKeySource) refreshRemoteKey(ctx context.Context) (ed25519.PublicK
 	}
 	req.Header.Set("Accept", "application/json")
 
+	// Perform network I/O outside s.mu so concurrent VerifyAccessToken fast-path readers never stall.
 	resp, err := s.httpClient.Do(req)
 	if err != nil {
-		s.lastRefresh = now
+		markRefreshAttempt()
 		return nil, "", err
 	}
 	defer resp.Body.Close()
 
 	if resp.StatusCode != http.StatusOK {
-		s.lastRefresh = now
+		markRefreshAttempt()
 		return nil, "", fmt.Errorf("public key endpoint returned HTTP %d", resp.StatusCode)
 	}
 	body, err := io.ReadAll(io.LimitReader(resp.Body, maxPublicKeyResponseBytes))
 	if err != nil {
-		s.lastRefresh = now
+		markRefreshAttempt()
 		return nil, "", err
 	}
 
@@ -232,23 +246,26 @@ func (s *PublicKeySource) refreshRemoteKey(ctx context.Context) (ed25519.PublicK
 		PublicKey string `json:"publicKey"`
 	}
 	if err := json.Unmarshal(body, &payload); err != nil {
-		s.lastRefresh = now
+		markRefreshAttempt()
 		return nil, "", fmt.Errorf("decode public key response: %w", err)
 	}
 	if payload.Alg != "" && payload.Alg != authserver.JWTAlgorithm {
-		s.lastRefresh = now
+		markRefreshAttempt()
 		return nil, "", fmt.Errorf("unexpected public key alg %q", payload.Alg)
 	}
 	pub, err := ParseEd25519PublicKey(payload.PublicKey)
 	if err != nil {
-		s.lastRefresh = now
+		markRefreshAttempt()
 		return nil, "", err
 	}
 
+	kid := strings.TrimSpace(payload.Kid)
+	s.mu.Lock()
 	s.cachedPub = pub
-	s.cachedKid = strings.TrimSpace(payload.Kid)
-	s.lastRefresh = now
-	return s.cachedPub, s.cachedKid, nil
+	s.cachedKid = kid
+	s.lastRefresh = s.now().UTC()
+	s.mu.Unlock()
+	return pub, kid, nil
 }
 
 func peekJWTKid(rawToken string) (string, error) {
@@ -335,17 +352,64 @@ func enforceRemoteTLS(cfg *pgx.ConnConfig, allowInsecureDevTLS bool) error {
 	if allowInsecureDevTLS || cfg == nil {
 		return nil
 	}
-	host := strings.TrimSpace(strings.ToLower(cfg.Host))
-	if host == "" || host == "localhost" || host == "127.0.0.1" || host == "::1" || strings.HasPrefix(host, "/") {
-		return nil
+	hasRemoteHostAddr := false
+	if hostAddr := strings.TrimSpace(cfg.RuntimeParams["hostaddr"]); hostAddr != "" && !isLoopbackPGHost(hostAddr) {
+		hasRemoteHostAddr = true
 	}
-	if ip := net.ParseIP(host); ip != nil && ip.IsLoopback() {
-		return nil
-	}
-	if cfg.TLSConfig == nil {
+	if (hasRemoteHostAddr || !isLoopbackPGHost(cfg.Host)) && cfg.TLSConfig == nil {
 		return fmt.Errorf("refusing unencrypted PostgreSQL connection to remote host %q (set sslmode=require or enable dev-only insecure TLS)", cfg.Host)
 	}
+	for _, fb := range cfg.Fallbacks {
+		if fb == nil {
+			continue
+		}
+		if (hasRemoteHostAddr || !isLoopbackPGHost(fb.Host)) && fb.TLSConfig == nil {
+			return fmt.Errorf("refusing unencrypted PostgreSQL fallback connection to remote host %q (set sslmode=require or enable dev-only insecure TLS)", fb.Host)
+		}
+	}
 	return nil
+}
+
+func isLoopbackPGHost(host string) bool {
+	h := strings.TrimSpace(host)
+	if h == "" {
+		return true
+	}
+	if strings.ContainsRune(h, ',') {
+		for _, part := range strings.Split(h, ",") {
+			trimmed := strings.TrimSpace(part)
+			if trimmed == "" || !isSingleLoopbackPGHost(trimmed) {
+				return false
+			}
+		}
+		return true
+	}
+	return isSingleLoopbackPGHost(h)
+}
+
+func isSingleLoopbackPGHost(host string) bool {
+	h := strings.TrimSpace(host)
+	if h == "" {
+		return true
+	}
+	if strings.ContainsRune(h, ',') {
+		return false
+	}
+	if strings.HasPrefix(h, "/") || strings.HasPrefix(h, "@") {
+		return true
+	}
+	if strings.EqualFold(h, "localhost") {
+		return true
+	}
+	unbracketed := h
+	if strings.HasPrefix(unbracketed, "[") && strings.HasSuffix(unbracketed, "]") {
+		unbracketed = unbracketed[1 : len(unbracketed)-1]
+	}
+	if strings.ContainsAny(unbracketed, "[]") {
+		return false
+	}
+	addr, err := netip.ParseAddr(unbracketed)
+	return err == nil && addr.Unmap().IsLoopback()
 }
 
 // LookupUser executes strictly SELECT id, email, display_name, role, disabled FROM auth.users WHERE id = $1::uuid.
@@ -467,7 +531,7 @@ func normalizeLiveRole(role string) string {
 	switch strings.ToLower(strings.TrimSpace(role)) {
 	case cloudsync.RoleModeCustodian:
 		return cloudsync.RoleModeCustodian
-	case cloudsync.RoleModeContributor:
+	case cloudsync.RoleModeContributor, "regional_ecologist":
 		return cloudsync.RoleModeContributor
 	default:
 		return cloudsync.RoleModeViewer

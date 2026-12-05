@@ -123,12 +123,26 @@ func compressGzipFast(raw []byte) ([]byte, error) {
 }
 
 func decompressGzip(compressed []byte) ([]byte, error) {
+	return decompressGzipLimit(compressed, maxGatewayVListsBytes)
+}
+
+func decompressGzipLimit(compressed []byte, maxBytes int64) ([]byte, error) {
 	gr, err := gzip.NewReader(bytes.NewReader(compressed))
 	if err != nil {
 		return nil, err
 	}
 	defer gr.Close()
-	return io.ReadAll(gr)
+	if maxBytes <= 0 {
+		maxBytes = maxGatewayVListsBytes
+	}
+	out, err := io.ReadAll(io.LimitReader(gr, maxBytes+1))
+	if err != nil {
+		return nil, err
+	}
+	if int64(len(out)) > maxBytes {
+		return nil, fmt.Errorf("decompressed gzip payload exceeds maximum allowed size (%d bytes)", maxBytes)
+	}
+	return out, nil
 }
 
 func streamFileSHA256Hex(path string) (string, error) {

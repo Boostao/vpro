@@ -11,6 +11,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -820,12 +821,39 @@ func TestQuickRunWorkbookDownloadEndpointsUnderActiveSUNone(t *testing.T) {
 var _ = io.Discard
 
 type testWebResetMailer struct {
+	mu       sync.Mutex
 	lastCode string
+	ch       chan string
 }
 
 func (m *testWebResetMailer) SendPasswordReset(_ context.Context, _, _, code string, _ time.Duration) error {
+	m.mu.Lock()
 	m.lastCode = code
+	ch := m.ch
+	m.mu.Unlock()
+	if ch != nil {
+		select {
+		case ch <- code:
+		default:
+		}
+	}
 	return nil
+}
+
+func (m *testWebResetMailer) waitCode(t *testing.T) string {
+	t.Helper()
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		m.mu.Lock()
+		code := m.lastCode
+		m.mu.Unlock()
+		if code != "" {
+			return code
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	t.Fatal("timed out waiting for async password reset code email")
+	return ""
 }
 
 func TestAuthConfigEnvContractAndDSNRedaction(t *testing.T) {
@@ -1009,16 +1037,82 @@ func TestWebServerAuthDisabledByDefaultAndEnabledEndpoints(t *testing.T) {
 
 	// Forgot + reset password end-to-end through vpro-web public handler
 	fpRec := postJSON("/api/auth/forgot-password", "", map[string]any{"email": "will@gov.bc.ca"})
-	if fpRec.Code != http.StatusOK || mailer.lastCode == "" {
-		t.Fatalf("forgot-password failed: code=%d resetCode=%q", fpRec.Code, mailer.lastCode)
+	resetCode := mailer.waitCode(t)
+	if fpRec.Code != http.StatusOK || resetCode == "" {
+		t.Fatalf("forgot-password failed: code=%d resetCode=%q", fpRec.Code, resetCode)
 	}
 	resetRec := postJSON("/api/auth/reset-password", "", map[string]any{
 		"email":       "will@gov.bc.ca",
-		"code":        mailer.lastCode,
+		"code":        resetCode,
 		"newPassword": "UpdatedVProPassword456!",
 		"machineId":   "web-browser-2",
 	})
 	if resetRec.Code != http.StatusOK {
 		t.Fatalf("reset-password failed: %d %s", resetRec.Code, resetRec.Body.String())
+	}
+}
+
+func TestDownloadStoreHEADPreservesSingleUseTokenAndFile(t *testing.T) {
+	store, err := NewDownloadStore(t.TempDir(), time.Minute)
+	if err != nil {
+		t.Fatalf("NewDownloadStore: %v", err)
+	}
+	defer store.Close()
+
+	artifactPath, workDir, _, err := store.MintTempPath("report.csv")
+	if err != nil {
+		t.Fatalf("MintTempPath: %v", err)
+	}
+	payload := []byte("single-use export payload bytes")
+	if err := os.WriteFile(artifactPath, payload, 0o600); err != nil {
+		t.Fatalf("write artifact: %v", err)
+	}
+
+	token, _, safeName, err := store.Register(artifactPath, workDir, "report.csv")
+	if err != nil {
+		t.Fatalf("Register: %v", err)
+	}
+
+	// Two consecutive HEAD requests must succeed with full metadata and NOT consume the token or delete the file.
+	for i := 0; i < 2; i++ {
+		req := httptest.NewRequest(http.MethodHead, "/api/downloads/"+token, nil)
+		rec := httptest.NewRecorder()
+		store.ServeDownload(rec, req, token)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("HEAD #%d expected 200, got %d: %s", i+1, rec.Code, rec.Body.String())
+		}
+		if rec.Body.Len() != 0 {
+			t.Fatalf("HEAD #%d expected empty body, got %d bytes", i+1, rec.Body.Len())
+		}
+		if got := rec.Header().Get("Content-Length"); got != "31" {
+			t.Fatalf("HEAD #%d Content-Length = %q, want 31", i+1, got)
+		}
+		if !strings.Contains(rec.Header().Get("Content-Disposition"), safeName) {
+			t.Fatalf("HEAD #%d unexpected Content-Disposition: %q", i+1, rec.Header().Get("Content-Disposition"))
+		}
+		if _, err := os.Stat(artifactPath); err != nil {
+			t.Fatalf("HEAD #%d must not delete artifact file: %v", i+1, err)
+		}
+	}
+
+	// Subsequent GET must still stream the full body and then consume/delete the token & temp file.
+	getReq := httptest.NewRequest(http.MethodGet, "/api/downloads/"+token, nil)
+	getRec := httptest.NewRecorder()
+	store.ServeDownload(getRec, getReq, token)
+	if getRec.Code != http.StatusOK || getRec.Body.String() != string(payload) {
+		t.Fatalf("GET after HEAD failed: code=%d body=%q", getRec.Code, getRec.Body.String())
+	}
+	if _, err := os.Stat(artifactPath); !os.IsNotExist(err) {
+		t.Fatalf("GET must delete artifact file, stat err=%v", err)
+	}
+
+	// After GET consumption, both HEAD and GET must return 404.
+	for _, method := range []string{http.MethodHead, http.MethodGet} {
+		req := httptest.NewRequest(method, "/api/downloads/"+token, nil)
+		rec := httptest.NewRecorder()
+		store.ServeDownload(rec, req, token)
+		if rec.Code != http.StatusNotFound {
+			t.Fatalf("%s after GET consumption expected 404, got %d", method, rec.Code)
+		}
 	}
 }

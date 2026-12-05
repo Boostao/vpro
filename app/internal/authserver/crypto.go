@@ -456,27 +456,46 @@ func loadOrGenerateKeyFile(path string) (ed25519.PrivateKey, error) {
 	}
 	encoded := base64.StdEncoding.EncodeToString(priv) + "\n"
 
-	// Create exclusively with 0600 permissions so concurrent startups cannot race/clobber.
-	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	// Write fully synced 0600 temp file and publish atomically via os.Link so concurrent
+	// startups can never observe a partially written or empty signing key file.
+	tmpFile, err := os.CreateTemp(dir, ".signing-key-*.tmp")
 	if err != nil {
+		return nil, fmt.Errorf("create temp signing key file: %w", err)
+	}
+	tmpPath := tmpFile.Name()
+	defer func() { _ = os.Remove(tmpPath) }()
+
+	if err := tmpFile.Chmod(0o600); err != nil {
+		_ = tmpFile.Close()
+		return nil, fmt.Errorf("chmod temp signing key file: %w", err)
+	}
+	if _, err := tmpFile.WriteString(encoded); err != nil {
+		_ = tmpFile.Close()
+		return nil, fmt.Errorf("write temp signing key file: %w", err)
+	}
+	if err := tmpFile.Sync(); err != nil {
+		_ = tmpFile.Close()
+		return nil, fmt.Errorf("sync temp signing key file: %w", err)
+	}
+	if err := tmpFile.Close(); err != nil {
+		return nil, fmt.Errorf("close temp signing key file: %w", err)
+	}
+
+	if err := os.Link(tmpPath, path); err != nil {
 		if errors.Is(err, os.ErrExist) {
 			data, readErr := os.ReadFile(path)
 			if readErr != nil {
 				return nil, readErr
 			}
+			if len(data) == ed25519.SeedSize {
+				return ed25519.NewKeyFromSeed(data), nil
+			}
+			if len(data) == ed25519.PrivateKeySize {
+				return ed25519.PrivateKey(data), nil
+			}
 			return parseEd25519PrivateKey(string(data))
 		}
-		return nil, fmt.Errorf("create signing key file: %w", err)
-	}
-	_, writeErr := f.WriteString(encoded)
-	closeErr := f.Close()
-	if writeErr != nil {
-		_ = os.Remove(path)
-		return nil, fmt.Errorf("write signing key file: %w", writeErr)
-	}
-	if closeErr != nil {
-		_ = os.Remove(path)
-		return nil, fmt.Errorf("close signing key file: %w", closeErr)
+		return nil, fmt.Errorf("publish signing key file: %w", err)
 	}
 	_ = os.Chmod(path, 0o600)
 	return priv, nil

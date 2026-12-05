@@ -84,6 +84,11 @@ type Server struct {
 	closeOnce     sync.Once
 	cleanupCancel context.CancelFunc
 	cleanupWG     sync.WaitGroup
+
+	mailCtx    context.Context
+	mailCancel context.CancelFunc
+	mailSem    chan struct{}
+	mailWG     sync.WaitGroup
 }
 
 // NewServer initializes the central auth server, signing key, mailer, rate limiter,
@@ -159,6 +164,7 @@ func NewServer(cfg Config) (*Server, error) {
 		secrets = append(secrets, cfg.MailerConfig.SMTPPass)
 	}
 
+	mailCtx, mailCancel := context.WithCancel(context.Background())
 	srv := &Server{
 		store:           cfg.Store,
 		signer:          signer,
@@ -170,6 +176,9 @@ func NewServer(cfg Config) (*Server, error) {
 		nowFunc:         nowFunc,
 		dummyHash:       dummyHash,
 		secrets:         secrets,
+		mailCtx:         mailCtx,
+		mailCancel:      mailCancel,
+		mailSem:         make(chan struct{}, 8),
 	}
 
 	cleanupInterval := cfg.CleanupInterval
@@ -215,11 +224,41 @@ func (s *Server) Close() error {
 			s.cleanupCancel()
 			s.cleanupWG.Wait()
 		}
+		if s.mailCancel != nil {
+			s.mailCancel()
+			s.mailWG.Wait()
+		}
 		if s.store != nil {
 			closeErr = s.store.Close()
 		}
 	})
 	return closeErr
+}
+
+func (s *Server) dispatchResetEmail(toEmail, displayName, code string) {
+	if s == nil || s.mailer == nil {
+		return
+	}
+	select {
+	case s.mailSem <- struct{}{}:
+	default:
+		s.logRedacted("password reset email queue saturated; dropping outbound send", errors.New("mail concurrency limit reached"), code)
+		return
+	}
+	s.mailWG.Add(1)
+	go func() {
+		defer s.mailWG.Done()
+		defer func() { <-s.mailSem }()
+		baseCtx := s.mailCtx
+		if baseCtx == nil {
+			baseCtx = context.Background()
+		}
+		sendCtx, cancel := context.WithTimeout(baseCtx, 15*time.Second)
+		defer cancel()
+		if mailErr := s.mailer.SendPasswordReset(sendCtx, toEmail, displayName, code, PasswordResetTTL); mailErr != nil {
+			s.logRedacted("send password reset email failed", mailErr, code)
+		}
+	}()
 }
 
 // Signer returns the active TokenSigner (useful for tests/verification).
@@ -612,14 +651,23 @@ func (s *Server) handleForgotPassword(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Never enumerate whether an email exists or is disabled.
-	if user, err := s.store.GetUserByEmail(r.Context(), email); err == nil && !user.Disabled {
-		code, codeErr := GenerateResetCode()
-		if codeErr != nil {
-			s.logRedacted("generate password reset code failed", codeErr)
-		} else if codeHash, hashErr := s.hasher.Hash(r.Context(), code); hashErr != nil {
+	// Never enumerate whether an email exists or is disabled:
+	// always execute equivalent Argon2id work and decouple outbound mail timing from the HTTP response.
+	user, lookupErr := s.store.GetUserByEmail(r.Context(), email)
+	activeUser := lookupErr == nil && !user.Disabled
+
+	code, codeErr := GenerateResetCode()
+	if codeErr != nil {
+		s.logRedacted("generate password reset code failed", codeErr)
+	} else {
+		codeHash, hashErr := s.hasher.Hash(r.Context(), code)
+		if errors.Is(hashErr, ErrHasherOverloaded) {
+			writeOverloadedError(w)
+			return
+		}
+		if hashErr != nil {
 			s.logRedacted("hash password reset code failed", hashErr)
-		} else {
+		} else if activeUser {
 			now := s.nowFunc().UTC()
 			reset := PasswordReset{
 				ID:        uuid.NewString(),
@@ -632,9 +680,7 @@ func (s *Server) handleForgotPassword(w http.ResponseWriter, r *http.Request) {
 			if storeErr := s.store.CreatePasswordReset(r.Context(), reset); storeErr != nil {
 				s.logRedacted("store password reset failed", storeErr)
 			} else {
-				if mailErr := s.mailer.SendPasswordReset(r.Context(), user.Email, user.DisplayName, code, PasswordResetTTL); mailErr != nil {
-					s.logRedacted("send password reset email failed", mailErr, code)
-				}
+				s.dispatchResetEmail(user.Email, user.DisplayName, code)
 				s.recordAuditBestEffort(r.Context(), AuditEvent{
 					OccurredAt:   now,
 					ActorUserID:  user.ID,

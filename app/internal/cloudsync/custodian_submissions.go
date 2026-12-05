@@ -11,11 +11,14 @@ import (
 	"github.com/boostao/vpro/app/internal/sqlutil"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 )
 
 const (
 	MergeResolutionKeepTarget   = "keep_target"
 	MergeResolutionAcceptSource = "accept_source"
+
+	maxUserSpeciesManifestEntries = 5000
 )
 
 var mergeTableSuffixes = []string{"Env", "Admin", "Veg", "Humus", "Mineral", "Other"}
@@ -429,26 +432,130 @@ func (m *Manager) GetStagingSubmissionDetail(ctx context.Context, submissionID s
 	detail.Summary.LumpRowCount = len(detail.LumpRows)
 	detail.Summary.SURowCount = len(detail.SURows)
 
-	detail.ProvisionalSpeciesDiffs = []ProvisionalSpeciesDiff{}
-	for _, sp := range detail.UserSpeciesManifest.Species {
+	diffs, err := resolveProvisionalSpeciesDiffs(ctx, pool, detail.UserSpeciesManifest.Species)
+	if err != nil {
+		return StagingSubmissionDetail{}, wrapRedactedError("resolve provisional species diffs", err, creds)
+	}
+	detail.ProvisionalSpeciesDiffs = diffs
+
+	return detail, nil
+}
+
+func resolveProvisionalSpeciesDiffs(ctx context.Context, q pgxQueryRowOrQuery, species []CloudUserSpeciesRecord) ([]ProvisionalSpeciesDiff, error) {
+	if len(species) == 0 {
+		return []ProvisionalSpeciesDiff{}, nil
+	}
+	if len(species) > maxUserSpeciesManifestEntries {
+		species = species[:maxUserSpeciesManifestEntries]
+	}
+
+	seen := make(map[string]struct{}, len(species))
+	upperCodes := make([]string, 0, len(species))
+	for _, sp := range species {
+		u := strings.ToUpper(strings.TrimSpace(sp.Code))
+		if u == "" {
+			continue
+		}
+		if _, ok := seen[u]; !ok {
+			seen[u] = struct{}{}
+			upperCodes = append(upperCodes, u)
+		}
+	}
+
+	type officialMatch struct {
+		code string
+		sci  string
+	}
+	officialByCode := make(map[string]officialMatch, len(upperCodes))
+	synonymByOldCode := make(map[string]officialMatch)
+
+	if len(upperCodes) > 0 && q != nil {
+		rows, err := q.Query(ctx, `
+			SELECT DISTINCT ON (UPPER("Code")) UPPER("Code"), COALESCE("Code",''), COALESCE("ScientificName",'')
+			FROM standards.usys_all_specs
+			WHERE UPPER("Code") = ANY($1)
+			ORDER BY UPPER("Code"), "Code"
+		`, upperCodes)
+		if err != nil {
+			var pgErr *pgconn.PgError
+			if !(errors.As(err, &pgErr) && pgErr.Code == "42P01") {
+				return nil, err
+			}
+		} else {
+			if scanErr := func() error {
+				defer rows.Close()
+				for rows.Next() {
+					var key, offCode, offSci string
+					if err := rows.Scan(&key, &offCode, &offSci); err != nil {
+						return err
+					}
+					if offCode != "" {
+						officialByCode[key] = officialMatch{code: offCode, sci: offSci}
+					}
+				}
+				return rows.Err()
+			}(); scanErr != nil {
+				return nil, scanErr
+			}
+
+			unmatched := make([]string, 0, len(upperCodes))
+			for _, u := range upperCodes {
+				if _, ok := officialByCode[u]; !ok {
+					unmatched = append(unmatched, u)
+				}
+			}
+			if len(unmatched) > 0 {
+				sRows, sErr := q.Query(ctx, `
+					SELECT DISTINCT ON (UPPER("OldCode")) UPPER("OldCode"), COALESCE("Code",''), COALESCE("ScientificName",'')
+					FROM standards.usys_all_specs
+					WHERE UPPER("OldCode") = ANY($1)
+					ORDER BY UPPER("OldCode"), "Code"
+				`, unmatched)
+				if sErr != nil {
+					var pgErr *pgconn.PgError
+					if !(errors.As(sErr, &pgErr) && pgErr.Code == "42P01") {
+						return nil, sErr
+					}
+				} else {
+					if scanErr := func() error {
+						defer sRows.Close()
+						for sRows.Next() {
+							var key, offCode, offSci string
+							if err := sRows.Scan(&key, &offCode, &offSci); err != nil {
+								return err
+							}
+							if offCode != "" {
+								synonymByOldCode[key] = officialMatch{code: offCode, sci: offSci}
+							}
+						}
+						return sRows.Err()
+					}(); scanErr != nil {
+						return nil, scanErr
+					}
+				}
+			}
+		}
+	}
+
+	diffs := make([]ProvisionalSpeciesDiff, 0, len(species))
+	for _, sp := range species {
 		diff := ProvisionalSpeciesDiff{
 			Code:           sp.Code,
 			ScientificName: sp.ScientificName,
 			LifeForm:       sp.LifeForm,
 			Status:         "new_provisional",
 		}
-		var offCode, offSci string
-		if qErr := pool.QueryRow(ctx, `SELECT COALESCE("Code",''), COALESCE("ScientificName",'') FROM standards.usys_all_specs WHERE UPPER("Code") = UPPER($1) LIMIT 1`, sp.Code).Scan(&offCode, &offSci); qErr == nil && offCode != "" {
+		u := strings.ToUpper(strings.TrimSpace(sp.Code))
+		if m, ok := officialByCode[u]; ok {
 			diff.Status = "matches_official"
-			diff.OfficialCode = offCode
-			diff.OfficialScientific = offSci
-		} else if qErr := pool.QueryRow(ctx, `SELECT COALESCE("Code",''), COALESCE("ScientificName",'') FROM standards.usys_all_specs WHERE UPPER("OldCode") = UPPER($1) LIMIT 1`, sp.Code).Scan(&offCode, &offSci); qErr == nil && offCode != "" {
+			diff.OfficialCode = m.code
+			diff.OfficialScientific = m.sci
+		} else if m, ok := synonymByOldCode[u]; ok {
 			diff.Status = "matches_synonym"
-			diff.OfficialCode = offCode
-			diff.OfficialScientific = offSci
+			diff.OfficialCode = m.code
+			diff.OfficialScientific = m.sci
 		}
-		detail.ProvisionalSpeciesDiffs = append(detail.ProvisionalSpeciesDiffs, diff)
+		diffs = append(diffs, diff)
 	}
-
-	return detail, nil
+	return diffs, nil
 }

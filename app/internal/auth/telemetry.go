@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -297,11 +298,33 @@ func (m *Manager) triggerAsyncFlush() {
 	if !m.hasTelemetrySinkConfigured() {
 		return
 	}
-	go func() {
+	m.flushWakeMu.Lock()
+	m.flushDirty = true
+	if m.flushRunning {
+		m.flushWakeMu.Unlock()
+		return
+	}
+	m.flushRunning = true
+	m.flushWakeMu.Unlock()
+
+	go m.runCoalescedTelemetryFlush()
+}
+
+func (m *Manager) runCoalescedTelemetryFlush() {
+	for {
+		m.flushWakeMu.Lock()
+		if !m.flushDirty {
+			m.flushRunning = false
+			m.flushWakeMu.Unlock()
+			return
+		}
+		m.flushDirty = false
+		m.flushWakeMu.Unlock()
+
 		flushCtx, cancel := context.WithTimeout(context.Background(), telemetryHTTPTimeout)
-		defer cancel()
 		_, _ = m.FlushTelemetry(flushCtx)
-	}()
+		cancel()
+	}
 }
 
 func (m *Manager) hasTelemetrySinkConfigured() bool {
@@ -412,6 +435,10 @@ func (m *Manager) postActivityBatchHTTP(ctx context.Context, endpoint string, ev
 	if err := requireHTTPSOrLoopback(endpoint); err != nil {
 		return err
 	}
+	baseParsed, err := url.Parse(strings.TrimSpace(endpoint))
+	if err != nil {
+		return err
+	}
 	payload, err := json.Marshal(map[string]any{"events": events})
 	if err != nil {
 		return err
@@ -426,7 +453,29 @@ func (m *Manager) postActivityBatchHTTP(ctx context.Context, endpoint string, ev
 	if token != "" {
 		req.Header.Set("Authorization", "Bearer "+token)
 	}
-	resp, err := m.httpClient.Do(req)
+
+	// Shallow copy m.httpClient to enforce same-origin & HTTPS redirect protection so a 307/308
+	// can never forward VPRO_TELEMETRY_TOKEN or activity payloads off-origin.
+	var client http.Client
+	if m.httpClient != nil {
+		client = *m.httpClient
+	} else {
+		client = http.Client{Timeout: telemetryHTTPTimeout}
+	}
+	client.CheckRedirect = func(nextReq *http.Request, via []*http.Request) error {
+		if len(via) >= 5 {
+			return errors.New("too many redirects")
+		}
+		if err := requireHTTPSOrLoopback(nextReq.URL.String()); err != nil {
+			return err
+		}
+		if !strings.EqualFold(nextReq.URL.Scheme, baseParsed.Scheme) || !strings.EqualFold(nextReq.URL.Host, baseParsed.Host) {
+			return errors.New("refusing cross-origin redirect from telemetry endpoint")
+		}
+		return nil
+	}
+
+	resp, err := client.Do(req)
 	if err != nil {
 		return wrapRedactedAuthError("post activity telemetry", err, token)
 	}
@@ -512,13 +561,34 @@ func requirePGTLSForRemoteHost(cfg *pgx.ConnConfig) error {
 	if cfg == nil {
 		return nil
 	}
-	if !isLoopbackHost(cfg.Host) && !strings.HasPrefix(cfg.Host, "/") && cfg.TLSConfig == nil {
+	hasRemoteHostAddr := false
+	if hostAddr := strings.TrimSpace(cfg.RuntimeParams["hostaddr"]); hostAddr != "" && !isLoopbackPGHostList(hostAddr) {
+		hasRemoteHostAddr = true
+	}
+	if (hasRemoteHostAddr || !isLoopbackPGHostList(cfg.Host)) && cfg.TLSConfig == nil {
 		return errors.New("TLS is required for remote PostgreSQL telemetry hosts")
 	}
 	for _, fb := range cfg.Fallbacks {
-		if fb != nil && !isLoopbackHost(fb.Host) && !strings.HasPrefix(fb.Host, "/") && fb.TLSConfig == nil {
+		if fb != nil && (hasRemoteHostAddr || !isLoopbackPGHostList(fb.Host)) && fb.TLSConfig == nil {
 			return errors.New("TLS is required for remote PostgreSQL telemetry hosts")
 		}
 	}
 	return nil
+}
+
+func isLoopbackPGHostList(host string) bool {
+	trimmed := strings.TrimSpace(host)
+	if trimmed == "" {
+		return true
+	}
+	if strings.ContainsRune(trimmed, ',') {
+		for _, part := range strings.Split(trimmed, ",") {
+			p := strings.TrimSpace(part)
+			if p == "" || (!strings.HasPrefix(p, "/") && !strings.HasPrefix(p, "@") && !isLoopbackHost(p)) {
+				return false
+			}
+		}
+		return true
+	}
+	return strings.HasPrefix(trimmed, "/") || strings.HasPrefix(trimmed, "@") || isLoopbackHost(trimmed)
 }

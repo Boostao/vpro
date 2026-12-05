@@ -55,20 +55,27 @@ func buildStagingMergePreviewOnQueryer(
 			return StagingMergePreview{}, nil, nil, "", oErr
 		}
 		pRows, pErr := bdb.QueryContext(ctx, fmt.Sprintf(`SELECT CAST("PlotNumber" AS TEXT) FROM %s WHERE typeof("PlotNumber")='text'`, quotePGIdent(bp+"_Env")))
-		if pErr == nil {
-			func() {
-				defer pRows.Close()
-
-				for pRows.Next() {
-					var p string
-					if pRows.Scan(&p) == nil && p != "" {
-						plotSet[p] = true
-					}
-				}
-
-			}()
+		if pErr != nil {
+			_ = bdb.Close()
+			return StagingMergePreview{}, nil, nil, "", fmt.Errorf("read base snapshot plots: %w", pErr)
 		}
+		scanErr := func() error {
+			defer pRows.Close()
+			for pRows.Next() {
+				var p string
+				if sErr := pRows.Scan(&p); sErr != nil {
+					return sErr
+				}
+				if p != "" {
+					plotSet[p] = true
+				}
+			}
+			return pRows.Err()
+		}()
 		_ = bdb.Close()
+		if scanErr != nil {
+			return StagingMergePreview{}, nil, nil, "", fmt.Errorf("scan base snapshot plots: %w", scanErr)
+		}
 	}
 
 	overlapPlots := make([]string, 0, len(plotSet))
