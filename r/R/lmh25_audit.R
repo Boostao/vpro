@@ -71,7 +71,7 @@
   invisible(NULL)
 }
 
-.vpro_audit_lmh25_humus <- function(acc, pnum, erow, h_df, soil_grp) {
+.vpro_audit_lmh25_humus <- function(acc, pnum, erow, h_df) {
   up_valid <- list()
   wet_valid <- list()
   upland_tot <- 0.0
@@ -88,7 +88,7 @@
       hz_chr <- ifelse(is.na(hz_raw), "", as.character(hz_raw))
       hz <- toupper(trimws(hz_chr))
       hz_base <- toupper(trimws(sub("^[0-9IVXivx ]+", "", trimws(hz_chr))))
-      h_kind <- vpro_classify_humus_lmh25(hz_base, soil_grp)
+      h_kind <- vpro_classify_humus_lmh25(hz_base)
 
       if ("vonPost" %in% names(h_df)) {
         vp <- suppressWarnings(as.double(h_df[["vonPost"]][[r]]))
@@ -537,14 +537,9 @@
   for (i in seq_len(nrow(env))) {
     erow <- env[i, , drop = FALSE]
     pnum <- erow[["PlotNumber"]][[1L]]
-    soil_grp <- if ("SoilClassGroup" %in% names(erow) && !is.na(erow[["SoilClassGroup"]][[1L]])) {
-      trimws(as.character(erow[["SoilClassGroup"]][[1L]]))
-    } else {
-      ""
-    }
 
     .vpro_audit_lmh25_substrates(acc, pnum, erow, present_sub_cols)
-    hum_res <- .vpro_audit_lmh25_humus(acc, pnum, erow, hum_by_plot[[pnum]], soil_grp)
+    hum_res <- .vpro_audit_lmh25_humus(acc, pnum, erow, hum_by_plot[[pnum]])
     min_res <- .vpro_audit_lmh25_mineral(acc, pnum, min_by_plot[[pnum]])
     .vpro_audit_lmh25_contiguity(acc, pnum, hum_res$up_valid, hum_res$wet_valid, min_res$min_valid)
     .vpro_audit_lmh25_edatopic(acc, pnum, erow, hum_res, min_res)

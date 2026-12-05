@@ -1,6 +1,6 @@
 # LMH25 (2023) Pedological Rules & Workspace Standards QA ----------------------
 
-vpro_classify_humus_lmh25 <- function(horizon, soil_group = "") {
+vpro_classify_humus_lmh25 <- function(horizon) {
   u <- vpro_strip_soil_discontinuity(horizon)
   reg <- vpro_lmh25_horizon_regime(horizon, kind = "Humus")
   out <- rep("other", length(u))

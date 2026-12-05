@@ -448,7 +448,7 @@ vpro_master_workspace <- function(
   ws <- res$workspace
   ws$source <- "cloud_workspace"
   if (identical(res$su_count, 0L)) {
-    ws$su <- NULL
+    ws["su"] <- list(NULL)
   }
 
   cleanup_env <- new.env(parent = emptyenv())

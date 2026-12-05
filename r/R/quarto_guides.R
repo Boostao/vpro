@@ -369,7 +369,7 @@ vpro_render_guide <- function(
         stdout = TRUE,
         stderr = TRUE
       )
-      attr(out, "status")
+      attr(out, "status", exact = TRUE)
     }
     res_status <- tryCatch(run_quarto_in_stage(), error = function(e) 1L)
     if ((is.null(res_status) || identical(res_status, 0L)) && file.exists(rendered_path)) {
@@ -386,7 +386,13 @@ vpro_render_guide <- function(
     staged_rmd <- file.path(work_dir, "fallback_guide.Rmd")
     qmd_lines <- readLines(staged_qmd, warn = FALSE)
     yaml_ends <- which(trimws(qmd_lines) == "---")
-    body_lines <- if (length(yaml_ends) >= 2L) qmd_lines[(yaml_ends[[2L]] + 1L):length(qmd_lines)] else qmd_lines
+    body_lines <- if (length(yaml_ends) >= 2L && yaml_ends[[2L]] < length(qmd_lines)) {
+      qmd_lines[seq.int(yaml_ends[[2L]] + 1L, length(qmd_lines))]
+    } else if (length(yaml_ends) >= 2L) {
+      character(0L)
+    } else {
+      qmd_lines
+    }
     yml_str <- yaml::as.yaml(list(
       title = as.character(payload$title),
       output = list(html_document = list(self_contained = TRUE, theme = NULL, css = "bcgov.css")),

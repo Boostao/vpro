@@ -178,9 +178,11 @@ vpro_sha256_raw_list <- function(raw_list) {
     args <- list(...)
     slo <- args[[1L]][[2L]]
     shi <- args[[1L]][[1L]]
-    for (i in 2L:length(args)) {
-      slo <- slo + args[[i]][[2L]]
-      shi <- shi + args[[i]][[1L]]
+    if (length(args) >= 2L) {
+      for (i in seq.int(2L, length(args))) {
+        slo <- slo + args[[i]][[2L]]
+        shi <- shi + args[[i]][[1L]]
+      }
     }
     shi <- bitwAnd(shi + bitwShiftR(slo, 16L), 65535L)
     list(shi, bitwAnd(slo, 65535L))

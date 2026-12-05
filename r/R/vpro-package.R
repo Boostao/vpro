@@ -5,4 +5,4 @@
 
 .datatable.aware <- TRUE
 
-utils::globalVariables(c(".SD", ".N", ".I", ":="))
+utils::globalVariables(c(".SD", ".N", ".I"))

@@ -404,7 +404,7 @@ vpro_staging_merge <- function(
         preloaded_base_tables = preloaded_base
       )
       preview <- built$preview
-      snaps <- attr(preview, "snapshots")
+      snaps <- attr(preview, "snapshots", exact = TRUE)
       src_snap <- snaps$src
       tgt_snap <- snaps$tgt
 
