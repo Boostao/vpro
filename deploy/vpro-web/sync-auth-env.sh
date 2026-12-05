@@ -76,7 +76,8 @@ decode_base64_value() {
 
 format_compose_env_value() {
   local val="$1"
-  if [[ "${val}" != *"'"* && "${val}" != *'\' ]]; then
+  local bs="\\"
+  if [[ "${val}" != *"'"* && "${val}" != *"${bs}" ]]; then
     printf "'%s'" "${val}"
   else
     local esc="${val//\\/\\\\}"

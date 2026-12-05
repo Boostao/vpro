@@ -197,11 +197,11 @@ elif [ -f "${SOURCE_PATH}" ]; then
 
   # Reject archives with absolute paths, '..' traversal components, or non-regular/non-dir entries (symlinks, hardlinks, special files)
   tar_entries="$(tar "${tar_list_flags[@]}" "${SOURCE_PATH}")"
-  if [ -n "${tar_entries}" ] && printf '%s\n' "${tar_entries}" | grep -Eq '(^/|(^|/)\.\.(/|$))'; then
+  if [ -n "${tar_entries}" ] && grep -Eq '(^/|(^|/)\.\.(/|$))' <<< "${tar_entries}"; then
     die "archive contains unsafe absolute or parent-traversal path entries: ${SOURCE_PATH}"
   fi
   tar_verbose="$(tar "${tar_verbose_flags[@]}" "${SOURCE_PATH}")"
-  if [ -n "${tar_verbose}" ] && printf '%s\n' "${tar_verbose}" | grep -Eq '^[^d-]'; then
+  if [ -n "${tar_verbose}" ] && grep -Eq '^[^d-]' <<< "${tar_verbose}"; then
     die "archive contains unsafe symlink, hardlink, or special file entries: ${SOURCE_PATH}"
   fi
   tar --no-same-owner --no-same-permissions "${tar_extract_flags[@]}" "${SOURCE_PATH}" -C "${EXTRACT_DIR}"
@@ -230,7 +230,7 @@ if [ -z "${SNAPSHOT_ID}" ]; then
   SNAPSHOT_ID="$(extract_manifest_snapshot_id "${MANIFEST_PATH}")" || die "could not read snapshotId from manifest.json"
 fi
 
-if ! printf '%s' "${SNAPSHOT_ID}" | grep -Eq '^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$'; then
+if [[ ! "${SNAPSHOT_ID}" =~ ^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$ ]]; then
   die "invalid snapshotId '${SNAPSHOT_ID}' (must match ^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$)"
 fi
 
@@ -269,7 +269,9 @@ COMPOSE_CMD=(docker compose --project-directory "${COMPOSE_DIR}" -f "${COMPOSE_D
 CONTAINER_BUNDLE_PATH="/srv/vpro/data/releases/${SNAPSHOT_ID}"
 
 vpro_web_running() {
-  "${COMPOSE_CMD[@]}" ps --status running --services 2>/dev/null | grep -qx 'vpro-web'
+  local running_services
+  running_services="$("${COMPOSE_CMD[@]}" ps --status running --services 2>/dev/null)" || return 1
+  grep -qx 'vpro-web' <<< "${running_services}"
 }
 
 log "Verifying snapshot bundle '${SNAPSHOT_ID}' with vpro-snapshot verify..."

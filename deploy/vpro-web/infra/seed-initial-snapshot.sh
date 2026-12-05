@@ -108,7 +108,7 @@ vpro_infra_log "Verifying local snapshot bundle '${BUNDLE_DIR}' via ${VPRO_SNAPS
 
 SNAPSHOT_ID="$(jq -er '.snapshotId' "${BUNDLE_DIR}/manifest.json")" \
   || vpro_infra_die "could not read snapshotId from ${BUNDLE_DIR}/manifest.json"
-if ! printf '%s' "${SNAPSHOT_ID}" | grep -Eq '^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$'; then
+if [[ ! "${SNAPSHOT_ID}" =~ ^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$ ]]; then
   vpro_infra_die "invalid snapshotId '${SNAPSHOT_ID}'"
 fi
 

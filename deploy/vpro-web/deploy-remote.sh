@@ -18,6 +18,7 @@ set -euo pipefail
 #   VPRO_HEALTHCHECK_URL, plus allowlisted VPRO_AUTH_* / VPRO_CLOUD_* keys.
 
 TARGET_ENV="${TARGET_ENV:-}"
+TARGET_IMAGE="${TARGET_IMAGE:-}"
 case "${TARGET_ENV}" in
   dev|prod) ;;
   *)

@@ -153,7 +153,16 @@ jobs:
           shellcheck -x -P SCRIPTDIR "${sh_files[@]}"
       - name: Validate GitHub workflow and composite action YAML syntax
         run: |
-          python3 - <<'PY'
+          set -euo pipefail
+          if python3 -c 'import yaml' >/dev/null 2>&1; then
+            yaml_py=python3
+          elif /usr/bin/python3 -c 'import yaml' >/dev/null 2>&1; then
+            yaml_py=/usr/bin/python3
+          else
+            python3 -m pip install --quiet pyyaml
+            yaml_py=python3
+          fi
+          "${yaml_py}" - <<'PY'
           from pathlib import Path
           import yaml
           files = sorted(Path(".github/workflows").glob("*.y*ml")) + sorted(Path(".github/actions").glob("*/action.y*ml"))
@@ -465,7 +474,15 @@ jobs:
             bash -n "${f}"
           done
           shellcheck -x -P SCRIPTDIR "${deploy_scripts[@]}"
-          python3 -c 'import yaml; yaml.safe_load(open("deploy/vpro-web/docker-compose.yml", encoding="utf-8"))'
+          if python3 -c 'import yaml' >/dev/null 2>&1; then
+            yaml_py=python3
+          elif /usr/bin/python3 -c 'import yaml' >/dev/null 2>&1; then
+            yaml_py=/usr/bin/python3
+          else
+            python3 -m pip install --quiet pyyaml
+            yaml_py=python3
+          fi
+          "${yaml_py}" -c 'import yaml; yaml.safe_load(open("deploy/vpro-web/docker-compose.yml", encoding="utf-8"))'
 
   # Extension point: wire `web-e2e-playwright` smoke job here once the Playwright suite lands,
   # gated on `needs: [changes]` and `needs.changes.outputs.web == 'true'`.

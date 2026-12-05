@@ -83,7 +83,7 @@ resolve_vpro_env_defaults "${ENV_ARG}"
 [ -n "${OVERRIDE_DOMAIN}" ] && VPRO_DOMAIN="${OVERRIDE_DOMAIN}"
 
 [ -n "${IP_ADDR}" ] || vpro_infra_die "--ip is required"
-if ! printf '%s' "${IP_ADDR}" | grep -Eq '^((25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])\.){3}(25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])$'; then
+if [[ ! "${IP_ADDR}" =~ ^((25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])\.){3}(25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])$ ]]; then
   vpro_infra_die "invalid IPv4 address: ${IP_ADDR}"
 fi
 
