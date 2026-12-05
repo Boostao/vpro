@@ -12,6 +12,7 @@ import (
 )
 
 func TestTwoPageSoilAttemptCancellationAfterSealingRetainsLateDispatchRefusal(t *testing.T) {
+	t.Parallel()
 	contexts, state, _, request := soilWriteFixture(t, true, "SoilHumusXL", 3)
 	service := soilFacade(t, contexts)
 	raw := soilAttemptJSON(t, request)
@@ -67,8 +68,10 @@ func TestTwoPageSoilAttemptCancellationAfterSealingRetainsLateDispatchRefusal(t 
 }
 
 func TestTwoPageSoilAttemptFacadeStagedCancellationAndPostcommitCompletionRecovery(t *testing.T) {
+	t.Parallel()
 	for _, postcommit := range []bool{false, true} {
 		t.Run(map[bool]string{false: "precommit", true: "postcommit"}[postcommit], func(t *testing.T) {
+			t.Parallel()
 			contexts, state, db, request := soilWriteFixture(t, true, "SoilHumusXL", 3)
 			service := soilFacade(t, contexts)
 			raw := soilAttemptJSON(t, request)

@@ -16,6 +16,7 @@ import (
 )
 
 func TestBECUnitPickerMappingMaskAndAllMasterSiteUnits(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	service, state := vprotest.ContextServiceFixture(t)
 	bec := vprotest.BecFixture(t)
@@ -94,6 +95,7 @@ func TestBECUnitPickerMappingMaskAndAllMasterSiteUnits(t *testing.T) {
 }
 
 func TestPlotInspectorSummaryFloat32And99CapFallback(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	service, state := vprotest.ContextServiceFixture(t)
 	db, _, release, err := service.Plots.GetActiveDB()
@@ -128,6 +130,7 @@ func TestPlotInspectorSummaryFloat32And99CapFallback(t *testing.T) {
 }
 
 func TestSaveFlatHierarchyRowsPreservesLegacyColumnsAndSaveHierarchyAs(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	service, state := vprotest.ContextServiceFixture(t)
 
@@ -210,6 +213,7 @@ func TestSaveFlatHierarchyRowsPreservesLegacyColumnsAndSaveHierarchyAs(t *testin
 }
 
 func TestProjectProfilingStartWithAllPlotsLumpChoiceNoneAndEquality(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	service, state, request := profileRunFixture(t)
 
@@ -287,6 +291,7 @@ func TestProjectProfilingStartWithAllPlotsLumpChoiceNoneAndEquality(t *testing.T
 }
 
 func TestEnvironmentSiteUnitTransferExternalWritableSU(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	service, state := vprotest.ContextServiceFixture(t)
 
@@ -361,6 +366,7 @@ func TestEnvironmentSiteUnitTransferExternalWritableSU(t *testing.T) {
 }
 
 func TestUserSiteUnitListCRUDAndCSVImportExport(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	service, state := vprotest.ContextServiceFixture(t)
 

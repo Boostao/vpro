@@ -15,8 +15,10 @@ import (
 )
 
 func TestLongVegetationOwnedLayerPreviewExternalScopeAndZeroWrites(t *testing.T) {
+	t.Parallel()
 	for _, external := range []bool{false, true} {
 		t.Run(map[bool]string{false: "project", true: "external"}[external], func(t *testing.T) {
+			t.Parallel()
 			service, state := vegreportReportServiceFixture(t, external)
 			before := vprotest.DatabaseBytes(t, service.Projects.Sqlite.Attachments)
 			config, err := os.ReadFile(service.Projects.Preferences.Path)
@@ -50,6 +52,7 @@ func TestLongVegetationOwnedLayerPreviewExternalScopeAndZeroWrites(t *testing.T)
 }
 
 func TestLongVegetationOwnedLayerPreviewCancellationStaleNoneAndInvalidOptions(t *testing.T) {
+	t.Parallel()
 	service, state := vegreportReportServiceFixture(t, true)
 	owner := service.Projects.Sqlite
 	before := vprotest.DatabaseBytes(t, owner.Attachments)

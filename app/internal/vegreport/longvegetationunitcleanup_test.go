@@ -14,6 +14,7 @@ import (
 )
 
 func TestLongVegetationUnitPreferencesSnapshotCleanupPersistenceCollisionAndCommittedCancel(t *testing.T) {
+	t.Parallel()
 	contexts, state := vegreportReportServiceFixture(t, true)
 	service := NewLongVegetationUnitPreferencesService(contexts)
 	store := contexts.Projects.Preferences

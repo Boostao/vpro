@@ -13,7 +13,8 @@ import (
 )
 
 func TestProjectPlotProfileReviewPreservesOriginalOwnershipOrderAndDescriptions(t *testing.T) {
-	service, state := vprotest.ContextServiceFixture(t)
+	t.Parallel()
+	service, state := classificationContextServiceFixture(t)
 	files := vprotest.DatabaseBytes(t, service.Projects.Sqlite.Attachments)
 	review, err := ReviewProjectPlotProfile(service, context.Background(), state.ContextID)
 	if err != nil {
@@ -51,7 +52,8 @@ func TestProjectPlotProfileReviewPreservesOriginalOwnershipOrderAndDescriptions(
 }
 
 func TestProjectPlotProfileReviewPreservesHistoricalTypesNullsAndDuplicateRules(t *testing.T) {
-	service, state := vprotest.ContextServiceFixture(t)
+	t.Parallel()
+	service, state := classificationContextServiceFixture(t)
 	db, _, release, err := service.Plots.GetActiveDB()
 	if err != nil {
 		t.Fatal(err)
@@ -97,7 +99,8 @@ func TestProjectPlotProfileReviewPreservesHistoricalTypesNullsAndDuplicateRules(
 }
 
 func TestProjectPlotProfileReviewLegacyDuplicateDescriptionsRemainPhysical(t *testing.T) {
-	service, state := vprotest.ContextServiceFixture(t)
+	t.Parallel()
+	service, state := classificationContextServiceFixture(t)
 	db, _, release, err := service.Plots.GetActiveDB()
 	if err != nil {
 		t.Fatal(err)
@@ -119,7 +122,8 @@ func TestProjectPlotProfileReviewLegacyDuplicateDescriptionsRemainPhysical(t *te
 }
 
 func TestProjectPlotProfileReviewRejectsStaleCancelledMalformedAndIncompleteSources(t *testing.T) {
-	service, state := vprotest.ContextServiceFixture(t)
+	t.Parallel()
+	service, state := classificationContextServiceFixture(t)
 	if _, err := ReviewProjectPlotProfile(service, context.Background(), "stale"); err == nil {
 		t.Fatal("stale context accepted")
 	}

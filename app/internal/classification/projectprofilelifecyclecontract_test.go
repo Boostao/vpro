@@ -7,6 +7,7 @@ import (
 )
 
 func TestProfileRuleLifecycleStrictTransportAndScopedAuthority(t *testing.T) {
+	t.Parallel()
 	service, state, review := profileRunFixture(t)
 	create := blankProfileCreation(review.OriginalRules)
 	data, err := json.Marshal(create)

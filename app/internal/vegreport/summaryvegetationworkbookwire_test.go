@@ -14,6 +14,7 @@ import (
 )
 
 func TestSummaryDraftWorkbookClientWire(t *testing.T) {
+	t.Parallel()
 	source, state := summaryEnvironmentalLifeformServiceFixture(t, false)
 	service, err := NewSummaryVegetationWorkbookService(source)
 	if err != nil {

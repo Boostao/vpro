@@ -31,17 +31,14 @@ func mutatePresenceContextFixture(t *testing.T, service *vprocore.ContextService
 
 func profilePresenceContextFixture(t *testing.T) (*vprocore.ContextService, vprocore.ProjectState, ProjectPlotProfileRunRequest) {
 	t.Helper()
-	service, state := vprotest.ContextServiceFixture(t)
-	mutatePresenceContextFixture(t, service, `
-		DELETE FROM Sample_Profile;
-		INSERT INTO Sample_Profile("Order","Table","Field","Operator","Layer","Species","Criteria","Operation","PlotCount")
-			VALUES(1,'Veg',NULL,NULL,NULL,'TARGET','0e309',NULL,99);
-		DELETE FROM Sample_Veg;
-		INSERT INTO Sample_Veg(PlotNumber,Species,Cover1,TotalA,TotalB,Cover5a,ID)
-			VALUES('108050','TARGET',0,NULL,NULL,NULL,2000000000),
-			('8229723','TARGET',NULL,NULL,NULL,1,2000000001);
-		DELETE FROM Sample_Lump;
-		INSERT INTO Sample_Lump(LumpCode,SppCode,"Use") VALUES('LT','TARGET',-1)`)
+	tpl, err := classificationTemplatesOnce()
+	if err != nil {
+		t.Fatal(err)
+	}
+	service, state := vprotest.StageContextServiceFixture(t, vprotest.StagedFixtureOptions{
+		SampleBytes:     tpl.presenceSample,
+		FamilyOverrides: map[string][]byte{"VLists": tpl.compactVLists},
+	})
 	review, err := ReviewProjectPlotProfile(service, context.Background(), state.ContextID)
 	if err != nil {
 		t.Fatal(err)
@@ -75,6 +72,7 @@ func assertPresenceContextUnchanged(t *testing.T, service *vprocore.ContextServi
 }
 
 func TestProjectProfileSpeciesPresenceOwnedPreviewWithoutWrites(t *testing.T) {
+	t.Parallel()
 	service, state, request := profilePresenceContextFixture(t)
 	files := vprotest.DatabaseBytes(t, service.Projects.Sqlite.Attachments)
 	result, err := PreviewProjectPlotProfilePresence(service, context.Background(), state.ContextID, request)
@@ -107,8 +105,10 @@ func TestProjectProfileSpeciesPresenceOwnedPreviewWithoutWrites(t *testing.T) {
 }
 
 func TestProjectProfileSpeciesPresenceOwnedRefusalCorrectionAndRetry(t *testing.T) {
+	t.Parallel()
 	for _, failure := range []string{"rules", "count", "schema", "lump", "no-lump", "subvarieties", "observer"} {
 		t.Run(failure, func(t *testing.T) {
+			t.Parallel()
 			service, state, request := profilePresenceContextFixture(t)
 			ctx := context.Background()
 			var observe func(*vprocore.SqliteContext, *sql.Tx) error
@@ -169,6 +169,7 @@ func TestProjectProfileSpeciesPresenceOwnedRefusalCorrectionAndRetry(t *testing.
 }
 
 func TestProjectProfileSpeciesPresenceInFlightCancelAndOwnedRetry(t *testing.T) {
+	t.Parallel()
 	service, state, request := profilePresenceContextFixture(t)
 	files := vprotest.DatabaseBytes(t, service.Projects.Sqlite.Attachments)
 	ctx, cancel := context.WithCancel(context.Background())
@@ -222,6 +223,7 @@ func TestProjectProfileSpeciesPresenceInFlightCancelAndOwnedRetry(t *testing.T) 
 }
 
 func TestProjectProfileSpeciesPresenceRejectsChangedAttachmentIdentity(t *testing.T) {
+	t.Parallel()
 	service, state, request := profilePresenceContextFixture(t)
 	files := vprotest.DatabaseBytes(t, service.Projects.Sqlite.Attachments)
 	owner := service.Projects.Sqlite
@@ -244,6 +246,7 @@ func TestProjectProfileSpeciesPresenceRejectsChangedAttachmentIdentity(t *testin
 }
 
 func TestProjectProfileSpeciesPresenceRetiredAndMissingContexts(t *testing.T) {
+	t.Parallel()
 	service, state, request := profilePresenceContextFixture(t)
 	for _, ctx := range []context.Context{nil, func() context.Context {
 		ctx, cancel := context.WithCancel(context.Background())

@@ -17,11 +17,34 @@ import (
 
 func sourceAuditFixture(t *testing.T, external bool, affinity string) (*TwoPageSourceAuditService, vprocore.ProjectState, *sql.DB) {
 	t.Helper()
-	contexts, state, db := vprotest.TwoPageSoilReadFixture(t, external, "TEXT")
-	if _, err := db.Exec(`DROP TABLE IF EXISTS Sample_Audit;
-		CREATE TABLE Sample_Audit(Project TEXT,User,PlotNumber ` + affinity + `,
-		"Table",EditField,EditWhen,BeforeEdit,AfterEdit,Restore,Flag,ID)`); err != nil {
-		t.Fatal(err)
+	var (
+		contexts *vprocore.ContextService
+		state    vprocore.ProjectState
+		db       *sql.DB
+	)
+	if affinity == "TEXT" {
+		tpl, err := twopageTemplatesOnce()
+		if err != nil {
+			t.Fatal(err)
+		}
+		var extSU []byte
+		if external {
+			extSU = tpl.externalReportSU
+		}
+		contexts, state = vprotest.StageContextServiceFixture(t, vprotest.StagedFixtureOptions{
+			SampleBytes:     tpl.sourceAuditSample[external],
+			SUName:          "Report",
+			ExternalSUBytes: extSU,
+			FamilyOverrides: map[string][]byte{"VLists": tpl.compactVLists},
+		})
+		db = openProjectRW(t, contexts)
+	} else {
+		contexts, state, db = twopageSoilReadFixture(t, external, "TEXT")
+		if _, err := db.Exec(`DROP TABLE IF EXISTS Sample_Audit;
+			CREATE TABLE Sample_Audit(Project TEXT,User,PlotNumber ` + affinity + `,
+			"Table",EditField,EditWhen,BeforeEdit,AfterEdit,Restore,Flag,ID)`); err != nil {
+			t.Fatal(err)
+		}
 	}
 	service, err := NewTwoPageSourceAuditService(contexts)
 	if err != nil {
@@ -31,8 +54,10 @@ func sourceAuditFixture(t *testing.T, external bool, affinity string) (*TwoPageS
 }
 
 func TestTwoPageSourceAuditTypedRowsOrderAndZeroWrites(t *testing.T) {
+	t.Parallel()
 	for _, external := range []bool{false, true} {
 		t.Run(map[bool]string{false: "embedded", true: "external"}[external], func(t *testing.T) {
+			t.Parallel()
 			service, state, db := sourceAuditFixture(t, external, "TEXT")
 			if _, err := db.Exec(`INSERT INTO Sample_Audit VALUES
 				('Sample','historical','108050','_Env','Latitude','2020-02-01',NULL,'',-1,0,NULL),
@@ -78,8 +103,10 @@ func TestTwoPageSourceAuditTypedRowsOrderAndZeroWrites(t *testing.T) {
 }
 
 func TestTwoPageSourceAuditLiteralScopeAcrossAffinities(t *testing.T) {
+	t.Parallel()
 	for _, affinity := range []string{"TEXT", "BLOB", "", "INTEGER", "NUMERIC", "REAL"} {
 		t.Run(affinity, func(t *testing.T) {
+			t.Parallel()
 			service, state, db := sourceAuditFixture(t, false, affinity)
 			if _, err := db.Exec(`INSERT INTO Sample_Audit(Project,PlotNumber,EditWhen) VALUES
 				('Sample','108050','a'),('Sample',108050,'b'),('Sample',CAST('108050' AS BLOB),'c')`); err != nil {
@@ -98,8 +125,10 @@ func TestTwoPageSourceAuditLiteralScopeAcrossAffinities(t *testing.T) {
 }
 
 func TestTwoPageSourceAuditGuardsAndCorrection(t *testing.T) {
+	t.Parallel()
 	for _, failure := range []string{"foreign", "malformed", "schema", "view", "hidden", "shadow"} {
 		t.Run(failure, func(t *testing.T) {
+			t.Parallel()
 			service, state, db := sourceAuditFixture(t, false, "TEXT")
 			if _, err := db.Exec(`INSERT INTO Sample_Audit(Project,PlotNumber) VALUES('Sample','108050')`); err != nil {
 				t.Fatal(err)
@@ -145,6 +174,7 @@ func TestTwoPageSourceAuditGuardsAndCorrection(t *testing.T) {
 }
 
 func TestTwoPageSourceAuditInFlightCancellationRetainsOwnedCoordinator(t *testing.T) {
+	t.Parallel()
 	service, state, _ := sourceAuditFixture(t, false, "TEXT")
 	owner := service.contexts.Projects.Sqlite
 	ctx, cancel := context.WithCancel(context.Background())

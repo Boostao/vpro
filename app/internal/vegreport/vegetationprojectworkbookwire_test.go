@@ -24,6 +24,7 @@ type projectWorkbookWireCase struct {
 }
 
 func TestProjectWorkbookStrictClientWireMatchesOriginalKernelAndSummary(t *testing.T) {
+	t.Parallel()
 	cases := []projectWorkbookWireCase{}
 	for i, mode := range []struct {
 		kind      string

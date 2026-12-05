@@ -18,6 +18,7 @@ import (
 )
 
 func TestSelectedUnitAuthorityDeferredDraftCannotRevokeInFlightWorkbookPublication(t *testing.T) {
+	t.Parallel()
 	workbook, state := vegetationWorkbookServiceFixture(t, false)
 	contexts := workbook.contexts
 	su, err := sql.Open("sqlite3", sqlutil.SqliteFileURI(state.SUPath, "rw"))
@@ -113,6 +114,7 @@ func TestSelectedUnitAuthorityDeferredDraftCannotRevokeInFlightWorkbookPublicati
 }
 
 func TestSelectedUnitAuthorityCASRefusesApprovalBoundThresholdChangeInsideConfigGap(t *testing.T) {
+	t.Parallel()
 	workbook, state := vegetationWorkbookServiceFixture(t, false)
 	contexts := workbook.contexts
 	ctx := context.Background()

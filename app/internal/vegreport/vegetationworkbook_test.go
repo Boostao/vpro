@@ -31,6 +31,7 @@ func vegetationWorkbookFixture(t *testing.T) LongVegetationPreview {
 }
 
 func TestLongVegetationWorkbookSourceColumnsTypedValuesAndDeterminism(t *testing.T) {
+	t.Parallel()
 	preview := vegetationWorkbookFixture(t)
 	if len(preview.Report.Units[0].Rows) == 0 {
 		t.Fatal("owned source fixture has no rows")
@@ -118,6 +119,7 @@ func TestLongVegetationWorkbookSourceColumnsTypedValuesAndDeterminism(t *testing
 }
 
 func TestLongVegetationWorkbookSourceGapScanStartsAtRowSevenAndStopsAtBlank(t *testing.T) {
+	t.Parallel()
 	for _, longScan := range []bool{false, true} {
 		preview := vegetationWorkbookFixture(t)
 		preview.Report.Units = preview.Report.Units[:1]
@@ -161,6 +163,7 @@ func TestLongVegetationWorkbookSourceGapScanStartsAtRowSevenAndStopsAtBlank(t *t
 }
 
 func TestLongVegetationWorkbookOptionalColumnsAndOriginalUnitNaming(t *testing.T) {
+	t.Parallel()
 	for _, grouping := range []string{"layer", "none", "lifeform", "strata"} {
 		for _, mode := range []string{"none", "english", "code"} {
 			preview := vegetationWorkbookFixture(t)
@@ -218,6 +221,7 @@ func TestLongVegetationWorkbookOptionalColumnsAndOriginalUnitNaming(t *testing.T
 }
 
 func TestLongVegetationWorkbookExplicitSourceLimitsRefusalsAndCancellation(t *testing.T) {
+	t.Parallel()
 	for _, mutate := range []func(*LongVegetationPreview){
 		func(p *LongVegetationPreview) { p.ContextID = "" },
 		func(p *LongVegetationPreview) { p.Settings.Title += "changed" },

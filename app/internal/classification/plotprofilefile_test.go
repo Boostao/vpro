@@ -28,6 +28,7 @@ func profileFileFixture(t *testing.T) (*vprocore.ContextService, vprocore.Projec
 }
 
 func TestProfileFileCreationPreservesOriginalsAndIsUsableWithoutDescriptions(t *testing.T) {
+	t.Parallel()
 	service, state, request := profileFileFixture(t)
 	ctx := context.Background()
 	owner := service.Projects.Sqlite
@@ -82,6 +83,7 @@ func TestProfileFileCreationPreservesOriginalsAndIsUsableWithoutDescriptions(t *
 }
 
 func TestProfileFileCreationStrictTemplateTransportDestinationAndRetry(t *testing.T) {
+	t.Parallel()
 	service, state, request := profileFileFixture(t)
 	for _, alter := range []func(*PlotProfileFileCreation){
 		func(value *PlotProfileFileCreation) { value.Confirmed = false },
@@ -130,6 +132,7 @@ func TestProfileFileCreationStrictTemplateTransportDestinationAndRetry(t *testin
 }
 
 func TestProfileFileCreationRejectsChangedPhysicalTemplateAndPresentMetadata(t *testing.T) {
+	t.Parallel()
 	for _, change := range []string{
 		`ALTER TABLE USysProfileTable ADD COLUMN Extra TEXT`,
 		`INSERT INTO USysProfileTable("Order") VALUES(1)`,
@@ -139,6 +142,7 @@ func TestProfileFileCreationRejectsChangedPhysicalTemplateAndPresentMetadata(t *
 		`ALTER TABLE USysProfileTable RENAME TO OriginalProfileTemplate; CREATE VIEW USysProfileTable AS SELECT * FROM OriginalProfileTemplate`,
 	} {
 		t.Run(change, func(t *testing.T) {
+			t.Parallel()
 			service, state, request := profileFileFixture(t)
 			path := service.Projects.Sqlite.Attachments["VPro64"]
 			db, err := sql.Open("sqlite3", sqlutil.SqliteFileURI(path, "rw"))
@@ -161,8 +165,10 @@ func TestProfileFileCreationRejectsChangedPhysicalTemplateAndPresentMetadata(t *
 }
 
 func TestProfileFileCreationLateCancellationCollisionCleanupAndRetry(t *testing.T) {
+	t.Parallel()
 	for _, cancelLate := range []bool{true, false} {
 		t.Run(map[bool]string{true: "cancellation", false: "collision"}[cancelLate], func(t *testing.T) {
+			t.Parallel()
 			service, state, request := profileFileFixture(t)
 			files := vprotest.DatabaseBytes(t, service.Projects.Sqlite.Attachments)
 			ctx, cancel := context.WithCancel(context.Background())

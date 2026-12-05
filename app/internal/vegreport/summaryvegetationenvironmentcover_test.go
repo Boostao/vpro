@@ -58,6 +58,7 @@ func summaryEnvironmentalCoverPhysicalFixture(t *testing.T) (vprocore.ProjectMet
 }
 
 func TestSummaryEnvironmentalCoverOriginalPhysicalCases(t *testing.T) {
+	t.Parallel()
 	env, su := summaryEnvironmentalCoverPhysicalFixture(t)
 	var source struct {
 		Observations []struct {
@@ -89,6 +90,7 @@ func TestSummaryEnvironmentalCoverOriginalPhysicalCases(t *testing.T) {
 }
 
 func TestSummaryEnvironmentalCoverDistinctFieldsAndRefusals(t *testing.T) {
+	t.Parallel()
 	env, su := summaryEnvironmentalCoverPhysicalFixture(t)
 	unit := "plain"
 	for _, row := range env.Rows {

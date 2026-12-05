@@ -45,6 +45,7 @@ func summaryGroupedRawTables(t *testing.T) (veg, su, master, personal, layers vp
 }
 
 func TestSummaryVegetationGroupedFullSourceMAXAndFanout(t *testing.T) {
+	t.Parallel()
 	null := vprocore.ProjectMetadataCell{Storage: "null"}
 	for _, fanout := range []bool{false, true} {
 		for _, grouping := range []int{12, 13, 14} {
@@ -116,6 +117,7 @@ func TestSummaryVegetationGroupedFullSourceMAXAndFanout(t *testing.T) {
 }
 
 func TestSummaryVegetationGroupedFullSourceCancellationAndDetachment(t *testing.T) {
+	t.Parallel()
 	for _, grouping := range []int{12, 13, 14} {
 		veg, su, master, personal, layers := summaryGroupedRawTables(t)
 		before, err := json.Marshal([]vprocore.ProjectMetadataTable{veg, su, master, personal, layers})
@@ -153,6 +155,7 @@ func TestSummaryVegetationGroupedFullSourceCancellationAndDetachment(t *testing.
 }
 
 func TestSummaryVegetationGroupedLiteralThreeCharacterCodeAndProjection(t *testing.T) {
+	t.Parallel()
 	raw, su, stage, master, personal, _ := summaryLayerFixture()
 	layers := summaryGroupedLayers()
 	layers.Rows[0].Cells[3] = vprotest.MetadataText("001")

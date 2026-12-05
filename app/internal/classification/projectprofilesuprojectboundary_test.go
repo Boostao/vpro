@@ -13,8 +13,10 @@ import (
 )
 
 func TestProfileSUProjectExactZero200201AndNullableSelectedSiteUnits(t *testing.T) {
+	t.Parallel()
 	for _, count := range []int{0, 3, 200, 201} {
 		t.Run(fmt.Sprint(count), func(t *testing.T) {
+			t.Parallel()
 			service, state, _ := profileRunFixture(t)
 			ctx := context.Background()
 			db, _, release, err := service.Plots.GetActiveDB()
@@ -87,8 +89,10 @@ func TestProfileSUProjectExactZero200201AndNullableSelectedSiteUnits(t *testing.
 }
 
 func TestProfileSUProjectSupportAliasAndPresentTemplateMetadataStayUnavailable(t *testing.T) {
+	t.Parallel()
 	for _, alias := range []bool{true, false} {
 		t.Run(fmt.Sprint(alias), func(t *testing.T) {
+			t.Parallel()
 			service, state, request := profileSUProjectFixture(t)
 			c := service.Projects.Sqlite
 			if alias {

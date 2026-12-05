@@ -66,6 +66,7 @@ func summaryEnvironmentalQuickVegFixture(t *testing.T) (vprocore.ProjectMetadata
 }
 
 func TestSummaryEnvironmentalQuickVegOriginalConstruction(t *testing.T) {
+	t.Parallel()
 	veg, master, su := summaryEnvironmentalQuickVegFixture(t)
 	quick, err := prepareSummaryEnvironmentalQuickVeg(t.Context(), "Sample", "SU", veg, su)
 	if err != nil || len(quick.Rows) != 10 {
@@ -95,6 +96,7 @@ func TestSummaryEnvironmentalQuickVegOriginalConstruction(t *testing.T) {
 }
 
 func TestSummaryEnvironmentalQuickVegRefusalsAndDetachedSource(t *testing.T) {
+	t.Parallel()
 	veg, _, su := summaryEnvironmentalQuickVegFixture(t)
 	before, err := json.Marshal([]vprocore.ProjectMetadataTable{veg, su})
 	if err != nil {

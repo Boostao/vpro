@@ -13,6 +13,7 @@ import (
 )
 
 func TestSummaryEnvironmentalDerivedOriginalPhysicalCases(t *testing.T) {
+	t.Parallel()
 	for _, spec := range []struct {
 		function, fixture string
 		count             int
@@ -89,6 +90,7 @@ func TestSummaryEnvironmentalDerivedOriginalPhysicalCases(t *testing.T) {
 }
 
 func TestSummaryEnvironmentalDerivedOwnedRefusalsAndRetry(t *testing.T) {
+	t.Parallel()
 	service, state := summaryEnvironmentalCombinedFixture(t, false)
 	owner := service.report.contexts.Projects.Sqlite
 	vprotest.MutateContextFixture(t, owner.Attachments["VPro64"], `UPDATE USysShortVegSummaryFieldList SET FunctionName='SVAspect' WHERE FunctionName='SVSnr'`)

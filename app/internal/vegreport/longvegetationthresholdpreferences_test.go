@@ -29,6 +29,7 @@ func vegetationThresholdRequest(t *testing.T, expected, proposed LongVegetationT
 }
 
 func TestLongVegetationThresholdPreferencesStrictWire(t *testing.T) {
+	t.Parallel()
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	for _, service := range []*LongVegetationThresholdPreferencesService{nil, {}, NewLongVegetationThresholdPreferencesService(nil)} {
@@ -90,6 +91,7 @@ func TestLongVegetationThresholdPreferencesStrictWire(t *testing.T) {
 }
 
 func TestLongVegetationThresholdPreferencesStrictNumbersAndMalformedRequests(t *testing.T) {
+	t.Parallel()
 	contexts, state := vegreportPrepareKMLContextFixture(t)
 	service := NewLongVegetationThresholdPreferencesService(contexts)
 	base := vegetationThresholdRequest(t, LongVegetationThresholdPreferenceValues{}, LongVegetationThresholdPreferenceValues{})
@@ -135,6 +137,7 @@ func TestLongVegetationThresholdPreferencesStrictNumbersAndMalformedRequests(t *
 }
 
 func TestLongVegetationThresholdPreferencesFinitePairsNoopStaleAndHistoricalOmission(t *testing.T) {
+	t.Parallel()
 	contexts, state := vegreportPrepareKMLContextFixture(t)
 	service := NewLongVegetationThresholdPreferencesService(contexts)
 	store := contexts.Projects.Preferences
@@ -188,6 +191,7 @@ func TestLongVegetationThresholdPreferencesFinitePairsNoopStaleAndHistoricalOmis
 }
 
 func TestLongVegetationThresholdPreferencesInvalidStorageAndNonfinitePlans(t *testing.T) {
+	t.Parallel()
 	contexts, state := vegreportPrepareKMLContextFixture(t)
 	service := NewLongVegetationThresholdPreferencesService(contexts)
 	store := contexts.Projects.Preferences
@@ -245,6 +249,7 @@ func TestLongVegetationThresholdPreferencesInvalidStorageAndNonfinitePlans(t *te
 }
 
 func TestLongVegetationThresholdPreferencesOwnershipCleanupCollisionCancellationAndRetry(t *testing.T) {
+	t.Parallel()
 	contexts, state := vegreportPrepareKMLContextFixture(t)
 	service := NewLongVegetationThresholdPreferencesService(contexts)
 	store := contexts.Projects.Preferences

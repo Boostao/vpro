@@ -9,6 +9,7 @@ import (
 )
 
 func TestMatchSiteUnitExclusionModesAndDefaults(t *testing.T) {
+	t.Parallel()
 	rules, err := NormalizeExclusionRules(nil, true)
 	if err != nil || len(rules) != 3 {
 		t.Fatalf("expected 3 default exclusion presets, got %+v (%v)", rules, err)
@@ -52,8 +53,9 @@ func TestMatchSiteUnitExclusionModesAndDefaults(t *testing.T) {
 }
 
 func TestSummaryAndLongVegetationExclusionsAndHierarchyBreakpoints(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
-	service, state := vprotest.ContextServiceFixture(t)
+	service, state := vegreportAll52ContextFixture(t)
 
 	// Pick 5 real plots from Sample_Veg so every unit has real vegetation observations.
 	vprotest.MutateContextFixture(t, state.ProjectPath, `

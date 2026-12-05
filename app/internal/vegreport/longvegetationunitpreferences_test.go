@@ -25,6 +25,7 @@ func vegetationUnitRequest(t *testing.T, expected, proposed int) string {
 }
 
 func TestLongVegetationUnitPreferencesStrictRequest(t *testing.T) {
+	t.Parallel()
 	for _, raw := range []string{
 		`{}`, `{"expected":{"unitGroups":1}}`,
 		`{"expected":{"unitGroups":1},"proposed":{"unitGroups":null}}`,
@@ -57,6 +58,7 @@ func TestLongVegetationUnitPreferencesStrictRequest(t *testing.T) {
 }
 
 func TestLongVegetationUnitPreferencesChoiceMatrixRetainsHistoryAndOtherOptions(t *testing.T) {
+	t.Parallel()
 	contexts, state := vegreportReportServiceFixture(t, true)
 	service := NewLongVegetationUnitPreferencesService(contexts)
 	store := contexts.Projects.Preferences
@@ -110,6 +112,7 @@ func TestLongVegetationUnitPreferencesChoiceMatrixRetainsHistoryAndOtherOptions(
 }
 
 func TestLongVegetationUnitPreferencesMalformedStorageConflictAndRecovery(t *testing.T) {
+	t.Parallel()
 	contexts, state := vegreportReportServiceFixture(t, false)
 	service := NewLongVegetationUnitPreferencesService(contexts)
 	store := contexts.Projects.Preferences

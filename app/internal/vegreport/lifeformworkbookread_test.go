@@ -19,6 +19,7 @@ import (
 )
 
 func TestLifeformWorkbookReadCombinedOwnedSnapshotZeroWrites(t *testing.T) {
+	t.Parallel()
 	for _, external := range []bool{false, true} {
 		contexts, state := vegreportReportServiceFixture(t, external)
 		before := vprotest.DatabaseBytes(t, contexts.Projects.Sqlite.Attachments)
@@ -66,6 +67,7 @@ func TestLifeformWorkbookReadCombinedOwnedSnapshotZeroWrites(t *testing.T) {
 }
 
 func TestLifeformWorkbookReadPreparesCompleteOwnedSource(t *testing.T) {
+	t.Parallel()
 	for _, external := range []bool{false, true} {
 		contexts, state := vegreportReportServiceFixture(t, external)
 		before := vprotest.DatabaseBytes(t, contexts.Projects.Sqlite.Attachments)
@@ -99,6 +101,7 @@ func TestLifeformWorkbookReadPreparesCompleteOwnedSource(t *testing.T) {
 }
 
 func TestLifeformWorkbookReadCancellationOwnershipCompletionAndRetry(t *testing.T) {
+	t.Parallel()
 	contexts, state := vegreportReportServiceFixture(t, true)
 	owner := contexts.Projects.Sqlite
 	zero := lifeformWorkbookInput{}
@@ -150,6 +153,7 @@ func TestLifeformWorkbookReadCancellationOwnershipCompletionAndRetry(t *testing.
 }
 
 func TestLifeformWorkbookReadNoPartialSourceAndScopeRefusal(t *testing.T) {
+	t.Parallel()
 	contexts, state := vegreportReportServiceFixture(t, false)
 	owner := contexts.Projects.Sqlite
 	mutate := func(role, statement string) {

@@ -67,6 +67,7 @@ func lifeformFixture() (vprocore.ProjectMetadataTable, vprocore.ProjectMetadataT
 }
 
 func TestLifeformSummaryGlobalEntryMultiplicityCountsAndNullMeans(t *testing.T) {
+	t.Parallel()
 	veg, su, spec, catalogue := lifeformFixture()
 	report, err := planLifeformSummary(context.Background(), "Project", "Selected", veg, su, spec, catalogue)
 	if err != nil {
@@ -116,6 +117,7 @@ func TestLifeformSummaryGlobalEntryMultiplicityCountsAndNullMeans(t *testing.T) 
 }
 
 func TestLifeformSummaryEveryInsertedLifeformAndCatalogueOnlyExcludes13(t *testing.T) {
+	t.Parallel()
 	veg, su, _, _ := lifeformFixture()
 	spec := lifeformTable([]string{"Code", "Lifeform", "Codetype"})
 	catalogue := lifeformTable([]string{"Lifeform", "LifeformTXT", "Definition", "ShortName"})
@@ -140,6 +142,7 @@ func TestLifeformSummaryEveryInsertedLifeformAndCatalogueOnlyExcludes13(t *testi
 }
 
 func TestLifeformSummarySingleAssignmentPrecisionAndInvalidHistoricalText(t *testing.T) {
+	t.Parallel()
 	for _, value := range []float64{0.1, 16777217, math.SmallestNonzeroFloat32 / 2, -16777217} {
 		veg, su, spec, catalogue := lifeformFixture()
 		veg.Rows = veg.Rows[:1]
@@ -193,6 +196,7 @@ func TestLifeformSummarySingleAssignmentPrecisionAndInvalidHistoricalText(t *tes
 }
 
 func TestLifeformSummaryIgnoresUnrelatedCoversAndUsesExplicitCasePolicy(t *testing.T) {
+	t.Parallel()
 	veg, su, spec, catalogue := lifeformFixture()
 	base, err := planLifeformSummary(context.Background(), "P", "S", veg, su, spec, catalogue)
 	if err != nil {
@@ -220,6 +224,7 @@ func TestLifeformSummaryIgnoresUnrelatedCoversAndUsesExplicitCasePolicy(t *testi
 }
 
 func TestLifeformSummarySingleRoundingAtBothSourceAssignments(t *testing.T) {
+	t.Parallel()
 	veg, su, spec, catalogue := lifeformFixture()
 	veg.Rows = veg.Rows[:1]
 	veg.Rows[0].Cells[2] = vprotest.MetadataInteger("16777217")
@@ -237,6 +242,7 @@ func TestLifeformSummarySingleRoundingAtBothSourceAssignments(t *testing.T) {
 }
 
 func TestLifeformSummaryRefusesMissingPhysicalSchemaAndDynamicScope(t *testing.T) {
+	t.Parallel()
 	for _, which := range []string{"Veg", "SU", "USysAllSpecs", "LifeformCodes"} {
 		veg, su, spec, catalogue := lifeformFixture()
 		var table *vprocore.ProjectMetadataTable

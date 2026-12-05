@@ -19,29 +19,26 @@ const soilWriteUUID = "f4b1aa00-1234-4123-8123-000000000001"
 
 func soilWriteFixture(t *testing.T, external bool, form string, strength int) (*vprocore.ContextService, vprocore.ProjectState, *sql.DB, twoPageSoilRequest) {
 	t.Helper()
-	service, state, db := vprotest.TwoPageSoilReadFixture(t, external, "TEXT")
-	if err := service.Plots.SetAuditStrength(strength); err != nil {
+	tpl, err := twopageTemplatesOnce()
+	if err != nil {
 		t.Fatal(err)
 	}
+	var extSU []byte
+	if external {
+		extSU = tpl.externalReportSU
+	}
+	auditStrength := strength
+	service, state := vprotest.StageContextServiceFixture(t, vprotest.StagedFixtureOptions{
+		SampleBytes:     tpl.soilWriteSample[external][form],
+		SUName:          "Report",
+		ExternalSUBytes: extSU,
+		FamilyOverrides: map[string][]byte{"VLists": tpl.compactVLists},
+		AuditStrength:   &auditStrength,
+	})
+	db := openProjectRW(t, service)
 	service.Plots.Mu.Lock()
 	service.Plots.CurrentUser = "soil-review"
 	service.Plots.Mu.Unlock()
-	table := "Sample_Humus"
-	if form == "SoilMineralXL" {
-		table = "Sample_Mineral"
-	}
-	for _, column := range soilPlanSourceFields[form] {
-		if column == "Horizon" || column == "UpperDepth" || column == "Comment" {
-			continue
-		}
-		if _, err := db.Exec(`ALTER TABLE ` + vprocore.QuoteHeaderIdentifier(table) + ` ADD COLUMN ` + vprocore.QuoteHeaderIdentifier(column)); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if _, err := db.Exec(`INSERT INTO ` + vprocore.QuoteHeaderIdentifier(table) + `(rowid,ID,PlotNumber,Horizon,UpperDepth,Unmapped)
-		VALUES(-7,0,'108050','H',-0.25,X'FF00'),(2,NULL,'108050','historical overlength',NULL,X'00FF')`); err != nil {
-		t.Fatal(err)
-	}
 	original, err := ReadTwoPageSoilOriginal(service, context.Background(), state.ContextID, "108050", form)
 	if err != nil {
 		t.Fatal(err)
@@ -68,10 +65,12 @@ func soilWriteCount(t *testing.T, db *sql.DB, table string) int {
 }
 
 func TestTwoPageSoilWriteAtomicAuditStrengthsAndRecovery(t *testing.T) {
+	t.Parallel()
 	for _, external := range []bool{false, true} {
 		for _, form := range []string{"SoilHumusXL", "SoilMineralXL"} {
 			for strength, auditCount := range []int{0, 1, 2, 3} {
 				t.Run(fmt.Sprintf("%s/external-%v/strength-%d", form, external, strength), func(t *testing.T) {
+					t.Parallel()
 					service, state, db, request := soilWriteFixture(t, external, form, strength)
 					before := vprotest.DatabaseBytes(t, service.Projects.Sqlite.Attachments)
 					if result, err := LookupTwoPageSoilReceipt(service, context.Background(), state.ContextID, request); err != nil || result != nil {
@@ -148,11 +147,13 @@ func TestTwoPageSoilWriteAtomicAuditStrengthsAndRecovery(t *testing.T) {
 }
 
 func TestTwoPageSoilWriteAllSourceBindings(t *testing.T) {
+	t.Parallel()
 	integers := map[string]bool{"vonPost": true, "ASP": true, "PercentCoarseFragsGravel": true,
 		"PercentCoarseFragsCobbles": true, "PercentCoarseFragsStones": true, "PercentCoarseFragsTotal": true}
 	reals := map[string]bool{"UpperDepth": true, "LowerDepth": true, "HumusFormpH": true, "MineralFormpH": true}
 	for form, fields := range soilPlanSourceFields {
 		t.Run(form, func(t *testing.T) {
+			t.Parallel()
 			service, state, _, request := soilWriteFixture(t, true, form, 3)
 			request.Edits = nil
 			for _, column := range fields {
@@ -189,6 +190,7 @@ func TestTwoPageSoilWriteAllSourceBindings(t *testing.T) {
 }
 
 func TestTwoPageSoilWriteRollbackRefusalsAndRetry(t *testing.T) {
+	t.Parallel()
 	for name, fault := range map[string]string{
 		"global integer peer":  `INSERT INTO Sample_Humus(ID,PlotNumber,Horizon) VALUES(0,'other','peer')`,
 		"global text alias":    `INSERT INTO Sample_Humus(ID,PlotNumber,Horizon) VALUES('00','other','peer')`,
@@ -202,6 +204,7 @@ func TestTwoPageSoilWriteRollbackRefusalsAndRetry(t *testing.T) {
 			CREATE TRIGGER SoilHistoryFailure BEFORE INSERT ON "__VPRO_TwoPageSoilHistory" BEGIN SELECT RAISE(ABORT,'planned soil history failure'); END`,
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			service, state, db, request := soilWriteFixture(t, false, "SoilHumusXL", 3)
 			if _, err := db.Exec(fault); err != nil {
 				t.Fatal(err)
@@ -228,6 +231,7 @@ func TestTwoPageSoilWriteRollbackRefusalsAndRetry(t *testing.T) {
 }
 
 func TestTwoPageSoilWriteCancellationAndCommittedCompletionError(t *testing.T) {
+	t.Parallel()
 	service, state, db, request := soilWriteFixture(t, true, "SoilHumusXL", 3)
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
@@ -267,6 +271,7 @@ func TestTwoPageSoilWriteCancellationAndCommittedCompletionError(t *testing.T) {
 }
 
 func TestTwoPageSoilWriteInFlightCancellationRollsBackAndRetries(t *testing.T) {
+	t.Parallel()
 	service, state, db, request := soilWriteFixture(t, true, "SoilMineralXL", 3)
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
@@ -304,6 +309,7 @@ func TestTwoPageSoilWriteInFlightCancellationRollsBackAndRetries(t *testing.T) {
 }
 
 func TestTwoPageSoilWriteReceiptCorruptionAndCorrection(t *testing.T) {
+	t.Parallel()
 	service, state, db, request := soilWriteFixture(t, false, "SoilHumusXL", 3)
 	accepted, err := WriteTwoPageSoil(service, context.Background(), state.ContextID, request)
 	if err != nil {
@@ -355,6 +361,7 @@ func TestTwoPageSoilWriteReceiptCorruptionAndCorrection(t *testing.T) {
 }
 
 func TestTwoPageSoilWriteRefusesHistoryViewsAndShadows(t *testing.T) {
+	t.Parallel()
 	for _, schema := range []string{
 		`CREATE VIEW "__VPRO_TwoPageSoilHistory" AS SELECT '' RequestID,'' Created,'' Proposal`,
 		`CREATE TABLE "__vpro_twopagesoilhistory"(RequestID TEXT,Created TEXT,Proposal TEXT)`,
@@ -362,6 +369,7 @@ func TestTwoPageSoilWriteRefusesHistoryViewsAndShadows(t *testing.T) {
 		`CREATE TABLE "__VPRO_TwoPageSoilHistory"(RequestID TEXT,Created TEXT,Proposal TEXT,Extra TEXT GENERATED ALWAYS AS ('hidden') VIRTUAL)`,
 	} {
 		t.Run(schema, func(t *testing.T) {
+			t.Parallel()
 			service, state, db, request := soilWriteFixture(t, false, "SoilHumusXL", 3)
 			if _, err := db.Exec(schema); err != nil {
 				t.Fatal(err)
@@ -378,8 +386,10 @@ func TestTwoPageSoilWriteRefusesHistoryViewsAndShadows(t *testing.T) {
 }
 
 func TestTwoPageSoilWriteConcurrentUUIDAndPayloadCollision(t *testing.T) {
+	t.Parallel()
 	for _, sameUUID := range []bool{false, true} {
 		t.Run(fmt.Sprint(sameUUID), func(t *testing.T) {
+			t.Parallel()
 			service, state, db, first := soilWriteFixture(t, false, "SoilHumusXL", 3)
 			second := first
 			if !sameUUID {
@@ -447,7 +457,8 @@ func TestTwoPageSoilWriteConcurrentUUIDAndPayloadCollision(t *testing.T) {
 }
 
 func TestTwoPageSoilWriteRefusesAffinityNormalization(t *testing.T) {
-	service, state, db := vprotest.TwoPageSoilReadFixture(t, false, "TEXT")
+	t.Parallel()
+	service, state, db := twopageSoilReadFixture(t, false, "TEXT")
 	if _, err := db.Exec(`DROP TABLE Sample_Humus;
 		CREATE TABLE Sample_Humus(ID,PlotNumber TEXT,UpperDepth INTEGER,Horizon TEXT,Comment TEXT,Unmapped BLOB);
 		INSERT INTO Sample_Humus(rowid,ID,PlotNumber,UpperDepth,Horizon,Unmapped)
@@ -470,6 +481,7 @@ func TestTwoPageSoilWriteRefusesAffinityNormalization(t *testing.T) {
 }
 
 func TestTwoPageSoilWriteActualContextRotationAndReceiptProvenance(t *testing.T) {
+	t.Parallel()
 	service, state, _, request := soilWriteFixture(t, true, "SoilHumusXL", 3)
 	accepted, err := WriteTwoPageSoil(service, context.Background(), state.ContextID, request)
 	if err != nil {
@@ -496,6 +508,7 @@ func TestTwoPageSoilWriteActualContextRotationAndReceiptProvenance(t *testing.T)
 }
 
 func TestTwoPageSoilWriteStrictRequestAndInvalidGoValues(t *testing.T) {
+	t.Parallel()
 	service, state, _, request := soilWriteFixture(t, false, "SoilHumusXL", 3)
 	raw, err := json.Marshal(request)
 	if err != nil {
@@ -554,6 +567,7 @@ func TestTwoPageSoilWriteStrictRequestAndInvalidGoValues(t *testing.T) {
 // (Hydric, Limno, Cumulo), negative and NULL-horizon depths, untouched legacy negative rows,
 // and Save on out-of-rowid-order wetland profiles returned by ReadTwoPageSoilOriginal.
 func TestTwoPageSoilLMH25DiscontinuityWetlandAndNegativeValidation(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	service, state, db, _ := soilWriteFixture(t, false, "SoilHumusXL", 3)
 	for _, column := range soilPlanSourceFields["SoilMineralXL"] {

@@ -11,6 +11,7 @@ import (
 )
 
 func TestLongVegetationNoneUnitsSummaryRefusesForgedWitnessesAndDetaches(t *testing.T) {
+	t.Parallel()
 	env := vprocore.ProjectMetadataTable{
 		Columns: []vprocore.ProjectMetadataColumn{{Name: "PlotNumber"}},
 		Rows: []vprocore.ProjectMetadataRow{

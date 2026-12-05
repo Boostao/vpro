@@ -36,6 +36,7 @@ func summaryGroupedAttributeWorkbookOptions(item summaryGroupedAttributeWorkbook
 }
 
 func TestSummaryGroupedAttributeWorkbookOwnedOutputAndZeroWrites(t *testing.T) {
+	t.Parallel()
 	count := 0
 	externalModes := []bool{false, true}
 	wantCount := 16
@@ -108,6 +109,7 @@ func TestSummaryGroupedAttributeWorkbookOwnedOutputAndZeroWrites(t *testing.T) {
 }
 
 func TestSummaryGroupedAttributeWorkbookUnavailableGuideNames(t *testing.T) {
+	t.Parallel()
 	service, state := summaryStrataReferenceWorkbookFixture(t, false)
 	for _, grouping := range []int{13, 14} {
 		options := summaryGroupedAttributeWorkbookOptions(summaryGroupedAttributeWorkbookCase{group: grouping, average: 1, display: 6})
@@ -126,6 +128,7 @@ func TestSummaryGroupedAttributeWorkbookUnavailableGuideNames(t *testing.T) {
 }
 
 func TestSummaryGroupedAttributeWorkbookPublicationAuthorityAndRecovery(t *testing.T) {
+	t.Parallel()
 	service, state := summaryStrataReferenceWorkbookFixture(t, true)
 	for _, grouping := range []int{13, 14} {
 		options := summaryGroupedAttributeWorkbookOptions(summaryGroupedAttributeWorkbookCase{group: grouping, average: 1, display: 6})
@@ -194,6 +197,7 @@ func TestSummaryGroupedAttributeWorkbookPublicationAuthorityAndRecovery(t *testi
 }
 
 func TestSummaryGroupedAttributeWorkbookClientWire(t *testing.T) {
+	t.Parallel()
 	service, state := summaryStrataReferenceWorkbookFixture(t, false)
 	wire := map[string]*SummaryVegetationWorkbookReview{}
 	for _, item := range summaryGroupedAttributeWorkbookCases() {

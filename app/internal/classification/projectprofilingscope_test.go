@@ -12,6 +12,7 @@ import (
 )
 
 func TestProjectProfilingExternalProjectAndSelectedSUScopePreserveFiles(t *testing.T) {
+	t.Parallel()
 	service, old, _ := profileRunFixture(t)
 	db, _, release, err := service.Plots.GetActiveDB()
 	if err != nil {

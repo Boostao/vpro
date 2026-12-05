@@ -23,25 +23,17 @@ func summaryCommonFirstWorkbookOptions(grouping, average int) SummaryVegetationW
 
 func summaryCommonFirstDesktopFixture(t *testing.T, external bool) (*SummaryVegetationWorkbookService, vprocore.ProjectState) {
 	t.Helper()
-	service, state := summaryStrataReferenceWorkbookFixture(t, external)
-	owner := service.source.environment.report.contexts.Projects.Sqlite
-	vprotest.MutateContextFixture(t, owner.Attachments["VLists"], `
-		INSERT INTO USysAllSpecs(Code,ScientificName,Lifeform,EnglishName,Codetype,IsAttribute,CombinedEnglishName)
-		VALUES('FIRSTX','Alpha',1,'Common','U',0,'Guide common'),
-		('FIRSTY','Alpha',1,'Common','U',0,'Guide common'),
-		('FIRSTE','Empty name',1,'','U',0,''),
-		('FIRSTN','Null name',1,NULL,'U',0,NULL);`)
-	vprotest.MutateContextFixture(t, owner.Attachments["su"], `DELETE FROM `+vprocore.QuoteHeaderIdentifier(state.ActiveSU+"_SU")+`;
-		INSERT INTO `+vprocore.QuoteHeaderIdentifier(state.ActiveSU+"_SU")+`(PlotNumber,SiteUnit)
-		VALUES('P1','A'),('P1','A'),('P2','A'),('P5','A'),('P3','B'),(NULL,'A'),('P9',NULL),('P6','Orphan');`)
-	vprotest.MutateContextFixture(t, owner.Attachments["project"], `DELETE FROM `+vprocore.QuoteHeaderIdentifier(state.ActiveProject+"_Veg")+`;
-		INSERT INTO `+vprocore.QuoteHeaderIdentifier(state.ActiveProject+"_Veg")+`(PlotNumber,Species,Cover1)
-		VALUES('P1','FIRSTX',14),('P2','FIRSTX',28),('P2','FIRSTY',4),('P3','FIRSTX',5),
-		('P3','FIRSTY',6),('P2','FIRSTX',1),('P1','FIRSTE',3),('P1','FIRSTN',2);`)
-	return service, state
+	tpl, err := vegreportCachedDBSetOnce()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return vegreportStageSummaryWorkbook(t, external,
+		tpl.summaryCommonFirstInt, tpl.summaryCommonFirstExt,
+		tpl.summaryCommonFirstVLists, tpl.summaryRefVUser, tpl.summaryGroupedVPro64, true)
 }
 
 func TestSummaryCommonFirstWorkbookStrictRequests(t *testing.T) {
+	t.Parallel()
 	const base = `{"title":"=Unanimous","average":1,"display":6,"showClass":20,"includeEnv":false,"references":{"showCommon":true,"useGuideNames":false},"groupAndOrder":13`
 	for _, suffix := range []string{
 		`,"unanimousCommon":false}`, `,"unanimousCommon":null}`, `,"unanimousCommon":1}`, `,"unanimousCommon":"true"}`,
@@ -78,6 +70,7 @@ func TestSummaryCommonFirstWorkbookStrictRequests(t *testing.T) {
 }
 
 func TestSummaryCommonFirstWorkbookOwnedOutputAndClientWire(t *testing.T) {
+	t.Parallel()
 	wire := map[string]*SummaryVegetationWorkbookReview{}
 	externalModes := []bool{false, true}
 	if testing.Short() {
@@ -186,6 +179,7 @@ func TestSummaryCommonFirstWorkbookOwnedOutputAndClientWire(t *testing.T) {
 }
 
 func TestSummaryCommonFirstWorkbookAuthorityAmbiguityAndRetry(t *testing.T) {
+	t.Parallel()
 	service, state := summaryCommonFirstDesktopFixture(t, false)
 	options := summaryCommonFirstWorkbookOptions(13, 1)
 	source := readSummaryAncillaryDesktopSource(t, service, state, options, "")
@@ -283,8 +277,10 @@ func TestSummaryCommonFirstWorkbookAuthorityAmbiguityAndRetry(t *testing.T) {
 }
 
 func TestSummaryCommonFirstWorkbookApprovalAndPhysicalDrift(t *testing.T) {
+	t.Parallel()
 	for _, phase := range []string{"reviewed", "staged", "published"} {
 		t.Run(phase, func(t *testing.T) {
+			t.Parallel()
 			service, state := summaryCommonFirstDesktopFixture(t, true)
 			options := summaryCommonFirstWorkbookOptions(14, 2)
 			review, err := service.GetReview(t.Context(), state.ContextID, vprotest.WorkbookRequest(t, options))

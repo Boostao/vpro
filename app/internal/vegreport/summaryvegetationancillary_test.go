@@ -56,6 +56,7 @@ func summaryAncillaryTestInput() summaryVegetationAncillaryInput {
 }
 
 func TestSummaryAncillaryPhysicalJoinCountsAndRetainedMemberships(t *testing.T) {
+	t.Parallel()
 	input := summaryAncillaryTestInput()
 	before, err := json.Marshal(input)
 	if err != nil {
@@ -95,6 +96,7 @@ func TestSummaryAncillaryPhysicalJoinCountsAndRetainedMemberships(t *testing.T) 
 }
 
 func TestSummaryAncillaryEmptyEnvironmentAndDescriptionStates(t *testing.T) {
+	t.Parallel()
 	for _, state := range []string{"missing", "null", "empty"} {
 		t.Run(state, func(t *testing.T) {
 			input := summaryAncillaryTestInput()
@@ -119,6 +121,7 @@ func TestSummaryAncillaryEmptyEnvironmentAndDescriptionStates(t *testing.T) {
 }
 
 func TestSummaryAncillaryRefusalsAndCancellation(t *testing.T) {
+	t.Parallel()
 	for _, test := range []struct {
 		name string
 		edit func(*summaryVegetationAncillaryInput)
@@ -170,6 +173,7 @@ func TestSummaryAncillaryRefusalsAndCancellation(t *testing.T) {
 }
 
 func TestSummaryAncillaryOwnedSnapshotAndReadErrorRetry(t *testing.T) {
+	t.Parallel()
 	service, state := summaryEnvironmentalLifeformServiceFixture(t, true)
 	contexts := service.environment.report.contexts
 	owner := contexts.Projects.Sqlite

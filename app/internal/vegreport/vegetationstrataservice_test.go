@@ -15,6 +15,7 @@ import (
 )
 
 func TestLongVegetationStrataTwoSingleAssignmentsAndFiniteHeldFields(t *testing.T) {
+	t.Parallel()
 	prepared := strataFixture(map[string]vprocore.ProjectMetadataCell{
 		"Cover1": vprotest.StrataReal(0.1), "Cover2": vprotest.StrataReal(0.2), "Cover6": vprotest.StrataReal(0.1),
 	})
@@ -42,6 +43,7 @@ func TestLongVegetationStrataTwoSingleAssignmentsAndFiniteHeldFields(t *testing.
 }
 
 func TestLongVegetationStrataPhysicalJoinsAndNullableLabels(t *testing.T) {
+	t.Parallel()
 	prepared := strataFixture(map[string]vprocore.ProjectMetadataCell{"Cover1": vprotest.StrataReal(10)})
 	prepared.Memberships = []reportcore.VegetationReportMembership{
 		{RowID: "1", PlotNumber: vprotest.MetadataText("P"), SiteUnit: vprotest.MetadataText("U")},
@@ -93,6 +95,7 @@ func TestLongVegetationStrataPhysicalJoinsAndNullableLabels(t *testing.T) {
 }
 
 func TestLongVegetationStrataIndependentGateAndOwnedInternalExternalReads(t *testing.T) {
+	t.Parallel()
 	values := longVegetationOptionsFixture(t)
 	values["ReportOptions"].(map[string]any)["LVGroupBy"] = 2
 	options, err := decodeLongVegetationOptions(values)

@@ -4,8 +4,6 @@ import (
 	"context"
 	"strings"
 	"testing"
-
-	"github.com/boostao/vpro/app/internal/vprocore/vprotest"
 )
 
 func w1FlatNodeIDs(t *testing.T, view *HierarchyExplorerView) map[int64]HierarchyExplorerNode {
@@ -18,6 +16,7 @@ func w1FlatNodeIDs(t *testing.T, view *HierarchyExplorerView) map[int64]Hierarch
 }
 
 func TestW1PhytosociologicalRanksIncludesSuperclassAndSubclass(t *testing.T) {
+	t.Parallel()
 	want := []struct {
 		key   string
 		level int64
@@ -47,8 +46,9 @@ func TestW1PhytosociologicalRanksIncludesSuperclassAndSubclass(t *testing.T) {
 }
 
 func TestW1TreeMutationsRejectBreakpointPrefixDuplicateTwins(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
-	service, state := vprotest.ContextServiceFixture(t)
+	service, state := classificationContextServiceFixture(t)
 	created, err := CreateHierarchyTable(ctx, service, state.ContextID, CreateHierarchyTableRequest{
 		Name: "QA_DupGuard", Destination: "project", Activate: true,
 	})
@@ -103,8 +103,9 @@ func TestW1TreeMutationsRejectBreakpointPrefixDuplicateTwins(t *testing.T) {
 }
 
 func TestW1RealSampleHierarchyFlatExplorerAndSavePreservesInvertedSubtree(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
-	service, state := vprotest.ContextServiceFixture(t)
+	service, state := classificationContextServiceFixture(t)
 
 	before, err := GetHierarchyExplorer(ctx, service, state.ContextID)
 	if err != nil {
@@ -219,8 +220,9 @@ func TestW1RealSampleHierarchyFlatExplorerAndSavePreservesInvertedSubtree(t *tes
 // UX-CLASS-001: QA_FlatLoss deep same-rank chains preserve ParentUnit -> ChildUnit -> LeafUnit
 // when adding unrelated rows, and refuse genuinely lossy edits or legacy twin-name tables without deleting.
 func TestW1FlatSavePreservesSameRankChainsAndRefusesLossyOrTwinEdits(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
-	service, state := vprotest.ContextServiceFixture(t)
+	service, state := classificationContextServiceFixture(t)
 	created, err := CreateHierarchyTable(ctx, service, state.ContextID, CreateHierarchyTableRequest{
 		Name: "QA_FlatLoss", Destination: "project", Activate: true,
 	})
@@ -345,8 +347,9 @@ func TestW1FlatSavePreservesSameRankChainsAndRefusesLossyOrTwinEdits(t *testing.
 // Superclass (1) and Subclass (3) round-trip through the flat table and new rows
 // can be added under them without false parent conflicts or node loss.
 func TestW1FlatSaveRoundTripsSuperclassAndSubclass(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
-	service, state := vprotest.ContextServiceFixture(t)
+	service, state := classificationContextServiceFixture(t)
 	created, err := CreateHierarchyTable(ctx, service, state.ContextID, CreateHierarchyTableRequest{
 		Name: "QA_Ranks", Destination: "project", Activate: true,
 	})

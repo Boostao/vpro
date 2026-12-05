@@ -107,6 +107,7 @@ func profilePresenceSnapshot(t *testing.T, conn *sql.Conn) *sql.Tx {
 }
 
 func TestProfileSpeciesPresenceNativeMatchingSQL(t *testing.T) {
+	t.Parallel()
 	conn, native := profilePresenceFixture(t)
 	before := map[string]vprocore.ProjectMetadataTable{}
 	for name := range native.Physical {
@@ -172,6 +173,7 @@ func TestProfileSpeciesPresenceNativeMatchingSQL(t *testing.T) {
 }
 
 func TestProfileSpeciesPresenceIgnoresInactiveRuleFields(t *testing.T) {
+	t.Parallel()
 	conn, native := profilePresenceFixture(t)
 	tx := profilePresenceSnapshot(t, conn)
 	rules := numericProfileCriterionTable("Veg", "0e309", ">")
@@ -234,6 +236,7 @@ func TestProfileSpeciesPresenceIgnoresInactiveRuleFields(t *testing.T) {
 }
 
 func TestProfileSpeciesPresenceRejectsUnqualifiedRuleDomains(t *testing.T) {
+	t.Parallel()
 	for name, edit := range map[string]func(*vprocore.ProjectMetadataTable){
 		"missing":          func(table *vprocore.ProjectMetadataTable) { table.Columns[1].Name = "Other" },
 		"duplicate-column": func(table *vprocore.ProjectMetadataTable) { table.Columns[1].Name = "Table" },
@@ -257,6 +260,7 @@ func TestProfileSpeciesPresenceRejectsUnqualifiedRuleDomains(t *testing.T) {
 		"long-species":    func(table *vprocore.ProjectMetadataTable) { *table.Rows[0].Cells[1].Text = strings.Repeat("x", 256) },
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			table := profilePresenceRules([2]string{"Veg", "TARGET"})
 			edit(&table)
 			plan, err := compilePlotProfilePresence(table)
@@ -268,6 +272,7 @@ func TestProfileSpeciesPresenceRejectsUnqualifiedRuleDomains(t *testing.T) {
 }
 
 func TestProfileSpeciesPresenceComparisonPreservesOriginalText(t *testing.T) {
+	t.Parallel()
 	conn, native := profilePresenceFixture(t)
 	tx := profilePresenceSnapshot(t, conn)
 	if _, err := tx.ExecContext(context.Background(), `UPDATE Sample_Veg SET Species='TARGET ' WHERE Species='TARGET';
@@ -306,8 +311,10 @@ func TestProfileSpeciesPresenceComparisonPreservesOriginalText(t *testing.T) {
 }
 
 func TestProfileSpeciesPresenceCancellationOwnershipAndRetry(t *testing.T) {
+	t.Parallel()
 	for _, failure := range []string{"cancel", "missing-lump", "bad-boolean", "case-child", "spaced-child", "numeric-child", "case-scope", "spaced-scope", "unicode-scope"} {
 		t.Run(failure, func(t *testing.T) {
+			t.Parallel()
 			conn, native := profilePresenceFixture(t)
 			tx := profilePresenceSnapshot(t, conn)
 			rules := profilePresenceRules([2]string{"Veg", "TARGET"})

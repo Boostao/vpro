@@ -10,18 +10,17 @@ import (
 
 func summaryConstancyDesktopFixture(t *testing.T, external bool) (*SummaryVegetationWorkbookService, vprocore.ProjectState) {
 	t.Helper()
-	service, state := summaryStrataReferenceWorkbookFixture(t, external)
-	owner := service.source.environment.report.contexts.Projects.Sqlite
-	vprotest.MutateContextFixture(t, owner.Attachments["VLists"], `
-		INSERT INTO USysAllSpecs(Code,ScientificName,Lifeform,EnglishName,Codetype)
-			VALUES('TWIN','Lifeform 2',2,'Twin','U'),('UNUSED','Unused wide master',2147483647,'Unused','U');`)
-	vprotest.MutateContextFixture(t, owner.Attachments["project"], `INSERT INTO `+
-		vprocore.QuoteHeaderIdentifier(state.ActiveProject+"_Veg")+`(PlotNumber,Species,Cover1)
-		VALUES('P1','TWIN',1.25),('P2','TWIN',3.75);`)
-	return service, state
+	tpl, err := vegreportCachedDBSetOnce()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return vegreportStageSummaryWorkbook(t, external,
+		tpl.summaryConstancyInt, tpl.summaryConstancyExt,
+		tpl.summaryConstancyVLists, tpl.summaryRefVUser, tpl.summaryGroupedVPro64, true)
 }
 
 func TestSummaryConstancyWorkbookClientWire(t *testing.T) {
+	t.Parallel()
 	service, state := summaryConstancyDesktopFixture(t, false)
 	wire := map[string]*SummaryVegetationWorkbookReview{}
 	for _, average := range []int{1, 2} {

@@ -31,6 +31,7 @@ func projectReportFixture(t *testing.T, none bool) (vegetationProjectPreparation
 }
 
 func TestProjectReportLayerOriginalDenominatorsAndPivots(t *testing.T) {
+	t.Parallel()
 	for _, none := range []bool{false, true} {
 		project, master, layers := projectReportFixture(t, none)
 		prepared, err := projectReportPreparation(context.Background(), project)
@@ -97,6 +98,7 @@ func TestProjectReportLayerOriginalDenominatorsAndPivots(t *testing.T) {
 }
 
 func TestProjectReportAllAdaptersPreserveOriginalUnitSource(t *testing.T) {
+	t.Parallel()
 	for _, none := range []bool{false, true} {
 		for _, mode := range []string{"layer", "none", "strata", "lifeform"} {
 			project, master, layers := projectReportFixture(t, none)
@@ -140,6 +142,7 @@ func TestProjectReportAllAdaptersPreserveOriginalUnitSource(t *testing.T) {
 }
 
 func TestProjectReportMixedForgedAndCancelledInputs(t *testing.T) {
+	t.Parallel()
 	for _, mutate := range []func(*vegetationProjectPreparation){
 		func(p *vegetationProjectPreparation) { p.Project = "" },
 		func(p *vegetationProjectPreparation) { p.SourceSU = "" },

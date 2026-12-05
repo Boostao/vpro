@@ -14,6 +14,7 @@ import (
 )
 
 func TestSummaryEnvironmentalCategoryOriginalFixtures(t *testing.T) {
+	t.Parallel()
 	path := resources.Path("testdata", "summary_environment_category_source.json")
 	data, err := os.ReadFile(path)
 	if err != nil {
@@ -81,6 +82,7 @@ func TestSummaryEnvironmentalCategoryOriginalFixtures(t *testing.T) {
 }
 
 func TestSummaryEnvironmentalCategoryLiteralPreparedOutput(t *testing.T) {
+	t.Parallel()
 	unit := ""
 	for _, tc := range []struct {
 		name       string
@@ -124,6 +126,7 @@ func TestSummaryEnvironmentalCategoryLiteralPreparedOutput(t *testing.T) {
 }
 
 func TestSummaryEnvironmentalCategoryExplicitRefusalsAndRetry(t *testing.T) {
+	t.Parallel()
 	validUnit := "unit"
 	badUnit := string([]byte{0xff})
 	for _, tc := range []struct {
@@ -180,6 +183,7 @@ func (ctx *summaryEnvironmentalCategoryCancelContext) Err() error {
 }
 
 func TestSummaryEnvironmentalCategoryInFlightCancellation(t *testing.T) {
+	t.Parallel()
 	unit := "unit"
 	for _, at := range []int{3, 4} {
 		base, cancel := context.WithCancel(context.Background())

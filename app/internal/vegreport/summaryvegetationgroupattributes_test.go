@@ -14,6 +14,7 @@ import (
 )
 
 func TestSummaryGroupedAttributeReferenceIndependentValues(t *testing.T) {
+	t.Parallel()
 	for _, grouping := range []int{13, 14} {
 		for _, average := range []int{1, 2} {
 			veg, su, master, personal, layers, plan := summaryStrataReferenceFixture(t, SummaryVegetationReferenceOptions{})
@@ -84,6 +85,7 @@ func TestSummaryGroupedAttributeReferenceIndependentValues(t *testing.T) {
 }
 
 func TestSummaryGroupedAttributeReferencePolicyAndQualifiedModes(t *testing.T) {
+	t.Parallel()
 	allowed := map[int][2]bool{11: {true, true}, 12: {true, true}, 13: {true, false}, 14: {true, false}}
 	for grouping := 0; grouping <= 15; grouping++ {
 		for index, common := range []bool{false, true} {

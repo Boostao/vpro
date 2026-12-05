@@ -79,6 +79,7 @@ func cloneSummaryAncillaryWorkbook(t *testing.T, input summaryVegetationAncillar
 }
 
 func TestSummaryAncillaryWorkbookOwnedPlacementsProvenanceAndModes(t *testing.T) {
+	t.Parallel()
 	averages := []int{1, 2}
 	if testing.Short() {
 		averages = []int{1}
@@ -210,6 +211,7 @@ func TestSummaryAncillaryWorkbookOwnedPlacementsProvenanceAndModes(t *testing.T)
 }
 
 func TestSummaryAncillaryWorkbookConditionalSummaryAndNullEmpty(t *testing.T) {
+	t.Parallel()
 	base := summaryAncillaryWorkbookFixture(t, false)
 	for _, state := range []string{"missing", "null", "empty"} {
 		input := cloneSummaryAncillaryWorkbook(t, base)
@@ -270,6 +272,7 @@ func TestSummaryAncillaryWorkbookConditionalSummaryAndNullEmpty(t *testing.T) {
 }
 
 func TestSummaryAncillaryWorksheetExactRowFrames(t *testing.T) {
+	t.Parallel()
 	for _, test := range []struct {
 		name               string
 		memberships, units int
@@ -285,6 +288,7 @@ func TestSummaryAncillaryWorksheetExactRowFrames(t *testing.T) {
 		{"negative-unit-count", 0, -1, true, false},
 	} {
 		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
 			err := validateSummaryAncillaryWorksheetRows(test.memberships, test.units, test.summary)
 			if (err == nil) != test.valid {
 				t.Fatal("worksheet boundary differs", test, err)
@@ -301,6 +305,7 @@ func TestSummaryAncillaryWorksheetExactRowFrames(t *testing.T) {
 }
 
 func TestSummaryAncillaryWorkbookRefusalsAndCancellation(t *testing.T) {
+	t.Parallel()
 	base := summaryAncillaryWorkbookFixture(t, true)
 	for _, test := range []struct {
 		name string

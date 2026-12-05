@@ -14,9 +14,11 @@ import (
 )
 
 func TestTwoPageVegetationAttemptUnseenSealingAndCorrectedNewUUID(t *testing.T) {
+	t.Parallel()
 	for _, external := range []bool{false, true} {
 		for _, form := range []string{"SubVegAXL_BC", "SubVegAXL", "SubVegCXL", "SubVegDXL"} {
 			t.Run(fmt.Sprintf("%s/external-%v", form, external), func(t *testing.T) {
+				t.Parallel()
 				contexts, state, _, request := vegetationWriteFixture(t, external, form, 3)
 				enabled := vegetationFacade(t, contexts)
 				readonly := vegetationFacade(t, contexts)
@@ -48,6 +50,7 @@ func TestTwoPageVegetationAttemptUnseenSealingAndCorrectedNewUUID(t *testing.T) 
 }
 
 func TestTwoPageVegetationAttemptSharedActiveOwnershipAndCommittedSealing(t *testing.T) {
+	t.Parallel()
 	contexts, state, db, request := vegetationWriteFixture(t, true, "SubVegAXL", 3)
 	first := vegetationFacade(t, contexts)
 	second := vegetationFacade(t, contexts)
@@ -133,6 +136,7 @@ func TestTwoPageVegetationAttemptSharedActiveOwnershipAndCommittedSealing(t *tes
 }
 
 func TestTwoPageVegetationAttemptRollbackCancellationAndOwnerCorrection(t *testing.T) {
+	t.Parallel()
 	contexts, state, db, request := vegetationWriteFixture(t, false, "SubVegCXL", 3)
 	service := vegetationFacade(t, contexts)
 	if _, err := db.Exec(`CREATE TRIGGER reject_vegetation BEFORE UPDATE ON Sample_Veg BEGIN SELECT RAISE(ABORT,'attempt rollback'); END`); err != nil {
@@ -191,6 +195,7 @@ func TestTwoPageVegetationAttemptRollbackCancellationAndOwnerCorrection(t *testi
 }
 
 func TestTwoPageVegetationAttemptCanonicalPayloadIsImmutableAndPreservesRealBits(t *testing.T) {
+	t.Parallel()
 	contexts, _, _, request := vegetationWriteFixture(t, false, "SubVegAXL", 3)
 	*vegetationPlanCell(request.Original, "3", "Cover1") = vprotest.SiviReal(0)
 	started, err := BeginTwoPageVegetationAttempt(contexts, context.Background(), request)
@@ -211,7 +216,8 @@ func TestTwoPageVegetationAttemptCanonicalPayloadIsImmutableAndPreservesRealBits
 }
 
 func TestTwoPageVegetationAttemptRotatedAbsenceIsUnknownAndLedgerCancellation(t *testing.T) {
-	contexts, state, db := vprotest.TwoPageSoilReadFixture(t, true, "TEXT")
+	t.Parallel()
+	contexts, state, db := twopageSoilReadFixture(t, true, "TEXT")
 	if _, err := db.Exec(`INSERT INTO Sample_Veg(ID,PlotNumber,Species,Cover7) VALUES(1299001,'108050','TEST',0)`); err != nil {
 		t.Fatal(err)
 	}
@@ -254,8 +260,10 @@ func TestTwoPageVegetationAttemptRotatedAbsenceIsUnknownAndLedgerCancellation(t 
 }
 
 func TestTwoPageVegetationAttemptInFlightCancelAndPostcommitResult(t *testing.T) {
+	t.Parallel()
 	for _, committed := range []bool{false, true} {
 		t.Run(fmt.Sprint("committed-", committed), func(t *testing.T) {
+			t.Parallel()
 			contexts, state, db, request := vegetationWriteFixture(t, false, "SubVegAXL_BC", 3)
 			service := vegetationFacade(t, contexts)
 			raw := vegetationAttemptJSON(t, request)

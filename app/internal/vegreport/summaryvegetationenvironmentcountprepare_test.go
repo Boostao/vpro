@@ -29,6 +29,7 @@ func summaryEnvironmentalCountPreparationFixture() vprocore.ProjectMetadataTable
 }
 
 func TestSummaryEnvironmentalCountPreparationLiteralScope(t *testing.T) {
+	t.Parallel()
 	table := summaryEnvironmentalCountPreparationFixture()
 	before := cloneSummaryVegetationFieldListTable(table)
 	for _, tc := range []struct {
@@ -59,6 +60,7 @@ func TestSummaryEnvironmentalCountPreparationLiteralScope(t *testing.T) {
 }
 
 func TestSummaryEnvironmentalCountPreparationRefusalCorrection(t *testing.T) {
+	t.Parallel()
 	unit := "A"
 	for _, tc := range []struct {
 		name   string
@@ -83,6 +85,7 @@ func TestSummaryEnvironmentalCountPreparationRefusalCorrection(t *testing.T) {
 		}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			table := summaryEnvironmentalCountPreparationFixture()
 			tc.change(&table)
 			cell, err := prepareSummaryVegetationEnvironmentalPlotCount(context.Background(), &unit, table)
@@ -108,6 +111,7 @@ func TestSummaryEnvironmentalCountPreparationRefusalCorrection(t *testing.T) {
 }
 
 func TestSummaryEnvironmentalCountPreparationBoundariesCancel(t *testing.T) {
+	t.Parallel()
 	unit, plot := "A", "P"
 	table := vprocore.ProjectMetadataTable{Columns: []vprocore.ProjectMetadataColumn{{Name: "SiteUnit"}, {Name: "PlotNumber"}}}
 	for i := 1; i <= 32767; i++ {

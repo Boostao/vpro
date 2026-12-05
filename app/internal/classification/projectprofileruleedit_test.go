@@ -14,6 +14,7 @@ import (
 )
 
 func TestProfileRuleEditsAtomicSnapshotHistoryNoopAndStaleRetry(t *testing.T) {
+	t.Parallel()
 	service, state, request := profileRunFixture(t)
 	c := service.Projects.Sqlite
 	files := vprotest.DatabaseBytes(t, c.Attachments)
@@ -68,6 +69,7 @@ func TestProfileRuleEditsAtomicSnapshotHistoryNoopAndStaleRetry(t *testing.T) {
 }
 
 func TestProfileRuleEditsHistoryFailureFinalDriftCancellationAndOrderCollisionRollback(t *testing.T) {
+	t.Parallel()
 	service, state, request := profileRunFixture(t)
 	c := service.Projects.Sqlite
 	db, _, release, err := service.Plots.GetActiveDB()

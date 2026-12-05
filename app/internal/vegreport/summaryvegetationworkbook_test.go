@@ -39,8 +39,10 @@ func summaryVegetationWorkbookFixture() summaryVegetationWorkbookInput {
 }
 
 func TestSummaryVegetationWorkbookOriginalPlacementsAndLiteralTypes(t *testing.T) {
+	t.Parallel()
 	for _, include := range []bool{false, true} {
 		t.Run(map[bool]string{false: "vegetation", true: "combined"}[include], func(t *testing.T) {
+			t.Parallel()
 			input := summaryVegetationWorkbookFixture()
 			first, caption := 6, "Vegetation Table"
 			if include {
@@ -91,6 +93,7 @@ func TestSummaryVegetationWorkbookOriginalPlacementsAndLiteralTypes(t *testing.T
 }
 
 func TestSummaryVegetationWorkbookMixedOwnedWire(t *testing.T) {
+	t.Parallel()
 	var preview SummaryVegetationEnvironmentalLifeformPreview
 	if err := json.Unmarshal([]byte(summaryEnvironmentalHeaderMixedWire), &preview); err != nil {
 		t.Fatal(err)
@@ -112,6 +115,7 @@ func TestSummaryVegetationWorkbookMixedOwnedWire(t *testing.T) {
 }
 
 func TestSummaryVegetationWorkbookRefusalsAndCancellation(t *testing.T) {
+	t.Parallel()
 	for _, test := range []struct {
 		name string
 		edit func(*summaryVegetationWorkbookInput)
@@ -135,6 +139,7 @@ func TestSummaryVegetationWorkbookRefusalsAndCancellation(t *testing.T) {
 		{"broken-unicode", func(p *summaryVegetationWorkbookInput) { p.Title = string([]byte{0xff}) }},
 	} {
 		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
 			input := summaryVegetationWorkbookFixture()
 			test.edit(&input)
 			result, err := prepareSummaryVegetationWorkbook(t.Context(), input)

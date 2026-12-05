@@ -37,6 +37,7 @@ func summaryStrataReferenceFixture(t *testing.T, options SummaryVegetationRefere
 }
 
 func TestSummaryStrataEffectiveReferenceIndependentValues(t *testing.T) {
+	t.Parallel()
 	for _, common := range []bool{false, true} {
 		for _, guide := range []bool{false, true} {
 			for _, average := range []int{1, 2} {
@@ -133,6 +134,7 @@ func TestSummaryStrataEffectiveReferenceIndependentValues(t *testing.T) {
 }
 
 func TestSummaryStrataEffectiveReferenceNullEmptyAndUnionOrigins(t *testing.T) {
+	t.Parallel()
 	veg, su, master, personal, layers, _ := summaryStrataReferenceFixture(t, SummaryVegetationReferenceOptions{})
 	master.Rows[0].Cells[3] = vprocore.ProjectMetadataCell{Storage: "null"}
 	master.Rows = append(master.Rows, vprocore.ProjectMetadataRow{RowID: "3",
@@ -185,6 +187,7 @@ func TestSummaryStrataEffectiveReferenceNullEmptyAndUnionOrigins(t *testing.T) {
 }
 
 func TestSummaryStrataEffectiveReferenceReusesQualifiedDisplayAndClassModes(t *testing.T) {
+	t.Parallel()
 	for _, common := range []bool{false, true} {
 		veg, su, master, _, layers, _ := summaryStrataReferenceFixture(t, SummaryVegetationReferenceOptions{})
 		personal := sftest.LifeformReferenceFixture()
@@ -227,6 +230,7 @@ func TestSummaryStrataEffectiveReferenceReusesQualifiedDisplayAndClassModes(t *t
 }
 
 func TestSummaryStrataEffectiveReferenceCancellationDetachmentAndRefusal(t *testing.T) {
+	t.Parallel()
 	veg, su, master, personal, layers, plan := summaryStrataReferenceFixture(t,
 		SummaryVegetationReferenceOptions{ShowCommon: true})
 	inputs := []any{veg, su, master, personal, layers, plan}

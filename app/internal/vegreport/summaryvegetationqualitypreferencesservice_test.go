@@ -25,6 +25,7 @@ func summaryQualityRequest(t *testing.T, expected, proposed SummaryVegetationQua
 }
 
 func TestSummaryQualityFacadeStrictRequiredWire(t *testing.T) {
+	t.Parallel()
 	value := SummaryVegetationQualityPreferenceValues{
 		SiteMinimum: "Poor", VegMinimum: "Poor", SoilMinimum: "Poor", BECMinimum: "",
 		SiteIncludeNulls: true, VegIncludeNulls: true, SoilIncludeNulls: true, BECIncludeNulls: true,
@@ -54,6 +55,7 @@ func TestSummaryQualityFacadeStrictRequiredWire(t *testing.T) {
 }
 
 func TestSummaryQualityFacadeIndependentGateAndOwnedRead(t *testing.T) {
+	t.Parallel()
 	for _, service := range []*SummaryVegetationQualityPreferencesService{nil, {}, NewSummaryVegetationQualityPreferencesService(nil)} {
 		if read, err := service.GetSummaryVegetationQualityPreferences(context.Background(), "id"); read != nil || err == nil {
 			t.Fatal(read, err)
@@ -84,6 +86,7 @@ func TestSummaryQualityFacadeIndependentGateAndOwnedRead(t *testing.T) {
 }
 
 func TestSummaryQualityFacadeOwnedCleanupCollisionCancellationAndReceipt(t *testing.T) {
+	t.Parallel()
 	contexts, state := vegreportPrepareKMLContextFixture(t)
 	service := NewSummaryVegetationQualityPreferencesService(contexts)
 	store := contexts.Projects.Preferences
@@ -162,6 +165,7 @@ func TestSummaryQualityFacadeOwnedCleanupCollisionCancellationAndReceipt(t *test
 }
 
 func TestSummaryQualityFacadeBECSuggestionsEmptyAndMalformedCorrection(t *testing.T) {
+	t.Parallel()
 	contexts, state := vegreportPrepareKMLContextFixture(t)
 	service := NewSummaryVegetationQualityPreferencesService(contexts)
 	db, err := sql.Open("sqlite3", sqlutil.SqliteFileURI(contexts.Projects.Sqlite.Attachments["VLists"], "rw"))
@@ -207,6 +211,7 @@ func TestSummaryQualityFacadeBECSuggestionsEmptyAndMalformedCorrection(t *testin
 }
 
 func TestSummaryQualityFacadeSharedBECExternalCASAndNoDatabaseWrites(t *testing.T) {
+	t.Parallel()
 	contexts, state := vegreportPrepareKMLContextFixture(t)
 	service := NewSummaryVegetationQualityPreferencesService(contexts)
 	read, err := service.GetSummaryVegetationQualityPreferences(context.Background(), state.ContextID)
@@ -257,6 +262,7 @@ func TestSummaryQualityFacadeSharedBECExternalCASAndNoDatabaseWrites(t *testing.
 }
 
 func TestSummaryQualityFacadeEmitActualGoWire(t *testing.T) {
+	t.Parallel()
 	directory := t.TempDir()
 	contexts, state := vegreportPrepareKMLContextFixture(t)
 	service := NewSummaryVegetationQualityPreferencesService(contexts)

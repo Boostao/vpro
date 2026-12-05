@@ -36,6 +36,7 @@ func projectUnitCASFixture(t *testing.T, external, all bool) (*LongVegetationRep
 }
 
 func TestProjectUnitSaveAtomicReviewedModeAndHistoricalNoop(t *testing.T) {
+	t.Parallel()
 	for _, external := range []bool{false, true} {
 		for _, all := range []bool{false, true} {
 			service, state, scope := projectUnitCASFixture(t, external, all)
@@ -68,6 +69,7 @@ func TestProjectUnitSaveAtomicReviewedModeAndHistoricalNoop(t *testing.T) {
 }
 
 func TestProjectUnitSaveStrictIntentCASAndSnapshotFailuresNeverWrite(t *testing.T) {
+	t.Parallel()
 	service, state, scope := projectUnitCASFixture(t, false, false)
 	before, err := os.ReadFile(service.contexts.Projects.Preferences.Path)
 	if err != nil {
@@ -116,6 +118,7 @@ func TestProjectUnitSaveStrictIntentCASAndSnapshotFailuresNeverWrite(t *testing.
 }
 
 func TestProjectUnitSaveFinalConfigGuardAndScopeInstallOwnership(t *testing.T) {
+	t.Parallel()
 	service, state, scope := projectUnitCASFixture(t, true, false)
 	ctx := context.Background()
 	result := service.saveProjectUnits(ctx, state.ContextID, projectUnitJSON(t, scope, 1, 2), func() {
@@ -144,6 +147,7 @@ func TestProjectUnitSaveFinalConfigGuardAndScopeInstallOwnership(t *testing.T) {
 }
 
 func TestProjectUnitSavePersistenceCollisionRetryAndCommittedCancellation(t *testing.T) {
+	t.Parallel()
 	service, state, scope := projectUnitCASFixture(t, true, false)
 	store := service.contexts.Projects.Preferences
 	before, err := os.ReadFile(store.Path)

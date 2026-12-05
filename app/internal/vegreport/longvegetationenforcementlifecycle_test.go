@@ -14,6 +14,7 @@ import (
 )
 
 func TestLongVegetationEnforcementCancellationAttachmentAndUnrelatedPreservation(t *testing.T) {
+	t.Parallel()
 	contexts, state := vegreportPrepareKMLContextFixture(t)
 	store := contexts.Projects.Preferences
 	if err := store.Update("ReportOptions", map[string]any{"DataQualityFilterEnforceLV": -1, "LVUnitGroups": 3,
@@ -89,6 +90,7 @@ func TestLongVegetationEnforcementCancellationAttachmentAndUnrelatedPreservation
 }
 
 func TestLongVegetationEnforcementInvalidPrintersNoopReadAndMalformedGroups(t *testing.T) {
+	t.Parallel()
 	contexts, state := vegreportPrepareKMLContextFixture(t)
 	store := contexts.Projects.Preferences
 	if err := store.Update("ReportOptions", map[string]any{"DataQualityFilterEnforceLV": false, "LVUnitGroups": 2}); err != nil {

@@ -22,6 +22,7 @@ import (
 )
 
 func TestLongVegetationSelectedScalarOwnedPublicationStaleSourceAndConfigurationRetry(t *testing.T) {
+	t.Parallel()
 	for _, test := range []struct {
 		declaration, kind string
 		value, changed    any
@@ -32,6 +33,7 @@ func TestLongVegetationSelectedScalarOwnedPublicationStaleSourceAndConfiguration
 		{"REAL", "real", 1.005, 0.15},
 	} {
 		t.Run(test.kind, func(t *testing.T) {
+			t.Parallel()
 			service, state := vegetationWorkbookServiceFixture(t, true)
 			contexts := service.contexts
 			lists, err := sql.Open("sqlite3", sqlutil.SqliteFileURI(contexts.Projects.Sqlite.Attachments["VLists"], "rw"))
@@ -126,8 +128,10 @@ func TestLongVegetationSelectedScalarOwnedPublicationStaleSourceAndConfiguration
 }
 
 func TestLongVegetationSelectedScalarOwnedNullScientificFallbackRefusesUnverifiedTextWithoutOutput(t *testing.T) {
+	t.Parallel()
 	for _, mixed := range []bool{false, true} {
 		t.Run(map[bool]string{false: "same-fallback", true: "case-equivalent-mixed-fallback"}[mixed], func(t *testing.T) {
+			t.Parallel()
 			service, state := vegetationWorkbookServiceFixture(t, true)
 			contexts := service.contexts
 			project, err := sql.Open("sqlite3", sqlutil.SqliteFileURI(state.ProjectPath, "ro"))
@@ -218,6 +222,7 @@ func TestLongVegetationSelectedScalarOwnedNullScientificFallbackRefusesUnverifie
 }
 
 func TestLongVegetationSelectedFieldMatchingUnsupportedSourceIdentifiersRemainStoredButUnavailable(t *testing.T) {
+	t.Parallel()
 	service, state := vegetationWorkbookServiceFixture(t, true)
 	contexts := service.contexts
 	if err := contexts.Projects.Preferences.Update("ReportOptions", map[string]any{"LVShowField": ""}); err != nil {
@@ -279,6 +284,7 @@ func TestLongVegetationSelectedFieldMatchingUnsupportedSourceIdentifiersRemainSt
 }
 
 func TestLongVegetationSelectedScalarWorkbookRefusesUnprovenProvenanceAndStorageWithoutOutput(t *testing.T) {
+	t.Parallel()
 	integer := func(value string) vprocore.ProjectMetadataCell {
 		return vprocore.ProjectMetadataCell{Storage: "integer", Integer: &value}
 	}
@@ -313,6 +319,7 @@ func TestLongVegetationSelectedScalarWorkbookRefusesUnprovenProvenanceAndStorage
 }
 
 func TestLongVegetationSelectedScalarWorkbookLiteralHeaderAndPrimitiveCellTypes(t *testing.T) {
+	t.Parallel()
 	integer := func(value string) vprocore.ProjectMetadataCell {
 		return vprocore.ProjectMetadataCell{Storage: "integer", Integer: &value}
 	}

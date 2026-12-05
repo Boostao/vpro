@@ -12,7 +12,8 @@ import (
 )
 
 func TestEnvironmentSiteUnitPlanReadsOriginalSQLiteTablesWithoutWrites(t *testing.T) {
-	service, state := vprotest.ContextServiceFixture(t)
+	t.Parallel()
+	service, state := classificationContextServiceFixture(t)
 	c := service.Projects.Sqlite
 	before := vprotest.DatabaseBytes(t, c.Attachments)
 	read := func(suffix string) vprocore.ProjectMetadataTable {
@@ -62,6 +63,7 @@ func siteUnitTransferFixture() (vprocore.ProjectMetadataTable, vprocore.ProjectM
 }
 
 func TestEnvironmentSiteUnitPlanLiteralLinksNULLAndNoMutation(t *testing.T) {
+	t.Parallel()
 	env, admin, su := siteUnitTransferFixture()
 	original := *su.Rows[0].Cells[1].Text
 	changes, err := planEnvironmentSiteUnits(env, admin, su)
@@ -87,8 +89,10 @@ func TestEnvironmentSiteUnitPlanLiteralLinksNULLAndNoMutation(t *testing.T) {
 }
 
 func TestEnvironmentSiteUnitPlanRejectsAmbiguousPhysicalLinksAndMalformedRows(t *testing.T) {
+	t.Parallel()
 	for _, role := range []string{"env", "admin", "su", "rowid", "column", "width", "storage", "tag", "plot-storage"} {
 		t.Run(role, func(t *testing.T) {
+			t.Parallel()
 			env, admin, su := siteUnitTransferFixture()
 			duplicate := func(table *vprocore.ProjectMetadataTable) {
 				row := table.Rows[0]
@@ -123,6 +127,7 @@ func TestEnvironmentSiteUnitPlanRejectsAmbiguousPhysicalLinksAndMalformedRows(t 
 }
 
 func TestEnvironmentSiteUnitPlanUTF16AndHistoricalOmission(t *testing.T) {
+	t.Parallel()
 	for _, value := range []string{strings.Repeat("x", 255), strings.Repeat("\U0001f332", 127) + "x"} {
 		env, admin, su := siteUnitTransferFixture()
 		admin.Rows[0].Cells[1] = vprotest.MetadataText(value)

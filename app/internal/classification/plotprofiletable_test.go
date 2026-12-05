@@ -35,8 +35,10 @@ func profileTableFixture(t *testing.T, external bool) (*vprocore.ContextService,
 }
 
 func TestProfileTableCreationPreservesExistingTablesDescriptionsAndIndependentSelection(t *testing.T) {
+	t.Parallel()
 	for _, external := range []bool{false, true} {
 		t.Run(map[bool]string{false: "project-file", true: "authorized-external-file"}[external], func(t *testing.T) {
+			t.Parallel()
 			service, state, request := profileTableFixture(t, external)
 			ctx, c := context.Background(), service.Projects.Sqlite
 			role, _, err := c.ProfileLocation()
@@ -124,6 +126,7 @@ func TestProfileTableCreationPreservesExistingTablesDescriptionsAndIndependentSe
 }
 
 func TestProfileTableCreationRejectsReadOnlyStaleOwnershipTransportAndTemplate(t *testing.T) {
+	t.Parallel()
 	service, state, _ := independentProfileFixture(t, false)
 	if _, err := ReviewPlotProfileTableCreation(service, context.Background(), state.ContextID); err == nil {
 		t.Fatal("readonly external selection can review write creation")
@@ -171,6 +174,7 @@ func TestProfileTableCreationRejectsReadOnlyStaleOwnershipTransportAndTemplate(t
 }
 
 func TestProfileTableCreationCollisionAndProvenanceRollbackRetainRetry(t *testing.T) {
+	t.Parallel()
 	for _, setup := range []string{
 		`CREATE VIEW additional_profile AS SELECT 1 AS Protected`,
 		`CREATE TABLE ADDITIONAL_PROFILE(Protected TEXT); INSERT INTO ADDITIONAL_PROFILE VALUES('do not replace')`,
@@ -178,6 +182,7 @@ func TestProfileTableCreationCollisionAndProvenanceRollbackRetainRetry(t *testin
 		profileCreationHistorySQL + `; CREATE TRIGGER RejectCreation AFTER INSERT ON __VPRO_ProfileCreationHistory BEGIN SELECT RAISE(ABORT,'history fault'); END`,
 	} {
 		t.Run(setup, func(t *testing.T) {
+			t.Parallel()
 			service, state, request := profileTableFixture(t, false)
 			path := state.ProjectPath
 			db, err := sql.Open("sqlite3", sqlutil.SqliteFileURI(path, "rw"))
@@ -211,6 +216,7 @@ func TestProfileTableCreationCollisionAndProvenanceRollbackRetainRetry(t *testin
 }
 
 func TestProfileTableCreationLateCancellationRollsBackSchemaAndProvenance(t *testing.T) {
+	t.Parallel()
 	service, state, request := profileTableFixture(t, false)
 	before := vprotest.DatabaseBytes(t, service.Projects.Sqlite.Attachments)
 	ctx, cancel := context.WithCancel(context.Background())
@@ -239,12 +245,14 @@ func TestProfileTableCreationLateCancellationRollsBackSchemaAndProvenance(t *tes
 }
 
 func TestProfileTableCreationRejectsChangedRulesDescriptionsAndTemplate(t *testing.T) {
+	t.Parallel()
 	for _, change := range []struct{ role, sql string }{
 		{"project", `UPDATE Sample_Profile SET Criteria='Changed after review' WHERE rowid=3`},
 		{"project", `UPDATE _table_metadata SET description='Changed after review' WHERE table_name='Sample_Profile'`},
 		{"VPro64", `CREATE INDEX ChangedTemplate ON USysProfileTable("Order")`},
 	} {
 		t.Run(change.role+change.sql, func(t *testing.T) {
+			t.Parallel()
 			service, state, request := profileTableFixture(t, false)
 			c := service.Projects.Sqlite
 			db, err := sql.Open("sqlite3", sqlutil.SqliteFileURI(c.Attachments[change.role], "rw"))
@@ -268,6 +276,7 @@ func TestProfileTableCreationRejectsChangedRulesDescriptionsAndTemplate(t *testi
 }
 
 func TestProfileTableCreationLateOwnershipFailureRollsBackAndRetries(t *testing.T) {
+	t.Parallel()
 	service, state, request := profileTableFixture(t, true)
 	c := service.Projects.Sqlite
 	before := vprotest.DatabaseBytes(t, c.Attachments)

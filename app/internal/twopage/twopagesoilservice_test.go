@@ -22,6 +22,7 @@ func soilFacade(t *testing.T, contexts *vprocore.ContextService) *TwoPageSoilSer
 }
 
 func TestTwoPageSoilServiceReadOnlyOriginalAndReferencesNoWrites(t *testing.T) {
+	t.Parallel()
 	contexts, state, _, request := soilWriteFixture(t, true, "SoilHumusXL", 3)
 	raw, err := json.Marshal(request)
 	if err != nil {
@@ -46,6 +47,7 @@ func TestTwoPageSoilServiceReadOnlyOriginalAndReferencesNoWrites(t *testing.T) {
 }
 
 func TestTwoPageSoilServiceActualSaveAndReadOnlyRecovery(t *testing.T) {
+	t.Parallel()
 	contexts, state, db, request := soilWriteFixture(t, false, "SoilMineralXL", 1)
 	enabled := soilFacade(t, contexts)
 	original, err := enabled.GetOriginal(context.Background(), state.ContextID, "108050", "SoilMineralXL")
@@ -90,6 +92,7 @@ func TestTwoPageSoilServiceActualSaveAndReadOnlyRecovery(t *testing.T) {
 }
 
 func TestTwoPageSoilServiceExplicitErrorsAndStrictTransport(t *testing.T) {
+	t.Parallel()
 	contexts, state, _, request := soilWriteFixture(t, false, "SoilHumusXL", 3)
 	if service, err := NewTwoPageSoilService(nil); err == nil || service != nil {
 		t.Fatal("nil owned contexts accepted")

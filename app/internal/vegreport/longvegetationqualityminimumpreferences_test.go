@@ -28,6 +28,7 @@ func vegetationQualityMinimumRequest(t *testing.T, expected, proposed LongVegeta
 }
 
 func TestLongVegetationQualityMinimumPreferencesOwnershipCleanupCancellationCollisionAndRetry(t *testing.T) {
+	t.Parallel()
 	contexts, state := vegreportPrepareKMLContextFixture(t)
 	service := NewLongVegetationQualityMinimumPreferencesService(contexts)
 	store := contexts.Projects.Preferences
@@ -108,6 +109,7 @@ func TestLongVegetationQualityMinimumPreferencesOwnershipCleanupCancellationColl
 	}
 }
 func TestLongVegetationQualityMinimumPreferencesOwnedRead(t *testing.T) {
+	t.Parallel()
 	cancelled, cancel := context.WithCancel(context.Background())
 	cancel()
 	for _, service := range []*LongVegetationQualityMinimumPreferencesService{nil, {}, NewLongVegetationQualityMinimumPreferencesService(nil)} {
@@ -139,6 +141,7 @@ func TestLongVegetationQualityMinimumPreferencesOwnedRead(t *testing.T) {
 }
 
 func TestLongVegetationQualityMinimumPreferencesStrictGoClientWire(t *testing.T) {
+	t.Parallel()
 	var wire struct {
 		Review  LongVegetationQualityMinimumPreferencesReview  `json:"review"`
 		Request LongVegetationQualityMinimumPreferencesRequest `json:"request"`
@@ -196,6 +199,7 @@ func TestLongVegetationQualityMinimumPreferencesStrictGoClientWire(t *testing.T)
 }
 
 func TestLongVegetationQualityMinimumPreferencesHistoricalNULOmissionAndUnavailableStorage(t *testing.T) {
+	t.Parallel()
 	contexts, state := vegreportPrepareKMLContextFixture(t)
 	service := NewLongVegetationQualityMinimumPreferencesService(contexts)
 	store := contexts.Projects.Preferences
@@ -258,6 +262,7 @@ func TestLongVegetationQualityMinimumPreferencesHistoricalNULOmissionAndUnavaila
 }
 
 func TestLongVegetationQualityMinimumPreferencesLiteralSaveAndChangedOnlyOmission(t *testing.T) {
+	t.Parallel()
 	contexts, state := vegreportPrepareKMLContextFixture(t)
 	service := NewLongVegetationQualityMinimumPreferencesService(contexts)
 	beforeDB := vprotest.DatabaseBytes(t, contexts.Projects.Sqlite.Attachments)
@@ -304,6 +309,7 @@ func TestLongVegetationQualityMinimumPreferencesLiteralSaveAndChangedOnlyOmissio
 }
 
 func TestLongVegetationQualityMinimumPreferencesStrictRequestsAndStaleRefusal(t *testing.T) {
+	t.Parallel()
 	contexts, state := vegreportPrepareKMLContextFixture(t)
 	service := NewLongVegetationQualityMinimumPreferencesService(contexts)
 	values := LongVegetationQualityMinimumPreferenceValues{"Poor", "Poor", "Poor"}
@@ -340,6 +346,7 @@ func TestLongVegetationQualityMinimumPreferencesStrictRequestsAndStaleRefusal(t 
 }
 
 func TestLongVegetationQualityMinimumSuggestionsEmptyDuplicatesNullAndMalformedRetry(t *testing.T) {
+	t.Parallel()
 	contexts, state := vegreportPrepareKMLContextFixture(t)
 	service := NewLongVegetationQualityMinimumPreferencesService(contexts)
 	db, err := sql.Open("sqlite3", sqlutil.SqliteFileURI(contexts.Projects.Sqlite.Attachments["VLists"], "rw"))

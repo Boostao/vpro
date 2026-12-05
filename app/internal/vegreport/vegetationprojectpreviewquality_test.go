@@ -13,6 +13,7 @@ import (
 )
 
 func TestProjectOwnedPreviewQualityRetainsOriginalSUAndExistencePruning(t *testing.T) {
+	t.Parallel()
 	for _, external := range []bool{false, true} {
 		service, state, scope := projectPreviewFixture(t, external, false, false)
 		ctx := context.Background()
@@ -62,6 +63,7 @@ func TestProjectOwnedPreviewQualityRetainsOriginalSUAndExistencePruning(t *testi
 }
 
 func TestProjectOwnedPreviewStaleScopeAndRetiredContextRemainUnavailable(t *testing.T) {
+	t.Parallel()
 	service, state, scope := projectPreviewFixture(t, true, true, false)
 	ctx := context.Background()
 	request := projectReadJSON(t, scope)

@@ -9,6 +9,7 @@ import (
 )
 
 func TestProfileRuleDraftPhysicalBoundsAndSourceDependentAssignments(t *testing.T) {
+	t.Parallel()
 	_, _, request := profileRunFixture(t)
 	original := request.OriginalRules
 	text := func(value string) vprocore.ProjectMetadataCell {
@@ -65,6 +66,7 @@ func TestProfileRuleDraftPhysicalBoundsAndSourceDependentAssignments(t *testing.
 }
 
 func TestProfileRuleDraftOmissionPreservesHistoricalInvalidCells(t *testing.T) {
+	t.Parallel()
 	_, _, request := profileRunFixture(t)
 	original := request.OriginalRules
 	bad := strings.Repeat("historical", 40)
@@ -89,6 +91,7 @@ func TestProfileRuleDraftOmissionPreservesHistoricalInvalidCells(t *testing.T) {
 }
 
 func TestProfileRuleSourceTableCaseDispatchPreservesLiteralStorage(t *testing.T) {
+	t.Parallel()
 	_, _, request := profileRunFixture(t)
 	text := func(value string) vprocore.ProjectMetadataCell {
 		return vprocore.ProjectMetadataCell{Storage: "text", Text: &value}

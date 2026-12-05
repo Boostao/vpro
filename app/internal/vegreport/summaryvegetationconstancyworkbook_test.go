@@ -21,6 +21,7 @@ func summaryConstancyWorkbookOptions() SummaryVegetationWorkbookOptions {
 }
 
 func TestSummaryConstancyWorkbookStrictRequests(t *testing.T) {
+	t.Parallel()
 	const base = `{"title":"=Constancy","average":1,"display":1,"showClass":20,"includeEnv":false,"references":{"showCommon":false,"useGuideNames":false},"groupAndOrder":13`
 	for _, suffix := range []string{
 		`,"constancy":false}`, `,"constancy":null}`, `,"constancy":1}`, `,"constancy":"true"}`,
@@ -91,6 +92,7 @@ func summaryConstancyWorkbookFixture() summaryVegetationWorkbookInput {
 }
 
 func TestSummaryConstancyWorkbookTypedBodyAndCaption(t *testing.T) {
+	t.Parallel()
 	for _, include := range []bool{false, true} {
 		input := summaryConstancyWorkbookFixture()
 		first, caption := 6, "Vegetation Table - Constancy Format"
@@ -154,6 +156,7 @@ func TestSummaryConstancyWorkbookTypedBodyAndCaption(t *testing.T) {
 }
 
 func TestSummaryConstancyWorkbookRejectsAuthorityAndIdentityDrift(t *testing.T) {
+	t.Parallel()
 	for name, mutate := range map[string]func(*SummaryVegetationPreview){
 		"ordinary-source": func(p *SummaryVegetationPreview) { p.Source = "literal-normal-su-effective-references" },
 		"ordering":        func(p *SummaryVegetationPreview) { p.Ordering = "literal-null-first-group-species" },
@@ -175,6 +178,7 @@ func TestSummaryConstancyWorkbookRejectsAuthorityAndIdentityDrift(t *testing.T) 
 		"raw-order":     func(p *SummaryVegetationPreview) { p.Rows[2], p.Rows[3] = p.Rows[3], p.Rows[2] },
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			input := summaryConstancyWorkbookFixture()
 			mutate(&input.Vegetation)
 			result, err := prepareSummaryVegetationWorkbook(t.Context(), input)
@@ -186,6 +190,7 @@ func TestSummaryConstancyWorkbookRejectsAuthorityAndIdentityDrift(t *testing.T) 
 }
 
 func TestSummaryConstancyWorkbookNumericLeadingOrdering(t *testing.T) {
+	t.Parallel()
 	for name, test := range map[string]struct {
 		rows    []int
 		species []string
@@ -200,6 +205,7 @@ func TestSummaryConstancyWorkbookNumericLeadingOrdering(t *testing.T) {
 		"null-after-numeric": {rows: []int{2, 0}},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			input := summaryConstancyWorkbookFixture()
 			rows := input.Vegetation.Rows
 			input.Vegetation.Rows = nil
@@ -223,6 +229,7 @@ func TestSummaryConstancyWorkbookNumericLeadingOrdering(t *testing.T) {
 }
 
 func TestSummaryConstancyWorkbookInspectionAndOrdinaryIsolation(t *testing.T) {
+	t.Parallel()
 	service, state := summaryReferenceWorkbookFixture(t, false)
 	contexts := service.source.environment.report.contexts
 	before := vprotest.DatabaseBytes(t, contexts.Projects.Sqlite.Attachments)

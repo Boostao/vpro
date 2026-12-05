@@ -27,6 +27,7 @@ func summaryFieldListWireFixture(t *testing.T) (SummaryVegetationFieldListReques
 }
 
 func TestSummaryVegetationFieldListRequestStrictGoRoundtrip(t *testing.T) {
+	t.Parallel()
 	request, raw := summaryFieldListWireFixture(t)
 	var decoded SummaryVegetationFieldListRequest
 	if err := json.Unmarshal([]byte(raw), &decoded); err != nil || !reflect.DeepEqual(decoded, request) {
@@ -55,6 +56,7 @@ func TestSummaryVegetationFieldListRequestStrictGoRoundtrip(t *testing.T) {
 }
 
 func TestSummaryVegetationFieldListRequestNestedStrictness(t *testing.T) {
+	t.Parallel()
 	_, valid := summaryFieldListWireFixture(t)
 	tests := []struct{ old, replacement string }{
 		{`"requestId":`, `"extra":0,"requestId":`},
@@ -107,6 +109,7 @@ func TestSummaryVegetationFieldListRequestNestedStrictness(t *testing.T) {
 }
 
 func TestSummaryVegetationFieldListRequestMissingNullAndInvalidAuthority(t *testing.T) {
+	t.Parallel()
 	request, valid := summaryFieldListWireFixture(t)
 	var outer map[string]json.RawMessage
 	if err := json.Unmarshal([]byte(valid), &outer); err != nil {

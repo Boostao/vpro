@@ -10,6 +10,7 @@ import (
 )
 
 func TestSelectedUnitPreparationUnmatchedAndNullPlotWitnesses(t *testing.T) {
+	t.Parallel()
 	veg, su, layers, _, env, admin := selectedUnitReportFixture(t)
 	su.Rows = append(su.Rows,
 		vprocore.ProjectMetadataRow{RowID: "3", Cells: []vprocore.ProjectMetadataCell{vprotest.MetadataText("absent"), vprotest.MetadataText("historical")}},

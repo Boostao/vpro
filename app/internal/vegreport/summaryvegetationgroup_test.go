@@ -26,6 +26,7 @@ func summaryGroupedLayers() vprocore.ProjectMetadataTable {
 }
 
 func TestSummaryVegetationGroupedStageSourceQueries(t *testing.T) {
+	t.Parallel()
 	data, err := os.ReadFile(resources.Path("testdata", "summaryVegetationGroupSource.json"))
 	if err != nil {
 		t.Fatal(err)
@@ -103,6 +104,7 @@ func TestSummaryVegetationGroupedStageSourceQueries(t *testing.T) {
 }
 
 func TestSummaryVegetationGroupedStageGuardsCancellationAndOwnership(t *testing.T) {
+	t.Parallel()
 	for _, grouping := range []int{12, 13, 14} {
 		raw, su, stage, master, personal, _ := summaryLayerFixture()
 		layers := summaryGroupedLayers()

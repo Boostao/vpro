@@ -18,13 +18,16 @@ import (
 
 func summaryVegetationGroupedServiceFixture(t *testing.T, external bool) (*SummaryVegetationService, vprocore.ProjectState) {
 	t.Helper()
-	service, state := summaryVegetationServiceFixture(t, external)
-	owner := service.contexts.Projects.Sqlite
-	vprotest.MutateContextFixture(t, owner.Attachments["VPro64"], `UPDATE LayerCode SET Strata='A',LayerCode='01' WHERE Layer1234567='1'`)
+	contexts, state := vegreportSummaryVegetationGroupedContextFixture(t, external)
+	service, err := NewSummaryVegetationService(contexts)
+	if err != nil {
+		t.Fatal(err)
+	}
 	return service, state
 }
 
 func TestSummaryVegetationGroupedServiceOwnedDraftZeroWrites(t *testing.T) {
+	t.Parallel()
 	for _, external := range []bool{false, true} {
 		service, state := summaryVegetationGroupedServiceFixture(t, external)
 		before := vprotest.DatabaseBytes(t, service.contexts.Projects.Sqlite.Attachments)
@@ -73,6 +76,7 @@ func TestSummaryVegetationGroupedServiceOwnedDraftZeroWrites(t *testing.T) {
 }
 
 func TestSummaryVegetationGroupedServiceErrorsCleanupRetry(t *testing.T) {
+	t.Parallel()
 	service, state := summaryVegetationGroupedServiceFixture(t, true)
 	for _, options := range [][2]int{{0, 12}, {1, 11}, {1, 15}} {
 		got, err := service.PreviewGrouped(context.Background(), state.ContextID, options[0], options[1])
@@ -118,6 +122,7 @@ func TestSummaryVegetationGroupedServiceErrorsCleanupRetry(t *testing.T) {
 }
 
 func TestSummaryVegetationGroupedClientWireFixture(t *testing.T) {
+	t.Parallel()
 	service, state := summaryVegetationGroupedServiceFixture(t, false)
 	cases := []SummaryVegetationPreview{}
 	for _, grouping := range []int{12, 13, 14} {

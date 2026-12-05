@@ -12,6 +12,7 @@ import (
 )
 
 func TestSummaryEnvironmentalSMROriginalCases(t *testing.T) {
+	t.Parallel()
 	labels := []string{"0", "1", "2", "3", "4", "5", "6", "7", "8", "", "bad", "00", " 0", "0 "}
 	expected := []string{"VX", "X", "SX", "SM", "M", "SHG", "HG", "SHD", "HD", "", "", "", "", ""}
 	raw := []byte(summaryEnvironmentalSMRSourceFixture)
@@ -64,6 +65,7 @@ func TestSummaryEnvironmentalSMROriginalCases(t *testing.T) {
 }
 
 func TestSummaryEnvironmentalSMRLiteralGroupingAndOwnedConsumer(t *testing.T) {
+	t.Parallel()
 	service, state := summaryEnvironmentalCombinedFixture(t, false)
 	owner := service.report.contexts.Projects.Sqlite
 	vprotest.MutateContextFixture(t, owner.Attachments["VPro64"], `UPDATE USysShortVegSummaryFieldList SET FunctionName='SVSmr' WHERE FunctionName='SVSnr'`)

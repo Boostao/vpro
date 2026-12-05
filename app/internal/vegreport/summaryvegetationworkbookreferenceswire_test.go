@@ -5,6 +5,7 @@ import (
 )
 
 func TestSummaryEffectiveReferenceWorkbookClientWire(t *testing.T) {
+	t.Parallel()
 	service, state := summaryReferenceWorkbookFixture(t, false)
 	wire := map[string]*SummaryVegetationWorkbookReview{}
 	for _, item := range []struct {

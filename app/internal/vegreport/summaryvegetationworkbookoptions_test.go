@@ -14,6 +14,7 @@ import (
 )
 
 func TestSummaryDraftWorkbookRetainedShowOptionMatrix(t *testing.T) {
+	t.Parallel()
 	source, state := summaryEnvironmentalLifeformServiceFixture(t, false)
 	service, err := NewSummaryVegetationWorkbookService(source)
 	if err != nil {
@@ -103,6 +104,7 @@ func TestSummaryDraftWorkbookRetainedShowOptionMatrix(t *testing.T) {
 }
 
 func TestSummaryDraftWorkbookIgnoredShowStillBindsPublicationApproval(t *testing.T) {
+	t.Parallel()
 	source, state := summaryEnvironmentalLifeformServiceFixture(t, false)
 	service, err := NewSummaryVegetationWorkbookService(source)
 	if err != nil {

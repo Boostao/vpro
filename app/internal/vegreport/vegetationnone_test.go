@@ -12,6 +12,7 @@ import (
 )
 
 func TestLongVegetationNoneRetainsLayerStatisticsAndSourceOrdering(t *testing.T) {
+	t.Parallel()
 	prepared, species, layers := vegetationLayerFixture(t)
 	options := layerTestOptions()
 	options.ConstantSpeciesList = false
@@ -70,6 +71,7 @@ func TestLongVegetationNoneRetainsLayerStatisticsAndSourceOrdering(t *testing.T)
 }
 
 func TestLongVegetationNoneDecodeAndIndependentPublicGate(t *testing.T) {
+	t.Parallel()
 	values := longVegetationOptionsFixture(t)
 	values["ReportOptions"].(map[string]any)["LVGroupBy"] = 4
 	options, err := decodeLongVegetationOptions(values)

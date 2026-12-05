@@ -33,6 +33,7 @@ type summaryClassExpected struct {
 }
 
 func TestSummaryVegetationClassSealedSourceFixtures(t *testing.T) {
+	t.Parallel()
 	path := resources.Path("testdata", "summaryVegetationClassSource.json")
 	data, err := os.ReadFile(path)
 	if err != nil {
@@ -124,6 +125,7 @@ func TestSummaryVegetationClassSealedSourceFixtures(t *testing.T) {
 }
 
 func TestSummaryVegetationClassErrorsCancellationAndNegativeZero(t *testing.T) {
+	t.Parallel()
 	for _, test := range []struct {
 		name          string
 		mean, present float64

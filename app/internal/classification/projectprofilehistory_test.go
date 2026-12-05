@@ -12,12 +12,14 @@ import (
 )
 
 func TestProfileRuleHistoryIgnoredRewrittenOrLateRuleDriftRollsBack(t *testing.T) {
+	t.Parallel()
 	for index, effect := range []string{
 		`SELECT RAISE(IGNORE);`,
 		`UPDATE __VPRO_ProfileHistory SET AfterRules='lost' WHERE ID=NEW.ID;`,
 		`UPDATE Sample_Profile SET PlotCount=999 WHERE rowid=3;`,
 	} {
 		t.Run(effect, func(t *testing.T) {
+			t.Parallel()
 			service, _, request := profileRunFixture(t)
 			c := service.Projects.Sqlite
 			value := "changed once"

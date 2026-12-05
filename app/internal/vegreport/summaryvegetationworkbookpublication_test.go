@@ -14,8 +14,10 @@ import (
 )
 
 func TestSummaryDraftWorkbookPublicationInvisibleDrift(t *testing.T) {
+	t.Parallel()
 	for _, phase := range []string{"reviewed", "staged", "published"} {
 		t.Run(phase, func(t *testing.T) {
+			t.Parallel()
 			service, state := summaryDraftWorkbookFixture(t, true)
 			owner := service.source.environment.report.contexts.Projects.Sqlite
 			vprotest.MutateContextFixture(t, owner.Attachments["VUser"], `INSERT INTO USysUserSpp
@@ -74,6 +76,7 @@ func TestSummaryDraftWorkbookPublicationInvisibleDrift(t *testing.T) {
 }
 
 func TestSummaryDraftWorkbookPublicationCancellationCleanupAndRetry(t *testing.T) {
+	t.Parallel()
 	modes := []string{"legacy", "memberships", "summary", "constancy", "unanimous13", "unanimous14"}
 	allPhases := []string{"first-commit", "first-cleanup", "prelink-cleanup", "published-cleanup", "prelink-cancel", "published-cancel"}
 	if testing.Short() {
@@ -86,6 +89,7 @@ func TestSummaryDraftWorkbookPublicationCancellationCleanupAndRetry(t *testing.T
 		}
 		for _, phase := range phases {
 			t.Run(mode+"/"+phase, func(t *testing.T) {
+				t.Parallel()
 				var service *SummaryVegetationWorkbookService
 				var state vprocore.ProjectState
 				if mode == "constancy" {
@@ -178,6 +182,7 @@ func TestSummaryDraftWorkbookPublicationCancellationCleanupAndRetry(t *testing.T
 }
 
 func TestSummaryDraftWorkbookPublicationSavedQualityDrift(t *testing.T) {
+	t.Parallel()
 	for _, phase := range []string{"staged", "published"} {
 		service, state := summaryDraftWorkbookFixture(t, false)
 		preferences := service.source.environment.report.contexts.Projects.Preferences

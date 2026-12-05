@@ -11,6 +11,7 @@ import (
 )
 
 func TestLongVegetationWorkbookPublicServiceShapeAndReviewedExport(t *testing.T) {
+	t.Parallel()
 	private, state := vegetationWorkbookServiceFixture(t, true)
 	service := &VegetationWorkbookService{Private: private}
 	review, err := service.GetReview(context.Background(), state.ContextID, `{"scope":"unlumped"}`)
@@ -53,6 +54,7 @@ func TestLongVegetationWorkbookPublicServiceShapeAndReviewedExport(t *testing.T)
 }
 
 func TestLongVegetationWorkbookPublicServiceUnavailable(t *testing.T) {
+	t.Parallel()
 	var nilService *VegetationWorkbookService
 	for _, service := range []*VegetationWorkbookService{nilService, {}} {
 		if review, err := service.GetReview(context.Background(), "owned", `{"scope":"unlumped"}`); err == nil || review != nil {

@@ -10,6 +10,7 @@ import (
 )
 
 func TestTwoPageSpeciesListClientSharedActualReceipts(t *testing.T) {
+	t.Parallel()
 	path := filepath.Join("frontend", "tests", "fixtures", "twoPageVegetationSpeciesListReceipts.json")
 	raw, err := sqlutil.ReadWireFixture(path)
 	if err != nil {

@@ -14,6 +14,7 @@ import (
 )
 
 func TestProjectProfileSpeciesPresenceServiceOwnerGuards(t *testing.T) {
+	t.Parallel()
 	contexts := &vprocore.ContextService{}
 	defaultService, err := NewProjectProfileSpeciesPresenceService(contexts)
 	if err != nil || defaultService == nil {
@@ -29,6 +30,7 @@ func TestProjectProfileSpeciesPresenceServiceOwnerGuards(t *testing.T) {
 }
 
 func TestProjectProfileSpeciesPresenceServiceStrictRequest(t *testing.T) {
+	t.Parallel()
 	contexts, _, request := profilePresenceContextFixture(t)
 	service, err := NewProjectProfileSpeciesPresenceService(contexts)
 	if err != nil {
@@ -78,6 +80,7 @@ func TestProjectProfileSpeciesPresenceServiceStrictRequest(t *testing.T) {
 }
 
 func TestProjectProfileSpeciesPresenceServiceWireAndRefusals(t *testing.T) {
+	t.Parallel()
 	contexts, state, request := profilePresenceContextFixture(t)
 	service, err := NewProjectProfileSpeciesPresenceService(contexts)
 	if err != nil {
@@ -141,6 +144,7 @@ func TestProjectProfileSpeciesPresenceServiceWireAndRefusals(t *testing.T) {
 }
 
 func TestProjectProfileSpeciesPresenceServiceOptionalAndActiveLumpWire(t *testing.T) {
+	t.Parallel()
 	contexts, state, request := profilePresenceContextFixture(t)
 	service, err := NewProjectProfileSpeciesPresenceService(contexts)
 	if err != nil {

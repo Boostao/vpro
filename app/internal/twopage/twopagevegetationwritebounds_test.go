@@ -13,8 +13,10 @@ import (
 )
 
 func TestTwoPageVegetationWriteRejectsSourceCover100WithoutHistory(t *testing.T) {
+	t.Parallel()
 	for _, form := range []string{"SubVegAXL_BC", "SubVegAXL", "SubVegCXL", "SubVegDXL"} {
 		t.Run(form, func(t *testing.T) {
+			t.Parallel()
 			service, state, db, request := vegetationWriteFixture(t, false, form, 3)
 			valid := vprocore.CloneSiteUnitCell(request.Edits[0].Value)
 			before := vprotest.DatabaseBytes(t, service.Projects.Sqlite.Attachments)
@@ -56,9 +58,11 @@ func TestTwoPageVegetationWriteRejectsSourceCover100WithoutHistory(t *testing.T)
 }
 
 func TestTwoPageVegetationWritePreservesHistoricalCoverBoundsInReceipt(t *testing.T) {
+	t.Parallel()
 	for _, form := range []string{"SubVegAXL_BC", "SubVegAXL", "SubVegCXL", "SubVegDXL"} {
 		for _, historical := range []float64{0.1, 99.999999, 1e-46, -1e-46, 100, 101} {
 			t.Run(fmt.Sprintf("%s/%g", form, historical), func(t *testing.T) {
+				t.Parallel()
 				service, state, db, request := vegetationWriteFixture(t, false, form, 3)
 				column := request.Edits[0].Column
 				if _, err := db.Exec("UPDATE Sample_Veg SET "+vprocore.QuoteHeaderIdentifier(column)+"=? WHERE rowid=-7", historical); err != nil {

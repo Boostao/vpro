@@ -100,6 +100,7 @@ func summaryRawGroupReferences(t *testing.T, rows [][]any) vprocore.ProjectMetad
 }
 
 func TestSummaryVegetationGroupedRawOriginalBuilders(t *testing.T) {
+	t.Parallel()
 	fixture, prepared := summaryRawGroupFixture(t)
 	if len(fixture.Cases) != 6 || len(prepared.ReducedRows) != 10 {
 		t.Fatal("independent raw source cases lost")
@@ -168,6 +169,7 @@ func TestSummaryVegetationGroupedRawOriginalBuilders(t *testing.T) {
 }
 
 func TestSummaryVegetationGroupedRawOwnershipGuardsAndCancellation(t *testing.T) {
+	t.Parallel()
 	for _, grouping := range []int{12, 13, 14} {
 		fixture, prepared := summaryRawGroupFixture(t)
 		union := summaryRawGroupReferences(t, fixture.References["fanout"])

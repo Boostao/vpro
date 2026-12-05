@@ -34,6 +34,7 @@ func selectedUnitReportFixture(t *testing.T) (vprocore.ProjectMetadataTable, vpr
 }
 
 func TestSelectedUnitPreparationAllAdaptersPreserveDerivedLabelsAndOriginalIDs(t *testing.T) {
+	t.Parallel()
 	veg, su, layers, master, env, admin := selectedUnitReportFixture(t)
 	prepared, occurrences, err := prepareLongVegetationSelectedUnits(context.Background(), "Project", "Selected",
 		veg, su, layers, env, admin, []string{"Zone"}, nil)
@@ -110,6 +111,7 @@ func TestSelectedUnitPreparationAllAdaptersPreserveDerivedLabelsAndOriginalIDs(t
 }
 
 func TestSelectedUnitPreparationQualityAndNullUnits(t *testing.T) {
+	t.Parallel()
 	veg, su, layers, master, env, admin := selectedUnitReportFixture(t)
 	quality := vegetationQualitySelection{}
 	for i := 0; i < 8; i++ {
@@ -142,6 +144,7 @@ func TestSelectedUnitPreparationQualityAndNullUnits(t *testing.T) {
 }
 
 func TestSelectedUnitDestinationRefusesUnsafeExcludedRows(t *testing.T) {
+	t.Parallel()
 	for _, edit := range []func(*vprocore.ProjectMetadataTable, *vprocore.ProjectMetadataTable){
 		func(e, s *vprocore.ProjectMetadataTable) { e.Rows[0].Cells[1] = vprotest.MetadataText("") },
 		func(e, s *vprocore.ProjectMetadataTable) { s.Rows[0].Cells[0] = vprotest.MetadataText("") },
@@ -160,6 +163,7 @@ func TestSelectedUnitDestinationRefusesUnsafeExcludedRows(t *testing.T) {
 }
 
 func TestSelectedUnitKernelWitnessGuardsAndCancellation(t *testing.T) {
+	t.Parallel()
 	for _, mutate := range []func(*VegetationReportPreparation){
 		func(p *VegetationReportPreparation) { p.qualityMembershipCounts = map[string]int{"1": 8} },
 		func(p *VegetationReportPreparation) { p.noneUnitMembershipCounts = map[string]int{"1": 8} },

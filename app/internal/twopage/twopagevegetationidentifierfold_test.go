@@ -11,6 +11,7 @@ import (
 )
 
 func TestTwoPageVegetationIdentifierFoldExhaustiveCompilerContract(t *testing.T) {
+	t.Parallel()
 	path := resources.Path("frontend", "src", "shared", "twoPageVegetationIdentifierFold.json")
 	raw, err := os.ReadFile(path)
 	if err != nil {

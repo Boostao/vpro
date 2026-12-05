@@ -45,6 +45,7 @@ func selectedUnitFixture() (vprocore.ProjectMetadataTable, vprocore.ProjectMetad
 }
 
 func TestSelectedUnitSourceOrderedConcatenationLeftJoins(t *testing.T) {
+	t.Parallel()
 	env, admin, su := selectedUnitFixture()
 	got, err := planLongVegetationSelectedUnits(context.Background(), env, admin, su, []string{"Zone", "SubZone", "SiteSeries"}, nil)
 	if err != nil {
@@ -91,6 +92,7 @@ func TestSelectedUnitSourceOrderedConcatenationLeftJoins(t *testing.T) {
 }
 
 func TestSelectedUnitScalarAndQualificationExistence(t *testing.T) {
+	t.Parallel()
 	env, admin, su := selectedUnitFixture()
 	got, err := planLongVegetationSelectedUnits(context.Background(), env, admin, su, []string{"Num", "Flag"}, nil)
 	if err != nil || len(got) != 9 || *got[0].SiteUnit.Text != "7-1" || *got[4].SiteUnit.Text != "-20" ||
@@ -130,6 +132,7 @@ func TestSelectedUnitScalarAndQualificationExistence(t *testing.T) {
 }
 
 func TestSelectedUnitBoundsAndRefusals(t *testing.T) {
+	t.Parallel()
 	for _, test := range []struct {
 		value string
 		valid bool
@@ -183,6 +186,7 @@ func cancelledSelectedUnitContext() context.Context {
 }
 
 func TestSelectedUnitParentMultiplicityAndCombinedBounds(t *testing.T) {
+	t.Parallel()
 	env, admin, su := selectedUnitFixture()
 	env.Rows = append(env.Rows, vprocore.ProjectMetadataRow{RowID: "5", Cells: []vprocore.ProjectMetadataCell{
 		vprotest.MetadataText("P"), vprotest.MetadataText("a"), vprotest.MetadataText("bc"), vprotest.MetadataText("01"), vprotest.MetadataInteger("7"), vprotest.MetadataInteger("-1")}})
@@ -252,6 +256,7 @@ func (c *selectedUnitCancellingContext) Err() error {
 }
 
 func TestSelectedUnitCancellationDuringReadAndJoin(t *testing.T) {
+	t.Parallel()
 	for _, steps := range []int{2, 7, 18, 23} {
 		env, admin, su := selectedUnitFixture()
 		ctx := &selectedUnitCancellingContext{Context: context.Background(), remaining: steps}

@@ -15,7 +15,7 @@ import (
 
 func metadataRestorationFixture(t *testing.T) (*vprocore.ContextService, vprocore.ProjectState, vprocore.ProjectMetadataEdit, ProjectMetadataRestoreReview) {
 	t.Helper()
-	service, state, request := vprotest.MetadataEditFixture(t)
+	service, state, request := classificationMetadataEditFixture(t)
 	request.Changes = []vprocore.ProjectMetadataChange{{Column: "Notes", Value: vprotest.MetadataText("")}, {Column: "StartDate", Value: vprotest.MetadataInteger("2026")}}
 	if err := service.SaveProjectMetadata(t.Context(), state.ContextID, request); err != nil {
 		t.Fatal(err)
@@ -28,7 +28,8 @@ func metadataRestorationFixture(t *testing.T) (*vprocore.ContextService, vprocor
 }
 
 func TestProjectMetadataRestorationAll70FieldsAndListedExactHistory(t *testing.T) {
-	service, state, request := vprotest.MetadataEditFixture(t)
+	t.Parallel()
+	service, state, request := classificationMetadataEditFixture(t)
 	db := vprotest.MetadataHistoryDatabase(t, service)
 	if _, err := db.Exec(`UPDATE Sample_Metadata SET CollectedSite=2 WHERE ID=-200`); err != nil {
 		t.Fatal(err)
@@ -75,6 +76,7 @@ func TestProjectMetadataRestorationAll70FieldsAndListedExactHistory(t *testing.T
 }
 
 func TestProjectMetadataRestorationCancellationAndHistoricalInvalidOriginal(t *testing.T) {
+	t.Parallel()
 	service, state, _, review := metadataRestorationFixture(t)
 	before := vprotest.MetadataFileBytes(t, service)
 	ctx, cancel := context.WithCancel(t.Context())
@@ -98,7 +100,7 @@ func TestProjectMetadataRestorationCancellationAndHistoricalInvalidOriginal(t *t
 		t.Fatal("busy coordinator ignored cancellation")
 	}
 	vprotest.AssertMetadataFileBytes(t, service, before, "")
-	service, state, request := vprotest.MetadataEditFixture(t)
+	service, state, request := classificationMetadataEditFixture(t)
 	db := vprotest.MetadataHistoryDatabase(t, service)
 	if _, err := db.Exec(`UPDATE Sample_Metadata SET ProjectTitle=? WHERE ID=-200`, strings.Repeat("x", 256)); err != nil {
 		t.Fatal(err)
@@ -116,7 +118,8 @@ func TestProjectMetadataRestorationCancellationAndHistoricalInvalidOriginal(t *t
 }
 
 func TestProjectMetadataRestorationReferenceMembershipAndRetainedRetry(t *testing.T) {
-	service, state, request := vprotest.MetadataEditFixture(t)
+	t.Parallel()
+	service, state, request := classificationMetadataEditFixture(t)
 	db := vprotest.MetadataHistoryDatabase(t, service)
 	ref, err := sql.Open("sqlite3", sqlutil.SqliteFileURI(service.Projects.Sqlite.Attachments["VLists"], "rw"))
 	if err != nil {
@@ -159,8 +162,10 @@ func TestProjectMetadataRestorationReferenceMembershipAndRetainedRetry(t *testin
 	}
 }
 func TestProjectMetadataRestorationRetainPruneCancelAndIndependentIdentity(t *testing.T) {
+	t.Parallel()
 	for _, action := range []vprocore.AuditRestoreAction{vprocore.AuditRestoreRetain, vprocore.AuditRestorePrune} {
 		t.Run(string(action), func(t *testing.T) {
+			t.Parallel()
 			service, state, request, review := metadataRestorationFixture(t)
 			db := vprotest.MetadataHistoryDatabase(t, service)
 			before := vprotest.MetadataFileBytes(t, service)
@@ -217,9 +222,10 @@ func TestProjectMetadataRestorationRetainPruneCancelAndIndependentIdentity(t *te
 }
 
 func TestProjectMetadataRestorationRefusesPartialUnauditedRestore(t *testing.T) {
+	t.Parallel()
 	// UX-ADMIN-002: at AuditStrength 1 the NULL->value FieldLeader edit has no
 	// audit row; restoration must refuse instead of silently restoring a subset.
-	service, state, request := vprotest.MetadataEditFixture(t)
+	service, state, request := classificationMetadataEditFixture(t)
 	if err := service.Plots.SetAuditStrength(1); err != nil {
 		t.Fatal(err)
 	}
@@ -237,7 +243,8 @@ func TestProjectMetadataRestorationRefusesPartialUnauditedRestore(t *testing.T) 
 }
 
 func TestProjectMetadataRestorationDefaultStrengthRestoresNullAddition(t *testing.T) {
-	service, state, request := vprotest.MetadataEditFixture(t)
+	t.Parallel()
+	service, state, request := classificationMetadataEditFixture(t)
 	if err := service.Plots.SetAuditStrength(3); err != nil {
 		t.Fatal(err)
 	}
@@ -270,6 +277,7 @@ func TestProjectMetadataRestorationDefaultStrengthRestoresNullAddition(t *testin
 }
 
 func TestProjectMetadataRestorationAliasesDriftRollbackAndRetry(t *testing.T) {
+	t.Parallel()
 	for name, change := range map[string]string{
 		"parent":     `UPDATE Sample_Env SET ProjectID='Independent parent' WHERE PlotNumber='META1'`,
 		"metadata":   `UPDATE Sample_Metadata SET FieldLeader='Independent metadata' WHERE ID=-200`,
@@ -283,6 +291,7 @@ func TestProjectMetadataRestorationAliasesDriftRollbackAndRetry(t *testing.T) {
 			WHEN OLD."Table"='_Metadata' BEGIN UPDATE Sample_Metadata SET Notes='Unreviewed late prune' WHERE ID=-200; END`,
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			service, state, request, review := metadataRestorationFixture(t)
 			db := vprotest.MetadataHistoryDatabase(t, service)
 			if _, err := db.Exec(change); err != nil {
@@ -315,6 +324,7 @@ func TestProjectMetadataRestorationAliasesDriftRollbackAndRetry(t *testing.T) {
 	}
 	for _, alias := range []string{"_metadata", "Sample_Metadata", "sAMPLE_mETADATA"} {
 		t.Run(alias, func(t *testing.T) {
+			t.Parallel()
 			service, state, _, _ := metadataRestorationFixture(t)
 			db := vprotest.MetadataHistoryDatabase(t, service)
 			if _, err := db.Exec(`UPDATE Sample_Audit SET "Table"=? WHERE "Table"='_Metadata'`, alias); err != nil {
@@ -333,6 +343,7 @@ func TestProjectMetadataRestorationAliasesDriftRollbackAndRetry(t *testing.T) {
 }
 
 func TestProjectMetadataRestorationStrictTransportStaleContextAndLegacyHistory(t *testing.T) {
+	t.Parallel()
 	service, state, _, review := metadataRestorationFixture(t)
 	before := vprotest.MetadataFileBytes(t, service)
 	raw, err := json.Marshal(ProjectMetadataRestore{review, vprocore.AuditRestoreRetain, true})

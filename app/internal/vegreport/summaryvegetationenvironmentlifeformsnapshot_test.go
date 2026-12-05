@@ -34,6 +34,7 @@ func summaryEnvironmentalLifeformServiceFixture(t *testing.T, external bool) (*S
 }
 
 func TestSummaryEnvironmentalLifeformSnapshotOwnedWireAndNoWrites(t *testing.T) {
+	t.Parallel()
 	for _, external := range []bool{false, true} {
 		service, state := summaryEnvironmentalLifeformServiceFixture(t, external)
 		owner := service.environment.report.contexts.Projects.Sqlite
@@ -92,6 +93,7 @@ func TestSummaryEnvironmentalLifeformSnapshotOwnedWireAndNoWrites(t *testing.T) 
 }
 
 func TestSummaryEnvironmentalLifeformSnapshotNeedsOnlySelectedInputs(t *testing.T) {
+	t.Parallel()
 	service, state := summaryEnvironmentalLifeformServiceFixture(t, true)
 	owner := service.environment.report.contexts.Projects.Sqlite
 	vprotest.MutateContextFixture(t, owner.Attachments["VPro64"],
@@ -124,6 +126,7 @@ func TestSummaryEnvironmentalLifeformSnapshotNeedsOnlySelectedInputs(t *testing.
 }
 
 func TestSummaryEnvironmentalLifeformSnapshotGatesAndCleanup(t *testing.T) {
+	t.Parallel()
 	nilService, err := NewSummaryVegetationEnvironmentalLifeformService(nil)
 	if err != nil || nilService == nil {
 		t.Fatal(nilService, err)

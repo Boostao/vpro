@@ -14,8 +14,10 @@ import (
 )
 
 func TestOrdinaryAuditNullablePresentationAndStrictHistory(t *testing.T) {
+	t.Parallel()
 	for _, external := range []bool{false, true} {
 		t.Run(map[bool]string{false: "embedded", true: "external"}[external], func(t *testing.T) {
+			t.Parallel()
 			service, state, db := sourceAuditFixture(t, external, "TEXT")
 			for _, field := range []string{"User", "EditWhen"} {
 				for _, value := range []any{nil, "", "historical actor/date"} {
@@ -71,6 +73,7 @@ func TestOrdinaryAuditNullablePresentationAndStrictHistory(t *testing.T) {
 }
 
 func TestOrdinaryAuditReadErrorsAndCorrection(t *testing.T) {
+	t.Parallel()
 	service, state, db := sourceAuditFixture(t, false, "TEXT")
 	if _, err := db.Exec(`INSERT INTO Sample_Audit VALUES
 		('Sample',NULL,'108050','_Env','SiteNotes',NULL,NULL,'',-1,0,NULL)`); err != nil {
@@ -112,6 +115,7 @@ func TestOrdinaryAuditReadErrorsAndCorrection(t *testing.T) {
 }
 
 func TestOrdinaryAuditReadProductionWire(t *testing.T) {
+	t.Parallel()
 	service, state, db := sourceAuditFixture(t, false, "TEXT")
 	if _, err := db.Exec(`INSERT INTO Sample_Audit VALUES
 		('Sample',NULL,'108050','_Env','SiteNotes',NULL,NULL,'',-1,0,NULL)`); err != nil {
@@ -142,6 +146,7 @@ func TestOrdinaryAuditReadProductionWire(t *testing.T) {
 }
 
 func TestOrdinaryAuditReadOrderScopeAndUnavailableStrictRestoration(t *testing.T) {
+	t.Parallel()
 	service, state, db := sourceAuditFixture(t, false, "TEXT")
 	if _, err := db.Exec(`INSERT INTO Sample_Audit VALUES
 		('Sample',NULL,'108050','_Env','SiteNotes',NULL,NULL,'',0,0,NULL),
@@ -174,6 +179,7 @@ func TestOrdinaryAuditReadOrderScopeAndUnavailableStrictRestoration(t *testing.T
 }
 
 func TestOrdinaryAuditReadRejectsStaleContext(t *testing.T) {
+	t.Parallel()
 	service, _, _ := sourceAuditFixture(t, false, "TEXT")
 	before := vprotest.DatabaseBytes(t, service.contexts.Projects.Sqlite.Attachments)
 	if got, err := service.contexts.ListAuditReadEntries(context.Background(), "retired-context", "108050"); err == nil || got != nil {

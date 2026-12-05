@@ -13,6 +13,7 @@ import (
 )
 
 func TestProjectScopeSnapshotFailuresNeverInstallDraftsOrBuilds(t *testing.T) {
+	t.Parallel()
 	for _, operation := range []string{"scope", "fields", "build"} {
 		contexts, state, _ := projectOwnedSourceFixture(t, false, true)
 		service := NewLongVegetationReportScopeService(contexts)
@@ -61,6 +62,7 @@ func TestProjectScopeSnapshotFailuresNeverInstallDraftsOrBuilds(t *testing.T) {
 }
 
 func TestProjectScopeSwitchCannotInterleaveWithLegacyUnitCAS(t *testing.T) {
+	t.Parallel()
 	private, state := vegetationWorkbookServiceFixture(t, true)
 	contexts := private.contexts
 	scope := NewLongVegetationReportScopeService(contexts)
@@ -87,6 +89,7 @@ func TestProjectScopeSwitchCannotInterleaveWithLegacyUnitCAS(t *testing.T) {
 }
 
 func TestProjectScopeContextRetirementClearsAuthorityOnlyAfterSuccessfulSwitch(t *testing.T) {
+	t.Parallel()
 	private, state := vegetationWorkbookServiceFixture(t, false)
 	scope := NewLongVegetationReportScopeService(private.contexts)
 	ctx := context.Background()

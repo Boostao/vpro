@@ -11,6 +11,7 @@ import (
 )
 
 func TestTwoPageSoilAttemptRejectsRetargetedOwnerAndRetriesAfterExactCorrection(t *testing.T) {
+	t.Parallel()
 	contexts, state, _, request := soilWriteFixture(t, true, "SoilHumusXL", 3)
 	service := soilFacade(t, contexts)
 	raw := soilAttemptJSON(t, request)
@@ -31,6 +32,7 @@ func TestTwoPageSoilAttemptRejectsRetargetedOwnerAndRetriesAfterExactCorrection(
 }
 
 func TestTwoPageSoilAttemptAttachmentIdentityIsFrozenBeforeRenameReplacement(t *testing.T) {
+	t.Parallel()
 	contexts, _, db, _ := soilWriteFixture(t, true, "SoilHumusXL", 3)
 	owner := contexts.Projects.Sqlite
 	path := owner.Attachments["project"]

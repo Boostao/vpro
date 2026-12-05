@@ -48,6 +48,7 @@ func summaryEnvironmentalNumericServiceFixture(t *testing.T, external bool) (*Su
 }
 
 func TestSummaryEnvironmentalNumericSnapshotOwnedAndWire(t *testing.T) {
+	t.Parallel()
 	for _, external := range []bool{false, true} {
 		service, state := summaryEnvironmentalNumericServiceFixture(t, external)
 		owner := service.report.contexts.Projects.Sqlite
@@ -96,6 +97,7 @@ func TestSummaryEnvironmentalNumericSnapshotOwnedAndWire(t *testing.T) {
 }
 
 func TestSummaryEnvironmentalNumericSnapshotCorrectionCleanup(t *testing.T) {
+	t.Parallel()
 	service, state := summaryEnvironmentalNumericServiceFixture(t, true)
 	owner := service.report.contexts.Projects.Sqlite
 	vprotest.MutateContextFixture(t, owner.Attachments["VPro64"], `UPDATE USysShortVegSummaryFieldList SET FieldNumber='decwood' WHERE Label='DecWood'`)

@@ -12,6 +12,7 @@ import (
 )
 
 func TestLongVegetationUnitPreferencesEnforcementResetConflictsAndOwnedRetry(t *testing.T) {
+	t.Parallel()
 	contexts, state := vegreportReportServiceFixture(t, true)
 	service := NewLongVegetationUnitPreferencesService(contexts)
 	store := contexts.Projects.Preferences
@@ -53,6 +54,7 @@ func TestLongVegetationUnitPreferencesEnforcementResetConflictsAndOwnedRetry(t *
 }
 
 func TestLongVegetationUnitPreferencesCancellationOwnershipAndStaleContext(t *testing.T) {
+	t.Parallel()
 	contexts, state := vegreportReportServiceFixture(t, true)
 	service := NewLongVegetationUnitPreferencesService(contexts)
 	owner := contexts.Projects.Sqlite

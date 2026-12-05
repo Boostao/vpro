@@ -18,6 +18,7 @@ func reportNameCell(text *string) vprocore.ProjectMetadataCell {
 }
 
 func TestReportUnitNamesPreservesPhysicalCandidatesAndAmbiguity(t *testing.T) {
+	t.Parallel()
 	empty, name, other, integer := "", "  Unit name  ", "Other", "4"
 	for _, test := range []struct {
 		label  string
@@ -60,6 +61,7 @@ func TestReportUnitNamesPreservesPhysicalCandidatesAndAmbiguity(t *testing.T) {
 }
 
 func TestReportUnitNamesCancellationErrorsAndNoAliases(t *testing.T) {
+	t.Parallel()
 	name := "Original"
 	rows := []vprocore.ProjectMetadataRow{{RowID: "1", Cells: []vprocore.ProjectMetadataCell{reportNameCell(&name)}},
 		{RowID: "2", Cells: []vprocore.ProjectMetadataCell{reportNameCell(&name)}}}
@@ -90,6 +92,7 @@ func TestReportUnitNamesCancellationErrorsAndNoAliases(t *testing.T) {
 }
 
 func TestLongVegetationUnitNamesLiteralNullEmptyAndDiagnosticScope(t *testing.T) {
+	t.Parallel()
 	empty, code, name := "", "U", "Name"
 	master := vprocore.ProjectMetadataTable{
 		Columns: []vprocore.ProjectMetadataColumn{{Name: "SiteSeries"}, {Name: "SiteSeriesLongName"}},

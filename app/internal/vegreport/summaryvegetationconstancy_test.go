@@ -35,9 +35,11 @@ func summaryConstancyReferencePlan(t *testing.T, master, personal vprocore.Proje
 }
 
 func TestSummaryConstancyOriginalProjectedQueries(t *testing.T) {
+	t.Parallel()
 	for _, scenario := range []string{"ordinary", "null-lifeform", "same-display-identical-values", "same-display-distinct-values", "numeric-policies"} {
 		for _, average := range []int{1, 2} {
 			t.Run(scenario+"/average"+strconv.Itoa(average), func(t *testing.T) {
+				t.Parallel()
 				raw, su, stage, master, personal, _ := summaryLayerFixture()
 				stage.Rows[0].Cells[3], stage.Rows[1].Cells[3] = vprotest.StrataReal(14), vprotest.StrataReal(28)
 				for i := range stage.Rows {
@@ -153,6 +155,7 @@ func TestSummaryConstancyOriginalProjectedQueries(t *testing.T) {
 }
 
 func TestSummaryConstancyRawPreparationAndSourcePolicies(t *testing.T) {
+	t.Parallel()
 	for _, fanout := range []bool{false, true} {
 		for _, average := range []int{1, 2} {
 			veg, su, master, personal, layers := summaryGroupedRawTables(t)
@@ -212,6 +215,7 @@ func TestSummaryConstancyRawPreparationAndSourcePolicies(t *testing.T) {
 }
 
 func TestSummaryConstancyAttributeOriginsCombineStageLayers(t *testing.T) {
+	t.Parallel()
 	for _, average := range []int{1, 2} {
 		veg, su, master, personal, layers, plan := summaryStrataReferenceFixture(t, SummaryVegetationReferenceOptions{})
 		before, err := json.Marshal([]any{veg, su, master, personal, layers, plan})
@@ -256,6 +260,7 @@ func TestSummaryConstancyAttributeOriginsCombineStageLayers(t *testing.T) {
 }
 
 func TestSummaryConstancyExplicitIntegerReaderCompatibility(t *testing.T) {
+	t.Parallel()
 	for _, value := range []string{"-2147483648", "-32769", "32768", "2147483647"} {
 		cell := vprotest.MetadataInteger(value)
 		if _, err := vegetationLifeformInsertionLayer(cell); err == nil {
@@ -289,6 +294,7 @@ func TestSummaryConstancyExplicitIntegerReaderCompatibility(t *testing.T) {
 }
 
 func TestSummaryConstancyGuardsCancellationAndRetry(t *testing.T) {
+	t.Parallel()
 	veg, su, master, personal, layers := summaryGroupedRawTables(t)
 	plan := summaryConstancyReferencePlan(t, master, personal)
 	for _, mode := range [][3]int{{12, 1, 0}, {14, 1, 0}, {13, 3, 0}, {13, 6, 0}, {13, 1, 10}} {

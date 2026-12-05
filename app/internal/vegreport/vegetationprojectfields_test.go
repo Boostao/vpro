@@ -17,6 +17,7 @@ import (
 )
 
 func TestReportUnitFieldDefinitionsIndependentSchemaPolicies(t *testing.T) {
+	t.Parallel()
 	env := vprocore.ProjectMetadataTable{Columns: []vprocore.ProjectMetadataColumn{
 		{Name: "PlotNumber", DeclaredType: "TEXT"}, {Name: "LongValue", DeclaredType: "LONG"}, {Name: "Flag", DeclaredType: "BOOLEAN"}, {Name: "Floating", DeclaredType: "REAL"},
 		{Name: "Duplicate", DeclaredType: "TEXT"}, {Name: "bad-name", DeclaredType: "TEXT"},
@@ -49,6 +50,7 @@ func TestReportUnitFieldDefinitionsIndependentSchemaPolicies(t *testing.T) {
 }
 
 func TestProjectFieldCatalogueOwnedAttachedExternalAndNoneSchemasZeroWrites(t *testing.T) {
+	t.Parallel()
 	for _, external := range []bool{false, true} {
 		for _, none := range []bool{false, true} {
 			contexts, state, _ := projectOwnedSourceFixture(t, external, none)
@@ -106,6 +108,7 @@ func TestProjectFieldCatalogueOwnedAttachedExternalAndNoneSchemasZeroWrites(t *t
 }
 
 func TestProjectFieldCatalogueSchemaDriftCorrectionAndBuildDataValidityRemainSeparate(t *testing.T) {
+	t.Parallel()
 	contexts, state, _ := projectOwnedSourceFixture(t, true, true)
 	service := NewLongVegetationReportScopeService(contexts)
 	ctx := context.Background()
@@ -179,6 +182,7 @@ func TestProjectFieldCatalogueSchemaDriftCorrectionAndBuildDataValidityRemainSep
 }
 
 func TestProjectFieldCatalogueRefusesViewsMissingTablesAndRecovers(t *testing.T) {
+	t.Parallel()
 	contexts, state, _ := projectOwnedSourceFixture(t, false, true)
 	service := NewLongVegetationReportScopeService(contexts)
 	ctx := context.Background()
@@ -218,6 +222,7 @@ func TestProjectFieldCatalogueRefusesViewsMissingTablesAndRecovers(t *testing.T)
 }
 
 func TestProjectFieldCatalogueDisabledStaleCancelledCleanupAndOwnerLease(t *testing.T) {
+	t.Parallel()
 	contexts, state, _ := projectOwnedSourceFixture(t, true, true)
 	service := NewLongVegetationReportScopeService(contexts)
 	ctx := context.Background()

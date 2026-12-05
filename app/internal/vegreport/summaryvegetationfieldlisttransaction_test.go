@@ -31,6 +31,7 @@ func summaryFieldListTransactionFixture(t *testing.T) (*sql.DB, string, vprocore
 }
 
 func TestSummaryVegetationFieldListTransactionCallerCommitAndIndependentReopen(t *testing.T) {
+	t.Parallel()
 	db, path, original := summaryFieldListTransactionFixture(t)
 	tx, err := db.BeginTx(t.Context(), nil)
 	if err != nil {
@@ -83,6 +84,7 @@ func TestSummaryVegetationFieldListTransactionCallerCommitAndIndependentReopen(t
 }
 
 func TestSummaryVegetationFieldListTransactionCallerRollbackAndNoop(t *testing.T) {
+	t.Parallel()
 	db, _, original := summaryFieldListTransactionFixture(t)
 	for _, action := range []summaryVegetationFieldListAction{{Kind: "all", Selected: true}, {Kind: "none"}} {
 		tx, err := db.BeginTx(t.Context(), nil)
@@ -117,6 +119,7 @@ func TestSummaryVegetationFieldListTransactionCallerRollbackAndNoop(t *testing.T
 }
 
 func TestSummaryVegetationFieldListTransactionFailuresRollbackAndRetry(t *testing.T) {
+	t.Parallel()
 	for _, ddl := range []string{
 		`CREATE TRIGGER VPro64.reject_second BEFORE UPDATE ON USysShortVegSummaryFieldList WHEN OLD.rowid=2
 			BEGIN SELECT RAISE(ABORT,'second assignment denied'); END`,
@@ -126,6 +129,7 @@ func TestSummaryVegetationFieldListTransactionFailuresRollbackAndRetry(t *testin
 			BEGIN UPDATE USysShortVegSummaryFieldList SET Source='trigger peer drift' WHERE rowid=3; END`,
 	} {
 		t.Run(strings.Fields(ddl)[2], func(t *testing.T) {
+			t.Parallel()
 			db, _, original := summaryFieldListTransactionFixture(t)
 			if _, err := db.Exec(ddl); err != nil {
 				t.Fatal(err)
@@ -166,6 +170,7 @@ func TestSummaryVegetationFieldListTransactionFailuresRollbackAndRetry(t *testin
 }
 
 func TestSummaryVegetationFieldListTransactionStaleAndInflightCancellation(t *testing.T) {
+	t.Parallel()
 	db, _, original := summaryFieldListTransactionFixture(t)
 	if _, err := db.Exec(`UPDATE VPro64.USysShortVegSummaryFieldList SET Label='changed hidden row' WHERE rowid=4`); err != nil {
 		t.Fatal(err)

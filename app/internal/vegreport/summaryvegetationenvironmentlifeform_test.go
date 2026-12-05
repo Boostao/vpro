@@ -70,6 +70,7 @@ func summaryEnvironmentalLifeformFixtureFromJSON(t *testing.T, fixture string) (
 }
 
 func TestSummaryEnvironmentalLifeformOriginalCases(t *testing.T) {
+	t.Parallel()
 	quick, master, su := summaryEnvironmentalLifeformFixture(t)
 	var source struct {
 		Observations []struct {
@@ -105,6 +106,7 @@ func TestSummaryEnvironmentalLifeformOriginalCases(t *testing.T) {
 }
 
 func TestSummaryEnvironmentalLifeformRefusalsAndSourceImmutability(t *testing.T) {
+	t.Parallel()
 	quick, master, su := summaryEnvironmentalLifeformFixture(t)
 	before, err := json.Marshal([]vprocore.ProjectMetadataTable{quick, master, su})
 	if err != nil {

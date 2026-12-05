@@ -11,8 +11,10 @@ import (
 )
 
 func TestProfileRuleLifecycleDetectsReservationDriftFromRuleMutationTriggers(t *testing.T) {
+	t.Parallel()
 	for _, action := range []string{"INSERT", "DELETE"} {
 		t.Run(action, func(t *testing.T) {
+			t.Parallel()
 			service, _, request := profileRunFixture(t)
 			c := service.Projects.Sqlite
 			if err := c.WithMetadataWriter(context.Background(), func(conn *sql.Conn) error {
@@ -44,8 +46,10 @@ func TestProfileRuleLifecycleDetectsReservationDriftFromRuleMutationTriggers(t *
 }
 
 func TestProfileRuleLifecycleSeedsHistoricalIDsAndRejectsMalformedRestorationAliases(t *testing.T) {
+	t.Parallel()
 	for _, corrupt := range []bool{false, true} {
 		t.Run(map[bool]string{false: "historical identity", true: "malformed alias"}[corrupt], func(t *testing.T) {
+			t.Parallel()
 			service, _, request := profileRunFixture(t)
 			c := service.Projects.Sqlite
 			if _, err := CreateProfileRule(c, context.Background(), blankProfileCreation(request.OriginalRules), "Initial test"); err != nil {

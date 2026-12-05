@@ -37,6 +37,7 @@ func reverseSiteUnitFixture() (vprocore.ProjectMetadataTable, vprocore.ProjectMe
 }
 
 func TestSiteUnitEnvironmentPlanOriginalLinksPersonalPrecedenceAndMissingNames(t *testing.T) {
+	t.Parallel()
 	env, admin, su, master, personal := reverseSiteUnitFixture()
 	changes, err := planSiteUnitEnvironment(env, admin, su, master, personal)
 	if err != nil || len(changes) != 5 {
@@ -64,10 +65,12 @@ func TestSiteUnitEnvironmentPlanOriginalLinksPersonalPrecedenceAndMissingNames(t
 }
 
 func TestSiteUnitEnvironmentPlanRejectsAmbiguityLocksAndDestinationBounds(t *testing.T) {
+	t.Parallel()
 	for _, variant := range []string{"master-duplicate-conflicting", "personal-duplicate-conflicting",
 		"duplicate-malformed-cell", "su-duplicate", "admin-duplicate",
 		"env-duplicate", "locked", "malformed-lock", "unit-length", "name-length", "nul"} {
 		t.Run(variant, func(t *testing.T) {
+			t.Parallel()
 			env, admin, su, master, personal := reverseSiteUnitFixture()
 			duplicate := func(table *vprocore.ProjectMetadataTable) {
 				row := table.Rows[0]
@@ -118,7 +121,9 @@ func TestSiteUnitEnvironmentPlanRejectsAmbiguityLocksAndDestinationBounds(t *tes
 }
 
 func TestSiteUnitEnvironmentPersonalPrecedenceOverDuplicateMasterAndIdenticalDeduplication(t *testing.T) {
+	t.Parallel()
 	t.Run("personal-override-beats-conflicting-master-duplicates", func(t *testing.T) {
+		t.Parallel()
 		env, admin, su, master, personal := reverseSiteUnitFixture()
 		su.Rows = su.Rows[:1]
 		su.Rows[0].Cells[1] = vprotest.MetadataText("CWH vm 2 /11")
@@ -140,6 +145,7 @@ func TestSiteUnitEnvironmentPersonalPrecedenceOverDuplicateMasterAndIdenticalDed
 	})
 
 	t.Run("identical-personal-duplicates-and-null-row-collapse", func(t *testing.T) {
+		t.Parallel()
 		env, admin, su, master, personal := reverseSiteUnitFixture()
 		su.Rows = su.Rows[:1]
 		su.Rows[0].Cells[1] = vprotest.MetadataText("BWBSdk 2 /06")
@@ -160,6 +166,7 @@ func TestSiteUnitEnvironmentPersonalPrecedenceOverDuplicateMasterAndIdenticalDed
 	})
 
 	t.Run("identical-master-duplicates-collapse", func(t *testing.T) {
+		t.Parallel()
 		env, admin, su, master, personal := reverseSiteUnitFixture()
 		su.Rows = su.Rows[:1]
 		su.Rows[0].Cells[1] = vprotest.MetadataText("MH  wh 1 /01")
@@ -179,6 +186,7 @@ func TestSiteUnitEnvironmentPersonalPrecedenceOverDuplicateMasterAndIdenticalDed
 }
 
 func TestSiteUnitEnvironmentSampleProjectEndToEnd(t *testing.T) {
+	t.Parallel()
 	service, state := vprotest.ContextServiceFixture(t)
 	state, err := service.SwitchContext(state.ContextID, vprocore.ContextSelection{
 		Project: state.ActiveProject, ProjectPath: state.ProjectPath,
@@ -277,6 +285,7 @@ func TestSiteUnitEnvironmentSampleProjectEndToEnd(t *testing.T) {
 }
 
 func TestSiteUnitEnvironmentPlanHistoricalOmissionAndExactUTF16Bounds(t *testing.T) {
+	t.Parallel()
 	env, admin, su, master, personal := reverseSiteUnitFixture()
 	value := strings.Repeat("\U0001f332", 50)
 	su.Rows[0].Cells[1] = vprotest.MetadataText(value)

@@ -28,6 +28,7 @@ func vegetationQualityNullRequest(t *testing.T, expected, proposed LongVegetatio
 }
 
 func TestLongVegetationQualityNullPreferencesStrictWire(t *testing.T) {
+	t.Parallel()
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	for _, service := range []*LongVegetationQualityNullPreferencesService{nil, {}, NewLongVegetationQualityNullPreferencesService(nil)} {
@@ -90,6 +91,7 @@ func TestLongVegetationQualityNullPreferencesStrictWire(t *testing.T) {
 }
 
 func TestLongVegetationQualityNullPreferencesRejectMalformedRequests(t *testing.T) {
+	t.Parallel()
 	contexts, state := vegreportPrepareKMLContextFixture(t)
 	service := NewLongVegetationQualityNullPreferencesService(contexts)
 	values := LongVegetationQualityNullPreferenceValues{true, true, true}
@@ -123,6 +125,7 @@ func TestLongVegetationQualityNullPreferencesRejectMalformedRequests(t *testing.
 }
 
 func TestLongVegetationQualityNullPreferencesEightCombinationsAndQualification(t *testing.T) {
+	t.Parallel()
 	contexts, state := vegreportPrepareKMLContextFixture(t)
 	service := NewLongVegetationQualityNullPreferencesService(contexts)
 	beforeDB := vprotest.DatabaseBytes(t, contexts.Projects.Sqlite.Attachments)
@@ -189,6 +192,7 @@ func TestLongVegetationQualityNullPreferencesEightCombinationsAndQualification(t
 }
 
 func TestLongVegetationQualityNullPreferencesLegacyStorageNoopOmissionAndInvalid(t *testing.T) {
+	t.Parallel()
 	contexts, state := vegreportPrepareKMLContextFixture(t)
 	service := NewLongVegetationQualityNullPreferencesService(contexts)
 	store := contexts.Projects.Preferences
@@ -282,6 +286,7 @@ func TestLongVegetationQualityNullPreferencesLegacyStorageNoopOmissionAndInvalid
 }
 
 func TestLongVegetationQualityNullPreferencesOwnershipCleanupCancellationCollisionAndRetry(t *testing.T) {
+	t.Parallel()
 	contexts, state := vegreportPrepareKMLContextFixture(t)
 	service := NewLongVegetationQualityNullPreferencesService(contexts)
 	store := contexts.Projects.Preferences

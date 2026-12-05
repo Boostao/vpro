@@ -36,6 +36,7 @@ func summaryEnvironmentalCombinedFixture(t *testing.T, external bool) (*SummaryV
 }
 
 func TestSummaryEnvironmentalCombinedGatesAndOwnedNoWrites(t *testing.T) {
+	t.Parallel()
 	nilService, err := NewSummaryVegetationEnvironmentalService(nil)
 	if err != nil || nilService == nil {
 		t.Fatal(nilService, err)
@@ -90,6 +91,7 @@ func TestSummaryEnvironmentalCombinedGatesAndOwnedNoWrites(t *testing.T) {
 }
 
 func TestSummaryEnvironmentalCombinedSelectionAndPhysicalCorrection(t *testing.T) {
+	t.Parallel()
 	service, state := summaryEnvironmentalCombinedFixture(t, false)
 	owner := service.report.contexts.Projects.Sqlite
 	verify := func(want string) {
@@ -115,6 +117,7 @@ func TestSummaryEnvironmentalCombinedSelectionAndPhysicalCorrection(t *testing.T
 }
 
 func TestSummaryEnvironmentalCombinedOwnershipCleanupCancellation(t *testing.T) {
+	t.Parallel()
 	service, state := summaryEnvironmentalCombinedFixture(t, true)
 	owner := service.report.contexts.Projects.Sqlite
 	owner.LockForTest()

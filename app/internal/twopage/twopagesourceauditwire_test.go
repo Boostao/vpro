@@ -11,6 +11,7 @@ import (
 )
 
 func TestTwoPageSourceAuditProductionWireFixture(t *testing.T) {
+	t.Parallel()
 	service, state, db := sourceAuditFixture(t, false, "TEXT")
 	if _, err := db.Exec(`INSERT INTO Sample_Audit VALUES
 		('Sample','source user','108050','_Veg','Species',NULL,NULL,'',-1,0,NULL)`); err != nil {

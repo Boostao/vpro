@@ -70,6 +70,7 @@ func summaryCommonFirstPlan(t *testing.T, master, personal vprocore.ProjectMetad
 }
 
 func TestSummaryCommonFirstOriginalProjectedQueries(t *testing.T) {
+	t.Parallel()
 	null := vprocore.ProjectMetadataCell{Storage: "null"}
 	for _, test := range []struct {
 		name         string
@@ -86,6 +87,7 @@ func TestSummaryCommonFirstOriginalProjectedQueries(t *testing.T) {
 		for _, grouping := range []int{13, 14} {
 			for _, average := range []int{1, 2} {
 				t.Run(test.name+"/"+strconv.Itoa(grouping)+"/"+strconv.Itoa(average), func(t *testing.T) {
+					t.Parallel()
 					raw, su, stage, master, personal, layers, plan := summaryCommonFirstFixture(t, test.x, test.y, false)
 					if test.name == "unit-separated" {
 						stage.Rows = []vprocore.ProjectMetadataRow{stage.Rows[0], stage.Rows[1], stage.Rows[4]}
@@ -147,9 +149,11 @@ func TestSummaryCommonFirstOriginalProjectedQueries(t *testing.T) {
 }
 
 func TestSummaryCommonFirstGroupingGuideAndUnusedDifferences(t *testing.T) {
+	t.Parallel()
 	for _, grouping := range []int{13, 14} {
 		for _, scenario := range []string{"scientific-groups", "lifeform-groups", "unused", "guide"} {
 			t.Run(strconv.Itoa(grouping)+"/"+scenario, func(t *testing.T) {
+				t.Parallel()
 				raw, su, _, master, personal, layers, _ := summaryCommonFirstFixture(t, vprotest.MetadataText("Common X"), vprotest.MetadataText("Common Y"), false)
 				guide, rows := false, 2
 				switch scenario {
@@ -200,6 +204,7 @@ func TestSummaryCommonFirstGroupingGuideAndUnusedDifferences(t *testing.T) {
 }
 
 func TestSummaryCommonFirstExactIdentityAndRetry(t *testing.T) {
+	t.Parallel()
 	for _, value := range []vprocore.ProjectMetadataCell{vprotest.MetadataText("common"), vprotest.MetadataText("Common "), vprotest.MetadataText(""), {Storage: "null"}} {
 		raw, su, _, master, personal, layers, _ := summaryCommonFirstFixture(t, vprotest.MetadataText("Common"), value, false)
 		plan := summaryCommonFirstPlan(t, master, personal, false)
@@ -219,6 +224,7 @@ func TestSummaryCommonFirstExactIdentityAndRetry(t *testing.T) {
 }
 
 func TestSummaryCommonFirstUnionProvenanceAndDetachment(t *testing.T) {
+	t.Parallel()
 	raw, su, _, master, personal, layers, _ := summaryCommonFirstFixture(t, vprotest.MetadataText("Common"), vprotest.MetadataText("Common"), false)
 	master.Rows = append(master.Rows, vprocore.ProjectMetadataRow{RowID: "2", Cells: append([]vprocore.ProjectMetadataCell{}, master.Rows[0].Cells...)})
 	personal.Rows = append(personal.Rows, vprocore.ProjectMetadataRow{RowID: "2",
@@ -266,6 +272,7 @@ func TestSummaryCommonFirstUnionProvenanceAndDetachment(t *testing.T) {
 }
 
 func TestSummaryCommonFirstPhysicalFanout(t *testing.T) {
+	t.Parallel()
 	for _, grouping := range []int{13, 14} {
 		for _, average := range []int{1, 2} {
 			raw, su, _, master, personal, layers, _ := summaryCommonFirstFixture(t, vprotest.MetadataText("Common"), vprotest.MetadataText("Common"), false)
@@ -307,6 +314,7 @@ func TestSummaryCommonFirstPhysicalFanout(t *testing.T) {
 }
 
 func TestSummaryCommonFirstContributingRowsOnly(t *testing.T) {
+	t.Parallel()
 	for _, grouping := range []int{13, 14} {
 		raw, su, stage, master, personal, layers, plan := summaryCommonFirstFixture(t, vprotest.MetadataText("Common X"), vprotest.MetadataText("Common Y"), false)
 		stage.Rows = []vprocore.ProjectMetadataRow{stage.Rows[0], stage.Rows[1], stage.Rows[3], stage.Rows[4]}
@@ -337,6 +345,7 @@ func TestSummaryCommonFirstContributingRowsOnly(t *testing.T) {
 }
 
 func TestSummaryCommonFirstCancellationAndGuards(t *testing.T) {
+	t.Parallel()
 	raw, su, stage, master, personal, layers, plan := summaryCommonFirstFixture(t, vprotest.MetadataText("Common"), vprotest.MetadataText("Common"), false)
 	for _, grouping := range []int{13, 14} {
 		for _, staged := range []bool{false, true} {

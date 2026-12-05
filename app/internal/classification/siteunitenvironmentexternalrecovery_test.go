@@ -12,8 +12,10 @@ import (
 )
 
 func TestExternalSUEnvironmentReadonlyExactHistoryRecovery(t *testing.T) {
+	t.Parallel()
 	for _, variant := range []string{"committed", "retired-context", "duplicate", "absent"} {
 		t.Run(variant, func(t *testing.T) {
+			t.Parallel()
 			service, state, request, raw := externalSUEnvironmentServiceFixture(t)
 			if variant == "absent" {
 				if execute, _, _, err := service.beginExternalSUEnvironmentAttempt(t.Context(), state.ContextID, request); !execute || err != nil {
@@ -68,6 +70,7 @@ func TestExternalSUEnvironmentReadonlyExactHistoryRecovery(t *testing.T) {
 }
 
 func TestExternalSUEnvironmentUnknownOutcomeCannotClaimRollback(t *testing.T) {
+	t.Parallel()
 	failure := errors.New("independent driver commit failure")
 	for _, variant := range []struct {
 		err    error
@@ -86,6 +89,7 @@ func TestExternalSUEnvironmentUnknownOutcomeCannotClaimRollback(t *testing.T) {
 }
 
 func TestExternalSUEnvironmentUnknownHistoryCancelledAndCorrectedRetry(t *testing.T) {
+	t.Parallel()
 	service, state, request, raw := externalSUEnvironmentServiceFixture(t)
 	committed, err := service.TransferReviewed(t.Context(), state.ContextID, raw)
 	if err != nil || committed.Status != "committed" {

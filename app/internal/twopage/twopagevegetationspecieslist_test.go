@@ -33,6 +33,7 @@ func twoPageSpeciesListFixture() *twoPageVegetationSpeciesReferences {
 }
 
 func TestTwoPageSpeciesListLiteralDefinitionsAndDetachment(t *testing.T) {
+	t.Parallel()
 	for _, form := range []string{"SubVegAXL_BC", "SubVegAXL"} {
 		references := twoPageSpeciesListFixture()
 		references.Form = form
@@ -59,10 +60,12 @@ func TestTwoPageSpeciesListLiteralDefinitionsAndDetachment(t *testing.T) {
 }
 
 func TestTwoPageSpeciesListQualifiedLifeformAndCodetype(t *testing.T) {
+	t.Parallel()
 	for _, personal := range []bool{false, true} {
 		for _, lifeform := range []string{"-2147483648", "-32768", "0", "1", "2", "3", "4", "5", "12", "32767", "2147483647"} {
 			for _, codetype := range []string{"u", "U", "x", "X", "s", "S", "", "U ", "\uff35"} {
 				t.Run(fmt.Sprintf("%t/%s/%s", personal, lifeform, codetype), func(t *testing.T) {
+					t.Parallel()
 					references := twoPageSpeciesListFixture()
 					references.Master.Rows = references.Master.Rows[:1]
 					references.Personal.Rows = references.Personal.Rows[:1]
@@ -86,6 +89,7 @@ func TestTwoPageSpeciesListQualifiedLifeformAndCodetype(t *testing.T) {
 }
 
 func TestTwoPageSpeciesListRefusesIncompleteReferencesAndOwners(t *testing.T) {
+	t.Parallel()
 	for _, role := range []string{"master", "personal"} {
 		for column := 0; column < 5; column++ {
 			references := twoPageSpeciesListFixture()

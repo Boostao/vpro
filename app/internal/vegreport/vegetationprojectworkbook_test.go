@@ -133,6 +133,7 @@ func projectWorkbookKernelFixture(t *testing.T, kind string, qualified bool) (ve
 }
 
 func TestProjectWorkbookOriginalKernelReopenedCellsDenominatorsAndNoFabricatedSU(t *testing.T) {
+	t.Parallel()
 	for _, kind := range []string{vprocore.VegetationProjectFieldsScope, vprocore.VegetationProjectAllScope} {
 		for _, qualified := range []bool{false, true} {
 			if qualified && kind == vprocore.VegetationProjectAllScope {
@@ -209,6 +210,7 @@ func TestProjectWorkbookOriginalKernelReopenedCellsDenominatorsAndNoFabricatedSU
 }
 
 func TestProjectWorkbookOwnerScopeWitnessAndRequestedSummaryRefuseZeroOutput(t *testing.T) {
+	t.Parallel()
 	for _, mutate := range []func(*vegetationLayerReport, *LongVegetationReportScope, *LongVegetationSettings, *vegetationWorkbookLayout){
 		func(_ *vegetationLayerReport, s *LongVegetationReportScope, _ *LongVegetationSettings, _ *vegetationWorkbookLayout) {
 			s.SUPath = "invented"

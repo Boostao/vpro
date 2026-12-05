@@ -13,6 +13,7 @@ import (
 )
 
 func TestTwoPageVegetationClientSharedActualReceipts(t *testing.T) {
+	t.Parallel()
 	path := filepath.Join("frontend", "tests", "fixtures", "twoPageVegetationReceipts.json")
 	raw, err := sqlutil.ReadWireFixture(path)
 	if err != nil {
@@ -73,6 +74,7 @@ func TestTwoPageVegetationClientSharedActualReceipts(t *testing.T) {
 }
 
 func TestTwoPageVegetationClientSharedOutcomeWire(t *testing.T) {
+	t.Parallel()
 	raw, err := sqlutil.ReadWireFixture(filepath.Join("frontend", "tests", "fixtures", "twoPageVegetationReceipts.json"))
 	if err != nil {
 		t.Fatal(err)

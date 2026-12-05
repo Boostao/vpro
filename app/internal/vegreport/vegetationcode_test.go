@@ -12,6 +12,7 @@ import (
 )
 
 func TestLongVegetationCodeReferenceBridgePreservesLiteralCellsAndGrouping(t *testing.T) {
+	t.Parallel()
 	prepared, species, layers := vegetationLayerFixture(t)
 	species.Rows = append(species.Rows, vprocore.ProjectMetadataRow{RowID: "2", Cells: []vprocore.ProjectMetadataCell{
 		vprotest.MetadataText("A"), vprotest.MetadataText("Scientific A"), vprotest.MetadataText("Different English"), vprotest.MetadataText("U"),
@@ -60,8 +61,10 @@ func TestLongVegetationCodeReferenceBridgePreservesLiteralCellsAndGrouping(t *te
 }
 
 func TestLongVegetationCodeOwnedAllGroupingModes(t *testing.T) {
+	t.Parallel()
 	for _, external := range []bool{false, true} {
 		t.Run(map[bool]string{false: "internal", true: "external"}[external], func(t *testing.T) {
+			t.Parallel()
 			service, state := vegreportReportServiceFixture(t, external)
 			if err := service.Projects.Preferences.Update("ReportOptions", map[string]any{"LVShowEnglishName": 2}); err != nil {
 				t.Fatal(err)

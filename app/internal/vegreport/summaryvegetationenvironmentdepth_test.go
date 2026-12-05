@@ -52,6 +52,7 @@ func summaryEnvironmentalDepthPhysicalFixture(t *testing.T) (vprocore.ProjectMet
 }
 
 func TestSummaryEnvironmentalDepthOriginalPhysicalCases(t *testing.T) {
+	t.Parallel()
 	env, su := summaryEnvironmentalDepthPhysicalFixture(t)
 	var source struct {
 		Observations []struct {
@@ -82,6 +83,7 @@ func TestSummaryEnvironmentalDepthOriginalPhysicalCases(t *testing.T) {
 }
 
 func TestSummaryEnvironmentalDepthRefusalsAndImmutableInputs(t *testing.T) {
+	t.Parallel()
 	env, su := summaryEnvironmentalDepthPhysicalFixture(t)
 	beforeEnv, _ := json.Marshal(env)
 	beforeSU, _ := json.Marshal(su)

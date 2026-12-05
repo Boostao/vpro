@@ -18,6 +18,7 @@ import (
 )
 
 func TestLongVegetationSelectedFieldPhysicalDefinitionsAndOwnedCleanup(t *testing.T) {
+	t.Parallel()
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	for _, service := range []*LongVegetationSelectedFieldPreferencesService{nil, {}, NewLongVegetationSelectedFieldPreferencesService(nil)} {
@@ -151,6 +152,7 @@ func vegetationSelectedFieldRequest(t *testing.T, expected, proposed LongVegetat
 }
 
 func TestLongVegetationSelectedFieldStrictGoClientWire(t *testing.T) {
+	t.Parallel()
 	raw, err := sqlutil.ReadWireFixture(filepath.Join("frontend", "tests", "fixtures", "longVegetationSelectedFieldWire.json"))
 	if err != nil {
 		t.Fatal(err)
@@ -188,6 +190,7 @@ func TestLongVegetationSelectedFieldStrictGoClientWire(t *testing.T) {
 }
 
 func TestLongVegetationSelectedFieldSourceReachablePairsHistoricalNoopAndNamingCollision(t *testing.T) {
+	t.Parallel()
 	contexts, state := vegreportPrepareKMLContextFixture(t)
 	store := contexts.Projects.Preferences
 	service := NewLongVegetationSelectedFieldPreferencesService(contexts)
@@ -249,6 +252,7 @@ func TestLongVegetationSelectedFieldSourceReachablePairsHistoricalNoopAndNamingC
 }
 
 func TestLongVegetationSelectedFieldStrictRequestsAndUnchangedInvalidOmission(t *testing.T) {
+	t.Parallel()
 	contexts, state := vegreportPrepareKMLContextFixture(t)
 	store := contexts.Projects.Preferences
 	service := NewLongVegetationSelectedFieldPreferencesService(contexts)

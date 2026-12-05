@@ -53,6 +53,7 @@ func nativeCriterionWitness(t *testing.T, littleEndian string) float64 {
 }
 
 func TestSourceProfileEnvNumericCriterionNativeThresholds(t *testing.T) {
+	t.Parallel()
 	conn := profileSQLFixture(t)
 	ctx := context.Background()
 	if _, err := conn.ExecContext(ctx, `ALTER TABLE USysEnv ADD COLUMN CriterionWitness REAL; DELETE FROM USysEnv`); err != nil {
@@ -99,6 +100,7 @@ func TestSourceProfileEnvNumericCriterionNativeThresholds(t *testing.T) {
 }
 
 func TestSourceProfileEnvNumericCriterionNativeDecimalMatrix(t *testing.T) {
+	t.Parallel()
 	base := []string{
 		"0000000000000000", "999999999999b93f", "9a9999999999b93f", "9b9999999999b93f",
 		"ffffffffffffef3f", "000000000000f03f", "010000000000f03f", "ffffffffffffdf41",
@@ -191,6 +193,7 @@ func TestSourceProfileEnvNumericCriterionNativeDecimalMatrix(t *testing.T) {
 }
 
 func TestSourceProfileEnvNumericCriterionNativeLiteralTypes(t *testing.T) {
+	t.Parallel()
 	for _, test := range []struct {
 		literal string
 		decimal bool
@@ -217,6 +220,7 @@ func TestSourceProfileEnvNumericCriterionNativeLiteralTypes(t *testing.T) {
 }
 
 func TestSourceProfileEnvNumericCriterionPreservesOtherBoundaries(t *testing.T) {
+	t.Parallel()
 	env := []vprocore.ProjectMetadataColumn{{Name: "CriterionWitness", DeclaredType: "REAL"}}
 	raw := "1.0000000000000002"
 	for _, table := range []string{"Veg", "Lump"} {
@@ -272,6 +276,7 @@ func TestSourceProfileEnvNumericCriterionPreservesOtherBoundaries(t *testing.T) 
 }
 
 func TestSourceProfileEnvNumericCriterionNullBooleanAndStorageErrors(t *testing.T) {
+	t.Parallel()
 	conn := profileSQLFixture(t)
 	ctx := context.Background()
 	env := []vprocore.ProjectMetadataColumn{{Name: "Flag", DeclaredType: "BOOLEAN"}}
@@ -298,7 +303,8 @@ func TestSourceProfileEnvNumericCriterionNullBooleanAndStorageErrors(t *testing.
 }
 
 func TestProjectProfilingEnvNumericCriterionFullServiceReadonly(t *testing.T) {
-	service, state := vprotest.ContextServiceFixture(t)
+	t.Parallel()
+	service, state := classificationContextServiceFixture(t)
 	db, _, release, err := service.Plots.GetActiveDB()
 	if err != nil {
 		t.Fatal(err)

@@ -10,6 +10,7 @@ import (
 )
 
 func TestSummaryVegetation2026BCPlantTaxonomyCodetypeXX(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 
 	// 1. Direct layer preparation with 2-character Codetype = "XX" in USysAllSpecs.

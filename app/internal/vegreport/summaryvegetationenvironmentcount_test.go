@@ -15,6 +15,7 @@ import (
 )
 
 func TestSummaryVegetationEnvironmentalCountOriginalSourceCases(t *testing.T) {
+	t.Parallel()
 	fixture := resources.Path("testdata", "summary_environment_count_source.json")
 	raw, err := os.ReadFile(fixture)
 	if err != nil {
@@ -63,6 +64,7 @@ func TestSummaryVegetationEnvironmentalCountOriginalSourceCases(t *testing.T) {
 }
 
 func TestSummaryVegetationEnvironmentalCountExactRangeAndImpossibleInput(t *testing.T) {
+	t.Parallel()
 	unit := ""
 	for _, count := range []int64{0, 1, 32766, 32767, 32768, 65536, math.MaxInt64, -1, math.MinInt64} {
 		cell, err := calculateSummaryVegetationEnvironmentalPlotCount(context.Background(), &unit, true, count)
@@ -83,6 +85,7 @@ func TestSummaryVegetationEnvironmentalCountExactRangeAndImpossibleInput(t *test
 }
 
 func TestSummaryVegetationEnvironmentalCountCancellationRetryAndDetachedWire(t *testing.T) {
+	t.Parallel()
 	unit := "literal"
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()

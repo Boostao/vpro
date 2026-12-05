@@ -19,6 +19,7 @@ import (
 )
 
 func TestSourceProfileSQLLiteralNativeDomain(t *testing.T) {
+	t.Parallel()
 	raw, err := os.ReadFile(resources.Path("testdata", "profiling-literal-native.json"))
 	if err != nil {
 		t.Fatal(err)
@@ -91,6 +92,7 @@ func TestSourceProfileSQLLiteralNativeDomain(t *testing.T) {
 }
 
 func TestSourceProfileSQLLiteralDomainCallers(t *testing.T) {
+	t.Parallel()
 	for _, table := range []string{"Veg", "Lump"} {
 		for _, raw := range []string{"0e29", "0e308", "-0e308", "0e309", "0e-1073741820",
 			"1e-1073741820", "0e+1073741820", "0e-999999999999999999999", "1e-0000001073741820"} {
@@ -125,7 +127,8 @@ func TestSourceProfileSQLLiteralDomainCallers(t *testing.T) {
 }
 
 func TestProjectProfilingLiteralDomainServiceReadonly(t *testing.T) {
-	service, state := vprotest.ContextServiceFixture(t)
+	t.Parallel()
+	service, state := classificationContextServiceFixture(t)
 	db, _, release, err := service.Plots.GetActiveDB()
 	if err != nil {
 		t.Fatal(err)

@@ -57,6 +57,7 @@ func summaryEnvironmentalCategoryPreparationFixture() (vprocore.ProjectMetadataT
 }
 
 func TestSummaryEnvironmentalCategoryPreparationOriginalJoinWitnesses(t *testing.T) {
+	t.Parallel()
 	env, su := summaryEnvironmentalCategoryPreparationFixture()
 	beforeEnv, beforeSU := cloneSummaryVegetationFieldListTable(env), cloneSummaryVegetationFieldListTable(su)
 	for _, function := range []string{"SVStructureStage", "SVSuccessional", "SVSurfaceTopographyType", "SVSnr", "SVMesoSlopePosition"} {
@@ -90,6 +91,7 @@ func TestSummaryEnvironmentalCategoryPreparationOriginalJoinWitnesses(t *testing
 }
 
 func TestSummaryEnvironmentalCategoryPreparationLiteralAndRefusals(t *testing.T) {
+	t.Parallel()
 	env, su := summaryEnvironmentalCategoryPreparationFixture()
 	upper := "MIXED"
 	cell, err := prepareSummaryVegetationEnvironmentalCategories(t.Context(), "SVSnr", &upper, env, su)
@@ -146,6 +148,7 @@ func TestSummaryEnvironmentalCategoryPreparationLiteralAndRefusals(t *testing.T)
 }
 
 func TestSummaryEnvironmentalCategoryPreparationIndependentFieldBindings(t *testing.T) {
+	t.Parallel()
 	text := func(value string) vprocore.ProjectMetadataCell {
 		return vprocore.ProjectMetadataCell{Storage: "text", Text: &value}
 	}
@@ -179,6 +182,7 @@ func TestSummaryEnvironmentalCategoryPreparationIndependentFieldBindings(t *test
 }
 
 func TestSummaryEnvironmentalCategoryPreparationLoopAvailability(t *testing.T) {
+	t.Parallel()
 	unit, plot := "A", "P"
 	su := vprocore.ProjectMetadataTable{Columns: []vprocore.ProjectMetadataColumn{{Name: "SiteUnit"}, {Name: "PlotNumber"}}, Rows: []vprocore.ProjectMetadataRow{
 		{RowID: "1", Cells: []vprocore.ProjectMetadataCell{{Storage: "text", Text: &unit}, {Storage: "text", Text: &plot}}},

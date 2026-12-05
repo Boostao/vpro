@@ -38,8 +38,10 @@ func twoPageExtraFixture(t *testing.T, column string, before vprocore.ProjectMet
 }
 
 func TestTwoPageParentExtraFieldTypedBoundsAndExactValues(t *testing.T) {
+	t.Parallel()
 	for column, field := range sourceform.TwoPageParentExtraFields {
 		t.Run(column, func(t *testing.T) {
+			t.Parallel()
 			env, admin, edit := twoPageExtraFixture(t, column, vprocore.ProjectMetadataCell{Storage: "null"})
 			var valid, invalid []vprocore.ProjectMetadataCell
 			switch field.Domain {
@@ -105,6 +107,7 @@ func TestTwoPageParentExtraFieldTypedBoundsAndExactValues(t *testing.T) {
 }
 
 func TestTwoPageParentExtraFieldHistoricalOmissionAndNullableCorrection(t *testing.T) {
+	t.Parallel()
 	blob := "00ff"
 	for column := range sourceform.TwoPageParentExtraFields {
 		for _, historical := range []vprocore.ProjectMetadataCell{vprotest.MetadataText(""), vprotest.MetadataText(strings.Repeat("x", 256)),
@@ -125,6 +128,7 @@ func TestTwoPageParentExtraFieldHistoricalOmissionAndNullableCorrection(t *testi
 }
 
 func TestTwoPageParentExtraFieldRejectsStaleRepeatedAndForeignTargets(t *testing.T) {
+	t.Parallel()
 	env, admin, edit := twoPageExtraFixture(t, "PlotSize", vprotest.SiviReal(2))
 	edit.Value = vprotest.SiviReal(3)
 	for _, kind := range []string{"context", "table", "row", "alias", "expected", "duplicate", "other-source"} {
@@ -161,6 +165,7 @@ func TestTwoPageParentExtraFieldRejectsStaleRepeatedAndForeignTargets(t *testing
 }
 
 func TestTwoPageParentExtraFieldCloneSafetyAndLateCancellation(t *testing.T) {
+	t.Parallel()
 	env, admin, edit := twoPageExtraFixture(t, "GIS_BGC", vprotest.MetadataText("original"))
 	edit.Value = vprotest.MetadataText("  NewCase  ")
 	got, err := planTwoPageParentExtraFields(context.Background(), "owned", "Sample", "108050", "FS882-8x6XL", env, admin, []sourceform.SourceParentScalarEdit{edit})

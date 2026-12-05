@@ -70,6 +70,7 @@ func twoPageEntryProjectHistoryFixture(t *testing.T, form string, source int) so
 }
 
 func TestTwoPageEntryMixedProjectHistoryExactSourceAndDomainIsolation(t *testing.T) {
+	t.Parallel()
 	for _, form := range []string{"FS882-8x6XL", "FS882-8x6XL-CHARS"} {
 		for _, source := range []int{1, 2} {
 			event := twoPageEntryProjectHistoryFixture(t, form, source)

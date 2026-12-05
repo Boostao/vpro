@@ -13,6 +13,7 @@ import (
 )
 
 func TestProfileChoicesSelectedProjectSourceSpeciesOwnershipAndReadOnly(t *testing.T) {
+	t.Parallel()
 	service, state, _ := profileRunFixture(t)
 	c := service.Projects.Sqlite
 	before := vprotest.DatabaseBytes(t, c.Attachments)

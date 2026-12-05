@@ -19,6 +19,7 @@ import (
 )
 
 func TestTwoPageVegetationSingleCalibrationTypedAssignments(t *testing.T) {
+	t.Parallel()
 	raw, err := sqlutil.ReadWireFixture(filepath.Join("frontend", "tests", "fixtures", "twoPageVegetationSingle.json"))
 	if err != nil {
 		t.Fatal(err)
@@ -86,9 +87,11 @@ func TestTwoPageVegetationSingleCalibrationTypedAssignments(t *testing.T) {
 }
 
 func TestTwoPageVegetationWriteCanonicalSingleStorage(t *testing.T) {
+	t.Parallel()
 	for _, form := range []string{"SubVegAXL_BC", "SubVegAXL", "SubVegCXL", "SubVegDXL"} {
 		for _, canonical := range []float64{0.10000000149011612, 99.99999237060547, 0} {
 			t.Run(fmt.Sprintf("%s/%g", form, canonical), func(t *testing.T) {
+				t.Parallel()
 				service, state, db, request := vegetationWriteFixture(t, false, form, 3)
 				column := request.Edits[0].Column
 				if _, err := db.Exec("UPDATE Sample_Veg SET " + vprocore.QuoteHeaderIdentifier(column) + "=1 WHERE rowid=-7"); err != nil {
@@ -126,9 +129,11 @@ func TestTwoPageVegetationWriteCanonicalSingleStorage(t *testing.T) {
 }
 
 func TestTwoPageVegetationLegacySingleReceiptRecovery(t *testing.T) {
+	t.Parallel()
 	for _, form := range []string{"SubVegAXL_BC", "SubVegAXL", "SubVegCXL", "SubVegDXL"} {
 		for _, legacy := range []float64{0.1, 99.999999, 1e-46, -1e-46} {
 			t.Run(fmt.Sprintf("%s/%g", form, legacy), func(t *testing.T) {
+				t.Parallel()
 				contexts, state, db, request := vegetationWriteFixture(t, false, form, 3)
 				result, err := WriteTwoPageVegetation(contexts, context.Background(), state.ContextID, request)
 				if err != nil {

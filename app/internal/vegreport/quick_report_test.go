@@ -8,14 +8,14 @@ import (
 	"testing"
 
 	"github.com/boostao/vpro/app/internal/vprocore"
-	"github.com/boostao/vpro/app/internal/vprocore/vprotest"
 	"github.com/xuri/excelize/v2"
 	"go.yaml.in/yaml/v3"
 )
 
 func TestQuickVegetationReportsWorkWhenActiveSUIsNone(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
-	service, state := vprotest.ContextServiceFixture(t)
+	service, state := vegreportAll52ContextFixture(t)
 	if state.ActiveSU != "None" {
 		t.Fatalf("expected default Sample fixture ActiveSU=None, got %q", state.ActiveSU)
 	}
@@ -126,8 +126,9 @@ func TestQuickVegetationReportsWorkWhenActiveSUIsNone(t *testing.T) {
 }
 
 func TestSummaryVegetationQuickRunAndHTMLMissingReportOptionsAndSavedValueLimit(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
-	service, state := vprotest.ContextServiceFixture(t)
+	service, state := vegreportAll52ContextFixture(t)
 
 	// Strip only the ReportOptions section from config.yml (keeping Desktop/Current) to simulate a minimal/upgraded config.
 	cfgValues, err := service.Projects.Preferences.Snapshot()
@@ -208,8 +209,9 @@ func TestSummaryVegetationQuickRunAndHTMLMissingReportOptionsAndSavedValueLimit(
 }
 
 func TestQuickVegetationReportsHandleEmptyActiveSUTable(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
-	service, state := vprotest.ContextServiceFixture(t)
+	service, state := vegreportAll52ContextFixture(t)
 
 	// Create and activate an empty SU table (0 assigned plots).
 	created, err := service.CreateWorkspaceResource(ctx, state.ContextID, vprocore.CreateWorkspaceResourceRequest{

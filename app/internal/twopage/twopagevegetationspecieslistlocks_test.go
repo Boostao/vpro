@@ -13,9 +13,11 @@ import (
 )
 
 func TestTwoPageSpeciesListReferenceReservationWALRefusalAndRetry(t *testing.T) {
+	t.Parallel()
 	for _, role := range []string{"VLists", "VUser"} {
 		for _, wal := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%s/wal-%t", role, wal), func(t *testing.T) {
+				t.Parallel()
 				contexts, state, db, request := twoPageSpeciesListWriteFixture(t, true, "SubVegAXL_BC", 3)
 				path := contexts.Projects.Sqlite.Attachments[role]
 				competing, err := sql.Open("sqlite3", sqlutil.SqliteFileURI(path, "rw")+"&_busy_timeout=20")

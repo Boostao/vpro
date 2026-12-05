@@ -24,6 +24,7 @@ func summaryReferenceInteger(value int64) vprocore.ProjectMetadataCell {
 }
 
 func TestSummaryEffectiveReferenceEnvironmentalMasterBoundary(t *testing.T) {
+	t.Parallel()
 	master, _, _ := summaryReferenceFixture()
 	filtered, err := summaryEffectiveReferenceEnvironmentMaster(t.Context(), master)
 	if err != nil || len(filtered.Rows) != 6 {
@@ -108,6 +109,7 @@ func summaryReferenceFixture() (vprocore.ProjectMetadataTable, vprocore.ProjectM
 }
 
 func TestSummaryEffectiveReferenceProjectionAndIndependentOrigins(t *testing.T) {
+	t.Parallel()
 	for _, guide := range []bool{false, true} {
 		master, personal, descriptions := summaryReferenceFixture()
 		before, err := json.Marshal([]vprocore.ProjectMetadataTable{master, personal, descriptions})
@@ -192,6 +194,7 @@ func TestSummaryEffectiveReferenceProjectionAndIndependentOrigins(t *testing.T) 
 }
 
 func TestSummaryEffectiveReferenceSourcePoliciesAndFailureShape(t *testing.T) {
+	t.Parallel()
 	for _, item := range []struct {
 		name   string
 		edit   func(*vprocore.ProjectMetadataTable, *vprocore.ProjectMetadataTable, *vprocore.ProjectMetadataTable)
@@ -252,6 +255,7 @@ func TestSummaryEffectiveReferenceSourcePoliciesAndFailureShape(t *testing.T) {
 		{"missing-description-column", func(m, p, d *vprocore.ProjectMetadataTable) { d.Columns[0].Name = "Unavailable" }, false, true},
 	} {
 		t.Run(item.name, func(t *testing.T) {
+			t.Parallel()
 			master, personal, descriptions := summaryReferenceFixture()
 			item.edit(&master, &personal, &descriptions)
 			got, err := prepareSummaryVegetationReferences(t.Context(), master, personal, descriptions,

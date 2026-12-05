@@ -41,8 +41,10 @@ func selectedUnitAuthority(t *testing.T, service *LongVegetationSelectedUnitSele
 }
 
 func TestSelectedUnitSessionDraftBuildIsReadOnlyDetachedAndContextOwned(t *testing.T) {
+	t.Parallel()
 	for _, external := range []bool{false, true} {
 		t.Run(map[bool]string{false: "attached", true: "external"}[external], func(t *testing.T) {
+			t.Parallel()
 			private, state := vegetationWorkbookServiceFixture(t, external)
 			service := NewLongVegetationSelectedUnitSelectionService(private.contexts)
 			before := vprotest.DatabaseBytes(t, private.contexts.Projects.Sqlite.Attachments)
@@ -120,6 +122,7 @@ func TestSelectedUnitSessionDraftBuildIsReadOnlyDetachedAndContextOwned(t *testi
 }
 
 func TestSelectedUnitSessionFullPhysicalDriftAndExplicitRecovery(t *testing.T) {
+	t.Parallel()
 	private, state := vegetationWorkbookServiceFixture(t, false)
 	service := NewLongVegetationSelectedUnitSelectionService(private.contexts)
 	db, err := sql.Open("sqlite3", sqlutil.SqliteFileURI(state.ProjectPath, "rw"))
@@ -177,6 +180,7 @@ func TestSelectedUnitSessionFullPhysicalDriftAndExplicitRecovery(t *testing.T) {
 }
 
 func TestSelectedUnitSessionBuildRejectsConcurrentDraftInvalidation(t *testing.T) {
+	t.Parallel()
 	private, state := vegetationWorkbookServiceFixture(t, false)
 	service := NewLongVegetationSelectedUnitSelectionService(private.contexts)
 	ctx := context.Background()
@@ -203,6 +207,7 @@ func TestSelectedUnitSessionBuildRejectsConcurrentDraftInvalidation(t *testing.T
 }
 
 func TestSelectedUnitSessionApprovalBindsFieldOrderCompleteContextAndConfiguration(t *testing.T) {
+	t.Parallel()
 	private, state := vegetationWorkbookServiceFixture(t, false)
 	_, err := vprocore.WithContextPlotRequest(context.Background(), private.contexts, state.ContextID, func(plots *vprocore.PlotService) (struct{}, error) {
 		return vprocore.WithOwnedPreferenceSnapshot(context.Background(), plots, vprocore.PublicationReadSnapshotHooks{},
@@ -243,6 +248,7 @@ func TestSelectedUnitSessionApprovalBindsFieldOrderCompleteContextAndConfigurati
 }
 
 func TestSelectedUnitSessionRejectsStrictRequestsAndRetainsDraftOnReadCleanupFailure(t *testing.T) {
+	t.Parallel()
 	private, state := vegetationWorkbookServiceFixture(t, false)
 	service := NewLongVegetationSelectedUnitSelectionService(private.contexts)
 	ctx := context.Background()

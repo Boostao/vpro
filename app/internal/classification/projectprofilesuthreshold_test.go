@@ -12,8 +12,10 @@ import (
 )
 
 func TestProfileSUEmptyAndOverNavigationLimitAreExplicitExactFiles(t *testing.T) {
+	t.Parallel()
 	for _, count := range []int{0, 200, 201} {
 		t.Run(fmt.Sprint(count), func(t *testing.T) {
+			t.Parallel()
 			service, state, _ := profileRunFixture(t)
 			db, _, release, err := service.Plots.GetActiveDB()
 			if err != nil {

@@ -24,6 +24,7 @@ func summaryCoverCells(values ...*float64) []vprocore.ProjectMetadataCell {
 }
 
 func TestSummaryVegetationAggregatesNativeSingleCases(t *testing.T) {
+	t.Parallel()
 	for _, test := range []struct {
 		covers []vprocore.ProjectMetadataCell
 		count  int64
@@ -61,6 +62,7 @@ func TestSummaryVegetationAggregatesNativeSingleCases(t *testing.T) {
 }
 
 func TestSummaryVegetationAggregatesExactDomainBoundaryAndOrders(t *testing.T) {
+	t.Parallel()
 	large := math.Ldexp(1, 52)
 	for _, last := range []float64{0, 1} {
 		cells := summaryCoverCells(summaryCellNumber(large), summaryCellNumber(-large), summaryCellNumber(last))
@@ -108,6 +110,7 @@ func TestSummaryVegetationAggregatesExactDomainBoundaryAndOrders(t *testing.T) {
 }
 
 func TestSummaryVegetationAggregatesRejectUnstagedAndMalformedCovers(t *testing.T) {
+	t.Parallel()
 	for _, cell := range []vprocore.ProjectMetadataCell{
 		vprotest.MetadataText("1"), vprotest.MetadataInteger("16777217"), vprotest.MetadataInteger("9223372036854775807"),
 		{Storage: "real", Real: summaryCellNumber(0.1)}, {Storage: "real", Real: summaryCellNumber(math.MaxFloat64)},
@@ -133,6 +136,7 @@ func TestSummaryVegetationAggregatesRejectUnstagedAndMalformedCovers(t *testing.
 }
 
 func TestSummaryVegetationAggregatesCancellationAndOwnership(t *testing.T) {
+	t.Parallel()
 	covers := summaryCoverCells(summaryCellNumber(1), nil, summaryCellNumber(2))
 	probe := &projectUnitCancellationContext{Context: context.Background()}
 	result, err := aggregateSummaryVegetationCovers(probe, covers, 1)

@@ -9,6 +9,7 @@ import (
 )
 
 func TestTwoPageEntryReferenceSourceRejectsCountPreservingSubstitutions(t *testing.T) {
+	t.Parallel()
 	sources, err := twoPageParentSources()
 	if err != nil {
 		t.Fatal(err)
@@ -68,6 +69,7 @@ func TestTwoPageEntryReferenceSourceRejectsCountPreservingSubstitutions(t *testi
 }
 
 func TestTwoPageEntryReferenceFieldsSourceAndPhysicalPolicies(t *testing.T) {
+	t.Parallel()
 	expected := map[string]TwoPageEntryReferenceField{
 		"LocationAccuracy":      {sourceform.SourceParentSharedReferencePolicy{Column: "LocationAccuracy", List: "accuracy", Reader: "family", Maximum: 6, Required: false}, "integer"},
 		"PlotType":              {sourceform.SourceParentSharedReferencePolicy{Column: "PlotType", List: "PlotType", Reader: "family", Maximum: 10, Required: false}, "text"},

@@ -11,6 +11,7 @@ import (
 )
 
 func TestSummaryEnvironmentalDynamicSelectedArgumentOwnedCases(t *testing.T) {
+	t.Parallel()
 	service, state := summaryEnvironmentalCombinedFixture(t, false)
 	owner := service.report.contexts.Projects.Sqlite
 	vprotest.MutateContextFixture(t, owner.Attachments["project"], `UPDATE `+vprocore.QuoteHeaderIdentifier(state.ActiveProject+"_Env")+`
@@ -54,6 +55,7 @@ func TestSummaryEnvironmentalDynamicSelectedArgumentOwnedCases(t *testing.T) {
 }
 
 func TestSummaryEnvironmentalDynamicSelectedPayloadRefusals(t *testing.T) {
+	t.Parallel()
 	text := "1"
 	real := 1.0
 	for _, cell := range []vprocore.ProjectMetadataCell{

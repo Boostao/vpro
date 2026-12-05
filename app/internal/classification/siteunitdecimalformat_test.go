@@ -10,6 +10,7 @@ import (
 )
 
 func TestSiteUnitDecimalFormatSourceMasksAndConversion(t *testing.T) {
+	t.Parallel()
 	for _, test := range []struct {
 		value           float64
 		cover, presence string
@@ -47,6 +48,7 @@ func TestSiteUnitDecimalFormatSourceMasksAndConversion(t *testing.T) {
 }
 
 func TestSiteUnitDecimalFormatAdjacentDoubleSourceOracle(t *testing.T) {
+	t.Parallel()
 	for _, test := range []struct {
 		midpoint        float64
 		cover, presence string

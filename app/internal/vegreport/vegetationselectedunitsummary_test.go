@@ -13,6 +13,7 @@ import (
 )
 
 func TestSelectedUnitSummaryReopenedWorkbookAndSourceDrift(t *testing.T) {
+	t.Parallel()
 	veg, su, layers, master, env, admin := selectedUnitReportFixture(t)
 	prepared, joins, err := prepareLongVegetationSelectedUnits(context.Background(), "Project", "Selected",
 		veg, su, layers, env, admin, []string{"Zone"}, nil)

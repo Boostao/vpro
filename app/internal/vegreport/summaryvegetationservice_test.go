@@ -27,6 +27,7 @@ func summaryVegetationServiceFixture(t *testing.T, external bool) (*SummaryVeget
 }
 
 func TestSummaryVegetationServiceGateAndOwnedZeroWrites(t *testing.T) {
+	t.Parallel()
 	nilService, err := NewSummaryVegetationService(nil)
 	if err != nil || nilService == nil {
 		t.Fatal(nilService, err)
@@ -81,6 +82,7 @@ func TestSummaryVegetationServiceGateAndOwnedZeroWrites(t *testing.T) {
 }
 
 func TestSummaryVegetationServiceOwnershipCancellationCleanupAndRetry(t *testing.T) {
+	t.Parallel()
 	service, state := summaryVegetationServiceFixture(t, true)
 	owner := service.contexts.Projects.Sqlite
 	owner.LockForTest()
@@ -130,6 +132,7 @@ func TestSummaryVegetationServiceOwnershipCancellationCleanupAndRetry(t *testing
 }
 
 func TestSummaryVegetationServicePhysicalSchemaAndIndependentScope(t *testing.T) {
+	t.Parallel()
 	service, state := summaryVegetationServiceFixture(t, false)
 	owner := service.contexts.Projects.Sqlite
 	// QC-disabled raw admission must not depend on Env/Admin or navigation rows.
@@ -175,6 +178,7 @@ func TestSummaryVegetationServicePhysicalSchemaAndIndependentScope(t *testing.T)
 }
 
 func TestSummaryVegetationProductionWireRoundTrip(t *testing.T) {
+	t.Parallel()
 	service, state := summaryVegetationServiceFixture(t, false)
 	result, err := service.Preview(context.Background(), state.ContextID, 1, 6)
 	if err != nil {

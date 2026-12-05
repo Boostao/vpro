@@ -15,8 +15,10 @@ import (
 )
 
 func TestSelectedUnitAuthorityBuildCASSaveOptionsPreviewAndWorkbook(t *testing.T) {
+	t.Parallel()
 	for _, external := range []bool{false, true} {
 		t.Run(map[bool]string{false: "attached", true: "external"}[external], func(t *testing.T) {
+			t.Parallel()
 			workbook, state := vegetationWorkbookServiceFixture(t, external)
 			contexts := workbook.contexts
 			ctx := context.Background()
@@ -122,6 +124,7 @@ func TestSelectedUnitAuthorityBuildCASSaveOptionsPreviewAndWorkbook(t *testing.T
 }
 
 func TestSelectedUnitAuthorityModeOverlayPreservesOriginalAndOtherConfig(t *testing.T) {
+	t.Parallel()
 	values := longVegetationOptionsFixture(t)
 	before, err := json.Marshal(values)
 	if err != nil {

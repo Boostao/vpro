@@ -13,6 +13,7 @@ import (
 )
 
 func TestTwoPageVegetationReferencesStrictGoClientWire(t *testing.T) {
+	t.Parallel()
 	raw, err := sqlutil.ReadWireFixture(filepath.Join("frontend", "tests", "fixtures", "twoPageVegetationReferenceWire.json"))
 	if err != nil {
 		t.Fatal(err)
@@ -25,6 +26,7 @@ func TestTwoPageVegetationReferencesStrictGoClientWire(t *testing.T) {
 	}
 	for _, external := range []bool{false, true} {
 		t.Run(map[bool]string{false: "attached", true: "external"}[external], func(t *testing.T) {
+			t.Parallel()
 			contexts, state, _ := twoPageVegetationReadFixture(t, external, "TEXT")
 			vprotest.MutateContextFixture(t, contexts.Projects.Sqlite.Attachments["VLists"], `DELETE FROM USysAllSpecs;
 				INSERT INTO USysAllSpecs(rowid,Code,ScientificName,Lifeform,EnglishName,Codetype,OldCode) VALUES

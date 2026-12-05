@@ -28,6 +28,7 @@ func vegetationStatisticsRequest(t *testing.T, expected, proposed LongVegetation
 }
 
 func TestLongVegetationStatisticsPreferencesStrictRequests(t *testing.T) {
+	t.Parallel()
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	for _, service := range []*LongVegetationStatisticsPreferencesService{nil, {}, NewLongVegetationStatisticsPreferencesService(nil)} {
@@ -74,6 +75,7 @@ func TestLongVegetationStatisticsPreferencesStrictRequests(t *testing.T) {
 }
 
 func TestLongVegetationStatisticsPreferencesSharedWireAllCombinationsAndYAMLOnly(t *testing.T) {
+	t.Parallel()
 	var wire struct {
 		Review  LongVegetationStatisticsPreferencesReview  `json:"review"`
 		Request LongVegetationStatisticsPreferencesRequest `json:"request"`
@@ -165,6 +167,7 @@ func TestLongVegetationStatisticsPreferencesSharedWireAllCombinationsAndYAMLOnly
 }
 
 func TestLongVegetationStatisticsPreferencesUnavailableStorageNoDefaults(t *testing.T) {
+	t.Parallel()
 	contexts, state := vegreportPrepareKMLContextFixture(t)
 	service := NewLongVegetationStatisticsPreferencesService(contexts)
 	store := contexts.Projects.Preferences
@@ -198,6 +201,7 @@ func TestLongVegetationStatisticsPreferencesUnavailableStorageNoDefaults(t *test
 }
 
 func TestLongVegetationStatisticsPreferencesOwnershipCleanupReplacementCancellationAndRetry(t *testing.T) {
+	t.Parallel()
 	contexts, state := vegreportPrepareKMLContextFixture(t)
 	service := NewLongVegetationStatisticsPreferencesService(contexts)
 	store := contexts.Projects.Preferences

@@ -16,6 +16,7 @@ import (
 )
 
 func TestLongVegetationSelectedScalarStrictGoClientWire(t *testing.T) {
+	t.Parallel()
 	raw, err := sqlutil.ReadWireFixture(filepath.Join("frontend", "tests", "fixtures", "longVegetationSelectedScalarWire.json"))
 	if err != nil {
 		t.Fatal(err)
@@ -51,6 +52,7 @@ func TestLongVegetationSelectedScalarStrictGoClientWire(t *testing.T) {
 }
 
 func TestLongVegetationSelectedScalarPlannerPreservesDuplicateWeightsNullsAndConstantFanout(t *testing.T) {
+	t.Parallel()
 	integer := func(value string) vprocore.ProjectMetadataCell {
 		return vprocore.ProjectMetadataCell{Storage: "integer", Integer: &value}
 	}
@@ -67,6 +69,7 @@ func TestLongVegetationSelectedScalarPlannerPreservesDuplicateWeightsNullsAndCon
 		{"REAL", "real", []vprocore.ProjectMetadataCell{real(1.005), real(0.15), real(0.15), {Storage: "null"}}},
 	} {
 		t.Run(test.kind, func(t *testing.T) {
+			t.Parallel()
 			prepared, original, layers := vegetationLayerFixture(t)
 			species := vprocore.ProjectMetadataTable{Columns: append(append([]vprocore.ProjectMetadataColumn{}, original.Columns...),
 				vprocore.ProjectMetadataColumn{Name: "Literal", DeclaredType: test.declaration})}
@@ -142,6 +145,7 @@ func TestLongVegetationSelectedScalarPlannerPreservesDuplicateWeightsNullsAndCon
 }
 
 func TestLongVegetationSelectedThresholdsCannotHideUnverifiedJoinedRepresentatives(t *testing.T) {
+	t.Parallel()
 	prepared, species, layers := vegetationLayerFixture(t)
 	value := 2.0
 	for i := range prepared.Observations {
@@ -188,6 +192,7 @@ func TestLongVegetationSelectedThresholdsCannotHideUnverifiedJoinedRepresentativ
 }
 
 func TestLongVegetationSelectedGroupingGuardsActualScopeNotUnjoinedMasterIdentities(t *testing.T) {
+	t.Parallel()
 	prepared, species, layers := vegetationLayerFixture(t)
 	species.Columns = append(species.Columns, vprocore.ProjectMetadataColumn{Name: "Literal", DeclaredType: "TEXT"})
 	species.Rows[0].Cells = append(species.Rows[0].Cells, vprotest.MetadataText("observed"))
@@ -242,6 +247,7 @@ func TestLongVegetationSelectedGroupingGuardsActualScopeNotUnjoinedMasterIdentit
 }
 
 func TestLongVegetationSelectedSpeciesRefusalKeyDoesNotRewriteOrInventNativeGroups(t *testing.T) {
+	t.Parallel()
 	for _, test := range []struct {
 		value, key string
 	}{{"A", "text:a"}, {"A - B", "text:ab"}, {"", "text:"}, {"01", "text:01"}} {
@@ -303,6 +309,7 @@ func TestLongVegetationSelectedSpeciesRefusalKeyDoesNotRewriteOrInventNativeGrou
 }
 
 func TestLongVegetationSelectedScalarTextRefusalIncludesSourceSpeciesFallbackAndMixedIdentity(t *testing.T) {
+	t.Parallel()
 	name := func(value string) *string { return &value }
 	for _, pair := range [][2]string{{"A", "a"}, {"A", "B"}, {"word", "word "}, {"a", "a\u0301"}} {
 		for _, scientific := range [][2]*string{
@@ -350,6 +357,7 @@ func TestLongVegetationSelectedScalarTextRefusalIncludesSourceSpeciesFallbackAnd
 }
 
 func TestLongVegetationSelectedFieldOwnedIndependentGateAndAllGroupings(t *testing.T) {
+	t.Parallel()
 	for _, external := range []bool{false, true} {
 		for _, test := range []struct {
 			declaration, kind string
@@ -357,6 +365,7 @@ func TestLongVegetationSelectedFieldOwnedIndependentGateAndAllGroupings(t *testi
 		}{{"TEXT", "text", "literal native"}, {"INTEGER", "integer", int64(2147483647)},
 			{"BOOLEAN", "boolean", int64(-1)}, {"REAL", "real", 1.005}} {
 			t.Run(test.kind+map[bool]string{false: "-internal", true: "-external"}[external], func(t *testing.T) {
+				t.Parallel()
 				service, state := vegreportReportServiceFixture(t, external)
 				lists, err := sql.Open("sqlite3", sqlutil.SqliteFileURI(service.Projects.Sqlite.Attachments["VLists"], "rw"))
 				if err != nil {
@@ -424,6 +433,7 @@ func TestLongVegetationSelectedFieldOwnedIndependentGateAndAllGroupings(t *testi
 }
 
 func TestLongVegetationSelectedScalarProjectionTypedGroupingAndRestoration(t *testing.T) {
+	t.Parallel()
 	text := func(value string) vprocore.ProjectMetadataCell {
 		return vprocore.ProjectMetadataCell{Storage: "text", Text: &value}
 	}
@@ -495,6 +505,7 @@ func TestLongVegetationSelectedScalarProjectionTypedGroupingAndRestoration(t *te
 }
 
 func TestLongVegetationSelectedScalarProjectionRefusesUnknownTypesConversionsAndRepresentatives(t *testing.T) {
+	t.Parallel()
 	text := func(value string) vprocore.ProjectMetadataCell {
 		return vprocore.ProjectMetadataCell{Storage: "text", Text: &value}
 	}

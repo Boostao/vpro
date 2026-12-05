@@ -14,6 +14,7 @@ import (
 )
 
 func TestProjectTransportStrictClientWireMatchesOriginalKernel(t *testing.T) {
+	t.Parallel()
 	raw, err := sqlutil.ReadWireFixture(filepath.Join("frontend", "tests", "fixtures", "longVegetationProjectUnitsWire.json"))
 	if err != nil {
 		t.Fatal(err)

@@ -61,6 +61,7 @@ func readProjectWorkbookHidden(t *testing.T, book *excelize.File) []byte {
 }
 
 func TestProjectSummaryWorkbookReopenedCountsLabelsAndDistinctFullProvenance(t *testing.T) {
+	t.Parallel()
 	for _, kind := range []string{vprocore.VegetationProjectFieldsScope, vprocore.VegetationProjectAllScope} {
 		for _, qualified := range []bool{false, true} {
 			if kind == vprocore.VegetationProjectAllScope && qualified {
@@ -130,6 +131,7 @@ func TestProjectSummaryWorkbookReopenedCountsLabelsAndDistinctFullProvenance(t *
 }
 
 func TestProjectSummaryWorkbookMissingMixedOrChangedEvidenceRefusesZeroBytes(t *testing.T) {
+	t.Parallel()
 	for _, mutate := range []func(*vegetationProjectWorkbookSummary, *vegetationWorkbookLayout){
 		func(_ *vegetationProjectWorkbookSummary, l *vegetationWorkbookLayout) { l.ReportSummary = false },
 		func(_ *vegetationProjectWorkbookSummary, l *vegetationWorkbookLayout) {
@@ -163,6 +165,7 @@ func TestProjectSummaryWorkbookMissingMixedOrChangedEvidenceRefusesZeroBytes(t *
 }
 
 func TestOrdinaryWorkbookHiddenMetadataDoesNotGainProjectEvidence(t *testing.T) {
+	t.Parallel()
 	preview := vegetationWorkbookFixture(t)
 	got, err := prepareLongVegetationWorkbook(context.Background(), preview, vegetationWorkbookLayout{})
 	if err != nil {

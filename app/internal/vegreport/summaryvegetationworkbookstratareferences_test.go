@@ -18,9 +18,13 @@ import (
 
 func summaryStrataReferenceWorkbookFixture(t *testing.T, external bool) (*SummaryVegetationWorkbookService, vprocore.ProjectState) {
 	t.Helper()
-	service, state := summaryReferenceWorkbookFixture(t, external)
-	qualifySummaryGroupedDesktopFixture(t, service, state)
-	return service, state
+	tpl, err := vegreportCachedDBSetOnce()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return vegreportStageSummaryWorkbook(t, external,
+		tpl.summaryGroupedSampleInt, tpl.summaryGroupedSampleExt,
+		tpl.summaryRefVLists, tpl.summaryRefVUser, tpl.summaryGroupedVPro64, true)
 }
 
 type summaryStrataReferenceWorkbookCase struct {
@@ -44,6 +48,7 @@ func summaryStrataReferenceWorkbookCases() []summaryStrataReferenceWorkbookCase 
 }
 
 func TestSummaryStrataReferenceWorkbookOwnedTypedOutputAndZeroWrites(t *testing.T) {
+	t.Parallel()
 	count := 0
 	externalModes := []bool{false, true}
 	wantCount := 16
@@ -163,6 +168,7 @@ func TestSummaryStrataReferenceWorkbookOwnedTypedOutputAndZeroWrites(t *testing.
 }
 
 func TestSummaryStrataReferenceWorkbookIndependentGatesAndUnsupportedModes(t *testing.T) {
+	t.Parallel()
 	service, state := summaryStrataReferenceWorkbookFixture(t, false)
 	group := 12
 	options := SummaryVegetationWorkbookOptions{Average: 1, Display: 6, GroupAndOrder: &group,
@@ -190,6 +196,7 @@ func TestSummaryStrataReferenceWorkbookIndependentGatesAndUnsupportedModes(t *te
 }
 
 func TestSummaryStrataReferenceWorkbookPublicationAuthorityAndRecovery(t *testing.T) {
+	t.Parallel()
 	service, state := summaryStrataReferenceWorkbookFixture(t, true)
 	group := 12
 	options := SummaryVegetationWorkbookOptions{Average: 1, Display: 6, GroupAndOrder: &group,
@@ -254,6 +261,7 @@ func TestSummaryStrataReferenceWorkbookPublicationAuthorityAndRecovery(t *testin
 }
 
 func TestSummaryStrataReferenceWorkbookClientWire(t *testing.T) {
+	t.Parallel()
 	service, state := summaryStrataReferenceWorkbookFixture(t, false)
 	wire := map[string]*SummaryVegetationWorkbookReview{}
 	for _, item := range summaryStrataReferenceWorkbookCases() {

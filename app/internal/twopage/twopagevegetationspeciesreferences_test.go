@@ -16,8 +16,10 @@ import (
 )
 
 func TestTwoPageVegetationSpeciesReferencesPhysicalDefinitionsAndFreshRead(t *testing.T) {
+	t.Parallel()
 	for _, external := range []bool{false, true} {
 		t.Run(fmt.Sprint("external-", external), func(t *testing.T) {
+			t.Parallel()
 			service, state, _ := twoPageVegetationReadFixture(t, external, "TEXT")
 			vprotest.MutateContextFixture(t, service.Projects.Sqlite.Attachments["VLists"], `DELETE FROM USysAllSpecs;
 				INSERT INTO USysAllSpecs(rowid,Code,ScientificName,Lifeform,EnglishName,Codetype,OldCode) VALUES
@@ -88,6 +90,7 @@ func TestTwoPageVegetationSpeciesReferencesPhysicalDefinitionsAndFreshRead(t *te
 }
 
 func TestTwoPageVegetationSpeciesReferencesMalformedSourceCorrection(t *testing.T) {
+	t.Parallel()
 	service, state, _ := twoPageVegetationReadFixture(t, false, "TEXT")
 	for _, source := range []struct {
 		role, table string
@@ -121,7 +124,8 @@ func TestTwoPageVegetationSpeciesReferencesMalformedSourceCorrection(t *testing.
 }
 
 func TestTwoPageVegetationSpeciesReferencesOwnerRefusalsAndContextRotation(t *testing.T) {
-	service, state, db := vprotest.TwoPageSoilReadFixture(t, true, "TEXT")
+	t.Parallel()
+	service, state, db := twopageSoilReadFixture(t, true, "TEXT")
 	for _, test := range []struct{ contextID, plot, form string }{
 		{state.ContextID, "", "SubVegAXL"}, {state.ContextID, "\xff", "SubVegAXL"},
 		{state.ContextID, "0108050", "SubVegAXL"}, {state.ContextID, "108050 ", "SubVegCXL"},
@@ -172,6 +176,7 @@ func TestTwoPageVegetationSpeciesReferencesOwnerRefusalsAndContextRotation(t *te
 }
 
 func TestTwoPageVegetationSpeciesReferencesInFlightCancellationRetainsCoordinator(t *testing.T) {
+	t.Parallel()
 	service, state, _ := twoPageVegetationReadFixture(t, false, "TEXT")
 	owner := service.Projects.Sqlite
 	ctx, cancel := context.WithCancel(context.Background())
@@ -233,10 +238,12 @@ func TestTwoPageVegetationSpeciesReferencesInFlightCancellationRetainsCoordinato
 }
 
 func TestTwoPageVegetationSpeciesReferencesPhysicalSchemaRefusals(t *testing.T) {
+	t.Parallel()
 	for _, source := range []struct{ role, table string }{{"VLists", "USysAllSpecs"}, {"VUser", "USysUserSpp"}} {
 		for _, drift := range []string{"missing", "view", "missing-column", "rowid", "_rowid_", "oid", "generated"} {
 			t.Run(source.role+"/"+drift, func(t *testing.T) {
-				service, state, _ := vprotest.TwoPageSoilReadFixture(t, false, "TEXT")
+				t.Parallel()
+				service, state, _ := twopageSoilReadFixture(t, false, "TEXT")
 				table := vprocore.QuoteHeaderIdentifier(source.table)
 				var query string
 				switch drift {

@@ -13,19 +13,19 @@ import (
 
 func metadataCreateFixture(t *testing.T) (*vprocore.ContextService, vprocore.ProjectState, ProjectMetadataCreate) {
 	t.Helper()
-	service, state := vprotest.ProjectMetadataFixture(t)
-	if err := service.Plots.SetAuditStrength(3); err != nil {
-		t.Fatal(err)
-	}
-	db, _, release, err := service.Plots.GetActiveDB()
+	tpl, err := classificationTemplatesOnce()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.Exec(`UPDATE Sample_Env SET ProjectID='BlankMetadata' WHERE PlotNumber='META1'`); err != nil {
-		release()
-		t.Fatal(err)
-	}
-	release()
+	strength := 3
+	service, state := vprotest.StageContextServiceFixture(t, vprotest.StagedFixtureOptions{
+		SampleBytes: tpl.metadataBlankSample,
+		FamilyOverrides: map[string][]byte{
+			"VLists":    tpl.compactVLists,
+			"VMetaData": tpl.metadataVMetaData,
+		},
+		AuditStrength: &strength,
+	})
 	review, err := service.ReviewProjectMetadata(t.Context(), state.ContextID, "META1")
 	if err != nil {
 		t.Fatal(err)
@@ -34,6 +34,7 @@ func metadataCreateFixture(t *testing.T) (*vprocore.ContextService, vprocore.Pro
 }
 
 func TestProjectMetadataBlankCreationPreservesSourceNullsAndAuditsFullSnapshot(t *testing.T) {
+	t.Parallel()
 	service, state, request := metadataCreateFixture(t)
 	before := vprotest.MetadataFileBytes(t, service)
 	row, err := CreateBlankProjectMetadata(service, t.Context(), state.ContextID, request)
@@ -92,6 +93,7 @@ func TestProjectMetadataBlankCreationPreservesSourceNullsAndAuditsFullSnapshot(t
 }
 
 func TestProjectMetadataBlankCreationReservesDeletedAuditedIDs(t *testing.T) {
+	t.Parallel()
 	service, state, request := metadataCreateFixture(t)
 	db, _, release, err := service.Plots.GetActiveDB()
 	if err != nil {
@@ -116,6 +118,7 @@ func TestProjectMetadataBlankCreationReservesDeletedAuditedIDs(t *testing.T) {
 }
 
 func TestProjectMetadataBlankCreationRollbackRetainsEmptyReviewForRetry(t *testing.T) {
+	t.Parallel()
 	for _, trigger := range []string{
 		`CREATE TRIGGER fail_create_audit BEFORE INSERT ON Sample_Audit WHEN NEW.EditField='CreateRecord' BEGIN SELECT RAISE(ABORT,'audit rejected'); END`,
 		`CREATE TRIGGER fail_create_audit AFTER INSERT ON Sample_Audit WHEN NEW.EditField='CreateRecord' BEGIN UPDATE Sample_Metadata SET Notes='audit drift' WHERE ID=NEW.ID; END`,
@@ -125,6 +128,7 @@ func TestProjectMetadataBlankCreationRollbackRetainsEmptyReviewForRetry(t *testi
 		`CREATE TRIGGER fail_create_audit AFTER INSERT ON Sample_Audit WHEN NEW.EditField='CreateRecord' BEGIN UPDATE Sample_Admin SET OfficeNotes='Unplanned parent change' WHERE Plot=NEW.PlotNumber; END`,
 	} {
 		t.Run(trigger, func(t *testing.T) {
+			t.Parallel()
 			service, state, request := metadataCreateFixture(t)
 			db, _, release, err := service.Plots.GetActiveDB()
 			if err != nil {
@@ -150,6 +154,7 @@ func TestProjectMetadataBlankCreationRollbackRetainsEmptyReviewForRetry(t *testi
 }
 
 func TestProjectMetadataBlankCreationRejectsStaleIdentitySchemaUnicodeAndCancelledRequests(t *testing.T) {
+	t.Parallel()
 	service, state, original := metadataCreateFixture(t)
 	before := vprotest.MetadataFileBytes(t, service)
 	for _, mutate := range []func(*ProjectMetadataCreate){

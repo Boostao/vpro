@@ -16,8 +16,10 @@ import (
 )
 
 func TestExternalSUEnvironmentActualLateCancellationAndCleanupReceipt(t *testing.T) {
+	t.Parallel()
 	for _, committedCleanup := range []bool{false, true} {
 		t.Run(map[bool]string{false: "late-cancel", true: "committed-cleanup"}[committedCleanup], func(t *testing.T) {
+			t.Parallel()
 			service, state, approved := externalSUEnvironmentFixture(t)
 			owner := service.Projects.Sqlite
 			before := vprotest.DatabaseBytes(t, owner.Attachments)
@@ -62,8 +64,10 @@ func TestExternalSUEnvironmentActualLateCancellationAndCleanupReceipt(t *testing
 }
 
 func TestExternalSUEnvironmentOpenedIdentityReplacementAndAliases(t *testing.T) {
+	t.Parallel()
 	for _, role := range []string{"project", "su", "VLists", "VUser"} {
 		t.Run(role, func(t *testing.T) {
+			t.Parallel()
 			paths := make(map[string]string)
 			infos := make(map[string]os.FileInfo)
 			for _, name := range []string{"project", "su", "VLists", "VUser"} {
@@ -108,6 +112,7 @@ func TestExternalSUEnvironmentOpenedIdentityReplacementAndAliases(t *testing.T) 
 }
 
 func TestExternalSUEnvironmentRefusesSameFileAndSupportTarget(t *testing.T) {
+	t.Parallel()
 	service, state, _ := siteUnitEnvironmentFixture(t)
 	if result, err := ReviewExternalSUEnvironment(service, t.Context(), state.ContextID); err == nil || result != nil {
 		t.Fatal("external successor changed same-file authority", result, err)
@@ -126,6 +131,7 @@ func TestExternalSUEnvironmentRefusesSameFileAndSupportTarget(t *testing.T) {
 }
 
 func TestExternalSUEnvironmentWholeRowsDescriptionsAndProvenance(t *testing.T) {
+	t.Parallel()
 	service, state, approved := externalSUEnvironmentFixture(t)
 	owner := service.Projects.Sqlite
 	db, err := sql.Open("sqlite3", sqlutil.SqliteFileURI(owner.Attachments["su"], "rw"))

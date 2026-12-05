@@ -13,6 +13,7 @@ import (
 )
 
 func TestSummaryEnvironmentalClientWireFixture(t *testing.T) {
+	t.Parallel()
 	service, state := summaryEnvironmentalCombinedFixture(t, false)
 	owner := service.report.contexts.Projects.Sqlite
 	vprotest.MutateContextFixture(t, owner.Attachments["project"], `UPDATE `+vprocore.QuoteHeaderIdentifier(state.ActiveProject+"_Env")+`

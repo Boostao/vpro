@@ -12,6 +12,7 @@ import (
 )
 
 func TestLongVegetationUnitPreferencesStrictSharedClientWire(t *testing.T) {
+	t.Parallel()
 	var wire struct {
 		Review  LongVegetationUnitPreferencesReview  `json:"review"`
 		Request LongVegetationUnitPreferencesRequest `json:"request"`

@@ -45,6 +45,7 @@ func layerTestOptions() longVegetationOptions {
 }
 
 func TestLongVegetationLayerPhysicalDenominatorsAndMasterGrouping(t *testing.T) {
+	t.Parallel()
 	prepared, species, layers := vegetationLayerFixture(t)
 	report, err := planLongVegetationLayers(context.Background(), prepared, species, layers, layerTestOptions())
 	if err != nil || report.Title != "  Exact title  " || len(report.Units) != 4 {
@@ -87,6 +88,7 @@ func TestLongVegetationLayerPhysicalDenominatorsAndMasterGrouping(t *testing.T) 
 }
 
 func TestLongVegetationLayerEnglishGroupingConstantFanoutAndSynonymExclusion(t *testing.T) {
+	t.Parallel()
 	prepared, species, layers := vegetationLayerFixture(t)
 	species.Rows = append(species.Rows,
 		vprocore.ProjectMetadataRow{RowID: "2", Cells: []vprocore.ProjectMetadataCell{vprotest.MetadataText("A"), vprotest.MetadataText("Scientific A"), vprotest.MetadataText("Other English"), vprotest.MetadataText("X")}},
@@ -148,6 +150,7 @@ func TestLongVegetationLayerEnglishGroupingConstantFanoutAndSynonymExclusion(t *
 }
 
 func TestLongVegetationLayerNullLabelsThresholdsAndUnassignedScope(t *testing.T) {
+	t.Parallel()
 	prepared, species, layers := vegetationLayerFixture(t)
 	for i := range layers.Rows {
 		if layers.Rows[i].Cells[0].Text != nil && *layers.Rows[i].Cells[0].Text == "10" {
@@ -199,6 +202,7 @@ func TestLongVegetationLayerNullLabelsThresholdsAndUnassignedScope(t *testing.T)
 }
 
 func TestLongVegetationLayerMatchesACEEnglishJoinFixture(t *testing.T) {
+	t.Parallel()
 	fixture := readVegetationPresenceFixture(t)
 	veg, _, _ := vprotest.VegetationReportFixture(t)
 	veg.Rows = nil
@@ -262,6 +266,7 @@ func TestLongVegetationLayerMatchesACEEnglishJoinFixture(t *testing.T) {
 	}
 }
 func TestLongVegetationLayerDeterminismNoAliasesCancellationAndMalformedReferences(t *testing.T) {
+	t.Parallel()
 	prepared, species, layers := vegetationLayerFixture(t)
 	expected, err := planLongVegetationLayers(context.Background(), prepared, species, layers, layerTestOptions())
 	if err != nil {

@@ -29,6 +29,7 @@ func summaryEnvironmentalCountOwnedFixture(t *testing.T, external bool) (*Summar
 }
 
 func TestSummaryEnvironmentalCountServiceGateAndRequest(t *testing.T) {
+	t.Parallel()
 	nilService, err := NewSummaryVegetationEnvironmentalCountService(nil)
 	if err != nil || nilService == nil {
 		t.Fatal(nilService, err)
@@ -53,6 +54,7 @@ func TestSummaryEnvironmentalCountServiceGateAndRequest(t *testing.T) {
 }
 
 func TestSummaryEnvironmentalCountServiceOwnedWireAndZeroWrites(t *testing.T) {
+	t.Parallel()
 	for _, external := range []bool{false, true} {
 		service, state := summaryEnvironmentalCountOwnedFixture(t, external)
 		owner := service.contexts.Projects.Sqlite
@@ -97,6 +99,7 @@ func TestSummaryEnvironmentalCountServiceOwnedWireAndZeroWrites(t *testing.T) {
 }
 
 func TestSummaryEnvironmentalCountServiceOwnershipCleanupCancellation(t *testing.T) {
+	t.Parallel()
 	service, state := summaryEnvironmentalCountOwnedFixture(t, true)
 	owner := service.contexts.Projects.Sqlite
 	unit := "A"
@@ -146,6 +149,7 @@ func TestSummaryEnvironmentalCountServiceOwnershipCleanupCancellation(t *testing
 }
 
 func TestSummaryEnvironmentalCountServicePhysicalRefusalCorrection(t *testing.T) {
+	t.Parallel()
 	service, state := summaryEnvironmentalCountOwnedFixture(t, false)
 	owner := service.contexts.Projects.Sqlite
 	unit := "A"

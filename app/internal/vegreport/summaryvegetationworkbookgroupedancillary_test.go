@@ -43,6 +43,7 @@ func summaryGroupedAncillaryOptions(item summaryGroupedAncillaryCase) SummaryVeg
 }
 
 func TestSummaryGroupedAncillaryDesktopClientWire(t *testing.T) {
+	t.Parallel()
 	service, state := summaryStrataReferenceWorkbookFixture(t, false)
 	wire := map[string]*SummaryVegetationWorkbookReview{}
 	for _, item := range summaryGroupedAncillaryCases() {
@@ -52,6 +53,7 @@ func TestSummaryGroupedAncillaryDesktopClientWire(t *testing.T) {
 }
 
 func TestSummaryGroupedAncillaryRetainedAuthority(t *testing.T) {
+	t.Parallel()
 	service, state := summaryStrataReferenceWorkbookFixture(t, false)
 	options := summaryGroupedAncillaryOptions(summaryGroupedAncillaryCases()[1])
 	review, err := service.GetReview(t.Context(), state.ContextID, vprotest.WorkbookRequest(t, options))
@@ -109,6 +111,7 @@ func TestSummaryGroupedAncillaryRetainedAuthority(t *testing.T) {
 }
 
 func TestSummaryGroupedAncillaryOwnedCompositionAndMetadata(t *testing.T) {
+	t.Parallel()
 	count := 0
 	externalModes := []bool{false, true}
 	wantCount := 16

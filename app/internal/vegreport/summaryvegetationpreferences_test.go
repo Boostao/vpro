@@ -31,6 +31,7 @@ func summaryPreferenceFixture(t *testing.T, value summaryVegetationPreferenceVal
 }
 
 func TestSummaryVegetationPreferenceLeafTransitionsAndOmissions(t *testing.T) {
+	t.Parallel()
 	for _, group := range []int{1, 2, 3, 4} {
 		for _, average := range []int{1, 2} {
 			for _, display := range []int{1, 2, 3, 4, 5, 6} {
@@ -80,6 +81,7 @@ func TestSummaryVegetationPreferenceLeafTransitionsAndOmissions(t *testing.T) {
 }
 
 func TestSummaryVegetationPreferenceLeafCallbackClearAndRefusals(t *testing.T) {
+	t.Parallel()
 	base := summaryVegetationPreferenceValues{GroupBy: 1, Average: 1, Display: 1, ShowClass: 1, ValueLimit: 2.25}
 	for _, display := range []int{1, 2, 3, 4, 5, 6} {
 		store := summaryPreferenceFixture(t, base)
@@ -130,6 +132,7 @@ func TestSummaryVegetationPreferenceLeafCallbackClearAndRefusals(t *testing.T) {
 }
 
 func TestSummaryVegetationPreferenceLeafReplacementFailureRetry(t *testing.T) {
+	t.Parallel()
 	base := summaryVegetationPreferenceValues{GroupBy: 1, Average: 1, Display: 1, ShowClass: 1}
 	store := summaryPreferenceFixture(t, base)
 	before, err := os.ReadFile(store.Path)
@@ -166,6 +169,7 @@ func TestSummaryVegetationPreferenceLeafReplacementFailureRetry(t *testing.T) {
 }
 
 func TestSummaryVegetationPreferenceLeafCommittedCancellationReceipt(t *testing.T) {
+	t.Parallel()
 	base := summaryVegetationPreferenceValues{GroupBy: 1, Average: 1, Display: 1, ShowClass: 1}
 	store := summaryPreferenceFixture(t, base)
 	next := base
@@ -194,6 +198,7 @@ func TestSummaryVegetationPreferenceLeafCommittedCancellationReceipt(t *testing.
 }
 
 func TestSummaryVegetationPreferenceLeafUnrelatedEditsRetainHistoricalLimit(t *testing.T) {
+	t.Parallel()
 	for _, display := range []int{4, 5, 6} {
 		for _, edit := range []string{"average", "show"} {
 			for _, integerStorage := range []bool{false, true} {

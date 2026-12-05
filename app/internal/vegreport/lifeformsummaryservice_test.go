@@ -26,6 +26,7 @@ func enabledLifeformService(t *testing.T, contexts *vprocore.ContextService) *Li
 }
 
 func TestLifeformSummaryServiceOwnedZeroWrites(t *testing.T) {
+	t.Parallel()
 	unowned, err := NewLifeformSummaryService(nil)
 	if err != nil {
 		t.Fatal(err)
@@ -65,6 +66,7 @@ func TestLifeformSummaryServiceOwnedZeroWrites(t *testing.T) {
 }
 
 func TestLifeformSummaryServiceCancellationStalenessIdentityAndRetry(t *testing.T) {
+	t.Parallel()
 	contexts, state := vegreportReportServiceFixture(t, true)
 	service := enabledLifeformService(t, contexts)
 	owner := contexts.Projects.Sqlite
@@ -134,6 +136,7 @@ func TestLifeformSummaryServiceCancellationStalenessIdentityAndRetry(t *testing.
 }
 
 func TestLifeformSummaryServiceSchemaRefusalHierarchyExclusionAndBorrowedLifetime(t *testing.T) {
+	t.Parallel()
 	contexts, state := vegreportReportServiceFixture(t, false)
 	service, err := NewLifeformSummaryService(contexts)
 	if err != nil {
@@ -193,7 +196,8 @@ func TestLifeformSummaryServiceSchemaRefusalHierarchyExclusionAndBorrowedLifetim
 }
 
 func TestLifeformSummarySampleRepresentativeCounts(t *testing.T) {
-	contexts, state := vprotest.ContextServiceFixture(t)
+	t.Parallel()
+	contexts, state := vegreportAll52ContextFixture(t)
 	selection := vprotest.ContextSelection(state)
 	selection.SU, selection.SUPath = "Sample", state.ProjectPath
 	state, err := contexts.SwitchContext(state.ContextID, selection)
@@ -242,6 +246,7 @@ func TestLifeformSummarySampleRepresentativeCounts(t *testing.T) {
 }
 
 func TestLifeformAndAttributeSummaryDynamicHierarchyBreakpoints(t *testing.T) {
+	t.Parallel()
 	contexts, state := vegreportReportServiceFixture(t, false)
 	owner := contexts.Projects.Sqlite
 	vprotest.MutateContextFixture(t, owner.Attachments["project"], `

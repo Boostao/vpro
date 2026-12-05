@@ -11,6 +11,7 @@ import (
 )
 
 func TestExternalSUEnvironmentProductionClientWire(t *testing.T) {
+	t.Parallel()
 	raw, err := sqlutil.ReadWireFixture(filepath.Join("frontend", "tests", "fixtures", "externalSUEnvironmentWire.json"))
 	if err != nil {
 		t.Fatal(err)

@@ -36,6 +36,7 @@ func summaryDraftWorkbookExport(t *testing.T, review *SummaryVegetationWorkbookR
 }
 
 func TestSummaryDraftWorkbookServiceReviewPublishCollisionAndZeroWrites(t *testing.T) {
+	t.Parallel()
 	for _, external := range []bool{false, true} {
 		service, state := summaryDraftWorkbookFixture(t, external)
 		contexts := service.source.environment.report.contexts
@@ -110,6 +111,7 @@ func TestSummaryDraftWorkbookServiceReviewPublishCollisionAndZeroWrites(t *testi
 }
 
 func TestSummaryDraftWorkbookServiceGateStrictOptionsAndApproval(t *testing.T) {
+	t.Parallel()
 	nilService, err := NewSummaryVegetationWorkbookService(nil)
 	if err != nil || nilService == nil {
 		t.Fatal("unavailable workbook constructor differs", nilService, err)
@@ -163,6 +165,7 @@ func TestSummaryDraftWorkbookServiceGateStrictOptionsAndApproval(t *testing.T) {
 }
 
 func TestSummaryDraftWorkbookServiceSavedQualityCannotBeBypassed(t *testing.T) {
+	t.Parallel()
 	service, state := summaryDraftWorkbookFixture(t, false)
 	report := service.source.environment.report
 	request := vprotest.WorkbookRequest(t, SummaryVegetationWorkbookOptions{Average: 1, Display: 6})

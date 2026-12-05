@@ -32,6 +32,7 @@ func strataFixture(values map[string]vprocore.ProjectMetadataCell) VegetationRep
 }
 
 func TestLongVegetationStrataOverridesFallbacksAndNonNULLChildren(t *testing.T) {
+	t.Parallel()
 	for _, test := range []struct {
 		name   string
 		values map[string]vprocore.ProjectMetadataCell
@@ -54,6 +55,7 @@ func TestLongVegetationStrataOverridesFallbacksAndNonNULLChildren(t *testing.T) 
 		{"8 9 10 are not strata children", map[string]vprocore.ProjectMetadataCell{"Cover8": vprotest.StrataReal(10), "Cover9": vprotest.StrataReal(20), "Cover10": vprotest.StrataReal(30)}, map[string]float64{}},
 	} {
 		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
 			prepared := strataFixture(test.values)
 			got, err := prepareLongVegetationStrata(context.Background(), prepared)
 			if err != nil || got == nil || len(got) != len(test.want) {
@@ -75,6 +77,7 @@ func TestLongVegetationStrataOverridesFallbacksAndNonNULLChildren(t *testing.T) 
 }
 
 func TestLongVegetationStrataExistingMAXAndIndependentSQLiteProjection(t *testing.T) {
+	t.Parallel()
 	veg, su, layers := vprotest.VegetationReportFixture(t)
 	for _, index := range []int{0, 1} {
 		for i := 2; i < len(veg.Rows[index].Cells); i++ {
@@ -167,6 +170,7 @@ func TestLongVegetationStrataExistingMAXAndIndependentSQLiteProjection(t *testin
 }
 
 func TestLongVegetationStrataCloneErrorsAndCancellation(t *testing.T) {
+	t.Parallel()
 	prepared := strataFixture(map[string]vprocore.ProjectMetadataCell{"TotalA": vprotest.MetadataInteger("111"), "Cover6": vprotest.StrataReal(-2)})
 	got, err := prepareLongVegetationStrata(context.Background(), prepared)
 	if err != nil {

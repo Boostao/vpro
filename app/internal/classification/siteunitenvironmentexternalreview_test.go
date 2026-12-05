@@ -10,6 +10,7 @@ import (
 )
 
 func TestExternalSUEnvironmentServiceRetainsOneCurrentImmutableApproval(t *testing.T) {
+	t.Parallel()
 	service, state, request, raw := externalSUEnvironmentServiceFixture(t)
 	for i := 0; i < 8; i++ {
 		review, err := service.GetReview(t.Context(), state.ContextID)

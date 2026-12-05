@@ -10,6 +10,7 @@ import (
 )
 
 func TestTwoPageSpeciesListPlanPreservesLegacyDenialAndPhysicalIdentity(t *testing.T) {
+	t.Parallel()
 	for _, form := range []string{"SubVegAXL_BC", "SubVegAXL"} {
 		original := twoPageVegetationPlanFixture(t, form)
 		references := twoPageSpeciesListFixture()
@@ -42,6 +43,7 @@ func TestTwoPageSpeciesListPlanPreservesLegacyDenialAndPhysicalIdentity(t *testi
 }
 
 func TestTwoPageSpeciesListPlanOwnerAndWarningRefusals(t *testing.T) {
+	t.Parallel()
 	original := twoPageVegetationPlanFixture(t, "SubVegAXL")
 	references := twoPageSpeciesListFixture()
 	references.ContextID, references.Project, references.Plot, references.Form =

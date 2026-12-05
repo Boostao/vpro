@@ -26,6 +26,7 @@ func enforcementRequest(t *testing.T, expected, proposed LongVegetationEnforceme
 }
 
 func TestLongVegetationEnforcementSourcePairsRepresentationsOmissionAndCAS(t *testing.T) {
+	t.Parallel()
 	for _, literal := range []any{false, true, 0, -1} {
 		for _, groups := range []int{1, 2, 3} {
 			contexts, _ := vegreportPrepareKMLContextFixture(t)
@@ -88,6 +89,7 @@ func TestLongVegetationEnforcementSourcePairsRepresentationsOmissionAndCAS(t *te
 }
 
 func TestLongVegetationEnforcementStrictRequestsMalformedStorageAndFeature(t *testing.T) {
+	t.Parallel()
 	valid := `{"expected":{"enforce":false,"unitGroups":2},"proposed":{"enforce":true,"unitGroups":1}}`
 	var request LongVegetationEnforcementPreferencesRequest
 	if err := json.Unmarshal([]byte(valid), &request); err != nil {
@@ -133,6 +135,7 @@ func TestLongVegetationEnforcementStrictRequestsMalformedStorageAndFeature(t *te
 }
 
 func TestLongVegetationEnforcementStrictGoClientWire(t *testing.T) {
+	t.Parallel()
 	raw, err := sqlutil.ReadWireFixture(filepath.Join("frontend", "tests", "fixtures", "longVegetationEnforcementWire.json"))
 	if err != nil {
 		t.Fatal(err)
@@ -172,6 +175,7 @@ func TestLongVegetationEnforcementStrictGoClientWire(t *testing.T) {
 }
 
 func TestLongVegetationEnforcementOwnedCleanupPrinterFailureAndCommittedRetry(t *testing.T) {
+	t.Parallel()
 	contexts, state := vegreportPrepareKMLContextFixture(t)
 	store := contexts.Projects.Preferences
 	expected, proposed := LongVegetationEnforcementPreferenceValues{false, 2}, LongVegetationEnforcementPreferenceValues{true, 1}

@@ -41,6 +41,7 @@ func summaryEnvironmentalDynamicPhysicalFixture(t *testing.T) (vprocore.ProjectM
 }
 
 func TestSummaryEnvironmentalDynamicOriginalPhysicalCases(t *testing.T) {
+	t.Parallel()
 	env, su := summaryEnvironmentalDynamicPhysicalFixture(t)
 	var source struct {
 		Observations []struct {
@@ -75,6 +76,7 @@ func TestSummaryEnvironmentalDynamicOriginalPhysicalCases(t *testing.T) {
 }
 
 func TestSummaryEnvironmentalDynamicDistinctFieldsAndRefusals(t *testing.T) {
+	t.Parallel()
 	env, su := summaryEnvironmentalDynamicPhysicalFixture(t)
 	unit := "plain"
 	for _, row := range env.Rows {

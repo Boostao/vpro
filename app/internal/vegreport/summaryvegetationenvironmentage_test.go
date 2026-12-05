@@ -52,6 +52,7 @@ func summaryEnvironmentalAgePhysicalFixture(t *testing.T) (vprocore.ProjectMetad
 }
 
 func TestSummaryEnvironmentalAgeElevationOriginalPhysicalCases(t *testing.T) {
+	t.Parallel()
 	env, su := summaryEnvironmentalAgePhysicalFixture(t)
 	var source struct {
 		Observations []struct {
@@ -77,6 +78,7 @@ func TestSummaryEnvironmentalAgeElevationOriginalPhysicalCases(t *testing.T) {
 }
 
 func TestSummaryEnvironmentalAgeElevationSharedBoundaryAndRefusals(t *testing.T) {
+	t.Parallel()
 	unit := "mixed"
 	for _, spec := range []struct {
 		function string

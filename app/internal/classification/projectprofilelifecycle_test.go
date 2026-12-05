@@ -34,6 +34,7 @@ func profileLifecycleRules(t *testing.T, c *vprocore.SqliteContext) vprocore.Pro
 }
 
 func TestProfileRuleLifecycleBlankCreationDeletionHistoryAndDeletedIDsReserved(t *testing.T) {
+	t.Parallel()
 	service, _, request := profileRunFixture(t)
 	c := service.Projects.Sqlite
 	before := vprotest.DatabaseBytes(t, c.Attachments)
@@ -108,6 +109,7 @@ func TestProfileRuleLifecycleBlankCreationDeletionHistoryAndDeletedIDsReserved(t
 }
 
 func TestProfileRuleLifecycleRejectedRequestsAndCancellationPreserveBytes(t *testing.T) {
+	t.Parallel()
 	service, _, request := profileRunFixture(t)
 	c := service.Projects.Sqlite
 	before := vprotest.DatabaseBytes(t, c.Attachments)
@@ -151,11 +153,13 @@ func TestProfileRuleLifecycleRejectedRequestsAndCancellationPreserveBytes(t *tes
 }
 
 func TestProfileRuleLifecycleHistoryFailureReservationDriftAndRetry(t *testing.T) {
+	t.Parallel()
 	for _, effect := range []string{
 		`SELECT RAISE(ABORT,'lifecycle history rollback');`,
 		`DELETE FROM __VPRO_ProfileIdentity WHERE ProfileTable='Sample_Profile' AND RuleRowID=9;`,
 	} {
 		t.Run(effect, func(t *testing.T) {
+			t.Parallel()
 			service, _, request := profileRunFixture(t)
 			c := service.Projects.Sqlite
 			seed := "technical history seed"
@@ -196,12 +200,14 @@ func TestProfileRuleLifecycleHistoryFailureReservationDriftAndRetry(t *testing.T
 }
 
 func TestProfileRuleLifecycleRejectsExhaustionAndUnmappedCreationSchema(t *testing.T) {
+	t.Parallel()
 	for _, mutation := range []string{
 		`UPDATE Sample_Profile SET rowid=` + strconv.FormatInt(math.MaxInt64, 10) + ` WHERE rowid=8`,
 		`ALTER TABLE Sample_Profile ADD COLUMN HistoricalExtra TEXT DEFAULT 'do not inherit'`,
 		`ALTER TABLE Sample_Profile ADD COLUMN GeneratedExtra TEXT GENERATED ALWAYS AS (Criteria) VIRTUAL`,
 	} {
 		t.Run(mutation, func(t *testing.T) {
+			t.Parallel()
 			service, _, _ := profileRunFixture(t)
 			c := service.Projects.Sqlite
 			if err := c.WithMetadataWriter(context.Background(), func(conn *sql.Conn) error {

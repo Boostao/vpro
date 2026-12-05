@@ -13,6 +13,7 @@ import (
 )
 
 func TestSummaryEnvironmentalLifeformMatrixAllCanonicalRows(t *testing.T) {
+	t.Parallel()
 	quick, master, su := summaryEnvironmentalLifeformFixtureFromJSON(t, summaryEnvironmentalLifeformDomainSourceFixture)
 	env, _ := summaryEnvironmentalCategoryPreparationFixture()
 	values := [][]any{}
@@ -99,6 +100,7 @@ func TestSummaryEnvironmentalLifeformMatrixAllCanonicalRows(t *testing.T) {
 }
 
 func TestSummaryEnvironmentalLifeformMatrixPreservesNumericAndWholeRefusal(t *testing.T) {
+	t.Parallel()
 	env, su := summaryEnvironmentalDepthPhysicalFixture(t)
 	quick, master, _ := summaryEnvironmentalLifeformFixtureFromJSON(t, summaryEnvironmentalLifeformDomainSourceFixture)
 	fields := summaryEnvironmentalConsumerFields(t, [][]any{

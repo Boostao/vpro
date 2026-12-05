@@ -27,6 +27,7 @@ func summaryPreferencesRequest(t *testing.T, expected, proposed SummaryVegetatio
 }
 
 func TestSummaryVegetationPreferencesFacadeGatesStrictWire(t *testing.T) {
+	t.Parallel()
 	for _, service := range []*SummaryVegetationPreferencesService{nil, {}, NewSummaryVegetationPreferencesService(nil)} {
 		for _, ctx := range []context.Context{nil, context.Background()} {
 			if got, err := service.GetSummaryVegetationPreferences(ctx, "id"); got != nil || err == nil {
@@ -84,6 +85,7 @@ func TestSummaryVegetationPreferencesFacadeGatesStrictWire(t *testing.T) {
 }
 
 func TestSummaryVegetationPreferencesFacadeOwnedTransitionsAndAvailability(t *testing.T) {
+	t.Parallel()
 	contexts, state := vegreportPrepareKMLContextFixture(t)
 	store := contexts.Projects.Preferences
 	protected := vprotest.DatabaseBytes(t, contexts.Projects.Sqlite.Attachments)
@@ -132,6 +134,7 @@ func TestSummaryVegetationPreferencesFacadeOwnedTransitionsAndAvailability(t *te
 }
 
 func TestSummaryVegetationPreferencesFacadeCleanupCollisionCancellationReceipt(t *testing.T) {
+	t.Parallel()
 	contexts, state := vegreportPrepareKMLContextFixture(t)
 	service := NewSummaryVegetationPreferencesService(contexts)
 	store := contexts.Projects.Preferences
@@ -206,6 +209,7 @@ func TestSummaryVegetationPreferencesFacadeCleanupCollisionCancellationReceipt(t
 }
 
 func TestSummaryVegetationPreferencesFacadeProductionWire(t *testing.T) {
+	t.Parallel()
 	contexts, state := vegreportPrepareKMLContextFixture(t)
 	service := NewSummaryVegetationPreferencesService(contexts)
 	review, err := service.GetSummaryVegetationPreferences(context.Background(), state.ContextID)

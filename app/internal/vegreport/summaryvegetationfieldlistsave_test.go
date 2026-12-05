@@ -12,6 +12,7 @@ import (
 )
 
 func TestSummaryVegetationFieldListSaveWireCommitReplayAndDrift(t *testing.T) {
+	t.Parallel()
 	service, id := summaryFieldListOwnedFixture(t)
 	review, err := service.GetSummaryVegetationFieldList(t.Context(), id)
 	if err != nil {
@@ -63,6 +64,7 @@ func TestSummaryVegetationFieldListSaveWireCommitReplayAndDrift(t *testing.T) {
 }
 
 func TestSummaryVegetationFieldListSaveNoopAndCommittedCleanupError(t *testing.T) {
+	t.Parallel()
 	for _, cleanupFailure := range []bool{false, true} {
 		service, id := summaryFieldListOwnedFixture(t)
 		review, err := service.GetSummaryVegetationFieldList(t.Context(), id)
@@ -99,6 +101,7 @@ func TestSummaryVegetationFieldListSaveNoopAndCommittedCleanupError(t *testing.T
 }
 
 func TestSummaryVegetationFieldListSaveGateContextAndStrictRefusal(t *testing.T) {
+	t.Parallel()
 	service, id := summaryFieldListOwnedFixture(t)
 	review, err := service.GetSummaryVegetationFieldList(t.Context(), id)
 	if err != nil {

@@ -12,6 +12,7 @@ import (
 )
 
 func TestTwoPageSoilLegacyIDZeroDeleteRestoreAndLMH25DepthSigns(t *testing.T) {
+	t.Parallel()
 	svc, state := vprotest.ContextServiceFixture(t)
 	ctx := context.Background()
 
