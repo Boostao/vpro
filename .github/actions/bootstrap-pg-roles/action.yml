@@ -1,0 +1,76 @@
+name: Bootstrap PostgreSQL BECMaster CI Roles
+description: >-
+  Ensure psql is installed and create distinct least-privilege contributor and
+  custodian PostgreSQL roles plus pgcrypto extension on the CI Postgres service.
+
+inputs:
+  host:
+    description: 'PostgreSQL host'
+    required: false
+    default: '127.0.0.1'
+  port:
+    description: 'PostgreSQL port'
+    required: false
+    default: '5432'
+  dbname:
+    description: 'Target database name'
+    required: false
+    default: 'becmaster_ci_test'
+  superuser:
+    description: 'PostgreSQL superuser role'
+    required: false
+    default: 'postgres'
+  superuser-password:
+    description: 'PostgreSQL superuser password'
+    required: false
+    default: 'ci_pg_superuser_pw'
+  contrib-user:
+    description: 'Contributor role name'
+    required: false
+    default: 'vpro_contrib'
+  contrib-password:
+    description: 'Contributor role password'
+    required: false
+    default: 'ci_contrib_pw_2026'
+  custodian-user:
+    description: 'Custodian role name'
+    required: false
+    default: 'vpro_custodian'
+  custodian-password:
+    description: 'Custodian role password'
+    required: false
+    default: 'ci_custodian_pw_2026'
+
+runs:
+  using: 'composite'
+  steps:
+    - name: Ensure psql client is installed and bootstrap PostgreSQL roles
+      shell: bash
+      env:
+        PGHOST: ${{ inputs.host }}
+        PGPORT: ${{ inputs.port }}
+        PGDATABASE: ${{ inputs.dbname }}
+        PGUSER: ${{ inputs.superuser }}
+        PGPASSWORD: ${{ inputs.superuser-password }}
+        CONTRIB_USER: ${{ inputs.contrib-user }}
+        CONTRIB_PASSWORD: ${{ inputs.contrib-password }}
+        CUSTODIAN_USER: ${{ inputs.custodian-user }}
+        CUSTODIAN_PASSWORD: ${{ inputs.custodian-password }}
+      run: |
+        set -euo pipefail
+        if ! command -v psql >/dev/null 2>&1; then
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends postgresql-client
+        fi
+        psql -v ON_ERROR_STOP=1 \
+          -v contrib_user="${CONTRIB_USER}" \
+          -v contrib_pw="${CONTRIB_PASSWORD}" \
+          -v custodian_user="${CUSTODIAN_USER}" \
+          -v custodian_pw="${CUSTODIAN_PASSWORD}" \
+          -v dbname="${PGDATABASE}" <<'SQL'
+        CREATE ROLE :"contrib_user" LOGIN PASSWORD :'contrib_pw' NOSUPERUSER NOCREATEDB NOCREATEROLE;
+        CREATE ROLE :"custodian_user" LOGIN PASSWORD :'custodian_pw' NOSUPERUSER NOCREATEDB CREATEROLE;
+        GRANT CONNECT, CREATE, TEMPORARY ON DATABASE :"dbname" TO :"custodian_user";
+        GRANT CONNECT, TEMPORARY ON DATABASE :"dbname" TO :"contrib_user";
+        CREATE EXTENSION IF NOT EXISTS pgcrypto;
+        SQL

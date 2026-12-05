@@ -86,13 +86,29 @@ def normalize_semver(raw: str) -> str:
     return raw.strip().lstrip("^~=v")
 
 
-def collect_workflow_pins(workflows_dir: Path) -> tuple[list[tuple[str, str]], list[tuple[str, str]]]:
-    """Collect (file:line, version) tuples for Go and wails3 pins in workflows."""
+def collect_workflow_pins(
+    workflows_dir: Path,
+    actions_dir: Path | None = None,
+) -> tuple[list[tuple[str, str]], list[tuple[str, str]]]:
+    """Collect (path:line, version) tuples for Go and wails3 pins in workflows and composite actions."""
     go_pins: list[tuple[str, str]] = []
     wails_pins: list[tuple[str, str]] = []
-    for wf in sorted(workflows_dir.glob("*.y*ml")):
-        for idx, line in enumerate(wf.read_text(encoding="utf-8").splitlines(), start=1):
-            loc = f"{wf.name}:{idx}"
+
+    if actions_dir is None:
+        actions_dir = workflows_dir.parent / "actions"
+
+    targets: list[tuple[str, Path]] = []
+    if workflows_dir.is_dir():
+        for wf in sorted(workflows_dir.glob("*.y*ml")):
+            targets.append((f".github/workflows/{wf.name}", wf))
+    if actions_dir.is_dir():
+        for action_file in sorted(actions_dir.glob("*/action.y*ml")):
+            rel = f".github/actions/{action_file.parent.name}/{action_file.name}"
+            targets.append((rel, action_file))
+
+    for label, path in targets:
+        for idx, line in enumerate(path.read_text(encoding="utf-8").splitlines(), start=1):
+            loc = f"{label}:{idx}"
             gm = re.search(r"go-version:\s*['\"]?([0-9]+\.[0-9]+(?:\.[0-9]+)?)['\"]?", line)
             if gm:
                 go_pins.append((loc, gm.group(1)))
@@ -129,6 +145,7 @@ def check_lockstep(repo_root: Path, *, strict_brand: bool = False) -> list[str]:
     pkg_json_path = repo_root / "app" / "frontend" / "package.json"
     pkg_lock_path = repo_root / "app" / "frontend" / "package-lock.json"
     workflows_dir = repo_root / ".github" / "workflows"
+    actions_dir = repo_root / ".github" / "actions"
 
     if not go_mod_path.is_file():
         return [f"Missing {go_mod_path}"]
@@ -154,17 +171,17 @@ def check_lockstep(repo_root: Path, *, strict_brand: bool = False) -> list[str]:
                 f"Wails v3 runtime mismatch: app/go.mod has {norm_go} but @wailsio/runtime has {norm_npm}"
             )
 
-    go_pins, wails_pins = collect_workflow_pins(workflows_dir)
+    go_pins, wails_pins = collect_workflow_pins(workflows_dir, actions_dir)
     if go_wails:
         norm_go = normalize_semver(go_wails)
         for loc, pin in wails_pins:
             norm_pin = normalize_semver(pin)
             if norm_pin != norm_go:
                 errors.append(
-                    f"Workflow wails3 CLI mismatch at .github/workflows/{loc}: expected {norm_go}, found {norm_pin}"
+                    f"Workflow wails3 CLI mismatch at {loc}: expected {norm_go}, found {norm_pin}"
                 )
 
-    # 2. Go toolchain <-> workflow go-version pins
+    # 2. Go toolchain <-> workflow and composite action go-version pins
     expected_go = go_info.get("toolchain") or go_info.get("go")
     if not expected_go:
         errors.append("app/go.mod is missing Go toolchain / go version directive")
@@ -172,7 +189,7 @@ def check_lockstep(repo_root: Path, *, strict_brand: bool = False) -> list[str]:
         for loc, pin in go_pins:
             if pin != expected_go:
                 errors.append(
-                    f"Workflow go-version mismatch at .github/workflows/{loc}: app/go.mod toolchain is {expected_go}, found {pin}"
+                    f"Workflow go-version mismatch at {loc}: app/go.mod toolchain is {expected_go}, found {pin}"
                 )
 
     # 3. Coupled @deck.gl/* and (optional) @luma.gl/* exact semver families (package.json + package-lock.json)

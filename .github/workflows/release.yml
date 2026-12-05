@@ -72,12 +72,8 @@ jobs:
           node site/build.mjs
           node --test scripts/tests/downloadPortal.test.cjs
           python3 -m unittest discover -s scripts/tests -p 'test_*.py'
-      - name: Install GTK4 and WebKitGTK 6.0 dev headers
+      - uses: ./.github/actions/install-linux-gtk
         if: steps.version.outputs.scope == 'full'
-        run: |
-          set -euo pipefail
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends libgtk-4-dev libwebkitgtk-6.0-dev libx11-dev pkg-config build-essential
       - uses: actions/setup-go@v7
         if: steps.version.outputs.scope == 'full'
         with:
@@ -142,23 +138,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "Packaging tools installation failed" }
           "C:\Program Files (x86)\NSIS" >> $env:GITHUB_PATH
           "C:\Program Files\7-Zip" >> $env:GITHUB_PATH
-      - name: Cache Wails v3 CLI
-        id: cache-wails3
-        uses: actions/cache@v6
-        with:
-          path: ~/go/bin/wails3.exe
-          key: wails3-v3.1.0-${{ runner.os }}-${{ runner.arch }}-go1.27.4
-      - name: Install Wails CLI
-        env:
-          CGO_ENABLED: '0'
-        shell: bash
-        run: |
-          set -euo pipefail
-          gopath_bin="$(go env GOPATH)/bin"
-          if [ "${{ steps.cache-wails3.outputs.cache-hit }}" != "true" ] || [ ! -x "${gopath_bin}/wails3.exe" ]; then
-            go install github.com/wailsapp/wails/v3/cmd/wails3@v3.1.0
-          fi
-          echo "${gopath_bin}" >> "$GITHUB_PATH"
+      - uses: ./.github/actions/setup-wails3
       - name: Install pinned architecture-compatible cgo toolchain
         shell: pwsh
         run: ./scripts/release-windows.ps1
@@ -213,22 +193,7 @@ jobs:
         with:
           version: 3.x
           repo-token: ${{ secrets.GITHUB_TOKEN }}
-      - name: Cache Wails v3 CLI
-        id: cache-wails3
-        uses: actions/cache@v6
-        with:
-          path: ~/go/bin/wails3
-          key: wails3-v3.1.0-${{ runner.os }}-${{ runner.arch }}-go1.27.4
-      - name: Install Wails CLI
-        env:
-          CGO_ENABLED: '0'
-        run: |
-          set -euo pipefail
-          gopath_bin="$(go env GOPATH)/bin"
-          if [ "${{ steps.cache-wails3.outputs.cache-hit }}" != "true" ] || [ ! -x "${gopath_bin}/wails3" ]; then
-            go install github.com/wailsapp/wails/v3/cmd/wails3@v3.1.0
-          fi
-          echo "${gopath_bin}" >> "$GITHUB_PATH"
+      - uses: ./.github/actions/setup-wails3
       - name: Prepare CI-only version metadata
         run: python scripts/release.py metadata
       - name: Install frontend dependencies
@@ -291,28 +256,12 @@ jobs:
         with:
           version: 3.x
           repo-token: ${{ secrets.GITHUB_TOKEN }}
-      - name: Require native runner and install packaging dependencies
-        run: |
-          set -euo pipefail
-          test "$(go env GOHOSTARCH)" = "$RELEASE_ARCH"
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends libgtk-4-dev libwebkitgtk-6.0-dev libx11-dev pkg-config build-essential file patchelf desktop-file-utils squashfs-tools
-      - name: Cache Wails v3 CLI
-        id: cache-wails3
-        uses: actions/cache@v6
+      - name: Verify native runner architecture
+        run: test "$(go env GOHOSTARCH)" = "$RELEASE_ARCH"
+      - uses: ./.github/actions/install-linux-gtk
         with:
-          path: ~/go/bin/wails3
-          key: wails3-v3.1.0-${{ runner.os }}-${{ runner.arch }}-go1.27.4
-      - name: Install Wails CLI
-        env:
-          CGO_ENABLED: '0'
-        run: |
-          set -euo pipefail
-          gopath_bin="$(go env GOPATH)/bin"
-          if [ "${{ steps.cache-wails3.outputs.cache-hit }}" != "true" ] || [ ! -x "${gopath_bin}/wails3" ]; then
-            go install github.com/wailsapp/wails/v3/cmd/wails3@v3.1.0
-          fi
-          echo "${gopath_bin}" >> "$GITHUB_PATH"
+          extra-packages: file patchelf desktop-file-utils squashfs-tools
+      - uses: ./.github/actions/setup-wails3
       - name: Prepare CI-only version metadata
         run: python scripts/release.py metadata
       - name: Install frontend dependencies
@@ -483,53 +432,17 @@ jobs:
       GITHUB_PAT: ${{ secrets.GITHUB_TOKEN }}
     steps:
       - uses: actions/checkout@v7
-      - uses: ./.github/actions/fix-ubuntu-mirror
-      - uses: actions/setup-python@v7
-        with:
-          python-version: '3.13'
-      - uses: astral-sh/setup-uv@v7
-        with:
-          enable-cache: false
-      - uses: actions/setup-node@v7
-        with:
-          node-version: '24'
-      - uses: r-lib/actions/setup-r@v2
-        with:
-          r-version: 'release'
-          use-public-rspm: true
-      - uses: r-lib/actions/setup-r-dependencies@v2
-        with:
-          working-directory: r
-          cache-version: pkgdown-v2
-          dependencies: '"hard"'
-          install-quarto: false
-          extra-packages: any::pkgdown, any::rmarkdown, any::knitr, any::ggplot2, any::vegan, any::cluster, any::vegclust, any::indicspecies, local::.
       - uses: actions/download-artifact@v8
         if: needs.validate.outputs.scope == 'full'
         with:
           name: release-manifest
           path: release-manifest
-      - name: Build unified Pages portal and pkgdown /r/ site
-        run: |
-          set -euo pipefail
-          if [ "$RELEASE_SCOPE" = "full" ]; then
-            cp release-manifest/release-manifest.json site/release-manifest.json
-            python scripts/release.py metadata --target r --scope full
-          else
-            python scripts/release.py sync-release-manifest --base-manifest site/release-manifest.json --output site/release-manifest.json
-            python scripts/release.py metadata --target r --scope r-only
-          fi
-          python scripts/release.py sync-dev-manifest --output site/dev-manifest.json --keep 5
-          node scripts/build-docs-src.mjs
-          node site/build.mjs
-          (cd r && Rscript -e "pkgdown::build_site()")
-          uvx --from git+https://github.com/Boostao/blueprint blueprint viewer . --output site/dist/blueprint
-          test -s site/dist/index.html
-          test -s site/dist/dev/index.html
-          test -s site/dist/dev-manifest.json
-          test -s site/dist/r/index.html
-          test -s site/dist/r/logo.svg
-          test -s site/dist/blueprint/index.html
+      - uses: ./.github/actions/build-pages-site
+        with:
+          sync-release-manifest: ${{ needs.validate.outputs.scope != 'full' }}
+          sync-dev-manifest: 'true'
+          release-manifest-path: ${{ needs.validate.outputs.scope == 'full' && 'release-manifest/release-manifest.json' || '' }}
+          r-metadata-scope: ${{ needs.validate.outputs.scope }}
       - name: Setup Pages
         uses: actions/configure-pages@v6
       - name: Upload Pages artifact
