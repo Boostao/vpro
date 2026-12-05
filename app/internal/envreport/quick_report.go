@@ -2,15 +2,10 @@ package envreport
 
 import (
 	"context"
-	"crypto/sha256"
 	"database/sql"
-	"encoding/hex"
 	"errors"
 	"fmt"
-	"os"
-	"path/filepath"
 	"strings"
-	"time"
 
 	"github.com/boostao/vpro/app/internal/reports/reportcore"
 	"github.com/boostao/vpro/app/internal/sqlutil"
@@ -82,77 +77,6 @@ func (r *QuickSubzoneMatrixRequest) UnmarshalJSON(data []byte) error {
 
 func shouldSaveQuickEnvPreferences(flag *bool) bool {
 	return flag == nil || *flag
-}
-
-func writeQuickEnvWorkbookAtomic(ctx context.Context, requestedPath, root, project, reportSlug string, data []byte) (string, string, error) {
-	if err := ctx.Err(); err != nil {
-		return "", "", err
-	}
-	dest := strings.TrimSpace(requestedPath)
-	if dest == "" {
-		safeProj := strings.TrimSpace(project)
-		if safeProj == "" {
-			safeProj = "VPro"
-		}
-		dest = filepath.Join(root, "exports", fmt.Sprintf("%s_%s_%s.xlsx", safeProj, reportSlug, time.Now().Format("20060102-150405")))
-	} else if !strings.EqualFold(filepath.Ext(dest), ".xlsx") {
-		dest += ".xlsx"
-	}
-	resolved, err := filepath.Abs(dest)
-	if err != nil {
-		return "", "", fmt.Errorf("resolve export path: %w", err)
-	}
-	if err := os.MkdirAll(filepath.Dir(resolved), 0o700); err != nil {
-		return "", "", fmt.Errorf("create export folder: %w", err)
-	}
-	tmp, err := os.CreateTemp(filepath.Dir(resolved), ".vpro-env-report-*.xlsx")
-	if err != nil {
-		return "", "", fmt.Errorf("stage workbook: %w", err)
-	}
-	tmpPath := tmp.Name()
-	committed := false
-	defer func() {
-		if !committed {
-			_ = os.Remove(tmpPath)
-		}
-	}()
-	if err := tmp.Chmod(0o600); err != nil {
-		_ = tmp.Close()
-		return "", "", err
-	}
-	if _, err := tmp.Write(data); err != nil {
-		_ = tmp.Close()
-		return "", "", err
-	}
-	if err := tmp.Sync(); err != nil {
-		_ = tmp.Close()
-		return "", "", err
-	}
-	if err := tmp.Close(); err != nil {
-		return "", "", err
-	}
-	if err := os.Rename(tmpPath, resolved); err != nil {
-		return "", "", fmt.Errorf("save workbook %q: %w", resolved, err)
-	}
-	committed = true
-	sum := sha256.Sum256(data)
-	return resolved, hex.EncodeToString(sum[:]), nil
-}
-
-func maybeOpenQuickEnvSpreadsheet(ctx context.Context, prefs *vprocore.DesktopConfig, xlsxPath string, requested bool) (bool, string) {
-	if !requested {
-		return false, ""
-	}
-	program := ""
-	if prefs != nil {
-		if pref, err := vprocore.GetSpreadsheetAppPreference(prefs, ctx); err == nil {
-			program = pref.ProgramPath
-		}
-	}
-	if err := vprocore.OpenFileInSpreadsheetApp(ctx, xlsxPath, program); err != nil {
-		return false, err.Error()
-	}
-	return true, ""
 }
 
 func buildQuickEnvFallbackSU(ctx context.Context, env vprocore.ProjectMetadataTable, scopeMode string) (
@@ -367,11 +291,11 @@ func QuickExportLongEnvironmentWorkbook(
 	if err != nil {
 		return nil, err
 	}
-	outPath, shaHex, err := writeQuickEnvWorkbookAtomic(ctx, req.DestinationPath, root, report.Project, "LongEnvironment", wb.Bytes)
+	outPath, shaHex, err := reportcore.WriteQuickWorkbookAtomic(ctx, req.DestinationPath, root, report.Project, "LongEnvironment", wb.Bytes)
 	if err != nil {
 		return nil, err
 	}
-	opened, spreadNotice := maybeOpenQuickEnvSpreadsheet(ctx, contexts.Projects.Preferences, outPath, req.OpenInSpreadsheet)
+	opened, spreadNotice := reportcore.MaybeOpenInSpreadsheetApp(ctx, contexts.Projects.Preferences, outPath, req.OpenInSpreadsheet)
 
 	totalPlots := 0
 	for _, u := range report.Units {
@@ -662,11 +586,11 @@ func QuickExportSummaryEnvironmentWorkbook(
 			return nil, err
 		}
 
-		outPath, shaHex, err := writeQuickEnvWorkbookAtomic(ctx, req.DestinationPath, plots.Projects.Root, owner.Selection.Project, "SummaryEnvironment", wb.Bytes)
+		outPath, shaHex, err := reportcore.WriteQuickWorkbookAtomic(ctx, req.DestinationPath, plots.Projects.Root, owner.Selection.Project, "SummaryEnvironment", wb.Bytes)
 		if err != nil {
 			return nil, err
 		}
-		opened, spreadNotice := maybeOpenQuickEnvSpreadsheet(ctx, plots.Projects.Preferences, outPath, req.OpenInSpreadsheet)
+		opened, spreadNotice := reportcore.MaybeOpenInSpreadsheetApp(ctx, plots.Projects.Preferences, outPath, req.OpenInSpreadsheet)
 
 		totalPlots := 0
 		for _, u := range preview.Report.Units {
@@ -887,11 +811,11 @@ func QuickExportSubzoneMatrixWorkbook(
 	}); err != nil {
 		return nil, err
 	}
-	outPath, shaHex, err := writeQuickEnvWorkbookAtomic(ctx, req.DestinationPath, root, project, "SubzoneMatrix", wb.Bytes)
+	outPath, shaHex, err := reportcore.WriteQuickWorkbookAtomic(ctx, req.DestinationPath, root, project, "SubzoneMatrix", wb.Bytes)
 	if err != nil {
 		return nil, err
 	}
-	opened, spreadNotice := maybeOpenQuickEnvSpreadsheet(ctx, contexts.Projects.Preferences, outPath, req.OpenInSpreadsheet)
+	opened, spreadNotice := reportcore.MaybeOpenInSpreadsheetApp(ctx, contexts.Projects.Preferences, outPath, req.OpenInSpreadsheet)
 	return &QuickEnvReportExportResult{
 		ReportKind:          "subzone_matrix",
 		Title:               "Subzone Matrix — " + source.Hierarchy,

@@ -285,11 +285,11 @@ func QuickExportLongVegetationWorkbook(
 	if err != nil {
 		return nil, err
 	}
-	outPath, shaHex, err := writeQuickWorkbookAtomic(ctx, req.DestinationPath, root, preview.Report.Project, "LongVegetation", wb.Bytes)
+	outPath, shaHex, err := reportcore.WriteQuickWorkbookAtomic(ctx, req.DestinationPath, root, preview.Report.Project, "LongVegetation", wb.Bytes)
 	if err != nil {
 		return nil, err
 	}
-	opened, spreadNotice := maybeOpenInSpreadsheetApp(ctx, contexts.Projects.Preferences, outPath, req.OpenInSpreadsheet)
+	opened, spreadNotice := reportcore.MaybeOpenInSpreadsheetApp(ctx, contexts.Projects.Preferences, outPath, req.OpenInSpreadsheet)
 
 	totalPlots, totalRows := 0, 0
 	for _, u := range preview.Report.Units {
@@ -521,11 +521,11 @@ func QuickExportLifeformWorkbook(
 	if err != nil {
 		return nil, err
 	}
-	outPath, shaHex, err := writeQuickWorkbookAtomic(ctx, req.DestinationPath, root, input.Lifeform.Report.Project, "LifeformSummary", wb.Bytes)
+	outPath, shaHex, err := reportcore.WriteQuickWorkbookAtomic(ctx, req.DestinationPath, root, input.Lifeform.Report.Project, "LifeformSummary", wb.Bytes)
 	if err != nil {
 		return nil, err
 	}
-	opened, spreadNotice := maybeOpenInSpreadsheetApp(ctx, contexts.Projects.Preferences, outPath, req.OpenInSpreadsheet)
+	opened, spreadNotice := reportcore.MaybeOpenInSpreadsheetApp(ctx, contexts.Projects.Preferences, outPath, req.OpenInSpreadsheet)
 
 	totalPlots := 0
 	for _, u := range input.Lifeform.Report.Units {

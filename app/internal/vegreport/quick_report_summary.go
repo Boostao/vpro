@@ -294,11 +294,11 @@ func (s *SummaryVegetationWorkbookService) QuickExportWorkbook(
 			return nil, err
 		}
 
-		outPath, shaHex, err := writeQuickWorkbookAtomic(ctx, req.DestinationPath, plots.Projects.Root, owner.Selection.Project, "SummaryVegetation", workbook.Bytes)
+		outPath, shaHex, err := reportcore.WriteQuickWorkbookAtomic(ctx, req.DestinationPath, plots.Projects.Root, owner.Selection.Project, "SummaryVegetation", workbook.Bytes)
 		if err != nil {
 			return nil, err
 		}
-		opened, spreadNotice := maybeOpenInSpreadsheetApp(ctx, plots.Projects.Preferences, outPath, req.OpenInSpreadsheet)
+		opened, spreadNotice := reportcore.MaybeOpenInSpreadsheetApp(ctx, plots.Projects.Preferences, outPath, req.OpenInSpreadsheet)
 
 		totalPlots := 0
 		for _, u := range preview.Units {
