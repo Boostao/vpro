@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { untrack } from 'svelte';
+  import { onDestroy, untrack } from 'svelte';
   import { CheckCircle2, Newspaper, X } from '@lucide/svelte';
   import ModalDialogTrap from '../shared/ModalDialogTrap.svelte';
   import { formatError } from '../shared/readRequests';
@@ -24,6 +24,7 @@
   let acknowledging = $state(false);
   let error = $state('');
   let loadGen = 0;
+  let disposed = false;
 
   $effect(() => {
     const incoming = initialStatus;
@@ -65,12 +66,17 @@
     error = '';
     try {
       const updated = await helpPort.acknowledgeWhatsNew(status.latestVersion);
+      if (disposed) return;
       status = updated;
       onstatuschange?.(updated);
     } catch (cause) {
-      error = `Could not persist What's New acknowledgement: ${formatError(cause)}`;
+      if (!disposed) {
+        error = `Could not persist What's New acknowledgement: ${formatError(cause)}`;
+      }
     } finally {
-      acknowledging = false;
+      if (!disposed) {
+        acknowledging = false;
+      }
     }
   }
 
@@ -78,6 +84,10 @@
     if (!status) return false;
     return index < status.unreadCount;
   }
+  onDestroy(() => {
+    disposed = true;
+    loadGen++;
+  });
 </script>
 
 {#if open}

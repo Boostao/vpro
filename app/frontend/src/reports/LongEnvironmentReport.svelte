@@ -323,7 +323,11 @@
     [quickHtmlReport, quickError, quickRendering] = [out.report, out.error, false];
   }
   onMount(() => {
-    void quick.hydrateLongEnvQuickDraft(contextId, $state.snapshot(quickDraft)).then((n) => (quickDraft = n));
+    let active = true;
+    void quick.hydrateLongEnvQuickDraft(contextId, $state.snapshot(quickDraft)).then((n) => active && (quickDraft = n));
+    return () => {
+      active = false;
+    };
   });
   onDestroy(() => {
     unsubscribe?.();

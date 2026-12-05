@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { Snippet } from 'svelte';
+  import { onDestroy, type Snippet } from 'svelte';
   import type { HTMLReportResult, SpreadsheetAppPreference } from '../../bindings/github.com/boostao/vpro/app';
   import { notifications } from '../shell/notificationService.svelte';
   import { IS_WEB_READONLY } from '../web/runtimeMode';
@@ -75,82 +75,77 @@
   let appPrefBusy = $state(false);
   let appPrefError = $state('');
   let openingExport = $state(false);
-
+  let disposed = false;
+  onDestroy(() => void (disposed = true));
+  const toastOpts = () => ({ category: 'reports' as const, source: title, contextTag: project || undefined });
+  function handlePopoverEscape(event: KeyboardEvent) {
+    if (!appPopoverOpen || htmlReport || event.defaultPrevented || event.key !== 'Escape') return;
+    event.preventDefault();
+    appPopoverOpen = false;
+  }
   const scopeInfo = $derived(describeCompactScope({ project, su, hierarchy, requiresHierarchy }));
   const actionsLocked = $derived(busy || exporting || rendering || actionDisabled || !scopeInfo.ready || !contextId);
   const appBadgeLabel = $derived(formatSpreadsheetAppLabel(appPref));
-
   async function loadSpreadsheetPref() {
     if (IS_WEB_READONLY || !contextId || appPrefBusy) return;
-    appPrefBusy = true;
-    appPrefError = '';
+    [appPrefBusy, appPrefError] = [true, ''];
     try {
       const loaded = await spreadsheetPort.getPreference(contextId);
-      if (loaded) {
-        appPref = {
-          programPath: loaded.programPath ?? '',
-          autoOpenExports: Boolean(loaded.autoOpenExports),
-        };
-        appPrefLoaded = true;
-      }
+      if (disposed || !loaded) return;
+      appPref = { programPath: loaded.programPath ?? '', autoOpenExports: Boolean(loaded.autoOpenExports) };
+      appPrefLoaded = true;
     } catch (cause) {
-      appPrefError = formatCompactReportError(cause, 'Load spreadsheet preference');
+      if (!disposed) appPrefError = formatCompactReportError(cause, 'Load spreadsheet preference');
     } finally {
-      appPrefBusy = false;
+      if (!disposed) appPrefBusy = false;
     }
   }
-
   function toggleAppPopover() {
     appPopoverOpen = !appPopoverOpen;
-    if (appPopoverOpen && !appPrefLoaded) {
-      void loadSpreadsheetPref();
-    }
+    if (appPopoverOpen && !appPrefLoaded) void loadSpreadsheetPref();
   }
-
   async function saveSpreadsheetPref() {
     if (IS_WEB_READONLY || !contextId || appPrefBusy) return;
-    appPrefBusy = true;
-    appPrefError = '';
+    [appPrefBusy, appPrefError] = [true, ''];
     try {
       const saved = await spreadsheetPort.setPreference(contextId, {
         programPath: appPref.programPath.trim(),
         autoOpenExports: appPref.autoOpenExports,
       });
-      if (saved) {
-        appPref = {
-          programPath: saved.programPath ?? '',
-          autoOpenExports: Boolean(saved.autoOpenExports),
-        };
-      }
-      appPrefLoaded = true;
-      appPopoverOpen = false;
-      const msg = `Exported reports will use ${formatSpreadsheetAppLabel(appPref)}.`;
-      const opts = { category: 'reports' as const, source: title, contextTag: project || undefined };
-      notifications.success('Spreadsheet app saved', msg, opts);
+      if (disposed) return;
+      if (saved) appPref = { programPath: saved.programPath ?? '', autoOpenExports: Boolean(saved.autoOpenExports) };
+      [appPrefLoaded, appPopoverOpen] = [true, false];
+      notifications.success(
+        'Spreadsheet app saved',
+        `Exported reports will use ${formatSpreadsheetAppLabel(appPref)}.`,
+        toastOpts()
+      );
     } catch (cause) {
-      appPrefError = formatCompactReportError(cause, 'Save spreadsheet preference');
+      if (!disposed) appPrefError = formatCompactReportError(cause, 'Save spreadsheet preference');
     } finally {
-      appPrefBusy = false;
+      if (!disposed) appPrefBusy = false;
     }
   }
-
   async function openExportedSpreadsheet() {
     if (IS_WEB_READONLY || !contextId || !exportResult?.path || openingExport) return;
     openingExport = true;
     try {
       await spreadsheetPort.openFile(contextId, exportResult.path);
     } catch (cause) {
-      const msg = formatCompactReportError(cause, 'Open spreadsheet');
-      notifications.error('Could not open spreadsheet', msg, {
-        category: 'reports',
-        source: title,
-        contextTag: project || undefined,
-      });
+      if (!disposed) {
+        notifications.error(
+          'Could not open spreadsheet',
+          formatCompactReportError(cause, 'Open spreadsheet'),
+          toastOpts()
+        );
+      }
     } finally {
-      openingExport = false;
+      if (!disposed) openingExport = false;
     }
   }
 </script>
+
+<svelte:window onkeydown={handlePopoverEscape} />
 
 <div class="compact-report-shell" data-compact-report-shell>
   <header

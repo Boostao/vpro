@@ -90,7 +90,7 @@
     cancel();
     const requestGeneration = generation,
       requestedMethod = method;
-    const requestedOptions = extendedOptions ? structuredClone(extendedOptions) : null;
+    const requestedOptions = extendedOptions ? structuredClone($state.snapshot(extendedOptions)) : null;
     const configuredScope = typeof allowConfiguredScope === 'boolean' && allowConfiguredScope;
     busy = true;
     error = '';

@@ -396,12 +396,13 @@
     const out = await quick.runQuickHTMLDisplay({ source: 'Summary Vegetation', project, invoke });
     [quickHtmlReport, quickError, quickRendering] = [out.report, out.error, false];
   }
-
   onMount(() => {
+    let active = true;
     void refreshLumpTables();
-    void quick.hydrateSummaryVegQuickDraft(contextId, $state.snapshot(quickDraft)).then((next) => (quickDraft = next));
+    const snap = $state.snapshot(quickDraft);
+    void quick.hydrateSummaryVegQuickDraft(contextId, snap).then((next) => active && (quickDraft = next));
+    return () => void (active = false);
   });
-
   onDestroy(() => {
     session.cancel(port);
     unsubscribe();

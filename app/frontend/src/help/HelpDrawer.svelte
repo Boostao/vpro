@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { untrack } from 'svelte';
+  import { onDestroy, untrack } from 'svelte';
   import { BookOpen, Compass, Scale, Search, SlidersHorizontal, X } from '@lucide/svelte';
   import { formatError } from '../shared/readRequests';
   import HelpDrawerKeysView from './HelpDrawerKeysView.svelte';
@@ -210,7 +210,21 @@
     }
     return [...groups.entries()];
   });
+  function handleWindowKeydown(event: KeyboardEvent) {
+    if (!open || event.defaultPrevented || event.key !== 'Escape') return;
+    if (typeof document !== 'undefined' && document.querySelector('[role="dialog"], dialog[open]')) return;
+    event.preventDefault();
+    onclose();
+  }
+
+  onDestroy(() => {
+    loadGeneration++;
+    lookupGeneration++;
+    searchGeneration++;
+  });
 </script>
+
+<svelte:window onkeydown={handleWindowKeydown} />
 
 {#if open}
   <div

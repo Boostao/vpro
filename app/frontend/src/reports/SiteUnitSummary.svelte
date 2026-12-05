@@ -360,7 +360,6 @@
     error = '';
     criteria.reset();
   }
-
   const barFlags = $derived([busy, workbookBusy, preferenceBarrier, speciesBarrier, ready] as const);
   const fieldsetsModel = $derived(
     ops.packFieldsetsModel(su, mode, siteUnitType, method, barFlags, preferenceView, speciesView)
@@ -387,7 +386,6 @@
     onSaveFullPreferences: saveFullPreferences,
     onAcknowledgeFullPreferences: () => !workbookBusy && fullPreferences?.acknowledge(),
   };
-
   async function quickExportSpreadsheet() {
     if (!contextId || quickExporting || quickRendering) return;
     [quickExporting, quickError] = [true, ''];
@@ -409,15 +407,16 @@
     });
     [quickHtmlReport, quickError, quickRendering] = [out.report, out.error, false];
   }
-
   onMount(() => {
+    let active = true;
     if (!preferences) void options();
     else if (!preferenceView?.draft && !preferenceBarrier && su && su !== 'None') void loadPreferences();
     if (su && su !== 'None') {
       void quick
         .hydrateSummaryEnvQuickDraft(contextId, $state.snapshot(quickDraft), su)
-        .then((next) => (quickDraft = next));
+        .then((n) => active && (quickDraft = n));
     }
+    return () => void (active = false);
   });
   onDestroy(() => {
     unsubscribe?.();

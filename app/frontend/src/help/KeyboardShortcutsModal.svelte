@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { untrack } from 'svelte';
+  import { onDestroy, untrack } from 'svelte';
   import { Keyboard, X } from '@lucide/svelte';
   import ModalDialogTrap from '../shared/ModalDialogTrap.svelte';
   import { formatError } from '../shared/readRequests';
@@ -46,6 +46,9 @@
       }
     }
   }
+  onDestroy(() => {
+    loadGen++;
+  });
 </script>
 
 {#if open}

@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { HTMLReportResult } from '../../bindings/github.com/boostao/vpro/app';
+  import ModalDialogTrap from '../shared/ModalDialogTrap.svelte';
   import { triggerBrowserHTMLDownload } from './compactReport';
 
   interface Props {
@@ -11,13 +12,6 @@
   let { open, report, onClose }: Props = $props();
   let frameEl = $state<HTMLIFrameElement | null>(null);
   let saveStatus = $state('');
-
-  function handleKeydown(event: KeyboardEvent) {
-    if (open && event.key === 'Escape') {
-      event.preventDefault();
-      onClose();
-    }
-  }
 
   function handlePrint() {
     saveStatus = '';
@@ -36,8 +30,6 @@
   }
 </script>
 
-<svelte:window onkeydown={handleKeydown} />
-
 {#if open && report}
   <div class="html-modal-backdrop" data-html-report-modal>
     <div
@@ -47,6 +39,7 @@
       aria-labelledby="html-report-modal-title"
       tabindex="-1"
     >
+      <ModalDialogTrap onEscape={onClose} initialFocusSelector="[data-html-report-close]" />
       <header class="html-modal-header">
         <div class="html-modal-heading">
           <p class="html-modal-eyebrow">DISPLAY REPORT (QUARTO STYLE)</p>
