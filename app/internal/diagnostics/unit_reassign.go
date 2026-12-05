@@ -89,7 +89,6 @@ func readSynthesisUndoStatus(ctx context.Context, tx *sql.Tx, suName string) (bo
 	if err != nil {
 		return false, 0, nil
 	}
-	defer rows.Close()
 
 	type stackItem struct {
 		id      int64
@@ -99,27 +98,33 @@ func readSynthesisUndoStatus(ctx context.Context, tx *sql.Tx, suName string) (bo
 	var items []stackItem
 	undoneSet := map[int64]bool{}
 
-	for rows.Next() {
-		var id int64
-		var created, proposal string
-		if err := rows.Scan(&id, &created, &proposal); err != nil {
-			continue
-		}
-		var rec synthesisSUHistoryReceipt
-		if err := json.Unmarshal([]byte(proposal), &rec); err != nil {
-			continue
-		}
-		if !strings.EqualFold(rec.SU, suName) {
-			continue
-		}
-		switch rec.Kind {
-		case "synthesis_su_reassignment":
-			items = append(items, stackItem{id: id, created: created, rec: rec})
-		case "synthesis_su_reassignment_undo":
-			if rec.UndoneHistoryID > 0 {
-				undoneSet[rec.UndoneHistoryID] = true
+	if err := func() (scanErr error) {
+		defer func() { scanErr = errors.Join(scanErr, rows.Close()) }()
+		for rows.Next() {
+			var id int64
+			var created, proposal string
+			if err := rows.Scan(&id, &created, &proposal); err != nil {
+				return err
+			}
+			var rec synthesisSUHistoryReceipt
+			if err := json.Unmarshal([]byte(proposal), &rec); err != nil {
+				continue
+			}
+			if !strings.EqualFold(rec.SU, suName) {
+				continue
+			}
+			switch rec.Kind {
+			case "synthesis_su_reassignment":
+				items = append(items, stackItem{id: id, created: created, rec: rec})
+			case "synthesis_su_reassignment_undo":
+				if rec.UndoneHistoryID > 0 {
+					undoneSet[rec.UndoneHistoryID] = true
+				}
 			}
 		}
+		return rows.Err()
+	}(); err != nil || ctx.Err() != nil {
+		return false, 0, nil
 	}
 
 	active := make([]stackItem, 0, len(items))

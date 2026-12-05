@@ -14,6 +14,7 @@ import (
 	"github.com/boostao/vpro/app/internal/vprocore"
 )
 
+// SubmitProjectToStaging snapshots the active project SQLite database, validates compliance,
 // and uploads it via multipart POST /api/cloud/v1/staging/submissions.
 func (t *HTTPGatewayTransport) SubmitProjectToStaging(
 	ctx context.Context,

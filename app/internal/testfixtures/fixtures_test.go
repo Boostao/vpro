@@ -272,8 +272,8 @@ func TestRequireOracleGatingAndFailLoudSemantics(t *testing.T) {
 	got, skipped, failed, msg = runWithTB(t, func(tb testing.TB) string {
 		return RequireOracle(tb, "totally_unknown_key")
 	})
-	if skipped || !failed || !strings.Contains(msg, "unknown fixture key") {
-		t.Fatalf("expected fail-loud on unknown key, got skipped=%v failed=%v msg=%q", skipped, failed, msg)
+	if skipped || !failed || got != "" || !strings.Contains(msg, "unknown fixture key") {
+		t.Fatalf("expected fail-loud on unknown key, got path=%q skipped=%v failed=%v msg=%q", got, skipped, failed, msg)
 	}
 
 	// 4. Present public fixture -> returns path cleanly
@@ -296,8 +296,8 @@ func TestRequireOracleGatingAndFailLoudSemantics(t *testing.T) {
 	got, skipped, failed, msg = runWithTB(t, func(tb testing.TB) string {
 		return RequireOracle(tb, "sample_private_file")
 	})
-	if !skipped || failed || !strings.Contains(msg, EnvRunPrivateOracleTests) {
-		t.Fatalf("expected skip on unlinked private fixture, got skipped=%v failed=%v msg=%q", skipped, failed, msg)
+	if !skipped || failed || got != "" || !strings.Contains(msg, EnvRunPrivateOracleTests) {
+		t.Fatalf("expected skip on unlinked private fixture, got path=%q skipped=%v failed=%v msg=%q", got, skipped, failed, msg)
 	}
 
 	// 6. Private fixture unlinked & VPRO_RUN_PRIVATE_ORACLE_TESTS=1 -> FAILS LOUD
@@ -305,8 +305,8 @@ func TestRequireOracleGatingAndFailLoudSemantics(t *testing.T) {
 	got, skipped, failed, msg = runWithTB(t, func(tb testing.TB) string {
 		return RequireOracle(tb, "sample_private_file")
 	})
-	if skipped || !failed || !strings.Contains(msg, "missing at") {
-		t.Fatalf("expected fail-loud when private oracle required, got skipped=%v failed=%v msg=%q", skipped, failed, msg)
+	if skipped || !failed || got != "" || !strings.Contains(msg, "missing at") {
+		t.Fatalf("expected fail-loud when private oracle required, got path=%q skipped=%v failed=%v msg=%q", got, skipped, failed, msg)
 	}
 
 	// 7. Private fixture explicitly overridden to a broken path -> FAILS LOUD even without VPRO_RUN_PRIVATE_ORACLE_TESTS
@@ -318,8 +318,8 @@ func TestRequireOracleGatingAndFailLoudSemantics(t *testing.T) {
 	got, skipped, failed, msg = runWithTB(t, func(tb testing.TB) string {
 		return RequireOracle(tb, "sample_private_file")
 	})
-	if skipped || !failed || !strings.Contains(msg, brokenPath) {
-		t.Fatalf("expected fail-loud on broken private override, got skipped=%v failed=%v msg=%q", skipped, failed, msg)
+	if skipped || !failed || got != "" || !strings.Contains(msg, brokenPath) {
+		t.Fatalf("expected fail-loud on broken private override, got path=%q skipped=%v failed=%v msg=%q", got, skipped, failed, msg)
 	}
 
 	// 8. Private fixture overridden to an existing file -> succeeds
@@ -369,7 +369,7 @@ func TestRequireOracleWithEnvFallback(t *testing.T) {
 	got, skipped, failed, msg = runWithTB(t, func(tb testing.TB) string {
 		return RequireOracleWithEnvFallback(tb, "sample_exports_dir", legacyEnv)
 	})
-	if skipped || !failed || !strings.Contains(msg, legacyEnv) {
-		t.Fatalf("expected fail-loud on broken legacy env path, got skipped=%v failed=%v msg=%q", skipped, failed, msg)
+	if skipped || !failed || got != "" || !strings.Contains(msg, legacyEnv) {
+		t.Fatalf("expected fail-loud on broken legacy env path, got path=%q skipped=%v failed=%v msg=%q", got, skipped, failed, msg)
 	}
 }

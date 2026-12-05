@@ -329,20 +329,26 @@ func inspectDatabaseLumpTables(ctx context.Context, dbPath string, activeProject
 
 	metaVersions := map[string]string{}
 	var hasMeta bool
-	if err := db.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='_table_metadata')`).Scan(&hasMeta); err == nil && hasMeta {
+	if err := db.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='_table_metadata')`).Scan(&hasMeta); err != nil {
+		return nil, err
+	}
+	if hasMeta {
 		mRows, mErr := db.QueryContext(ctx, `SELECT table_name, COALESCE(description, '') FROM "_table_metadata"`)
-		if mErr == nil {
-			func() {
-				defer mRows.Close()
-
-				for mRows.Next() {
-					var tName, desc string
-					if err := mRows.Scan(&tName, &desc); err == nil {
-						metaVersions[strings.ToLower(tName)] = desc
-					}
+		if mErr != nil {
+			return nil, mErr
+		}
+		if err := func() (scanErr error) {
+			defer func() { scanErr = errors.Join(scanErr, mRows.Close()) }()
+			for mRows.Next() {
+				var tName, desc string
+				if err := mRows.Scan(&tName, &desc); err != nil {
+					return err
 				}
-
-			}()
+				metaVersions[strings.ToLower(tName)] = desc
+			}
+			return mRows.Err()
+		}(); err != nil {
+			return nil, err
 		}
 	}
 
@@ -380,7 +386,10 @@ func inspectDatabaseLumpTables(ctx context.Context, dbPath string, activeProject
 	summaries := make([]LumpTableSummary, 0, len(candidateTables))
 	for _, tbl := range candidateTables {
 		cols, colErr := readTableColumnSet(ctx, db, tbl)
-		if colErr != nil || !cols["lumpcode"] || !cols["sppcode"] || !cols["use"] {
+		if colErr != nil {
+			return nil, colErr
+		}
+		if !cols["lumpcode"] || !cols["sppcode"] || !cols["use"] {
 			continue
 		}
 		base := tbl[:len(tbl)-5]
@@ -389,16 +398,16 @@ func inspectDatabaseLumpTables(ctx context.Context, dbPath string, activeProject
 		var activeCount int
 		rows, qErr := db.QueryContext(ctx, `SELECT LumpCode, CASE WHEN "Use" IS NULL THEN NULL WHEN typeof("Use")='text' THEN "Use" ELSE CAST("Use" AS INTEGER) END FROM `+quoted)
 		if qErr != nil {
-			continue
+			return nil, qErr
 		}
 		lumpSet := map[string]struct{}{}
-		func() {
-			defer rows.Close()
+		if err := func() (scanErr error) {
+			defer func() { scanErr = errors.Join(scanErr, rows.Close()) }()
 			for rows.Next() {
 				var lc sql.NullString
 				var rawUse any
 				if sErr := rows.Scan(&lc, &rawUse); sErr != nil {
-					continue
+					return sErr
 				}
 				rowCount++
 				if lc.Valid && strings.TrimSpace(lc.String) != "" {
@@ -408,7 +417,10 @@ func inspectDatabaseLumpTables(ctx context.Context, dbPath string, activeProject
 					activeCount++
 				}
 			}
-		}()
+			return rows.Err()
+		}(); err != nil {
+			return nil, err
+		}
 		distinctLump = len(lumpSet)
 		summaries = append(summaries, LumpTableSummary{
 			Name:              base,

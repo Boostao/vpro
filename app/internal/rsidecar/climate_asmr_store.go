@@ -56,18 +56,21 @@ func readScopedEnvPlots(
 
 	suMap := make(map[string]string)
 	if suActive {
+		suTableName := owner.Selection.SU + "_SU"
+		suTable := vprocore.QuoteHeaderIdentifier(suTableName)
 		suSchema := "main"
 		if _, ok := owner.Attachments["su"]; ok {
 			suSchema = "su"
-		} else if owner.Selection.SUPath != "" && !vprocore.SameDesktopPath(owner.Selection.SUPath, owner.Selection.ProjectPath) {
-			suSchema = "su"
 		}
-		suTable := vprocore.QuoteHeaderIdentifier(owner.Selection.SU + "_SU")
 		// Check whether SU table exists in suSchema or main
 		var suExists int
-		_ = tx.QueryRowContext(ctx, fmt.Sprintf(`SELECT COUNT(*) FROM %s.sqlite_master WHERE type='table' AND name = ? COLLATE NOCASE`, suSchema), owner.Selection.SU+"_SU").Scan(&suExists)
+		if err := tx.QueryRowContext(ctx, fmt.Sprintf(`SELECT COUNT(*) FROM %s.sqlite_master WHERE type='table' AND name = ? COLLATE NOCASE`, suSchema), suTableName).Scan(&suExists); err != nil {
+			return nil, fmt.Errorf("check SU table %s in %s: %w", suTableName, suSchema, err)
+		}
 		if suExists == 0 && suSchema != "main" {
-			_ = tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM main.sqlite_master WHERE type='table' AND name = ? COLLATE NOCASE`, owner.Selection.SU+"_SU").Scan(&suExists)
+			if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM main.sqlite_master WHERE type='table' AND name = ? COLLATE NOCASE`, suTableName).Scan(&suExists); err != nil {
+				return nil, fmt.Errorf("check SU table %s in main: %w", suTableName, err)
+			}
 			if suExists > 0 {
 				suSchema = "main"
 			}
@@ -77,18 +80,21 @@ func readScopedEnvPlots(
 				`SELECT CAST("PlotNumber" AS TEXT), TRIM(COALESCE(CAST("SiteUnit" AS TEXT), '')) FROM %s.%s WHERE typeof("PlotNumber")='text'`,
 				suSchema, suTable,
 			))
-			if qErr == nil {
-				func() {
-					defer sRows.Close()
-
-					for sRows.Next() {
-						var p, u string
-						if err := sRows.Scan(&p, &u); err == nil {
-							suMap[p] = u
-						}
+			if qErr != nil {
+				return nil, fmt.Errorf("query SU table %s: %w", suTableName, qErr)
+			}
+			if err := func() (scanErr error) {
+				defer func() { scanErr = errors.Join(scanErr, sRows.Close()) }()
+				for sRows.Next() {
+					var p, u string
+					if err := sRows.Scan(&p, &u); err != nil {
+						return err
 					}
-
-				}()
+					suMap[p] = u
+				}
+				return sRows.Err()
+			}(); err != nil {
+				return nil, fmt.Errorf("scan SU table %s: %w", suTableName, err)
 			}
 		}
 	}
@@ -97,14 +103,27 @@ func readScopedEnvPlots(
 	gisMap := make(map[string]string)
 	adminTableName := owner.Selection.Project + "_Admin"
 	var adminExists int
-	_ = tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM project.sqlite_master WHERE type='table' AND name = ? COLLATE NOCASE`, adminTableName).Scan(&adminExists)
-	envSchema := "project"
-	if adminExists == 0 {
-		var mainEnvExists int
-		_ = tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM main.sqlite_master WHERE type='table' AND name = ? COLLATE NOCASE`, owner.Selection.Project+"_Env").Scan(&mainEnvExists)
-		if mainEnvExists > 0 {
-			envSchema = "main"
-			_ = tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM main.sqlite_master WHERE type='table' AND name = ? COLLATE NOCASE`, adminTableName).Scan(&adminExists)
+	envSchema := "main"
+	if _, hasProject := owner.Attachments["project"]; hasProject {
+		envSchema = "project"
+		if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM project.sqlite_master WHERE type='table' AND name = ? COLLATE NOCASE`, adminTableName).Scan(&adminExists); err != nil {
+			return nil, fmt.Errorf("check admin table %s in project: %w", adminTableName, err)
+		}
+		if adminExists == 0 {
+			var mainEnvExists int
+			if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM main.sqlite_master WHERE type='table' AND name = ? COLLATE NOCASE`, owner.Selection.Project+"_Env").Scan(&mainEnvExists); err != nil {
+				return nil, fmt.Errorf("check env table %s in main: %w", owner.Selection.Project+"_Env", err)
+			}
+			if mainEnvExists > 0 {
+				envSchema = "main"
+				if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM main.sqlite_master WHERE type='table' AND name = ? COLLATE NOCASE`, adminTableName).Scan(&adminExists); err != nil {
+					return nil, fmt.Errorf("check admin table %s in main: %w", adminTableName, err)
+				}
+			}
+		}
+	} else {
+		if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM main.sqlite_master WHERE type='table' AND name = ? COLLATE NOCASE`, adminTableName).Scan(&adminExists); err != nil {
+			return nil, fmt.Errorf("check admin table %s in main: %w", adminTableName, err)
 		}
 	}
 	if adminExists > 0 {
@@ -112,18 +131,23 @@ func readScopedEnvPlots(
 			`SELECT CAST("Plot" AS TEXT), TRIM(COALESCE(CAST("GIS_BGC" AS TEXT), '')) FROM %s.%s WHERE typeof("Plot")='text'`,
 			envSchema, vprocore.QuoteHeaderIdentifier(adminTableName),
 		))
-		if aErr == nil {
-			func() {
-				defer aRows.Close()
-
-				for aRows.Next() {
-					var p, g string
-					if err := aRows.Scan(&p, &g); err == nil && g != "" {
-						gisMap[p] = strings.ReplaceAll(g, " ", "")
-					}
+		if aErr != nil {
+			return nil, fmt.Errorf("query admin table %s: %w", adminTableName, aErr)
+		}
+		if err := func() (scanErr error) {
+			defer func() { scanErr = errors.Join(scanErr, aRows.Close()) }()
+			for aRows.Next() {
+				var p, g string
+				if err := aRows.Scan(&p, &g); err != nil {
+					return err
 				}
-
-			}()
+				if g != "" {
+					gisMap[p] = strings.ReplaceAll(g, " ", "")
+				}
+			}
+			return aRows.Err()
+		}(); err != nil {
+			return nil, fmt.Errorf("scan admin table %s: %w", adminTableName, err)
 		}
 	}
 

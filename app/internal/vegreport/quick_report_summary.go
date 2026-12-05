@@ -224,7 +224,7 @@ func resolveQuickSummaryOptions(
 	return opts, saved.ValueLimit, scopeLabel, fallbackNotice, changes, nil
 }
 
-// QuickExportSummaryVegetationWorkbook runs Summary Vegetation in a single step:
+// QuickExportWorkbook runs Summary Vegetation in a single step:
 // loads saved preferences, applies overrides, persists updated preferences, handles ActiveSU=="None",
 // writes the .xlsx file atomically, and optionally launches the user's spreadsheet application.
 func (s *SummaryVegetationWorkbookService) QuickExportWorkbook(
@@ -324,7 +324,7 @@ func (s *SummaryVegetationWorkbookService) QuickExportWorkbook(
 	})
 }
 
-// RenderSummaryVegetationHTMLReport renders a self-contained Quarto-style HTML Summary Vegetation report.
+// RenderHTMLReport renders a self-contained Quarto-style HTML Summary Vegetation report.
 func (s *SummaryVegetationService) RenderHTMLReport(
 	ctx context.Context,
 	contextID string,

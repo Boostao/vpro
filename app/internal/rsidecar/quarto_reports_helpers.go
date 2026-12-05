@@ -103,6 +103,28 @@ func combineStratumCovers(vals ...float64) float64 {
 	return 100.0 * (1.0 - prod)
 }
 
+func normalizeQuartoAccessBool(raw any) bool {
+	switch v := raw.(type) {
+	case nil:
+		return false
+	case bool:
+		return v
+	case int64:
+		return v != 0
+	case int:
+		return v != 0
+	case float64:
+		return v != 0
+	case []byte:
+		return normalizeQuartoAccessBool(string(v))
+	case string:
+		trimmed := strings.ToLower(strings.TrimSpace(v))
+		return trimmed == "-1" || trimmed == "1" || trimmed == "true" || trimmed == "yes"
+	default:
+		return false
+	}
+}
+
 func buildQuartoVegSummary(
 	ctx context.Context,
 	owner *vprocore.SqliteContext,
@@ -128,11 +150,15 @@ func buildQuartoVegSummary(
 	}
 	defer tx.Rollback()
 
-	vegSchema := "project"
-	var projVegExists int
-	_ = tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM project.sqlite_master WHERE type='table' AND name = ? COLLATE NOCASE`, owner.Selection.Project+"_Veg").Scan(&projVegExists)
-	if projVegExists == 0 {
-		vegSchema = "main"
+	vegSchema := "main"
+	if _, hasProject := owner.Attachments["project"]; hasProject {
+		var projVegExists int
+		if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM project.sqlite_master WHERE type='table' AND name = ? COLLATE NOCASE`, owner.Selection.Project+"_Veg").Scan(&projVegExists); err != nil {
+			return nil, fmt.Errorf("check vegetation table in project schema: %w", err)
+		}
+		if projVegExists > 0 {
+			vegSchema = "project"
+		}
 	}
 
 	// Optional lump map
@@ -140,25 +166,32 @@ func buildQuartoVegSummary(
 	if applyLump {
 		lumpTableName := owner.Selection.Project + "_Lump"
 		var lumpExists int
-		_ = tx.QueryRowContext(ctx, fmt.Sprintf(`SELECT COUNT(*) FROM %s.sqlite_master WHERE type='table' AND name = ? COLLATE NOCASE`, vegSchema), lumpTableName).Scan(&lumpExists)
+		if err := tx.QueryRowContext(ctx, fmt.Sprintf(`SELECT COUNT(*) FROM %s.sqlite_master WHERE type='table' AND name = ? COLLATE NOCASE`, vegSchema), lumpTableName).Scan(&lumpExists); err != nil {
+			return nil, fmt.Errorf("check lump table %s: %w", lumpTableName, err)
+		}
 		if lumpExists > 0 {
 			lRows, lErr := tx.QueryContext(ctx, fmt.Sprintf(
-				`SELECT UPPER(TRIM(CAST("SppCode" AS TEXT))), UPPER(TRIM(CAST("LumpCode" AS TEXT))), COALESCE("Use", 0) FROM %s.%s`,
+				`SELECT UPPER(TRIM(CAST("SppCode" AS TEXT))), UPPER(TRIM(CAST("LumpCode" AS TEXT))), CASE WHEN "Use" IS NULL THEN NULL WHEN typeof("Use")='text' THEN "Use" ELSE CAST("Use" AS INTEGER) END FROM %s.%s`,
 				vegSchema, vprocore.QuoteHeaderIdentifier(lumpTableName),
 			))
-			if lErr == nil {
-				func() {
-					defer lRows.Close()
-
-					for lRows.Next() {
-						var spp, lump string
-						var useFlag int
-						if err := lRows.Scan(&spp, &lump, &useFlag); err == nil && useFlag != 0 && spp != "" && lump != "" {
-							lumpMap[spp] = lump
-						}
+			if lErr != nil {
+				return nil, fmt.Errorf("query lump table %s: %w", lumpTableName, lErr)
+			}
+			if err := func() (scanErr error) {
+				defer func() { scanErr = errors.Join(scanErr, lRows.Close()) }()
+				for lRows.Next() {
+					var spp, lump sql.NullString
+					var rawUse any
+					if err := lRows.Scan(&spp, &lump, &rawUse); err != nil {
+						return err
 					}
-
-				}()
+					if normalizeQuartoAccessBool(rawUse) && spp.Valid && lump.Valid && spp.String != "" && lump.String != "" {
+						lumpMap[spp.String] = lump.String
+					}
+				}
+				return lRows.Err()
+			}(); err != nil {
+				return nil, fmt.Errorf("scan lump table %s: %w", lumpTableName, err)
 			}
 		}
 	}
@@ -169,27 +202,40 @@ func buildQuartoVegSummary(
 		eng string
 	}
 	nameMap := make(map[string]sppNames)
-	sRows, sErr := tx.QueryContext(ctx, `
-		SELECT UPPER(TRIM(CAST("Code" AS TEXT))),
-		       COALESCE(CAST("ScientificName" AS TEXT), ''),
-		       COALESCE(CAST("EnglishName" AS TEXT), '')
-		  FROM VLists."USysAllSpecs"
-		 WHERE COALESCE("Codetype", 'U') IN ('U', 'D')
-	`)
-	if sErr == nil {
-		func() {
-			defer sRows.Close()
-
-			for sRows.Next() {
-				var c, sci, eng string
-				if err := sRows.Scan(&c, &sci, &eng); err == nil && c != "" {
-					if _, exists := nameMap[c]; !exists {
-						nameMap[c] = sppNames{sci: sci, eng: eng}
+	if _, hasVLists := owner.Attachments["VLists"]; hasVLists {
+		var specsExists int
+		if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM VLists.sqlite_master WHERE type='table' AND name = 'USysAllSpecs' COLLATE NOCASE`).Scan(&specsExists); err != nil {
+			return nil, fmt.Errorf("check VLists.USysAllSpecs: %w", err)
+		}
+		if specsExists > 0 {
+			sRows, sErr := tx.QueryContext(ctx, `
+				SELECT UPPER(TRIM(CAST("Code" AS TEXT))),
+				       COALESCE(CAST("ScientificName" AS TEXT), ''),
+				       COALESCE(CAST("EnglishName" AS TEXT), '')
+				  FROM VLists."USysAllSpecs"
+				 WHERE COALESCE("Codetype", 'U') IN ('U', 'D')
+			`)
+			if sErr != nil {
+				return nil, fmt.Errorf("query VLists.USysAllSpecs: %w", sErr)
+			}
+			if err := func() (scanErr error) {
+				defer func() { scanErr = errors.Join(scanErr, sRows.Close()) }()
+				for sRows.Next() {
+					var c, sci, eng string
+					if err := sRows.Scan(&c, &sci, &eng); err != nil {
+						return err
+					}
+					if c != "" {
+						if _, exists := nameMap[c]; !exists {
+							nameMap[c] = sppNames{sci: sci, eng: eng}
+						}
 					}
 				}
+				return sRows.Err()
+			}(); err != nil {
+				return nil, fmt.Errorf("scan VLists.USysAllSpecs: %w", err)
 			}
-
-		}()
+		}
 	}
 
 	allowed := make(map[string]bool, len(plotNumbers))

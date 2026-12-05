@@ -136,11 +136,10 @@ func validateVP08SQLiteLayer1Compliance(
 					if err := cRows.Scan(&raw); err != nil {
 						return err
 					}
-					p := string(raw)
-					if _, inScope := scopePlots[p]; !inScope {
+					if _, inScope := scopePlots[string(raw)]; !inScope {
 						continue
 					}
-					if _, inEnv := envScoped[p]; !inEnv {
+					if _, inEnv := envScoped[string(raw)]; !inEnv {
 						orphans++
 					}
 				}

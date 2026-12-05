@@ -48,23 +48,23 @@ func NewInMemoryDesktopConfig(baseYAML []byte) (*DesktopConfig, error) {
 	}, nil
 }
 
-// CloneInMemory returns an independent in-memory copy of c without mutating c or writing to disk.
+// CloneInMemory returns an independent in-memory copy of s without mutating s or writing to disk.
 // Works for both memory-backed and disk-backed DesktopConfig instances.
-func (c *DesktopConfig) CloneInMemory() (*DesktopConfig, error) {
-	if c == nil {
+func (s *DesktopConfig) CloneInMemory() (*DesktopConfig, error) {
+	if s == nil {
 		return nil, errors.New("desktop configuration is unavailable")
 	}
-	c.Mu.Lock()
-	defer c.Mu.Unlock()
+	s.Mu.Lock()
+	defer s.Mu.Unlock()
 
-	values, err := c.ReadLocked()
+	values, err := s.ReadLocked()
 	if err != nil {
 		return nil, err
 	}
 	var cloned []byte
-	if c.memoryOnly {
-		cloned = make([]byte, len(c.memoryBytes))
-		copy(cloned, c.memoryBytes)
+	if s.memoryOnly {
+		cloned = make([]byte, len(s.memoryBytes))
+		copy(cloned, s.memoryBytes)
 	} else {
 		cloned, err = yaml.Marshal(values)
 		if err != nil {
@@ -77,7 +77,7 @@ func (c *DesktopConfig) CloneInMemory() (*DesktopConfig, error) {
 	}, nil
 }
 
-// IsMemoryOnly reports whether c stores configuration strictly in memory without disk I/O.
-func (c *DesktopConfig) IsMemoryOnly() bool {
-	return c != nil && c.memoryOnly
+// IsMemoryOnly reports whether s stores configuration strictly in memory without disk I/O.
+func (s *DesktopConfig) IsMemoryOnly() bool {
+	return s != nil && s.memoryOnly
 }

@@ -97,13 +97,17 @@ func (p *mockOIDCProvider) buildDefaultJWKS() []jwkKey {
 		N:   base64.RawURLEncoding.EncodeToString(p.rsaKey.PublicKey.N.Bytes()),
 		E:   base64.RawURLEncoding.EncodeToString(eBytes),
 	}
+	ecPubBytes, err := p.ecKey.PublicKey.Bytes()
+	if err != nil {
+		p.t.Fatalf("encode EC public key: %v", err)
+	}
 	ecJWK := jwkKey{
 		Kty: "EC",
 		Kid: "kid-ec-1",
 		Use: "sig",
 		Crv: "P-256",
-		X:   base64.RawURLEncoding.EncodeToString(padBytes(p.ecKey.PublicKey.X.Bytes(), 32)),
-		Y:   base64.RawURLEncoding.EncodeToString(padBytes(p.ecKey.PublicKey.Y.Bytes(), 32)),
+		X:   base64.RawURLEncoding.EncodeToString(ecPubBytes[1:33]),
+		Y:   base64.RawURLEncoding.EncodeToString(ecPubBytes[33:65]),
 	}
 	return []jwkKey{rsaJWK, ecJWK}
 }
