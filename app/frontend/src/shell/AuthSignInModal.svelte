@@ -1,123 +1,35 @@
 <script module lang="ts">
-  import type {
-    ActivityRecordResult,
+  export type {
+    AuthSessionSummary,
+    AuthSignInPort,
     AuthUserRecord,
     PasswordResetRequestResult,
-    SessionSummary,
-    SignInResult,
-  } from '../../bindings/github.com/boostao/vpro/app/internal/auth/models';
-  import type { EditLockState } from '../../bindings/github.com/boostao/vpro/app/internal/vprocore/models';
-
-  export type { AuthUserRecord, PasswordResetRequestResult };
-  export type AuthSessionSummary = SessionSummary;
-
-  export interface AuthSignInPort {
-    GetAuthSession: () => Promise<AuthSessionSummary>;
-    GetEditLockStatus?: (contextID: string) => Promise<EditLockState | null>;
-    RegisterAccount: (email: string, displayName: string, password: string) => Promise<AuthSessionSummary>;
-    SignInWithPassword: (email: string, password: string) => Promise<AuthSessionSummary>;
-    RequestPasswordReset: (email: string) => Promise<PasswordResetRequestResult>;
-    ConfirmPasswordReset: (email: string, code: string, newPassword: string) => Promise<AuthSessionSummary>;
-    SignOut: () => Promise<AuthSessionSummary>;
-    ListAuthUsers?: (query: string) => Promise<AuthUserRecord[]>;
-    UpdateAuthUserRole?: (userID: string, role: string) => Promise<AuthUserRecord>;
-    SetAuthUserDisabled?: (userID: string, disabled: boolean) => Promise<AuthUserRecord>;
-    BeginOIDCSignIn?: (providerHint: string) => Promise<SignInResult>;
-    CompleteDevEvaluationSignIn?: (userID: string, displayName: string, role: string) => Promise<AuthSessionSummary>;
-    RecordAppActivity?: (eventKind: string, datasetName: string, plotCount: number) => Promise<ActivityRecordResult>;
-  }
+  } from './authSignInPort';
 </script>
 
 <script lang="ts">
   import { untrack } from 'svelte';
-  import {
-    KeyRound,
-    Lock,
-    LogIn,
-    LogOut,
-    Mail,
-    ShieldCheck,
-    Unlock,
-    UserPlus,
-    Users,
-    Wifi,
-    WifiOff,
-    X,
-  } from '@lucide/svelte';
-  import { ContextService } from '../../bindings/github.com/boostao/vpro/app';
-  import AuthUsersAdminPanel, { type AuthUsersAdminPort } from '../admin/AuthUsersAdminPanel.svelte';
+  import { KeyRound, Lock, LogIn, Mail, Unlock, UserPlus, X } from '@lucide/svelte';
+  import type { EditLockState } from '../../bindings/github.com/boostao/vpro/app/internal/vprocore/models';
+  import type { AuthUsersAdminPort } from '../admin/AuthUsersAdminPanel.svelte';
   import ModalDialogTrap from '../shared/ModalDialogTrap.svelte';
   import { formatError } from '../shared/readRequests';
+  import AuthOrgSsoSection from './AuthOrgSsoSection.svelte';
+  import AuthSignedInPanel from './AuthSignedInPanel.svelte';
+  import AuthSignedOutForms from './AuthSignedOutForms.svelte';
+  import {
+    defaultAuthPort,
+    missingAuthRpc,
+    ROLE_CATALOG,
+    type AuthSessionSummary,
+    type AuthSignInPort,
+    type ResetStep,
+    type SignedInTab,
+    type SignedOutTab,
+  } from './authSignInPort';
   import { notifications } from './notificationService.svelte';
 
-  function missingAuthRpc(label: string): Promise<never> {
-    return Promise.reject(new Error(`${label} is not available in this build.`));
-  }
-
-  const defaultAuthPort: AuthSignInPort = {
-    GetAuthSession: () => ContextService.GetAuthSession(),
-    GetEditLockStatus: (contextID: string) => ContextService.GetEditLockStatus(contextID),
-    RegisterAccount: (email: string, displayName: string, password: string) =>
-      typeof ContextService.RegisterAccount === 'function'
-        ? ContextService.RegisterAccount(email, displayName, password)
-        : missingAuthRpc('Account creation'),
-    SignInWithPassword: (email: string, password: string) =>
-      typeof ContextService.SignInWithPassword === 'function'
-        ? ContextService.SignInWithPassword(email, password)
-        : missingAuthRpc('Password sign-in'),
-    RequestPasswordReset: (email: string) =>
-      typeof ContextService.RequestPasswordReset === 'function'
-        ? ContextService.RequestPasswordReset(email)
-        : missingAuthRpc('Password reset'),
-    ConfirmPasswordReset: (email: string, code: string, newPassword: string) =>
-      typeof ContextService.ConfirmPasswordReset === 'function'
-        ? ContextService.ConfirmPasswordReset(email, code, newPassword)
-        : missingAuthRpc('Password reset confirmation'),
-    SignOut: () => ContextService.SignOut(),
-    ListAuthUsers: async (query: string) => {
-      if (typeof ContextService.ListAuthUsers !== 'function') {
-        return missingAuthRpc('User directory');
-      }
-      return (await ContextService.ListAuthUsers(query)) ?? [];
-    },
-    UpdateAuthUserRole: (userID: string, role: string) =>
-      typeof ContextService.UpdateAuthUserRole === 'function'
-        ? ContextService.UpdateAuthUserRole(userID, role)
-        : missingAuthRpc('Role updates'),
-    SetAuthUserDisabled: (userID: string, disabled: boolean) =>
-      typeof ContextService.SetAuthUserDisabled === 'function'
-        ? ContextService.SetAuthUserDisabled(userID, disabled)
-        : missingAuthRpc('Account status updates'),
-    BeginOIDCSignIn: (providerHint: string) => ContextService.BeginOIDCSignIn(providerHint),
-    CompleteDevEvaluationSignIn: (userID: string, displayName: string, role: string) =>
-      ContextService.CompleteDevEvaluationSignIn(userID, displayName, role),
-    RecordAppActivity: (eventKind: string, datasetName: string, plotCount: number) =>
-      ContextService.RecordAppActivity(eventKind, datasetName, plotCount),
-  };
-
-  const ROLE_CATALOG: ReadonlyArray<{ value: string; label: string; description: string }> = [
-    {
-      value: 'viewer',
-      label: 'Read-only',
-      description: 'Edit your own local projects; read-only access to BECMaster.',
-    },
-    {
-      value: 'contributor',
-      label: 'Staging (3-way merge)',
-      description: 'Edit local projects and submit updates to staging for review.',
-    },
-    {
-      value: 'custodian',
-      label: 'Direct Edit & Admin',
-      description: 'Edit BECMaster directly, approve staged merges, and manage users.',
-    },
-  ];
-
   const MIN_PASSWORD_LENGTH = 10;
-
-  type SignedOutTab = 'signin' | 'register' | 'reset';
-  type SignedInTab = 'account' | 'users';
-  type ResetStep = 'request' | 'confirm';
 
   let {
     open = false,
@@ -153,30 +65,25 @@
   let notice = $state('');
   let pendingAuthUrl = $state('');
 
-  // Signed-out tab state
   let signedOutTab = $state<SignedOutTab>(
     untrack(() => (initialTab === 'register' || initialTab === 'reset' ? initialTab : 'signin'))
   );
   let signedInTab = $state<SignedInTab>(untrack(() => (initialTab === 'users' ? 'users' : 'account')));
   let resetStep = $state<ResetStep>('request');
 
-  // Sign-In fields
   let signInEmail = $state('');
   let signInPassword = $state('');
 
-  // Create Account fields
   let registerName = $state('');
   let registerEmail = $state('');
   let registerPassword = $state('');
   let registerConfirmPassword = $state('');
 
-  // Reset Password fields
   let resetEmail = $state('');
   let resetCode = $state('');
   let resetNewPassword = $state('');
   let resetConfirmPassword = $state('');
 
-  // Secondary Organization SSO / Dev Evaluation fields (strictly gated)
   let providerHint = $state('');
   let devDisplayName = $state('Field Ecologist');
   let devRole = $state('contributor');
@@ -687,157 +594,25 @@
         {/if}
 
         {#if isSignedIn}
-          {#if isCustodian}
-            <div
-              role="tablist"
-              aria-label="Account sections"
-              class="flex items-center gap-1 border-b border-vpro-border pb-2"
-              data-auth-signedin-tabs
-            >
-              <button
-                type="button"
-                role="tab"
-                aria-selected={signedInTab === 'account'}
-                data-auth-signedin-tab="account"
-                class="inline-flex items-center gap-1.5 rounded px-3 py-1.5 text-xs font-semibold {signedInTab ===
-                'account'
-                  ? 'bg-vpro-navy text-white'
-                  : 'border border-vpro-border bg-white text-vpro-navy hover:bg-vpro-surface-subtle'}"
-                onclick={() => {
-                  signedInTab = 'account';
-                }}
-              >
-                <ShieldCheck size={13} aria-hidden="true" />
-                <span>My Account</span>
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={signedInTab === 'users'}
-                data-auth-signedin-tab="users"
-                class="inline-flex items-center gap-1.5 rounded px-3 py-1.5 text-xs font-semibold {signedInTab ===
-                'users'
-                  ? 'bg-vpro-navy text-white'
-                  : 'border border-vpro-border bg-white text-vpro-navy hover:bg-vpro-surface-subtle'}"
-                onclick={() => {
-                  signedInTab = 'users';
-                }}
-              >
-                <Users size={13} aria-hidden="true" />
-                <span>Users &amp; Roles</span>
-              </button>
-            </div>
-          {/if}
-
-          {#if isCustodian && signedInTab === 'users'}
-            <AuthUsersAdminPanel
-              port={adminPort}
-              currentUserId={session?.userId ?? ''}
-              currentUserEmail={signedInEmail}
-              compact={true}
-            />
-          {:else}
-            <section
-              aria-label="Account profile and editing access"
-              data-auth-status-card
-              class="space-y-3 rounded border p-4 {isLocked
-                ? 'border-vpro-gold bg-vpro-warning-bg'
-                : 'border-vpro-success/40 bg-vpro-canvas'}"
-            >
-              <div class="flex flex-wrap items-start justify-between gap-3">
-                <div class="flex items-start gap-2.5">
-                  {#if isLocked}
-                    <Lock size={18} class="mt-0.5 shrink-0 text-vpro-navy" aria-hidden="true" />
-                  {:else}
-                    <Unlock size={18} class="mt-0.5 shrink-0 text-vpro-success" aria-hidden="true" />
-                  {/if}
-                  <div class="space-y-1">
-                    <div class="flex flex-wrap items-center gap-2">
-                      <span class="text-sm font-bold text-vpro-navy" data-auth-status-headline>
-                        {signedInName}
-                      </span>
-                      <span
-                        class="rounded bg-vpro-navy px-2 py-0.5 text-[11px] font-semibold text-white"
-                        data-auth-role-badge
-                      >
-                        {formatRoleLabel(signedInRole)}
-                      </span>
-                      <span
-                        class="inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[10px] font-semibold {session?.offlineMode
-                          ? 'border-vpro-gold bg-vpro-warning-bg text-vpro-navy'
-                          : 'border-vpro-success/40 bg-white text-vpro-success'}"
-                        data-auth-connection-badge
-                      >
-                        {#if session?.offlineMode}
-                          <WifiOff size={10} aria-hidden="true" />
-                          <span>Offline (cached)</span>
-                        {:else}
-                          <Wifi size={10} aria-hidden="true" />
-                          <span>Online</span>
-                        {/if}
-                      </span>
-                    </div>
-                    {#if signedInEmail}
-                      <div class="text-xs text-vpro-ink-secondary" data-auth-profile-email>{signedInEmail}</div>
-                    {/if}
-                    <p class="text-[11px] text-vpro-ink-secondary">
-                      {#if mode === 'desktop' && isLocked && lockStatus?.reason}
-                        {lockStatus.reason}
-                      {:else}
-                        {describeRoleSummary(signedInRole)}
-                      {/if}
-                    </p>
-                  </div>
-                </div>
-
-                <button
-                  type="button"
-                  data-auth-signout
-                  disabled={working}
-                  class="inline-flex shrink-0 items-center gap-1.5 rounded border border-vpro-navy bg-white px-2.5 py-1.5 text-xs font-semibold text-vpro-navy hover:bg-vpro-surface-subtle disabled:opacity-50"
-                  onclick={() => void handleSignOut()}
-                >
-                  <LogOut size={13} aria-hidden="true" />
-                  <span>Sign Out</span>
-                </button>
-              </div>
-
-              <dl class="grid grid-cols-1 gap-2 border-t border-black/10 pt-3 text-[11px] sm:grid-cols-2">
-                <div class="rounded border border-vpro-border/80 bg-white/80 p-2.5">
-                  <dt class="font-mono text-[10px] uppercase text-vpro-ink-secondary">Local Projects</dt>
-                  <dd class="mt-0.5 font-semibold {canEditLocal ? 'text-vpro-success' : 'text-vpro-ink-secondary'}">
-                    {canEditLocal ? 'Editable on this computer' : 'Read-only'}
-                  </dd>
-                </div>
-                <div class="rounded border border-vpro-border/80 bg-white/80 p-2.5">
-                  <dt class="font-mono text-[10px] uppercase text-vpro-ink-secondary">BECMaster Access</dt>
-                  <dd
-                    class="mt-0.5 font-semibold {canEditBecMaster
-                      ? 'text-vpro-success'
-                      : canPushToStaging
-                        ? 'text-vpro-navy'
-                        : 'text-vpro-ink-secondary'}"
-                  >
-                    {#if canEditBecMaster}
-                      Direct Edit &amp; Admin
-                    {:else if canPushToStaging}
-                      Staging (3-way merge)
-                    {:else}
-                      Read-only
-                    {/if}
-                  </dd>
-                </div>
-              </dl>
-
-              {#if mode === 'desktop'}
-                <p class="text-[11px] text-vpro-ink-secondary">
-                  {session?.offlineMode
-                    ? 'You are working with a verified offline session. Role updates sync automatically the next time you are online.'
-                    : 'Your session is saved securely on this computer so you can continue editing offline in the field.'}
-                </p>
-              {/if}
-            </section>
-          {/if}
+          <AuthSignedInPanel
+            {mode}
+            {session}
+            {lockStatus}
+            {isLocked}
+            {isCustodian}
+            bind:signedInTab
+            {signedInName}
+            {signedInEmail}
+            {signedInRole}
+            {canEditLocal}
+            {canEditBecMaster}
+            {canPushToStaging}
+            {working}
+            {adminPort}
+            {formatRoleLabel}
+            {describeRoleSummary}
+            onSignOut={() => void handleSignOut()}
+          />
         {:else}
           <section
             aria-label="Current editing access status"
@@ -926,328 +701,39 @@
               </button>
             </div>
 
-            {#if signedOutTab === 'signin'}
-              <form class="space-y-3" onsubmit={(e) => void handlePasswordSignIn(e)} data-auth-signin-form>
-                <label class="flex flex-col gap-1 text-[11px] font-semibold text-vpro-ink">
-                  <span>Email Address</span>
-                  <input
-                    type="email"
-                    autocomplete="email"
-                    required
-                    data-auth-signin-email
-                    bind:value={signInEmail}
-                    disabled={working}
-                    placeholder="name@example.ca"
-                    class="rounded border border-vpro-border bg-white px-2.5 py-1.5 text-xs text-vpro-ink focus:border-vpro-navy focus:outline-none"
-                  />
-                </label>
-
-                <label class="flex flex-col gap-1 text-[11px] font-semibold text-vpro-ink">
-                  <span>Password</span>
-                  <input
-                    type="password"
-                    autocomplete="current-password"
-                    required
-                    data-auth-signin-password
-                    bind:value={signInPassword}
-                    disabled={working}
-                    placeholder="Enter your password"
-                    class="rounded border border-vpro-border bg-white px-2.5 py-1.5 text-xs text-vpro-ink focus:border-vpro-navy focus:outline-none"
-                  />
-                </label>
-
-                <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
-                  <button
-                    type="button"
-                    data-auth-forgot-link
-                    disabled={working}
-                    class="text-xs font-semibold text-vpro-navy underline hover:text-vpro-navy-dark disabled:opacity-50"
-                    onclick={() => switchSignedOutTab('reset')}
-                  >
-                    Forgot password?
-                  </button>
-
-                  <button
-                    type="submit"
-                    data-auth-signin-submit
-                    disabled={working}
-                    class="inline-flex items-center justify-center gap-1.5 rounded bg-vpro-navy px-4 py-2 text-xs font-semibold text-white hover:bg-vpro-navy-dark disabled:opacity-50"
-                  >
-                    <LogIn size={14} aria-hidden="true" />
-                    <span>{working ? 'Signing in...' : 'Sign In'}</span>
-                  </button>
-                </div>
-              </form>
-            {:else if signedOutTab === 'register'}
-              <form class="space-y-3" onsubmit={(e) => void handleRegisterAccount(e)} data-auth-register-form>
-                <label class="flex flex-col gap-1 text-[11px] font-semibold text-vpro-ink">
-                  <span>Display Name</span>
-                  <input
-                    type="text"
-                    autocomplete="name"
-                    required
-                    data-auth-register-name
-                    bind:value={registerName}
-                    disabled={working}
-                    placeholder="e.g., Jane Botanist"
-                    class="rounded border border-vpro-border bg-white px-2.5 py-1.5 text-xs text-vpro-ink focus:border-vpro-navy focus:outline-none"
-                  />
-                </label>
-
-                <label class="flex flex-col gap-1 text-[11px] font-semibold text-vpro-ink">
-                  <span>Email Address</span>
-                  <input
-                    type="email"
-                    autocomplete="email"
-                    required
-                    data-auth-register-email
-                    bind:value={registerEmail}
-                    disabled={working}
-                    placeholder="name@example.ca"
-                    class="rounded border border-vpro-border bg-white px-2.5 py-1.5 text-xs text-vpro-ink focus:border-vpro-navy focus:outline-none"
-                  />
-                </label>
-
-                <div class="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-                  <label class="flex flex-col gap-1 text-[11px] font-semibold text-vpro-ink">
-                    <span>Password</span>
-                    <input
-                      type="password"
-                      autocomplete="new-password"
-                      minlength={MIN_PASSWORD_LENGTH}
-                      required
-                      data-auth-register-password
-                      bind:value={registerPassword}
-                      disabled={working}
-                      placeholder="At least 10 characters"
-                      class="rounded border border-vpro-border bg-white px-2.5 py-1.5 text-xs text-vpro-ink focus:border-vpro-navy focus:outline-none"
-                    />
-                  </label>
-                  <label class="flex flex-col gap-1 text-[11px] font-semibold text-vpro-ink">
-                    <span>Confirm Password</span>
-                    <input
-                      type="password"
-                      autocomplete="new-password"
-                      minlength={MIN_PASSWORD_LENGTH}
-                      required
-                      data-auth-register-confirm
-                      bind:value={registerConfirmPassword}
-                      disabled={working}
-                      placeholder="Re-enter password"
-                      class="rounded border border-vpro-border bg-white px-2.5 py-1.5 text-xs text-vpro-ink focus:border-vpro-navy focus:outline-none"
-                    />
-                  </label>
-                </div>
-
-                <p
-                  class="rounded border border-vpro-border bg-vpro-surface-subtle p-2.5 text-[11px] leading-relaxed text-vpro-ink-secondary"
-                >
-                  New accounts start as <strong class="text-vpro-navy">Read-only</strong> on BECMaster and can edit local
-                  projects right away. Ask a BECMaster custodian to enable Staging (3-way merge) or Direct Edit access when
-                  needed.
-                </p>
-
-                <div class="flex justify-end">
-                  <button
-                    type="submit"
-                    data-auth-register-submit
-                    disabled={working}
-                    class="inline-flex items-center justify-center gap-1.5 rounded bg-vpro-navy px-4 py-2 text-xs font-semibold text-white hover:bg-vpro-navy-dark disabled:opacity-50"
-                  >
-                    <UserPlus size={14} aria-hidden="true" />
-                    <span>{working ? 'Creating account...' : 'Create Account'}</span>
-                  </button>
-                </div>
-              </form>
-            {:else}
-              {#if resetStep === 'request'}
-                <form
-                  class="space-y-3"
-                  onsubmit={(e) => void handleRequestPasswordReset(e)}
-                  data-auth-reset-request-form
-                >
-                  <p class="leading-relaxed text-vpro-ink-secondary">
-                    Enter your account email and we will send an 8-character reset code. The code expires after 30
-                    minutes.
-                  </p>
-                  <label class="flex flex-col gap-1 text-[11px] font-semibold text-vpro-ink">
-                    <span>Email Address</span>
-                    <input
-                      type="email"
-                      autocomplete="email"
-                      required
-                      data-auth-reset-email
-                      bind:value={resetEmail}
-                      disabled={working}
-                      placeholder="name@example.ca"
-                      class="rounded border border-vpro-border bg-white px-2.5 py-1.5 text-xs text-vpro-ink focus:border-vpro-navy focus:outline-none"
-                    />
-                  </label>
-                  <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
-                    <button
-                      type="button"
-                      data-auth-has-code-link
-                      disabled={working}
-                      class="text-xs font-semibold text-vpro-navy underline hover:text-vpro-navy-dark disabled:opacity-50"
-                      onclick={() => {
-                        error = '';
-                        resetStep = 'confirm';
-                      }}
-                    >
-                      Already have a reset code?
-                    </button>
-                    <button
-                      type="submit"
-                      data-auth-reset-request-submit
-                      disabled={working}
-                      class="inline-flex items-center justify-center gap-1.5 rounded bg-vpro-navy px-4 py-2 text-xs font-semibold text-white hover:bg-vpro-navy-dark disabled:opacity-50"
-                    >
-                      <Mail size={14} aria-hidden="true" />
-                      <span>{working ? 'Sending code...' : 'Send Reset Code'}</span>
-                    </button>
-                  </div>
-                </form>
-              {:else}
-                <form
-                  class="space-y-3"
-                  onsubmit={(e) => void handleConfirmPasswordReset(e)}
-                  data-auth-reset-confirm-form
-                >
-                  <p class="leading-relaxed text-vpro-ink-secondary">
-                    Enter the 8-character code from your email and choose a new password (at least 10 characters). You
-                    will be signed in right away.
-                  </p>
-                  <div class="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-                    <label class="flex flex-col gap-1 text-[11px] font-semibold text-vpro-ink">
-                      <span>Email Address</span>
-                      <input
-                        type="email"
-                        autocomplete="email"
-                        required
-                        data-auth-reset-email
-                        bind:value={resetEmail}
-                        disabled={working}
-                        placeholder="name@example.ca"
-                        class="rounded border border-vpro-border bg-white px-2.5 py-1.5 text-xs text-vpro-ink focus:border-vpro-navy focus:outline-none"
-                      />
-                    </label>
-                    <label class="flex flex-col gap-1 text-[11px] font-semibold text-vpro-ink">
-                      <span>8-Character Reset Code</span>
-                      <input
-                        type="text"
-                        autocomplete="one-time-code"
-                        maxlength="8"
-                        required
-                        data-auth-reset-code
-                        bind:value={resetCode}
-                        disabled={working}
-                        placeholder="ABCD2345"
-                        class="rounded border border-vpro-border bg-white px-2.5 py-1.5 font-mono text-xs uppercase tracking-widest text-vpro-ink focus:border-vpro-navy focus:outline-none"
-                      />
-                    </label>
-                  </div>
-                  <div class="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-                    <label class="flex flex-col gap-1 text-[11px] font-semibold text-vpro-ink">
-                      <span>New Password</span>
-                      <input
-                        type="password"
-                        autocomplete="new-password"
-                        minlength={MIN_PASSWORD_LENGTH}
-                        required
-                        data-auth-reset-password
-                        bind:value={resetNewPassword}
-                        disabled={working}
-                        placeholder="At least 10 characters"
-                        class="rounded border border-vpro-border bg-white px-2.5 py-1.5 text-xs text-vpro-ink focus:border-vpro-navy focus:outline-none"
-                      />
-                    </label>
-                    <label class="flex flex-col gap-1 text-[11px] font-semibold text-vpro-ink">
-                      <span>Confirm New Password</span>
-                      <input
-                        type="password"
-                        autocomplete="new-password"
-                        minlength={MIN_PASSWORD_LENGTH}
-                        required
-                        data-auth-reset-confirm
-                        bind:value={resetConfirmPassword}
-                        disabled={working}
-                        placeholder="Re-enter new password"
-                        class="rounded border border-vpro-border bg-white px-2.5 py-1.5 text-xs text-vpro-ink focus:border-vpro-navy focus:outline-none"
-                      />
-                    </label>
-                  </div>
-                  <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
-                    <button
-                      type="button"
-                      data-auth-reset-back
-                      disabled={working}
-                      class="text-xs font-semibold text-vpro-navy underline hover:text-vpro-navy-dark disabled:opacity-50"
-                      onclick={() => {
-                        error = '';
-                        resetStep = 'request';
-                      }}
-                    >
-                      Request a new code
-                    </button>
-                    <button
-                      type="submit"
-                      data-auth-reset-confirm-submit
-                      disabled={working}
-                      class="inline-flex items-center justify-center gap-1.5 rounded bg-vpro-navy px-4 py-2 text-xs font-semibold text-white hover:bg-vpro-navy-dark disabled:opacity-50"
-                    >
-                      <KeyRound size={14} aria-hidden="true" />
-                      <span>{working ? 'Updating password...' : 'Reset Password & Sign In'}</span>
-                    </button>
-                  </div>
-                </form>
-              {/if}
-            {/if}
+            <AuthSignedOutForms
+              {signedOutTab}
+              bind:resetStep
+              {working}
+              minPasswordLength={MIN_PASSWORD_LENGTH}
+              bind:signInEmail
+              bind:signInPassword
+              bind:registerName
+              bind:registerEmail
+              bind:registerPassword
+              bind:registerConfirmPassword
+              bind:resetEmail
+              bind:resetCode
+              bind:resetNewPassword
+              bind:resetConfirmPassword
+              onSwitchTab={switchSignedOutTab}
+              onClearError={() => {
+                error = '';
+              }}
+              onPasswordSignIn={(e) => void handlePasswordSignIn(e)}
+              onRegisterAccount={(e) => void handleRegisterAccount(e)}
+              onRequestPasswordReset={(e) => void handleRequestPasswordReset(e)}
+              onConfirmPasswordReset={(e) => void handleConfirmPasswordReset(e)}
+            />
           </section>
 
           {#if showOrganizationSignIn}
-            <section
-              aria-label="Organization Single Sign-On"
-              data-auth-org-section
-              class="space-y-2.5 rounded border border-vpro-border bg-vpro-surface-subtle p-3.5"
-            >
-              <div class="flex items-center gap-2 font-semibold text-vpro-navy">
-                <ShieldCheck size={15} aria-hidden="true" />
-                <span>Organization Single Sign-On</span>
-              </div>
-              <p class="leading-relaxed text-vpro-ink-secondary">
-                Sign in through your organization directory if your team uses single sign-on.
-              </p>
-              <div class="flex flex-wrap items-center gap-2">
-                <label for="auth-provider-hint" class="sr-only">Organization account type</label>
-                <select
-                  id="auth-provider-hint"
-                  bind:value={providerHint}
-                  disabled={working}
-                  class="rounded border border-vpro-border bg-white px-2.5 py-1.5 text-xs text-vpro-ink"
-                >
-                  <option value="">Choose at organization login</option>
-                  <option value="idir">Staff account</option>
-                  <option value="bceidbusiness">Partner organization account</option>
-                </select>
-                <button
-                  type="button"
-                  data-auth-org-signin
-                  disabled={working}
-                  class="inline-flex flex-1 items-center justify-center gap-1.5 rounded border border-vpro-navy bg-white px-3 py-1.5 text-xs font-semibold text-vpro-navy hover:bg-vpro-navy-tint disabled:opacity-50"
-                  onclick={() => void handleOrganizationSignIn()}
-                >
-                  <LogIn size={13} aria-hidden="true" />
-                  <span>{working ? 'Waiting for sign-in...' : 'Sign in with Organization Account'}</span>
-                </button>
-              </div>
-              {#if pendingAuthUrl}
-                <div class="rounded border border-vpro-border bg-white p-2.5 text-[11px]">
-                  <div class="font-semibold text-vpro-navy">Browser did not open automatically</div>
-                  <p class="mt-0.5 text-vpro-ink-secondary">Open this sign-in address in your web browser:</p>
-                  <div class="mt-1 break-all font-mono text-[10px] text-vpro-ink">{pendingAuthUrl}</div>
-                </div>
-              {/if}
-            </section>
+            <AuthOrgSsoSection
+              bind:providerHint
+              {working}
+              {pendingAuthUrl}
+              onOrganizationSignIn={() => void handleOrganizationSignIn()}
+            />
           {/if}
 
           {#if showDevFallback}

@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onDestroy, onMount } from 'svelte';
-  import { Download, FolderOpen, KeyRound, Lock, Plus, Trash2, Unlock, Upload } from '@lucide/svelte';
+  import { FolderOpen } from '@lucide/svelte';
   import {
     ContextService,
     ImportExportService,
@@ -10,7 +10,6 @@
   import type { VPro64ExportOutcome } from '../../bindings/github.com/boostao/vpro/app/internal/interchange/models';
   import type {
     ContextSelection,
-    CreateWorkspaceResourceRequest,
     EditLockState,
   } from '../../bindings/github.com/boostao/vpro/app/internal/vprocore/models';
   import type { AccessImportProgressPayload } from '../interchange/interchangeHub';
@@ -18,8 +17,14 @@
   import { projectState, webShellRuntime } from '../shared/state';
   import { IS_WEB_READONLY } from '../web/runtimeMode';
   import { notifications } from './notificationService.svelte';
+  import WorkspaceNewRemoveForms from './WorkspaceNewRemoveForms.svelte';
+  import WorkspaceResourceActions from './WorkspaceResourceActions.svelte';
+  import WorkspaceSidebarFooter from './WorkspaceSidebarFooter.svelte';
   import {
+    buildCreateWorkspaceResourceRequest,
+    chooseNewResourceDestinationOp,
     computeAccessProgressPercent,
+    createInitialNewResourceDraft,
     extractAttachCandidates,
     formatSidebarErrorOp,
     isCancelledAccessErrorOp,
@@ -30,6 +35,8 @@
     runUnattachWorkspaceResourceOp,
     workspaceKindLabel,
     type AttachCandidateItem,
+    type PendingNewResourceDraft,
+    type PendingRemoveResource,
     type WorkspaceResourceKind,
   } from './workspaceSidebarOps';
 
@@ -82,30 +89,12 @@
     computeAccessProgressPercent(workspaceWorking, attachProgressPhase, attachProgressRows, attachProgressExpectedRows)
   );
 
-  // Remove (Unattach) confirmation state
-  let pendingRemove = $state<{
-    kind: WorkspaceResourceKind;
-    name: string;
-    path: string;
-  } | null>(null);
+  let pendingRemove = $state<PendingRemoveResource | null>(null);
+  let pendingNew = $state<PendingNewResourceDraft | null>(null);
 
-  // New resource creation state
-  let pendingNew = $state<{
-    kind: WorkspaceResourceKind;
-    name: string;
-    projectTitle: string;
-    destinationMode: string;
-    filePath: string;
-    populatePlots: boolean;
-    seedFromUserSu: boolean;
-    activate: boolean;
-  } | null>(null);
-
-  // VPro64 export state
   let exportingVPro64 = $state(false);
   let lastVPro64Export = $state<VPro64ExportOutcome | null>(null);
 
-  // Auth / Edit-lock summary state
   let authSession = $state<SessionSummary | null>(null);
   let editLockStatus = $state<EditLockState | null>(null);
   let authLoadGen = 0;
@@ -365,7 +354,6 @@
         return;
       }
 
-      // Access conversion ALWAYS asks for confirmation first; multi-table .db files let user pick which table.
       pendingAttach = {
         kind,
         inspection,
@@ -505,16 +493,7 @@
     sidebarNotice = '';
     pendingAttach = null;
     pendingRemove = null;
-    pendingNew = {
-      kind,
-      name: '',
-      projectTitle: '',
-      destinationMode: 'managed_new_file',
-      filePath: '',
-      populatePlots: kind === 'su',
-      seedFromUserSu: false,
-      activate: true,
-    };
+    pendingNew = createInitialNewResourceDraft(kind);
   }
 
   async function browseNewDestination() {
@@ -522,12 +501,7 @@
     if (!contextId || !pendingNew) return;
     sidebarError = '';
     try {
-      let chosen = '';
-      if (pendingNew.destinationMode === 'existing_db') {
-        chosen = await ContextService.ChooseAttachableFile(contextId, pendingNew.kind);
-      } else {
-        chosen = await ContextService.ChooseNewSQLiteProjectFile(contextId, pendingNew.name || pendingNew.kind);
-      }
+      const chosen = await chooseNewResourceDestinationOp(contextId, pendingNew, ContextService);
       if (chosen && pendingNew) {
         pendingNew = { ...pendingNew, filePath: chosen };
       }
@@ -540,21 +514,11 @@
     event.preventDefault();
     if (!pendingNew) return;
     const draft = pendingNew;
-    const cleanName = draft.name.trim();
-    if (!cleanName) {
+    if (!draft.name.trim()) {
       sidebarError = `Enter a name for the new ${workspaceKindLabel(draft.kind)}.`;
       return;
     }
-    const req: CreateWorkspaceResourceRequest = {
-      kind: draft.kind,
-      name: cleanName,
-      destinationMode: draft.destinationMode,
-      filePath: draft.filePath.trim() || undefined,
-      projectTitle: draft.kind === 'project' ? draft.projectTitle.trim() || undefined : undefined,
-      populatePlots: draft.kind === 'su' ? draft.populatePlots : undefined,
-      seedFromUserSu: draft.kind === 'su' ? draft.seedFromUserSu : undefined,
-      activate: draft.activate,
-    };
+    const req = buildCreateWorkspaceResourceRequest(draft);
     sidebarError = '';
     sidebarNotice = '';
     await requestTransition(async (contextId) => {
@@ -657,38 +621,17 @@
     <div class="ws-box-header">
       <label for="active-project">{IS_WEB_READONLY ? 'DATASET' : 'PROJECT'}</label>
       {#if !IS_WEB_READONLY}
-        <div class="ws-btn-row">
-          <button
-            type="button"
-            class="ws-act-btn"
-            data-ws-attach="project"
-            title="Attach a VPro (.db) or Microsoft Access (.accdb / .mdb) project"
-            disabled={controlsDisabled || !$projectState?.contextId}
-            onclick={() => void startAttach('project')}
-          >
-            <Upload size={11} aria-hidden="true" />Attach
-          </button>
-          <button
-            type="button"
-            class="ws-act-btn"
-            data-ws-remove="project"
-            title="Remove active project from Work Space without deleting the file on disk"
-            disabled={controlsDisabled || !$projectState?.contextId || !activeProjectEntry}
-            onclick={() => promptRemove('project')}
-          >
-            <Trash2 size={11} aria-hidden="true" />Remove
-          </button>
-          <button
-            type="button"
-            class="ws-act-btn"
-            data-ws-new="project"
-            title="Create a new VPro project database (.db)"
-            disabled={controlsDisabled || !$projectState?.contextId}
-            onclick={() => openNewForm('project')}
-          >
-            <Plus size={11} aria-hidden="true" />New
-          </button>
-        </div>
+        <WorkspaceResourceActions
+          kind="project"
+          attachTitle="Attach a VPro (.db) or Microsoft Access (.accdb / .mdb) project"
+          removeTitle="Remove active project from Work Space without deleting the file on disk"
+          newTitle="Create a new VPro project database (.db)"
+          disabled={controlsDisabled || !$projectState?.contextId}
+          removeDisabled={!activeProjectEntry}
+          onAttach={() => void startAttach('project')}
+          onRemove={() => promptRemove('project')}
+          onNew={() => openNewForm('project')}
+        />
       {/if}
     </div>
     <select
@@ -723,38 +666,17 @@
     <div class="ws-box-header">
       <label for="active-su">SITE UNIT</label>
       {#if !IS_WEB_READONLY}
-        <div class="ws-btn-row">
-          <button
-            type="button"
-            class="ws-act-btn"
-            data-ws-attach="su"
-            title="Attach a Site Unit database (.db) or Access file (.accdb / .mdb)"
-            disabled={controlsDisabled || !$projectState?.contextId}
-            onclick={() => void startAttach('su')}
-          >
-            <Upload size={11} aria-hidden="true" />Attach
-          </button>
-          <button
-            type="button"
-            class="ws-act-btn"
-            data-ws-remove="su"
-            title="Remove active Site Unit from Work Space without deleting the file on disk"
-            disabled={controlsDisabled || !$projectState?.contextId || !activeSUEntry}
-            onclick={() => promptRemove('su')}
-          >
-            <Trash2 size={11} aria-hidden="true" />Remove
-          </button>
-          <button
-            type="button"
-            class="ws-act-btn"
-            data-ws-new="su"
-            title="Create a new Site Unit table or standalone multi-SU file (.db)"
-            disabled={controlsDisabled || !$projectState?.contextId}
-            onclick={() => openNewForm('su')}
-          >
-            <Plus size={11} aria-hidden="true" />New
-          </button>
-        </div>
+        <WorkspaceResourceActions
+          kind="su"
+          attachTitle="Attach a Site Unit database (.db) or Access file (.accdb / .mdb)"
+          removeTitle="Remove active Site Unit from Work Space without deleting the file on disk"
+          newTitle="Create a new Site Unit table or standalone multi-SU file (.db)"
+          disabled={controlsDisabled || !$projectState?.contextId}
+          removeDisabled={!activeSUEntry}
+          onAttach={() => void startAttach('su')}
+          onRemove={() => promptRemove('su')}
+          onNew={() => openNewForm('su')}
+        />
       {/if}
     </div>
     <select
@@ -781,38 +703,17 @@
     <div class="ws-box-header">
       <label for="active-hierarchy">HIERARCHY</label>
       {#if !IS_WEB_READONLY}
-        <div class="ws-btn-row">
-          <button
-            type="button"
-            class="ws-act-btn"
-            data-ws-attach="hierarchy"
-            title="Attach a Hierarchy database (.db) or Access file (.accdb / .mdb)"
-            disabled={controlsDisabled || !$projectState?.contextId}
-            onclick={() => void startAttach('hierarchy')}
-          >
-            <Upload size={11} aria-hidden="true" />Attach
-          </button>
-          <button
-            type="button"
-            class="ws-act-btn"
-            data-ws-remove="hierarchy"
-            title="Remove active Hierarchy from Work Space without deleting the file on disk"
-            disabled={controlsDisabled || !$projectState?.contextId || !activeHierarchyEntry}
-            onclick={() => promptRemove('hierarchy')}
-          >
-            <Trash2 size={11} aria-hidden="true" />Remove
-          </button>
-          <button
-            type="button"
-            class="ws-act-btn"
-            data-ws-new="hierarchy"
-            title="Create a new Hierarchy table or standalone multi-hierarchy file (.db)"
-            disabled={controlsDisabled || !$projectState?.contextId}
-            onclick={() => openNewForm('hierarchy')}
-          >
-            <Plus size={11} aria-hidden="true" />New
-          </button>
-        </div>
+        <WorkspaceResourceActions
+          kind="hierarchy"
+          attachTitle="Attach a Hierarchy database (.db) or Access file (.accdb / .mdb)"
+          removeTitle="Remove active Hierarchy from Work Space without deleting the file on disk"
+          newTitle="Create a new Hierarchy table or standalone multi-hierarchy file (.db)"
+          disabled={controlsDisabled || !$projectState?.contextId}
+          removeDisabled={!activeHierarchyEntry}
+          onAttach={() => void startAttach('hierarchy')}
+          onRemove={() => promptRemove('hierarchy')}
+          onNew={() => openNewForm('hierarchy')}
+        />
       {/if}
     </div>
     <select
@@ -915,246 +816,33 @@
     </section>
   {/if}
 
-  <!-- Remove (Unattach) Confirmation -->
-  {#if !IS_WEB_READONLY && pendingRemove}
-    <section
-      class="mx-2.5 my-2 space-y-2 rounded border border-vpro-navy/40 bg-white p-2.5 text-[11px]"
-      data-ws-remove-confirm
-      aria-label="Confirm remove from Work Space"
-    >
-      <div class="font-semibold text-vpro-navy">Remove from Work Space</div>
-      <p class="leading-snug text-vpro-ink">
-        Remove <strong>{pendingRemove.name}</strong> from your Work Space? The database file on disk will not be deleted.
-      </p>
-      <div class="flex items-center gap-1.5">
-        <button
-          type="button"
-          data-ws-remove-submit
-          disabled={workspaceWorking}
-          class="flex-1 rounded bg-vpro-navy px-2 py-1 text-[11px] font-semibold text-white hover:bg-vpro-navy-dark disabled:opacity-50"
-          onclick={() => void confirmRemove()}
-        >
-          {workspaceWorking ? 'Removing…' : 'Remove'}
-        </button>
-        <button
-          type="button"
-          disabled={workspaceWorking}
-          class="rounded border border-vpro-border bg-white px-2 py-1 text-[11px] text-vpro-ink hover:bg-vpro-surface-subtle disabled:opacity-50"
-          onclick={() => {
-            pendingRemove = null;
-          }}
-        >
-          Cancel
-        </button>
-      </div>
-    </section>
-  {/if}
-
-  <!-- New Project / SU / Hierarchy Form -->
-  {#if !IS_WEB_READONLY && pendingNew}
-    <section
-      class="mx-2.5 my-2 space-y-2 rounded border border-vpro-navy/40 bg-white p-2.5 text-[11px]"
-      data-ws-new-form={pendingNew.kind}
-      aria-label={`Create new ${workspaceKindLabel(pendingNew.kind)}`}
-    >
-      <div class="font-semibold text-vpro-navy">New {workspaceKindLabel(pendingNew.kind)}</div>
-      <form class="space-y-2" onsubmit={(e) => void submitNewResource(e)}>
-        <label class="flex flex-col gap-0.5 text-[10px] font-semibold uppercase text-vpro-ink-secondary">
-          <span>Name</span>
-          <input
-            type="text"
-            data-ws-new-name
-            value={pendingNew.name}
-            disabled={workspaceWorking}
-            placeholder={pendingNew.kind === 'project'
-              ? 'e.g. CoastalStudy'
-              : pendingNew.kind === 'su'
-                ? 'e.g. WorkingUnits'
-                : 'e.g. RegionalHierarchy'}
-            oninput={(e) => {
-              if (pendingNew) pendingNew = { ...pendingNew, name: e.currentTarget.value };
-            }}
-            class="rounded border border-vpro-border bg-white px-2 py-1 text-[11px] font-normal text-vpro-ink"
-          />
-        </label>
-
-        {#if pendingNew.kind === 'project'}
-          <label class="flex flex-col gap-0.5 text-[10px] font-semibold uppercase text-vpro-ink-secondary">
-            <span>Project Title (optional)</span>
-            <input
-              type="text"
-              value={pendingNew.projectTitle}
-              disabled={workspaceWorking}
-              placeholder="Study description"
-              oninput={(e) => {
-                if (pendingNew) pendingNew = { ...pendingNew, projectTitle: e.currentTarget.value };
-              }}
-              class="rounded border border-vpro-border bg-white px-2 py-1 text-[11px] font-normal text-vpro-ink"
-            />
-          </label>
-        {/if}
-
-        <label class="flex flex-col gap-0.5 text-[10px] font-semibold uppercase text-vpro-ink-secondary">
-          <span>Save Location</span>
-          <select
-            data-ws-new-dest
-            value={pendingNew.destinationMode}
-            disabled={workspaceWorking}
-            onchange={(e) => {
-              if (pendingNew) pendingNew = { ...pendingNew, destinationMode: e.currentTarget.value, filePath: '' };
-            }}
-            class="rounded border border-vpro-border bg-white px-2 py-1 text-[11px] font-normal text-vpro-ink"
-          >
-            <option value="managed_new_file">
-              {pendingNew.kind === 'project' ? 'VPro workspace folder (.db)' : 'New standalone file (.db)'}
-            </option>
-            {#if pendingNew.kind !== 'project'}
-              <option value="existing_db">Add to existing multi-table file (.db)</option>
-              <option value="active_project">Inside active project file</option>
-            {/if}
-            <option value="custom_new_file">Choose custom file location (.db)</option>
-          </select>
-        </label>
-
-        {#if pendingNew.destinationMode === 'custom_new_file' || pendingNew.destinationMode === 'existing_db'}
-          <div class="space-y-1">
-            <input
-              type="text"
-              data-ws-new-path
-              value={pendingNew.filePath}
-              disabled={workspaceWorking}
-              placeholder="Path to .db file"
-              oninput={(e) => {
-                if (pendingNew) pendingNew = { ...pendingNew, filePath: e.currentTarget.value };
-              }}
-              class="w-full rounded border border-vpro-border bg-white px-2 py-1 text-[11px] text-vpro-ink"
-            />
-            <button
-              type="button"
-              disabled={workspaceWorking}
-              class="w-full rounded border border-vpro-border bg-vpro-canvas px-2 py-1 text-[10px] font-semibold text-vpro-navy hover:bg-vpro-navy-tint"
-              onclick={() => void browseNewDestination()}
-            >
-              Browse (.db)…
-            </button>
-          </div>
-        {/if}
-
-        {#if pendingNew.kind === 'su'}
-          <label class="flex items-center gap-1.5 text-[11px] text-vpro-ink">
-            <input
-              type="checkbox"
-              checked={pendingNew.populatePlots}
-              disabled={workspaceWorking}
-              onchange={(e) => {
-                if (pendingNew) pendingNew = { ...pendingNew, populatePlots: e.currentTarget.checked };
-              }}
-            />
-            <span>Include active project plots</span>
-          </label>
-          {#if pendingNew.populatePlots}
-            <label class="flex items-center gap-1.5 text-[11px] text-vpro-ink">
-              <input
-                type="checkbox"
-                checked={pendingNew.seedFromUserSu}
-                disabled={workspaceWorking}
-                onchange={(e) => {
-                  if (pendingNew) pendingNew = { ...pendingNew, seedFromUserSu: e.currentTarget.checked };
-                }}
-              />
-              <span>Seed from UserSiteUnit</span>
-            </label>
-          {/if}
-        {/if}
-
-        <div class="flex items-center gap-1.5 pt-1">
-          <button
-            type="submit"
-            data-ws-new-submit
-            disabled={workspaceWorking}
-            class="flex-1 rounded bg-vpro-navy px-2 py-1 text-[11px] font-semibold text-white hover:bg-vpro-navy-dark disabled:opacity-50"
-          >
-            {workspaceWorking ? 'Creating…' : 'Create'}
-          </button>
-          <button
-            type="button"
-            disabled={workspaceWorking}
-            class="rounded border border-vpro-border bg-white px-2 py-1 text-[11px] text-vpro-ink hover:bg-vpro-surface-subtle disabled:opacity-50"
-            onclick={() => {
-              pendingNew = null;
-            }}
-          >
-            Cancel
-          </button>
-        </div>
-      </form>
-    </section>
-  {/if}
-
-  <!-- Export to VPro64 action -->
   {#if !IS_WEB_READONLY}
-    <div class="ws-action-block">
-      <button
-        type="button"
-        class="ws-export-btn"
-        data-ws-export-vpro64
-        title="Save a clean VPro64-compatible database (.db) ready to import into legacy Access VPro64"
-        disabled={controlsDisabled || !$projectState?.contextId}
-        onclick={() => void handleExportVPro64()}
-      >
-        <Download size={14} aria-hidden="true" />
-        <span>{exportingVPro64 ? 'Exporting to VPro64…' : 'Export to VPro64'}</span>
-      </button>
-      {#if lastVPro64Export}
-        <div class="ws-meta-hint mt-1" title={lastVPro64Export.destinationPath}>
-          Last export: {lastVPro64Export.targetProject} ({lastVPro64Export.plotCount} plots)
-        </div>
-      {/if}
-    </div>
-
-    <!-- Compact Sign In / Access Status card -->
-    <section
-      class="ws-auth-card {isDataLocked ? 'ws-auth-locked' : 'ws-auth-unlocked'}"
-      data-ws-auth-card
-      aria-label="Sign in and edit access status"
-    >
-      <div class="flex items-start gap-2">
-        {#if isDataLocked}
-          <Lock size={14} class="mt-0.5 shrink-0 text-vpro-navy" aria-hidden="true" />
-        {:else}
-          <Unlock size={14} class="mt-0.5 shrink-0 text-vpro-success" aria-hidden="true" />
-        {/if}
-        <div class="min-w-0 flex-1">
-          {#if isSignedIn}
-            <div class="truncate text-[11px] font-bold text-vpro-navy" title={authUserLabel}>
-              {authUserLabel || 'Signed in'}
-            </div>
-            <div class="text-[10px] text-vpro-ink-secondary">
-              {authRoleLabel || 'user'} · {isDataLocked ? 'Locked' : 'Unlocked'}
-            </div>
-          {:else}
-            <div class="text-[11px] font-bold text-vpro-navy">Data locked</div>
-            <div class="text-[10px] text-vpro-ink-secondary">Sign in to edit plots</div>
-          {/if}
-        </div>
-      </div>
-      <button
-        type="button"
-        class="ws-auth-btn"
-        data-ws-auth-trigger
-        disabled={busy || transitionWorking}
-        onclick={() => onOpenAuthSignIn?.()}
-      >
-        <KeyRound size={12} aria-hidden="true" />
-        <span>{isSignedIn ? 'Access & Sign Out' : 'Sign In'}</span>
-      </button>
-    </section>
+    <WorkspaceNewRemoveForms
+      bind:pendingRemove
+      bind:pendingNew
+      {workspaceWorking}
+      onConfirmRemove={() => void confirmRemove()}
+      onBrowseNewDestination={() => void browseNewDestination()}
+      onSubmitNewResource={(e) => void submitNewResource(e)}
+    />
   {/if}
 
-  <div class="sidebar-footer">
-    {$projectState?.projects?.length ?? 0}
-    {IS_WEB_READONLY ? 'dataset' : 'project'}{($projectState?.projects?.length ?? 0) === 1 ? '' : 's'}
-  </div>
+  <WorkspaceSidebarFooter
+    isWebReadOnly={IS_WEB_READONLY}
+    hasContextId={Boolean($projectState?.contextId)}
+    {controlsDisabled}
+    {busy}
+    {transitionWorking}
+    {exportingVPro64}
+    {lastVPro64Export}
+    {isSignedIn}
+    {isDataLocked}
+    {authUserLabel}
+    {authRoleLabel}
+    projectCount={$projectState?.projects?.length ?? 0}
+    onExportVPro64={() => void handleExportVPro64()}
+    {onOpenAuthSignIn}
+  />
 </aside>
 
 <style>
@@ -1182,37 +870,6 @@
     margin: 0;
   }
 
-  .ws-btn-row {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.2rem;
-  }
-
-  .ws-act-btn {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.18rem;
-    padding: 0.14rem 0.36rem;
-    border: 1px solid var(--vpro-border, #cbd5e1);
-    border-radius: 3px;
-    background: var(--vpro-surface, #ffffff);
-    color: var(--vpro-navy, #003366);
-    font-size: 0.65rem;
-    font-weight: 600;
-    line-height: 1.25;
-    cursor: pointer;
-  }
-
-  .ws-act-btn:hover:not(:disabled) {
-    background: var(--vpro-navy-tint, #edf2f7);
-    border-color: var(--vpro-navy, #003366);
-  }
-
-  .ws-act-btn:disabled {
-    opacity: 0.45;
-    cursor: not-allowed;
-  }
-
   .ws-box select {
     width: 100%;
     padding: 0.36rem 0.45rem;
@@ -1230,81 +887,5 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-  }
-
-  .ws-action-block {
-    padding: 0.65rem 0.75rem;
-    border-top: 1px solid rgba(0, 51, 102, 0.08);
-  }
-
-  .ws-export-btn {
-    width: 100%;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 0.4rem;
-    padding: 0.42rem 0.6rem;
-    border: 1px solid var(--vpro-navy, #003366);
-    border-radius: 4px;
-    background: var(--vpro-surface, #ffffff);
-    color: var(--vpro-navy, #003366);
-    font-size: 0.75rem;
-    font-weight: 600;
-    cursor: pointer;
-  }
-
-  .ws-export-btn:hover:not(:disabled) {
-    background: var(--vpro-navy, #003366);
-    color: #ffffff;
-  }
-
-  .ws-export-btn:disabled {
-    opacity: 0.5;
-    cursor: not-allowed;
-  }
-
-  .ws-auth-card {
-    margin: 0.5rem 0.75rem 0.65rem;
-    padding: 0.55rem 0.65rem;
-    border-radius: 4px;
-    border: 1px solid var(--vpro-border, #cbd5e1);
-    display: flex;
-    flex-direction: column;
-    gap: 0.45rem;
-  }
-
-  .ws-auth-locked {
-    background: var(--vpro-warning-bg, #fffbeb);
-    border-color: var(--vpro-gold, #fcba19);
-  }
-
-  .ws-auth-unlocked {
-    background: #f0fdf4;
-    border-color: rgba(46, 133, 64, 0.4);
-  }
-
-  .ws-auth-btn {
-    width: 100%;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 0.35rem;
-    padding: 0.32rem 0.5rem;
-    border: 1px solid var(--vpro-navy, #003366);
-    border-radius: 3px;
-    background: var(--vpro-navy, #003366);
-    color: #ffffff;
-    font-size: 0.72rem;
-    font-weight: 600;
-    cursor: pointer;
-  }
-
-  .ws-auth-btn:hover:not(:disabled) {
-    filter: brightness(1.08);
-  }
-
-  .ws-auth-btn:disabled {
-    opacity: 0.5;
-    cursor: not-allowed;
   }
 </style>
