@@ -322,6 +322,7 @@
   text-transform: uppercase;
   opacity: 0.85;
   line-height: 1.15;
+  overflow-wrap: anywhere;
 }
 
 .fc-cell-value {
@@ -330,6 +331,49 @@
   font-size: 0.76rem;
   min-height: 1rem;
   overflow-wrap: anywhere;
+}
+
+.fc-table-scroll {
+  width: 100%;
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+@container (max-width: 540px) {
+  .fc-sheet-masthead {
+    flex-wrap: wrap;
+    gap: 0.45rem;
+  }
+
+  .fc-cell-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .fc-cell {
+    grid-column: span 1 !important;
+  }
+
+  .fc-cell[data-fc-span='12'] {
+    grid-column: 1 / -1 !important;
+  }
+}
+
+@media (max-width: 540px) {
+  .field-card-backdrop {
+    padding: 0.5rem;
+  }
+
+  .field-card-toolbar {
+    padding: 0.5rem 0.65rem;
+  }
+
+  .field-card-scroll {
+    padding: 0.5rem;
+  }
+
+  .fc-sheet {
+    padding: 0.55rem;
+  }
 }
 
 .fc-mono {
@@ -437,7 +481,8 @@
   .field-card-backdrop,
   .field-card-modal-panel,
   .field-card-dock,
-  .field-card-scroll {
+  .field-card-scroll,
+  .fc-table-scroll {
     position: static !important;
     width: 100% !important;
     height: auto !important;

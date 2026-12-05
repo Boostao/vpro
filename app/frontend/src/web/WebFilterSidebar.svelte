@@ -37,15 +37,13 @@
 
 <aside class="web-filter-sidebar" class:collapsed aria-label="Select and Filter Plots" data-web-filter-sidebar>
   <div class="web-filter-header">
-    {#if !collapsed}
-      <div class="web-filter-title-row">
-        <Filter size={15} class="text-vpro-navy shrink-0" aria-hidden="true" />
-        <h2 class="web-filter-heading">Select &amp; Filter Plots</h2>
-        {#if activeCount > 0}
-          <span class="web-filter-badge tabular-nums" data-active-filter-count>{activeCount}</span>
-        {/if}
-      </div>
-    {/if}
+    <div class="web-filter-title-row">
+      <Filter size={15} class="text-vpro-navy shrink-0" aria-hidden="true" />
+      <h2 class="web-filter-heading">Select &amp; Filter Plots</h2>
+      {#if activeCount > 0}
+        <span class="web-filter-badge tabular-nums" data-active-filter-count>{activeCount}</span>
+      {/if}
+    </div>
     <button
       type="button"
       class="web-collapse-btn"
@@ -118,6 +116,10 @@
     width: 48px;
     min-width: 48px;
     max-width: 48px;
+  }
+
+  .web-filter-sidebar.collapsed .web-filter-title-row {
+    display: none;
   }
 
   .web-filter-header {
@@ -284,6 +286,10 @@
       min-width: 0;
       max-width: none;
       max-height: none;
+    }
+
+    .web-filter-sidebar.collapsed .web-filter-title-row {
+      display: flex;
     }
 
     .web-collapsed-rail {
