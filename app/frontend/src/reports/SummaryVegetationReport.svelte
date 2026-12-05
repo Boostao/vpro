@@ -417,7 +417,12 @@
   });
 </script>
 
-<section data-summary-vegetation aria-label="Summary Vegetation" class="summary-vegetation">
+<section
+  data-summary-vegetation
+  data-tour="summary-veg-report-root"
+  aria-label="Summary Vegetation"
+  class="summary-vegetation"
+>
   <CompactReportShell
     title="Summary Vegetation"
     subtitle="Compact VPro64 summary of species presence and mean cover by unit."

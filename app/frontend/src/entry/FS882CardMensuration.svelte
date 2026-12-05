@@ -428,7 +428,12 @@
   }
 </script>
 
-<article class="classic-card" data-classic-card="mensuration" aria-label="FS882 Card 4 — Mensuration">
+<article
+  class="classic-card"
+  data-classic-card="mensuration"
+  data-help-id="mensuration.tree_plot"
+  aria-label="FS882 Card 4 — Mensuration"
+>
   <header class="classic-card-masthead">
     <div>
       <div class="classic-card-kicker">B.C. Ministry of Forests · LMH25 Field Card</div>

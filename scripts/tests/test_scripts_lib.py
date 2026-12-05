@@ -144,9 +144,20 @@ class ScriptsLibHelperTests(unittest.TestCase):
                 (
                     "import fs from 'node:fs'; "
                     "import { compileHelpBundle } from './scripts/build-docs-src.mjs'; "
-                    "const { json } = compileHelpBundle(); "
+                    "const { bundle, json } = compileHelpBundle(); "
                     "const existing = fs.readFileSync('app/resources/help_bundle.json', 'utf8'); "
-                    "if (json !== existing) { console.error('mismatch'); process.exit(1); }"
+                    "if (json !== existing) { console.error('mismatch'); process.exit(1); } "
+                    "const ids = new Set(bundle.fields.map((f) => f.id)); "
+                    "for (const req of ['mensuration.tree_plot', 'mensuration.trees', 'mensuration.tree_damage_wildlife']) { "
+                    "  if (!ids.has(req)) { console.error('missing ' + req); process.exit(1); } "
+                    "} "
+                    "const steps = bundle.tours.flatMap((t) => t.steps); "
+                    "if (!steps.some((s) => s.view === 'summary-vegetation' && s.target === '[data-tour=\"summary-veg-report-root\"]')) { "
+                    "  console.error('missing summary-vegetation tour step'); process.exit(1); "
+                    "} "
+                    "if (!steps.some((s) => s.view === 'home' && s.target === '#project-context [data-ws-auth-card]')) { "
+                    "  console.error('missing account sign-in tour step'); process.exit(1); "
+                    "}"
                 ),
             ],
             cwd=ROOT,

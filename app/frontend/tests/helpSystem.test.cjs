@@ -308,6 +308,9 @@ test('Navigation Help menu exposes all 6 active items, unread badge, Tour target
   // Verify entry forms carry data-help-id without static component imports
   for (const [entryLabel, src] of [
     ['FS882CardSite.svelte', readSrc('FS882CardSite.svelte')],
+    ['FS882CardMensuration.svelte', readSrc('FS882CardMensuration.svelte')],
+    ['FS882MensurationHeaderSection.svelte', readSrc('FS882MensurationHeaderSection.svelte')],
+    ['FS882MensurationTreesSection.svelte', readSrc('FS882MensurationTreesSection.svelte')],
     ['FS882Form.svelte', readSrc('FS882Form.svelte')],
     ['TwoPageEntryEditor.svelte', readTwoPageComposite()],
     ['TwoPageSoilPanel.svelte', readSrc('TwoPageSoilPanel.svelte') + '\n' + readSrc('TwoPageSoilRecordFields.svelte')],
@@ -378,4 +381,107 @@ test('HelpDrawerTopicView optgroup labels stay free of Pango markup metacharacte
   assert.match(html, /<optgroup label="Site and Plot Identification">/);
   assert.match(html, /<optgroup label="Mineral Soil Horizons">/);
   assert.doesNotMatch(html, /<optgroup label="[^"]*(&amp;|[&<>])[^"]*">/);
+});
+
+test('FS882-4 Mensuration F1 topics exist in docs-src/help_bundle and resolve cleanly for header, trees, pathology, and datasheet inputs', () => {
+  const docsFields = JSON.parse(
+    readFileSync(path.join(__dirname, '..', '..', '..', 'docs-src', 'lmh25_fields.json'), 'utf8')
+  );
+  const requiredMensTopics = [
+    { id: 'mensuration.tree_plot', code: 'MENS 1' },
+    { id: 'mensuration.trees', code: 'MENS 2' },
+    { id: 'mensuration.tree_damage_wildlife', code: 'MENS 3' },
+  ];
+
+  for (const dataset of [docsFields, helpBundleFixture]) {
+    for (const expected of requiredMensTopics) {
+      const topic = dataset.fields.find((f) => f.id === expected.id);
+      assert.ok(topic, `Missing Mensuration F1 topic ${expected.id}`);
+      assert.equal(topic.code, expected.code);
+      assert.equal(topic.section, 'Mensuration and Tree Attributes');
+      assert.ok(topic.rules.length >= 3, `${expected.id} must document LMH25 rules`);
+      assert.ok(topic.codes.length >= 5, `${expected.id} must document LMH25 picklist codes`);
+      assert.doesNotMatch(JSON.stringify(topic), /[\u{1F300}-\u{1FAFF}]/u, `${expected.id} must contain zero emojis`);
+      assert.doesNotMatch(
+        JSON.stringify(topic),
+        /UTF-16|IEEE-754|float32|SQLite WAL|Wails|Svelte|BEGIN IMMEDIATE/i,
+        `${expected.id} must use plain CBC language`
+      );
+    }
+  }
+
+  const makeNode = (attrs = {}, ancestors = {}) => ({
+    getAttribute: (name) => (name in attrs ? attrs[name] : null),
+    closest: (selector) => {
+      const m = selector.match(/^\[([a-z0-9-]+)\]$/i);
+      if (!m) return null;
+      const key = m[1];
+      if (key in attrs) return { getAttribute: (n) => (n in attrs ? attrs[n] : null) };
+      if (key in ancestors) return { getAttribute: (n) => (n === key ? ancestors[key] : null) };
+      return null;
+    },
+  });
+
+  // 1. Mensuration Card 4 Header inputs (_TreePlot)
+  for (const field of ['SubPlot', 'MeasurementID', 'MensurationID', 'TreeSurveyor', 'BAF', 'DBHLimit', 'PlotSize', 'cruisePlot', 'cwdPlot', 'wildlifePlot', 'informalPlot', 'siteIndexPlot', 'SeralStage']) {
+    assert.equal(
+      help.resolveContextualHelpTarget(makeNode({ 'data-help-field': field, 'data-mens-field': field }), 'fs882'),
+      'mensuration.tree_plot',
+      `Header field ${field} must resolve to mensuration.tree_plot`
+    );
+  }
+  for (const sharedField of ['Date', 'StandAge', 'BECSiteUnit', 'Comment']) {
+    assert.equal(
+      help.resolveContextualHelpTarget(
+        makeNode({ 'data-help-field': sharedField, 'data-mens-field': sharedField }, { 'data-mensuration-header-section': '' }),
+        'fs882'
+      ),
+      'mensuration.tree_plot',
+      `Mensuration header shared field ${sharedField} must resolve to mensuration.tree_plot`
+    );
+  }
+
+  // 2. Mensuration Card 4 Measured Trees inputs (_Trees)
+  for (const field of ['TreeNum', 'TreeSpp', 'DBH', 'TotalHtCalc', 'HeightClass', 'CountAge', 'CountHT', 'TotalAge', 'TreeOrigin', 'CrownClass', 'Ht2LiveCrown', 'LiveDead', 'SI50', 'TreeNotes']) {
+    assert.equal(
+      help.resolveContextualHelpTarget(makeNode({ 'data-help-field': field }, { 'data-mensuration-trees-section': '' }), 'fs882'),
+      'mensuration.trees',
+      `Tree field ${field} must resolve to mensuration.trees`
+    );
+  }
+
+  // 3. Tree health, pathology, damage & wildlife inputs
+  for (const field of ['TreeHealth', 'conks', 'blindConks', 'scars', 'forkOrCrook', 'frostCrack', 'mistletoe', 'rottenBranch', 'deadOrBrokenTop', 'appearance', 'crownCondition', 'barkRetention', 'woodCondition', 'lichenLoading', 'mossLoading', 'DamageType', 'DamageSeverity', 'WildLifeUse']) {
+    assert.equal(
+      help.resolveContextualHelpTarget(makeNode({ 'data-help-field': field }, { 'data-mensuration-trees-section': '' }), 'fs882'),
+      'mensuration.tree_damage_wildlife',
+      `Pathology/wildlife field ${field} must resolve to mensuration.tree_damage_wildlife`
+    );
+  }
+
+  // 4. Datasheet TreePlot & Trees table cells
+  assert.equal(
+    help.resolveContextualHelpTarget(makeNode({ 'data-column': 'BAF' }, { 'data-datasheet-table': 'TreePlot' }), 'datasheet'),
+    'mensuration.tree_plot'
+  );
+  assert.equal(
+    help.resolveContextualHelpTarget(makeNode({ 'data-column': 'PlotNumber' }, { 'data-datasheet-table': 'TreePlot' }), 'datasheet'),
+    'site.plot_number'
+  );
+  assert.equal(
+    help.resolveContextualHelpTarget(makeNode({ 'data-column': 'HeightClass' }, { 'data-datasheet-table': 'Trees' }), 'datasheet'),
+    'mensuration.trees'
+  );
+  assert.equal(
+    help.resolveContextualHelpTarget(makeNode({ 'data-column': 'Conks' }, { 'data-datasheet-table': 'Trees' }), 'datasheet'),
+    'mensuration.tree_damage_wildlife'
+  );
+
+  // 5. Mensuration Svelte templates expose data-help-field hooks and compile with zero warnings
+  for (const file of ['FS882MensurationHeaderSection.svelte', 'FS882MensurationTreesSection.svelte']) {
+    const src = readSrc(file);
+    assert.match(src, /data-help-field=/, `${file} must expose data-help-field hooks`);
+    assert.deepEqual(compile(src, { filename: file, generate: 'client' }).warnings, [], `${file} emitted client warnings`);
+    assert.deepEqual(compile(src, { filename: file, generate: 'server' }).warnings, [], `${file} emitted server warnings`);
+  }
 });

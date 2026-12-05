@@ -57,7 +57,7 @@
 </script>
 
 <!-- Section 2: Compact Ruled Tree Table -->
-<section class="classic-block" data-mensuration-trees-section>
+<section class="classic-block" data-mensuration-trees-section data-help-id="mensuration.trees">
   <div class="classic-block-header">
     <span>2. Measured Trees ({visibleTrees.length})</span>
     {#if !isReadOnly}
@@ -102,6 +102,8 @@
           <tr class:is-draft={Boolean(dirtyTreeKeys[rKey])} data-mens-tree-row={row.treeNum ?? vIdx}>
             <td style="width: 44px;">
               <input
+                id={`mens-${rKey}-treeNum`}
+                data-help-field="TreeNum"
                 type="text"
                 inputmode="numeric"
                 class="classic-input classic-mono classic-num font-semibold"
@@ -113,6 +115,8 @@
             </td>
             <td style="width: 48px;">
               <input
+                id={`mens-${rKey}-treeSpp`}
+                data-help-field="TreeSpp"
                 type="text"
                 maxlength={3}
                 class="classic-input classic-mono uppercase font-semibold"
@@ -124,6 +128,8 @@
             </td>
             <td style="width: 52px;">
               <input
+                id={`mens-${rKey}-dbh`}
+                data-help-field="DBH"
                 type="text"
                 inputmode="decimal"
                 class="classic-input classic-mono classic-num"
@@ -135,6 +141,8 @@
             </td>
             <td style="width: 52px;">
               <input
+                id={`mens-${rKey}-totalHtCalc`}
+                data-help-field="TotalHtCalc"
                 type="text"
                 inputmode="decimal"
                 class="classic-input classic-mono classic-num"
@@ -146,6 +154,8 @@
             </td>
             <td style="width: 48px;">
               <input
+                id={`mens-${rKey}-countAge`}
+                data-help-field="CountAge"
                 type="text"
                 inputmode="numeric"
                 class="classic-input classic-mono classic-num"
@@ -157,6 +167,8 @@
             </td>
             <td style="width: 48px;">
               <input
+                id={`mens-${rKey}-countHt`}
+                data-help-field="CountHT"
                 type="text"
                 inputmode="decimal"
                 class="classic-input classic-mono classic-num"
@@ -168,6 +180,8 @@
             </td>
             <td style="width: 48px;">
               <input
+                id={`mens-${rKey}-totalAge`}
+                data-help-field="TotalAge"
                 type="text"
                 inputmode="numeric"
                 class="classic-input classic-mono classic-num"
@@ -179,6 +193,8 @@
             </td>
             <td style="width: 42px;">
               <input
+                id={`mens-${rKey}-treeHealth`}
+                data-help-field="TreeHealth"
                 type="text"
                 inputmode="numeric"
                 class="classic-input classic-mono classic-num"
@@ -190,6 +206,8 @@
             </td>
             <td style="width: 38px;">
               <input
+                id={`mens-${rKey}-treeOrigin`}
+                data-help-field="TreeOrigin"
                 type="text"
                 maxlength={1}
                 class="classic-input classic-mono"
@@ -201,6 +219,8 @@
             </td>
             <td style="width: 38px;">
               <input
+                id={`mens-${rKey}-crownClass`}
+                data-help-field="CrownClass"
                 type="text"
                 maxlength={1}
                 class="classic-input classic-mono"
@@ -212,6 +232,8 @@
             </td>
             <td style="width: 48px;">
               <input
+                id={`mens-${rKey}-ht2LiveCrown`}
+                data-help-field="Ht2LiveCrown"
                 type="text"
                 inputmode="decimal"
                 class="classic-input classic-mono classic-num"
@@ -223,6 +245,8 @@
             </td>
             <td style="width: 46px;">
               <input
+                id={`mens-${rKey}-liveDead`}
+                data-help-field="LiveDead"
                 type="text"
                 class="classic-input classic-mono"
                 aria-label={`Live or dead row ${vIdx + 1}`}
@@ -236,6 +260,7 @@
                 type="button"
                 class="classic-mini-btn w-full justify-between"
                 data-mens-pathology-toggle={rKey}
+                data-help-id="mensuration.tree_damage_wildlife"
                 aria-expanded={isExpanded}
                 onclick={() => onTogglePathology(rKey)}
               >
@@ -248,6 +273,8 @@
             </td>
             <td style="width: 50px;">
               <input
+                id={`mens-${rKey}-si50`}
+                data-help-field="SI50"
                 type="text"
                 inputmode="decimal"
                 class="classic-input classic-mono classic-num"
@@ -259,6 +286,8 @@
             </td>
             <td style="min-width: 90px;">
               <input
+                id={`mens-${rKey}-treeNotes`}
+                data-help-field="TreeNotes"
                 type="text"
                 class="classic-input"
                 aria-label={`Tree notes row ${vIdx + 1}`}
@@ -298,7 +327,7 @@
           </tr>
 
           {#if isExpanded}
-            <tr data-mens-pathology-drawer={rKey}>
+            <tr data-mens-pathology-drawer={rKey} data-help-id="mensuration.tree_damage_wildlife">
               <td colspan={isReadOnly ? 15 : 16} class="bg-white/90 p-2">
                 <div class="text-[10px] font-bold uppercase tracking-wider text-vpro-navy mb-1">
                   Tree #{row.treeNum ?? '—'} — Pathology, Damage &amp; Wildlife Attributes
@@ -309,6 +338,7 @@
                       <label class="classic-label" for={`mens-${rKey}-${bKey}`}>{bLabel}</label>
                       <input
                         id={`mens-${rKey}-${bKey}`}
+                        data-help-field={bKey}
                         type="text"
                         inputmode="numeric"
                         class="classic-input classic-mono classic-num"
@@ -322,6 +352,7 @@
                     <label class="classic-label" for={`mens-${rKey}-dmgType`}>Damage Type</label>
                     <input
                       id={`mens-${rKey}-dmgType`}
+                      data-help-field="DamageType"
                       type="text"
                       maxlength={3}
                       class="classic-input classic-mono"
@@ -334,6 +365,7 @@
                     <label class="classic-label" for={`mens-${rKey}-dmgSev`}>Damage Sev.</label>
                     <input
                       id={`mens-${rKey}-dmgSev`}
+                      data-help-field="DamageSeverity"
                       type="text"
                       maxlength={1}
                       class="classic-input classic-mono"
@@ -346,6 +378,7 @@
                     <label class="classic-label" for={`mens-${rKey}-wlUse`}>Wildlife Use</label>
                     <input
                       id={`mens-${rKey}-wlUse`}
+                      data-help-field="WildLifeUse"
                       type="text"
                       maxlength={17}
                       class="classic-input classic-mono"

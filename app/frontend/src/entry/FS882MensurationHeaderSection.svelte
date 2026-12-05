@@ -35,14 +35,16 @@
 </script>
 
 <!-- SubPlot / Measurement Selector -->
-<section class="classic-block">
+<section class="classic-block" data-mensuration-header-section data-help-id="mensuration.tree_plot">
   <div class="classic-block-header">
     <span>1. Tree Plot Header (SubPlot &amp; Measurement)</span>
     <div class="flex flex-wrap items-center gap-1">
       {#if sortedHeaders.length > 0}
         <select
+          id="mens-header-select"
           aria-label="Select mensuration subplot and measurement"
           data-mensuration-header-select
+          data-help-field="SubPlot"
           class="classic-select classic-mono"
           style="width: auto; min-width: 140px;"
           value={selectedHeaderKey}
@@ -94,6 +96,7 @@
         <input
           id="mens-subPlot"
           data-mens-field="SubPlot"
+          data-help-field="SubPlot"
           type="text"
           class="classic-input classic-mono font-semibold"
           value={headerEdit.subPlot}
@@ -106,6 +109,7 @@
         <input
           id="mens-measurementId"
           data-mens-field="MeasurementID"
+          data-help-field="MeasurementID"
           type="text"
           inputmode="numeric"
           class="classic-input classic-mono classic-num"
@@ -119,6 +123,7 @@
         <input
           id="mens-mensurationId"
           data-mens-field="MensurationID"
+          data-help-field="MensurationID"
           type="text"
           class="classic-input classic-mono"
           value={headerEdit.mensurationId ?? ''}
@@ -131,6 +136,7 @@
         <input
           id="mens-treeSurveyor"
           data-mens-field="TreeSurveyor"
+          data-help-field="TreeSurveyor"
           type="text"
           class="classic-input"
           value={headerEdit.treeSurveyor ?? ''}
@@ -143,6 +149,7 @@
         <input
           id="mens-date"
           data-mens-field="Date"
+          data-help-field="Date"
           type="text"
           placeholder="YYYY-MM-DD"
           class="classic-input classic-mono"
@@ -158,8 +165,10 @@
       {#each [['cruisePlot', 'Cruise Plot'], ['cwdPlot', 'CWD Plot'], ['wildlifePlot', 'Wildlife Plot'], ['informalPlot', 'Informal Plot'], ['siteIndexPlot', 'Site Index Plot']] as const as [key, label] (key)}
         <label class="classic-check-label">
           <input
+            id={`mens-${key}`}
             type="checkbox"
             data-mens-field={key}
+            data-help-field={key}
             checked={headerEdit[key]}
             disabled={isReadOnly}
             onchange={(e) => onPatchHeader({ [key]: e.currentTarget.checked })}
@@ -175,6 +184,7 @@
         <input
           id="mens-baf"
           data-mens-field="BAF"
+          data-help-field="BAF"
           type="text"
           inputmode="decimal"
           class="classic-input classic-mono classic-num"
@@ -188,6 +198,7 @@
         <input
           id="mens-dbhLimit"
           data-mens-field="DBHLimit"
+          data-help-field="DBHLimit"
           type="text"
           inputmode="decimal"
           class="classic-input classic-mono classic-num"
@@ -201,6 +212,7 @@
         <input
           id="mens-standAge"
           data-mens-field="StandAge"
+          data-help-field="StandAge"
           type="text"
           inputmode="numeric"
           class="classic-input classic-mono classic-num"
@@ -214,6 +226,7 @@
         <input
           id="mens-plotSize"
           data-mens-field="PlotSize"
+          data-help-field="PlotSize"
           type="text"
           inputmode="decimal"
           class="classic-input classic-mono classic-num"
@@ -227,6 +240,7 @@
         <input
           id="mens-seralStage"
           data-mens-field="SeralStage"
+          data-help-field="SeralStage"
           type="text"
           class="classic-input classic-mono"
           value={headerEdit.seralStage ?? ''}
@@ -239,6 +253,7 @@
         <input
           id="mens-becSiteUnit"
           data-mens-field="BECSiteUnit"
+          data-help-field="BECSiteUnit"
           type="text"
           class="classic-input classic-mono"
           value={headerEdit.becSiteUnit ?? ''}
@@ -251,6 +266,7 @@
         <textarea
           id="mens-comment"
           data-mens-field="Comment"
+          data-help-field="Comment"
           rows={2}
           class="classic-textarea"
           value={headerEdit.comment ?? ''}
