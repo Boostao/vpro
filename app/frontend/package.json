@@ -14,7 +14,8 @@
     "format": "prettier --write \"src/**/*.{ts,svelte}\"",
     "format:check": "prettier --check \"src/**/*.{ts,svelte}\"",
     "test": "node scripts/run-tests.mjs",
-    "test:sivi-wire": "node --test tests/siviParentWire.test.cjs"
+    "test:sivi-wire": "node --test tests/siviParentWire.test.cjs",
+    "test:e2e:smoke": "node e2e/run-smoke.mjs"
   },
   "dependencies": {
     "@deck.gl/core": "^9.4.2",
@@ -26,6 +27,7 @@
     "pmtiles": "^4.5.0"
   },
   "devDependencies": {
+    "@playwright/test": "^1.65.0",
     "@sveltejs/vite-plugin-svelte": "^7.3.2",
     "@tailwindcss/vite": "^4.3.5",
     "@tsconfig/svelte": "^5.0.9",
