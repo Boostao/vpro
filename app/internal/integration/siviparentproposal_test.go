@@ -81,8 +81,10 @@ func assertSIVIProposalAssignments(t *testing.T, parent *sourceform.SourceParent
 }
 
 func TestSIVIParentProposalOwnedDomainsSnapshotAndNoWrites(t *testing.T) {
+	t.Parallel()
 	for _, external := range []bool{false, true} {
 		t.Run(map[bool]string{false: "local", true: "external"}[external], func(t *testing.T) {
+			t.Parallel()
 			service, state := vprotest.ContextServiceFixture(t)
 			if external {
 				data, err := os.ReadFile(state.ProjectPath)
@@ -168,6 +170,7 @@ func TestSIVIParentProposalOwnedDomainsSnapshotAndNoWrites(t *testing.T) {
 }
 
 func TestSIVIParentProposalRejectsInvalidTailAndStaleOwnership(t *testing.T) {
+	t.Parallel()
 	service, state := vprotest.ContextServiceFixture(t)
 	parent, err := sourceform.ReadSIVIParent(service, context.Background(), state.ContextID, "108050")
 	if err != nil {
@@ -217,6 +220,7 @@ func TestSIVIParentProposalRejectsInvalidTailAndStaleOwnership(t *testing.T) {
 }
 
 func TestSIVIParentProposalBlockedCancellationAndRetry(t *testing.T) {
+	t.Parallel()
 	service, state := vprotest.ContextServiceFixture(t)
 	parent, err := sourceform.ReadSIVIParent(service, context.Background(), state.ContextID, "108050")
 	if err != nil {
@@ -262,6 +266,7 @@ func TestSIVIParentProposalBlockedCancellationAndRetry(t *testing.T) {
 }
 
 func TestSIVIParentProposalChangedSourceHistoricalOmissionAndDuplicatePairs(t *testing.T) {
+	t.Parallel()
 	service, state := vprotest.ContextServiceFixture(t)
 	parent, err := sourceform.ReadSIVIParent(service, context.Background(), state.ContextID, "108050")
 	if err != nil {
@@ -309,6 +314,7 @@ func TestSIVIParentProposalChangedSourceHistoricalOmissionAndDuplicatePairs(t *t
 }
 
 func TestSIVIParentReadProjectionFailureAndLateCancellationKeepAttachments(t *testing.T) {
+	t.Parallel()
 	service, state := vprotest.ContextServiceFixture(t)
 	parent, err := sourceform.ReadSIVIParent(service, context.Background(), state.ContextID, "108050")
 	if err != nil {

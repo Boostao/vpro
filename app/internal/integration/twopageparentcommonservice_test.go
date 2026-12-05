@@ -15,6 +15,7 @@ import (
 )
 
 func TestTwoPageParentCommonServiceOwnedReadsAndCancellation(t *testing.T) {
+	t.Parallel()
 	contexts, state, _, parent, _ := twoPageWriteFixture(t, "FS882-8x6XL", false)
 	request := twopage.TwoPageParentCommonWrite{Original: parent, Edits: twoPageCommonEdits(t, parent)}
 	if _, err := twopage.NewTwoPageParentCommonService(nil); err == nil {
@@ -38,6 +39,7 @@ func TestTwoPageParentCommonServiceOwnedReadsAndCancellation(t *testing.T) {
 }
 
 func TestTwoPageParentCommonServiceStrictRawTransport(t *testing.T) {
+	t.Parallel()
 	_, _, _, parent, _ := twoPageWriteFixture(t, "FS882-8x6XL-CHARS", false)
 	request := twopage.TwoPageParentCommonWrite{Original: parent, Edits: twoPageCommonEdits(t, parent)}
 	wire, err := json.Marshal(request)
@@ -78,6 +80,7 @@ func TestTwoPageParentCommonServiceStrictRawTransport(t *testing.T) {
 }
 
 func TestTwoPageParentCommonServiceEnabledSaveRestoreAndVariantIsolation(t *testing.T) {
+	t.Parallel()
 	contexts, state, _, parent, _ := twoPageWriteFixture(t, "FS882-8x6XL-CHARS", true)
 	service, err := twopage.NewTwoPageParentCommonService(contexts)
 	if err != nil {

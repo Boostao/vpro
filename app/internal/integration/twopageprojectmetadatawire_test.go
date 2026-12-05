@@ -15,6 +15,7 @@ import (
 )
 
 func TestTwoPageProjectMetadataProductionWire(t *testing.T) {
+	t.Parallel()
 	service, state, db := twoPageProjectMetadataFixture(t, true)
 	read := func(offset, limit int) *classification.TwoPageProjectMetadataReview {
 		t.Helper()

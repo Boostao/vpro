@@ -24,6 +24,7 @@ func siviPublicProjectAssignmentRequest(parent *sourceform.SourceParentProjectio
 func siviEnablePublicAssignment(*vprocore.ContextService) {}
 
 func TestSIVIProjectAssignmentPublicSurfacesWithoutWrites(t *testing.T) {
+	t.Parallel()
 	service, state, _, parent, selection := sftest.SiviProjectAssignmentWriteFixture(t, false, 1, 3, "old")
 	files := vprotest.DatabaseBytes(t, service.Projects.Sqlite.Attachments)
 	config, err := os.ReadFile(service.Projects.Preferences.Path)
@@ -45,6 +46,7 @@ func TestSIVIProjectAssignmentPublicSurfacesWithoutWrites(t *testing.T) {
 }
 
 func TestSIVIProjectAssignmentPublicAvailabilityIsObservedNotAuthorization(t *testing.T) {
+	t.Parallel()
 	service, state, _, parent, _ := sftest.SiviProjectAssignmentWriteFixture(t, false, 2, 3, "old")
 	siviEnablePublicAssignment(service)
 	master, err := sql.Open("sqlite3", sqlutil.SqliteFileURI(service.Projects.SupportPaths["VMetaData"], "rw"))
@@ -66,6 +68,7 @@ func TestSIVIProjectAssignmentPublicAvailabilityIsObservedNotAuthorization(t *te
 }
 
 func TestSIVIProjectAssignmentPublicAvailableReadDoesNotAuthorizeLaterJournalDrift(t *testing.T) {
+	t.Parallel()
 	service, state, _, parent, selection := sftest.SiviProjectAssignmentWriteFixture(t, false, 2, 3, "old")
 	siviEnablePublicAssignment(service)
 	master, err := sql.Open("sqlite3", sqlutil.SqliteFileURI(service.Projects.SupportPaths["VMetaData"], "rw"))
@@ -91,6 +94,7 @@ func TestSIVIProjectAssignmentPublicAvailableReadDoesNotAuthorizeLaterJournalDri
 }
 
 func TestSIVIProjectAssignmentPublicStrictWireSaveRestore(t *testing.T) {
+	t.Parallel()
 	for _, external := range []bool{false, true} {
 		for source := 1; source <= 2; source++ {
 			service, state, _, parent, selection := sftest.SiviProjectAssignmentWriteFixture(t, external, source, 3, "old")
@@ -126,6 +130,7 @@ func TestSIVIProjectAssignmentPublicStrictWireSaveRestore(t *testing.T) {
 }
 
 func TestSIVIProjectAssignmentPublicCancellationAndSourceDrift(t *testing.T) {
+	t.Parallel()
 	service, state, _, parent, selection := sftest.SiviProjectAssignmentWriteFixture(t, false, 1, 3, "old")
 	siviEnablePublicAssignment(service)
 	request := siviPublicProjectAssignmentRequest(parent, selection)
@@ -154,6 +159,7 @@ func TestSIVIProjectAssignmentPublicCancellationAndSourceDrift(t *testing.T) {
 }
 
 func TestSIVIProjectAssignmentPublicTransportRequiresCompleteTokens(t *testing.T) {
+	t.Parallel()
 	_, _, _, parent, selection := sftest.SiviProjectAssignmentWriteFixture(t, false, 1, 3, "old")
 	request := siviPublicProjectAssignmentRequest(parent, selection)
 	selectionBody, err := json.Marshal(request.Selection)

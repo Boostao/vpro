@@ -32,6 +32,7 @@ func twoPageCommonEdits(t *testing.T, parent *sourceform.SourceParentProjection)
 }
 
 func TestTwoPageParentCommonSourceScopeAndExactDomains(t *testing.T) {
+	t.Parallel()
 	env, admin := vprotest.SiviParentTables(t)
 	for _, form := range []string{"FS882-8x6XL", "FS882-8x6XL-CHARS"} {
 		parent, err := twopage.ProjectTwoPageParent(context.Background(), "owned", "Sample", "108050", form, env, admin)
@@ -74,6 +75,7 @@ func TestTwoPageParentCommonSourceScopeAndExactDomains(t *testing.T) {
 }
 
 func TestTwoPageParentCommonTypedThresholdsAndHistoricalOmission(t *testing.T) {
+	t.Parallel()
 	for column, policy := range twopage.TwoPageParentCommonFields {
 		env, admin := vprotest.SiviParentTables(t)
 		parent, err := twopage.ProjectTwoPageParent(context.Background(), "owned", "Sample", "108050", "FS882-8x6XL-CHARS", env, admin)
@@ -152,6 +154,7 @@ func TestTwoPageParentCommonTypedThresholdsAndHistoricalOmission(t *testing.T) {
 }
 
 func TestTwoPageParentCommonOwnedAuditsRestorationAndScopeIsolation(t *testing.T) {
+	t.Parallel()
 	for _, form := range []string{"FS882-8x6XL", "FS882-8x6XL-CHARS"} {
 		for _, external := range []bool{false, true} {
 			service, state, db, parent, _ := twoPageWriteFixture(t, form, external)
@@ -235,6 +238,7 @@ func TestTwoPageParentCommonOwnedAuditsRestorationAndScopeIsolation(t *testing.T
 }
 
 func TestTwoPageParentCommonRollbackCancellationAndCollision(t *testing.T) {
+	t.Parallel()
 	for _, failure := range []string{"audit", "stale", "cancel", "foreign-tail"} {
 		service, state, db, parent, _ := twoPageWriteFixture(t, "FS882-8x6XL-CHARS", true)
 		edits := twoPageCommonEdits(t, parent)

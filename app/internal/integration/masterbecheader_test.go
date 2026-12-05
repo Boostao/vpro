@@ -12,6 +12,7 @@ import (
 )
 
 func TestMasterBECSourcePolicyAndScopedOwnership(t *testing.T) {
+	t.Parallel()
 	service, state := vprotest.ContextServiceFixture(t)
 	for _, test := range []struct {
 		user    string
@@ -43,6 +44,7 @@ func TestMasterBECSourcePolicyAndScopedOwnership(t *testing.T) {
 }
 
 func TestMasterBECAuthorizationHistoricalOmissionAllSaveRoutes(t *testing.T) {
+	t.Parallel()
 	s, db := vprotest.HeaderFixture(t)
 	h := vprocore.FS882Header{PlotNumber: "MASTER", BECSiteUnit: vprotest.QualityString("initial")}
 	if err := s.CreatePlot(h); err != nil {
@@ -81,6 +83,7 @@ func TestMasterBECAuthorizationHistoricalOmissionAllSaveRoutes(t *testing.T) {
 }
 
 func TestMasterBECPhysicalUnicodeAndAtomicAuditRetry(t *testing.T) {
+	t.Parallel()
 	s, db := vprotest.HeaderFixture(t)
 	h := vprocore.FS882Header{PlotNumber: "MASTER-VALID"}
 	if err := s.CreatePlot(h); err != nil {
@@ -124,8 +127,10 @@ func TestMasterBECPhysicalUnicodeAndAtomicAuditRetry(t *testing.T) {
 }
 
 func TestMasterBECRestorationAliasesRequireAuthorizationAndPhysicalTargets(t *testing.T) {
+	t.Parallel()
 	for _, alias := range []string{"_Admin", "Sample_Admin"} {
 		t.Run(alias, func(t *testing.T) {
+			t.Parallel()
 			s, db := restoreFixture(t)
 			if _, err := db.Exec(`UPDATE Sample_Admin SET BECSiteUnit='current' WHERE Plot='CHILD1'`); err != nil {
 				t.Fatal(err)

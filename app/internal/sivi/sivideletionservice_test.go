@@ -46,6 +46,7 @@ func siviDeletionServiceJSON(t *testing.T, value any) string {
 }
 
 func TestSIVIDeletionServiceGuards(t *testing.T) {
+	t.Parallel()
 	if _, err := NewSIVIDeletionService(nil); err == nil {
 		t.Fatal("nil context ownership accepted")
 	}
@@ -76,6 +77,7 @@ func TestSIVIDeletionServiceGuards(t *testing.T) {
 }
 
 func TestSIVIDeletionServiceMalformedRawRequestsDoNotWrite(t *testing.T) {
+	t.Parallel()
 	contexts, state, _, deletion := sftest.SiviDeletionFixture(t, false, 3)
 	service := siviDeletionServiceFixture(t, contexts, true, true)
 	base := siviDeletionServiceJSON(t, deletion)
@@ -144,9 +146,11 @@ func TestSIVIDeletionServiceMalformedRawRequestsDoNotWrite(t *testing.T) {
 }
 
 func TestSIVIDeletionServiceDisposableDeletionIndependentRestorationAndLostReceipts(t *testing.T) {
+	t.Parallel()
 	for _, strength := range []int{0, 3} {
 		for _, action := range []vprocore.AuditRestoreAction{vprocore.AuditRestoreRetain, vprocore.AuditRestorePrune} {
 			t.Run(fmt.Sprintf("%d/%s", strength, action), func(t *testing.T) {
+				t.Parallel()
 				contexts, state, db, deletion := sftest.SiviDeletionFixture(t, true, strength)
 				writer := siviDeletionServiceFixture(t, contexts, true, false)
 				restorer := siviDeletionServiceFixture(t, contexts, false, true)
@@ -239,6 +243,7 @@ func TestSIVIDeletionServiceDisposableDeletionIndependentRestorationAndLostRecei
 }
 
 func TestSIVIDeletionServiceNilCancelledAndForeignContextNeverWrites(t *testing.T) {
+	t.Parallel()
 	contexts, state, _, request, _ := siviDeletionRestorationFixture(t, true, 3)
 	service := siviDeletionServiceFixture(t, contexts, true, true)
 	restorationJSON := siviDeletionServiceJSON(t, request)

@@ -26,6 +26,7 @@ func workingUnitProvenanceFixture(t *testing.T) vprocore.WorkingUnitProvenance {
 }
 
 func TestWorkingUnitFreezeNativeSnapshot(t *testing.T) {
+	t.Parallel()
 	if bytes.HasPrefix(vprocore.WorkingUnitDatabase, []byte("SQLite format 3")) {
 		t.Skip("Working Unit resource is already frozen")
 	}
@@ -117,6 +118,7 @@ func workingUnitSnapshotFixture(t *testing.T) ([]byte, vprocore.WorkingUnitProve
 }
 
 func TestWorkingUnitImportAllTypedCellsAndSourceGuards(t *testing.T) {
+	t.Parallel()
 	data, p, snapshot := workingUnitSnapshotFixture(t)
 	if len(snapshot.Tables["MasterSiteUnitList"]) != 6067 || len(snapshot.Tables["UserSiteUnitList"]) != 4 ||
 		workingUnitProvenanceFixture(t).SnapshotSHA256 != "ab17dee2ef287629e4dac45e05b8935f8bfbb9806ee82b5088eab87fc3573016" {
@@ -197,6 +199,7 @@ func TestWorkingUnitImportAllTypedCellsAndSourceGuards(t *testing.T) {
 }
 
 func TestWorkingUnitV1SnapshotValidationPreserved(t *testing.T) {
+	t.Parallel()
 	p2 := workingUnitProvenanceFixture(t)
 	lvl := 11
 	tables := map[string][]vprocore.WorkingUnitSourceRow{

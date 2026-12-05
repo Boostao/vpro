@@ -14,6 +14,7 @@ import (
 )
 
 func TestSIVIASCIIJoinOracleDomain(t *testing.T) {
+	t.Parallel()
 	const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
 	for _, left := range alphabet {
 		for _, right := range alphabet {
@@ -36,6 +37,7 @@ func TestSIVIASCIIJoinOracleDomain(t *testing.T) {
 }
 
 func TestSIVIParentJoinDetectsPhysicalAliasesAndUnknowns(t *testing.T) {
+	t.Parallel()
 	service, state := vprotest.ContextServiceFixture(t)
 	vprotest.MutateContextFixture(t, state.ProjectPath, `DELETE FROM Sample_Env; DELETE FROM Sample_Admin;
 		INSERT INTO Sample_Env(PlotNumber) VALUES('ABC1'); INSERT INTO Sample_Admin(Plot) VALUES('ABC1')`)
@@ -69,6 +71,7 @@ func TestSIVIParentJoinDetectsPhysicalAliasesAndUnknowns(t *testing.T) {
 }
 
 func TestSIVIProjectIDSourceOwnedCASRollbackAndNoPlotWrites(t *testing.T) {
+	t.Parallel()
 	service, state := vprotest.ContextServiceFixture(t)
 	ctx := context.Background()
 	before := vprotest.DatabaseBytes(t, service.Projects.Sqlite.Attachments)
@@ -122,6 +125,7 @@ func TestSIVIProjectIDSourceOwnedCASRollbackAndNoPlotWrites(t *testing.T) {
 }
 
 func TestSIVIProjectIDSourceConcurrentCollisionAndMetadataPreflight(t *testing.T) {
+	t.Parallel()
 	service, state := vprotest.ContextServiceFixture(t)
 	var wait sync.WaitGroup
 	results := make(chan error, 2)

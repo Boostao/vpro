@@ -11,6 +11,7 @@ import (
 const testBuildTags = "vpro_headless"
 
 func TestHeadlessZeroWailsAndAccessReaderDeps(t *testing.T) {
+	t.Parallel()
 	cmd := exec.Command("go", "list", "-tags", "vpro_headless", "-deps", "./cmd/vpro-web")
 	cmd.Dir = "../.."
 	out, err := cmd.CombinedOutput()

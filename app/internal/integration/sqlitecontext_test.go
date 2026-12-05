@@ -19,6 +19,7 @@ import (
 )
 
 func TestSQLitePinnedReadSnapshotCancellationPreservesContext(t *testing.T) {
+	t.Parallel()
 	selection, support := sqliteContextFixture(t)
 	owner, err := vprocore.NewSQLiteContext(context.Background(), selection, support)
 	if err != nil {
@@ -56,6 +57,7 @@ func TestSQLitePinnedReadSnapshotCancellationPreservesContext(t *testing.T) {
 }
 
 func TestSQLiteContextProjectDatabaseEnablesWALAndPreservesReadCoordinator(t *testing.T) {
+	t.Parallel()
 	selection, support := sqliteContextFixture(t)
 	supportBefore := vprotest.DatabaseBytes(t, support)
 	owner, err := vprocore.NewSQLiteContext(context.Background(), selection, support)
@@ -119,6 +121,7 @@ func sqliteContextFixture(t *testing.T) (vprocore.DesktopSelection, map[string]s
 }
 
 func TestDatabaseFamilyInstallationPreservesOriginalsAndExistingFiles(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	paths, err := vprocore.InstallDatabaseFamily(root)
 	if err != nil {
@@ -148,6 +151,7 @@ func TestDatabaseFamilyInstallationPreservesOriginalsAndExistingFiles(t *testing
 }
 
 func TestSQLiteContextOfflineReadonlyViewsAndOwnedClose(t *testing.T) {
+	t.Parallel()
 	selection, support := sqliteContextFixture(t)
 	selection.SU, selection.SUPath = "Sample", selection.ProjectPath
 	selection.Hierarchy, selection.HierarchyPath = "Sample", selection.ProjectPath
@@ -218,6 +222,7 @@ func TestSQLiteContextOfflineReadonlyViewsAndOwnedClose(t *testing.T) {
 }
 
 func TestSQLiteContextPreservesDuplicateNullEmptyDescriptionMetadata(t *testing.T) {
+	t.Parallel()
 	selection, support := sqliteContextFixture(t)
 	vprotest.MutateContextFixture(t, selection.ProjectPath, `ALTER TABLE _table_metadata RENAME TO _metadata_original;
 		CREATE TABLE _table_metadata AS SELECT * FROM _metadata_original; DROP TABLE _metadata_original;
@@ -250,6 +255,7 @@ func TestSQLiteContextPreservesDuplicateNullEmptyDescriptionMetadata(t *testing.
 }
 
 func TestSQLiteContextRejectsInvalidCandidatesWithoutMutation(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct{ name, query, diagnostic string }{
 		{"unknown version", `UPDATE _table_metadata SET description=NULL WHERE table_name='Sample_Env'`, "unambiguous VP08"},
 		{"old version", `UPDATE _table_metadata SET description='VP07' WHERE table_name='Sample_Env'`, "conversion is unavailable"},
@@ -262,6 +268,7 @@ func TestSQLiteContextRejectsInvalidCandidatesWithoutMutation(t *testing.T) {
 		{"missing column", `ALTER TABLE Sample_Veg RENAME COLUMN Cover9 TO Unavailable`, "column Cover9"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			selection, support := sqliteContextFixture(t)
 			vprotest.MutateContextFixture(t, selection.ProjectPath, tc.query)
 			before, err := os.ReadFile(selection.ProjectPath)
@@ -284,6 +291,7 @@ func TestSQLiteContextRejectsInvalidCandidatesWithoutMutation(t *testing.T) {
 }
 
 func TestSQLiteContextPathSupportSchemaCancellationAndCollision(t *testing.T) {
+	t.Parallel()
 	selection, support := sqliteContextFixture(t)
 	missing := filepath.Join(t.TempDir(), "absent.db")
 	bad := selection
@@ -320,6 +328,7 @@ func TestSQLiteContextPathSupportSchemaCancellationAndCollision(t *testing.T) {
 }
 
 func TestSQLiteContextFamiliesShareOnePhysicalFileWithoutImplicitIdentity(t *testing.T) {
+	t.Parallel()
 	selection, support := sqliteContextFixture(t)
 	for _, suffix := range vprocore.CoreTables {
 		vprotest.MutateContextFixture(t, selection.ProjectPath,
@@ -357,6 +366,7 @@ func TestSQLiteContextFamiliesShareOnePhysicalFileWithoutImplicitIdentity(t *tes
 }
 
 func TestSQLiteContextExternalSUAuthorizationAndHierarchySchema(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct{ name, query, diagnostic string }{
 		{"unauthorized SU", `CREATE TABLE _vpro_su_policy(table_name TEXT,kind TEXT);
 			INSERT INTO _vpro_su_policy VALUES ('Sample_SU','master')`, "not authorized"},
@@ -365,6 +375,7 @@ func TestSQLiteContextExternalSUAuthorizationAndHierarchySchema(t *testing.T) {
 			CREATE TABLE Sample_Hierarchy(ID TEXT,Name TEXT,Parent INTEGER,Level INTEGER)`, "integer ID"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			selection, support := sqliteContextFixture(t)
 			selection.SU, selection.SUPath = "Sample", selection.ProjectPath
 			selection.Hierarchy, selection.HierarchyPath = "Sample", selection.ProjectPath

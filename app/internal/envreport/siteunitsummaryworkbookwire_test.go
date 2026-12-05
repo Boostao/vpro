@@ -13,6 +13,7 @@ import (
 )
 
 func TestSiteUnitSummaryWorkbookDesktopWire(t *testing.T) {
+	t.Parallel()
 	service, state := vprotest.ReportServiceFixture(t, false)
 	ctx := context.Background()
 

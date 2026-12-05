@@ -12,8 +12,10 @@ import (
 )
 
 func TestVegetationPhysicalDomainsAndRawJSON(t *testing.T) {
+	t.Parallel()
 	for _, field := range vprocore.ChildFields["Veg"] {
 		t.Run(field.Column, func(t *testing.T) {
+			t.Parallel()
 			s, db := vprotest.ChildFixture(t)
 			record := childRecord("Veg", "CHILD1", 0, false)
 			member := record.FieldByName(field.Member)
@@ -98,8 +100,10 @@ func TestVegetationPhysicalDomainsAndRawJSON(t *testing.T) {
 }
 
 func TestVegetationHistoricalOmissionAndFreshRestoreAliases(t *testing.T) {
+	t.Parallel()
 	for _, field := range vprocore.ChildFields["Veg"] {
 		t.Run(field.Column, func(t *testing.T) {
+			t.Parallel()
 			s, db := vprotest.ChildFixture(t)
 			if err := s.SaveVegRecord(vprocore.VegRecord{PlotNumber: "CHILD1", Species: "RAW"}); err != nil {
 				t.Fatal(err)

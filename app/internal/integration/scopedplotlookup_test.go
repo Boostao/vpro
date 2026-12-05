@@ -17,6 +17,7 @@ import (
 )
 
 func TestScopedPlotLookupExactLiteralScopeAndNoWrites(t *testing.T) {
+	t.Parallel()
 	service, state := vprotest.ContextServiceFixture(t)
 	ctx := context.Background()
 	db, err := sql.Open("sqlite3", sqlutil.SqliteFileURI(state.ProjectPath, "rw"))
@@ -78,6 +79,7 @@ func TestScopedPlotLookupExactLiteralScopeAndNoWrites(t *testing.T) {
 }
 
 func TestScopedPlotLookupCancellationWhileCoordinatorIsBusy(t *testing.T) {
+	t.Parallel()
 	service, state := vprotest.ContextServiceFixture(t)
 	owner := service.Projects.Sqlite
 	owner.LockForTest()
@@ -94,12 +96,14 @@ func TestScopedPlotLookupCancellationWhileCoordinatorIsBusy(t *testing.T) {
 }
 
 func TestScopedPlotLookupIdentityStorageAndAffinity(t *testing.T) {
+	t.Parallel()
 	for _, affinity := range []struct{ name, storage string }{
 		{"INTEGER", "integer"}, {"NUMERIC", "integer"}, {"REAL", "real"},
 		{"TEXT", "text"}, {"BLOB", "blob"}, {"", "integer"},
 	} {
 		for _, target := range []string{"Sample_Env", "Sample_Admin", "both"} {
 			t.Run(affinity.name+"/"+target, func(t *testing.T) {
+				t.Parallel()
 				service, state := vprotest.ContextServiceFixture(t)
 				ctx := context.Background()
 				db, err := sql.Open("sqlite3", sqlutil.SqliteFileURI(state.ProjectPath, "rw"))
@@ -165,6 +169,7 @@ func TestScopedPlotLookupIdentityStorageAndAffinity(t *testing.T) {
 }
 
 func TestScopedPlotLookupRejectsAmbiguityAndIncompleteTransport(t *testing.T) {
+	t.Parallel()
 	service, state := vprotest.ContextServiceFixture(t)
 	for _, raw := range []string{`{}`, `{"plotNumber":null}`, `{"plotNumber":"\ud800"}`,
 		`{"plotNumber":"108050","allProjects":true}`} {

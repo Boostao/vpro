@@ -17,9 +17,11 @@ import (
 )
 
 func TestSiteUnitDetailOwnedScopeProjectExternalAndZeroWrites(t *testing.T) {
+	t.Parallel()
 	for _, external := range []bool{false, true} {
 		t.Run(map[bool]string{false: "project", true: "external"}[external], func(t *testing.T) {
-			service, state := vprotest.ReportServiceFixture(t, external)
+			t.Parallel()
+			service, state := envReportServiceFixture(t, external)
 			before := vprotest.DatabaseBytes(t, service.Projects.Sqlite.Attachments)
 			config, err := os.ReadFile(service.Projects.Preferences.Path)
 			if err != nil {
@@ -47,7 +49,8 @@ func TestSiteUnitDetailOwnedScopeProjectExternalAndZeroWrites(t *testing.T) {
 }
 
 func TestSiteUnitDetailOwnedScopeCancellationCleanupAndRetry(t *testing.T) {
-	service, state := vprotest.ReportServiceFixture(t, true)
+	t.Parallel()
+	service, state := envReportServiceFixture(t, true)
 	before := vprotest.DatabaseBytes(t, service.Projects.Sqlite.Attachments)
 	sentinel := errors.New("owned scope cleanup failed")
 	for _, hooks := range []vprocore.PublicationReadSnapshotHooks{
@@ -82,7 +85,8 @@ func TestSiteUnitDetailOwnedScopeCancellationCleanupAndRetry(t *testing.T) {
 }
 
 func TestSiteUnitDetailOwnedScopeStaleNoneAndPhysicalTableGuard(t *testing.T) {
-	service, state := vprotest.ReportServiceFixture(t, true)
+	t.Parallel()
+	service, state := envReportServiceFixture(t, true)
 	selection := vprotest.ContextSelection(state)
 	selection.SU, selection.SUPath = "None", ""
 	next, err := service.SwitchContext(state.ContextID, selection)
@@ -96,7 +100,7 @@ func TestSiteUnitDetailOwnedScopeStaleNoneAndPhysicalTableGuard(t *testing.T) {
 		!strings.Contains(err.Error(), "selected normal SU") || !reflect.DeepEqual(result, siteUnitDetailOwnedScope{}) {
 		t.Fatal("None guessed whole-project scope", result, err)
 	}
-	service, state = vprotest.ReportServiceFixture(t, false)
+	service, state = envReportServiceFixture(t, false)
 	owner := service.Projects.Sqlite
 	original := owner.Attachments["project"]
 	owner.Attachments["project"] = original + ".unowned"

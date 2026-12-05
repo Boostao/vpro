@@ -15,6 +15,7 @@ import (
 )
 
 func TestSIVISpeciesListedDecisionsUnicodeAndDomains(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	refs := sftest.SiviSpeciesTestReferences(t)
 	text := func(s string) *string { return &s }
@@ -68,6 +69,7 @@ func TestSIVISpeciesListedDecisionsUnicodeAndDomains(t *testing.T) {
 }
 
 func TestSIVISpeciesDefinitionProjectionRetainsDuplicatesNullsAndRecasing(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	raw := sftest.SiviSpeciesTestReferences(t).Master
 	raw.Columns[2].Name = "LIFEFORM"
@@ -104,6 +106,7 @@ func TestSIVISpeciesDefinitionProjectionRetainsDuplicatesNullsAndRecasing(t *tes
 }
 
 func TestSIVISpeciesStrictRawTransport(t *testing.T) {
+	t.Parallel()
 	cell := `{"storage":"text","text":"RAW","integer":null,"real":null,"blobHex":null}`
 	edit := `{"rowId":"9223372036854775807","form":"SubVegC-SIVI","expected":` + cell + `,"value":"C"}`
 	for _, malformed := range []string{

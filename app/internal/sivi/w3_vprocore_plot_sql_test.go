@@ -11,6 +11,7 @@ import (
 )
 
 func TestUxEnv005CreateSIVIPlotRejectsLeadingTrailingWhitespaceAndInvalidCalendarDate(t *testing.T) {
+	t.Parallel()
 	svc, state := vprotest.ContextServiceFixture(t)
 	ctx := context.Background()
 

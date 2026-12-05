@@ -41,6 +41,7 @@ func summaryLifeformCoverFixture(t *testing.T) siteUnitQuickVegetationInput {
 }
 
 func TestSummaryLifeformCoversPhysicalGuardSecondJoinAndWholeUnion(t *testing.T) {
+	t.Parallel()
 	input := summaryLifeformCoverFixture(t)
 	got, err := planSiteUnitLifeformCovers(context.Background(), input)
 	if err != nil || len(got) != 3 {
@@ -80,6 +81,7 @@ func TestSummaryLifeformCoversPhysicalGuardSecondJoinAndWholeUnion(t *testing.T)
 }
 
 func TestSummaryLifeformCoversAtomicCancellationAndOwnership(t *testing.T) {
+	t.Parallel()
 	input := summaryLifeformCoverFixture(t)
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()

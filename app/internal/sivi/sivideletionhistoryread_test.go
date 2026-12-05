@@ -27,6 +27,7 @@ func assertSIVIDeletionHistoryRefused(t *testing.T, contexts *vprocore.ContextSe
 }
 
 func TestSIVIDeletionHistoryMissingEmptyUncommittedAndStrictListShape(t *testing.T) {
+	t.Parallel()
 	contexts, state, db, deletion := sftest.SiviDeletionFixture(t, true, 3)
 	service := siviDeletionServiceFixture(t, contexts, false, true)
 	before := vprotest.DatabaseBytes(t, contexts.Projects.Sqlite.Attachments)
@@ -84,6 +85,7 @@ func TestSIVIDeletionHistoryMissingEmptyUncommittedAndStrictListShape(t *testing
 }
 
 func TestSIVIDeletionHistoryDurableReopenSelectionAndConsumption(t *testing.T) {
+	t.Parallel()
 	for _, action := range []vprocore.AuditRestoreAction{vprocore.AuditRestoreRetain, vprocore.AuditRestorePrune} {
 		contexts, state, db, restoration, deleted := siviDeletionRestorationFixture(t, true, 3)
 		reopened, err := contexts.SwitchContext(state.ContextID, vprotest.ContextSelection(state))
@@ -148,6 +150,7 @@ func TestSIVIDeletionHistoryDurableReopenSelectionAndConsumption(t *testing.T) {
 }
 
 func TestSIVIDeletionHistoryRawNullableSpeciesAndNoPartialUnsupportedSuccess(t *testing.T) {
+	t.Parallel()
 	contexts, state, db, request, _ := siviDeletionRestorationFixture(t, false, 0)
 	service := siviDeletionServiceFixture(t, contexts, false, true)
 	var original string
@@ -197,6 +200,7 @@ func TestSIVIDeletionHistoryRawNullableSpeciesAndNoPartialUnsupportedSuccess(t *
 }
 
 func TestSIVIDeletionHistoryAllEventsStableOrderAndLiteralPlotFilter(t *testing.T) {
+	t.Parallel()
 	contexts, state, db, request, _ := siviDeletionRestorationFixture(t, false, 0)
 	var original string
 	if err := db.QueryRow(`SELECT Proposal FROM "__VPRO_SIVIDeletionHistory"`).Scan(&original); err != nil {
@@ -242,6 +246,7 @@ func TestSIVIDeletionHistoryAllEventsStableOrderAndLiteralPlotFilter(t *testing.
 }
 
 func TestSIVIDeletionHistoryOwnershipCancellationAndSourceDrift(t *testing.T) {
+	t.Parallel()
 	contexts, state, db, request, _ := siviDeletionRestorationFixture(t, true, 3)
 	service := siviDeletionServiceFixture(t, contexts, false, true)
 	before := vprotest.DatabaseBytes(t, contexts.Projects.Sqlite.Attachments)
@@ -277,6 +282,7 @@ func TestSIVIDeletionHistoryOwnershipCancellationAndSourceDrift(t *testing.T) {
 }
 
 func TestSIVIDeletionHistorySharedLibraryGlobalValidationBeforeFiltering(t *testing.T) {
+	t.Parallel()
 	contexts, state, db, firstDeletion := sftest.SiviDeletionFixture(t, false, 0)
 	for _, suffix := range vprocore.CoreTables {
 		if _, err := db.Exec(`CREATE TABLE ` + vprocore.QuoteHeaderIdentifier("Second_"+suffix) + ` AS SELECT * FROM ` + vprocore.QuoteHeaderIdentifier("Sample_"+suffix)); err != nil {
@@ -380,6 +386,7 @@ func assertSIVIDeletionTargetsRefused(t *testing.T, contexts *vprocore.ContextSe
 }
 
 func TestSIVIDeletionTargetsRaw44UnavailableIDsBlobsAndExactParentScope(t *testing.T) {
+	t.Parallel()
 	contexts, state, db, deletion := sftest.SiviDeletionFixture(t, true, 3)
 	service, err := NewSIVIDeletionService(contexts)
 	if err != nil {
@@ -480,6 +487,7 @@ func TestSIVIDeletionTargetsRaw44UnavailableIDsBlobsAndExactParentScope(t *testi
 }
 
 func TestSIVIDeletionTargetsStrictSchemaAndMalformedScopedStorage(t *testing.T) {
+	t.Parallel()
 	for _, change := range []string{
 		`ALTER TABLE Sample_Veg ADD COLUMN Unexpected TEXT`,
 		`ALTER TABLE Sample_Veg RENAME COLUMN Other2 TO Missing`,
@@ -490,6 +498,7 @@ func TestSIVIDeletionTargetsStrictSchemaAndMalformedScopedStorage(t *testing.T) 
 		`INSERT INTO Sample_Veg(PlotNumber,Species,ID,HeightA) VALUES('108050','BAD',9001,1e999)`,
 	} {
 		t.Run(change, func(t *testing.T) {
+			t.Parallel()
 			contexts, state, db, deletion := sftest.SiviDeletionFixture(t, false, 3)
 			if _, err := db.Exec(change); err != nil {
 				t.Fatal(err)
@@ -500,6 +509,7 @@ func TestSIVIDeletionTargetsStrictSchemaAndMalformedScopedStorage(t *testing.T) 
 }
 
 func TestSIVIDeletionTargetsEmptyTableReopenAndUnavailableMembership(t *testing.T) {
+	t.Parallel()
 	contexts, state, db, deletion := sftest.SiviDeletionFixture(t, false, 3)
 	if _, err := db.Exec(`DELETE FROM Sample_Veg WHERE PlotNumber='108050'`); err != nil {
 		t.Fatal(err)
@@ -543,6 +553,7 @@ func TestSIVIDeletionTargetsEmptyTableReopenAndUnavailableMembership(t *testing.
 }
 
 func TestSIVIDeletionTargetsCancellationOwnershipAndLiteralParentGuards(t *testing.T) {
+	t.Parallel()
 	contexts, state, db, deletion := sftest.SiviDeletionFixture(t, true, 3)
 	service := siviDeletionServiceFixture(t, contexts, true, false)
 	before := vprotest.DatabaseBytes(t, contexts.Projects.Sqlite.Attachments)

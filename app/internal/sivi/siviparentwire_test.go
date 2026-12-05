@@ -13,6 +13,7 @@ import (
 )
 
 func TestSIVIParentOriginalWireRoundTrip(t *testing.T) {
+	t.Parallel()
 	service, state := vprotest.ContextServiceFixture(t)
 	original, err := sourceform.ReadSIVIParent(service, context.Background(), state.ContextID, "108050")
 	if err != nil {

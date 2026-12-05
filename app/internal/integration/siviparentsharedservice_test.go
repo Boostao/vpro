@@ -61,6 +61,7 @@ func sharedNumericEdits(t *testing.T, original *sourceform.SourceParentProjectio
 }
 
 func TestSIVIParentSharedTextTypedRawUnicodeIngestion(t *testing.T) {
+	t.Parallel()
 	_, _, original, _ := sftest.SharedServiceFixture(t)
 	request := sourceform.SIVIParentSharedWrite{Original: original, Edits: sharedTextEdits(t, original)}
 	wire, err := json.Marshal(request)
@@ -105,6 +106,7 @@ func TestSIVIParentSharedTextTypedRawUnicodeIngestion(t *testing.T) {
 }
 
 func TestSIVIParentSharedTextPhysicalBoundsAndLiteralBinding(t *testing.T) {
+	t.Parallel()
 	_, _, original, _ := sftest.SharedServiceFixture(t)
 	ctx := context.Background()
 	expectedBounds := map[string]int{"SiteSurveyor": 30, "FieldNumber": 50, "Location": 255,
@@ -169,8 +171,10 @@ func TestSIVIParentSharedTextPhysicalBoundsAndLiteralBinding(t *testing.T) {
 }
 
 func TestSIVIParentSharedThirtyTwoAtomicAuditAndRestoration(t *testing.T) {
+	t.Parallel()
 	for _, action := range []vprocore.AuditRestoreAction{vprocore.AuditRestoreRetain, vprocore.AuditRestorePrune} {
 		t.Run(string(action), func(t *testing.T) {
+			t.Parallel()
 			service, state, original, request := sftest.SharedServiceFixture(t)
 			request.Edits = append(request.Edits, sharedSoilEdits(t, original)...)
 			request.Edits = append(request.Edits, sharedTextEdits(t, original)...)
@@ -228,6 +232,7 @@ func TestSIVIParentSharedThirtyTwoAtomicAuditAndRestoration(t *testing.T) {
 }
 
 func TestSIVIParentSharedTextHistoricalOmissionsRollbackAndRetry(t *testing.T) {
+	t.Parallel()
 	service, state, _, _ := sftest.SharedServiceFixture(t)
 	db, err := sql.Open("sqlite3", sqlutil.SqliteFileURI(state.ProjectPath, "rw"))
 	if err != nil {
@@ -285,6 +290,7 @@ func TestSIVIParentSharedTextHistoricalOmissionsRollbackAndRetry(t *testing.T) {
 	}
 }
 func TestSIVIParentSharedStrictTransport(t *testing.T) {
+	t.Parallel()
 	_, _, _, request := sftest.SharedServiceFixture(t)
 	if _, err := sourceform.NewSourceParentSharedService(nil); err == nil {
 		t.Fatal("nil context accepted")
@@ -311,8 +317,10 @@ func TestSIVIParentSharedStrictTransport(t *testing.T) {
 }
 
 func TestSIVIParentSharedOwnedWriteAuditRestoreAndReplay(t *testing.T) {
+	t.Parallel()
 	for _, action := range []vprocore.AuditRestoreAction{vprocore.AuditRestoreRetain, vprocore.AuditRestorePrune} {
 		t.Run(string(action), func(t *testing.T) {
+			t.Parallel()
 			service, state, original, request := sftest.SharedServiceFixture(t)
 			ctx := context.Background()
 			priorAudits, err := service.Contexts.ListAuditEntries(ctx, state.ContextID, "108050")
@@ -355,6 +363,7 @@ func TestSIVIParentSharedOwnedWriteAuditRestoreAndReplay(t *testing.T) {
 }
 
 func TestSIVIParentSharedRejectsUnsafeTargetsAndPreservesHistoricalNoops(t *testing.T) {
+	t.Parallel()
 	service, state, original, request := sftest.SharedServiceFixture(t)
 	ctx := context.Background()
 	before := vprotest.DatabaseBytes(t, service.Contexts.Projects.Sqlite.Attachments)
@@ -399,6 +408,7 @@ func TestSIVIParentSharedRejectsUnsafeTargetsAndPreservesHistoricalNoops(t *test
 }
 
 func TestSIVIParentSharedAuditFailureRollsBackAndRetryRechecksOwnership(t *testing.T) {
+	t.Parallel()
 	service, state, original, request := sftest.SharedServiceFixture(t)
 	db, err := sql.Open("sqlite3", sqlutil.SqliteFileURI(state.ProjectPath, "rw"))
 	if err != nil {
@@ -453,8 +463,10 @@ func sharedSoilEdits(t *testing.T, original *sourceform.SourceParentProjection) 
 }
 
 func TestSIVIParentSharedSoilMixedTablesAndTypedRestoration(t *testing.T) {
+	t.Parallel()
 	for _, action := range []vprocore.AuditRestoreAction{vprocore.AuditRestoreRetain, vprocore.AuditRestorePrune} {
 		t.Run(string(action), func(t *testing.T) {
+			t.Parallel()
 			service, state, original, request := sftest.SharedServiceFixture(t)
 			request.Edits = append(request.Edits, sharedSoilEdits(t, original)...)
 			wire, err := json.Marshal(request)
@@ -514,6 +526,7 @@ func TestSIVIParentSharedSoilMixedTablesAndTypedRestoration(t *testing.T) {
 }
 
 func TestSIVIParentSharedSoilCanonicalDomainsAndCrossTableCollisions(t *testing.T) {
+	t.Parallel()
 	service, state, original, _ := sftest.SharedServiceFixture(t)
 	ctx := context.Background()
 	for _, value := range []vprocore.ProjectMetadataCell{
@@ -583,6 +596,7 @@ func TestSIVIParentSharedSoilCanonicalDomainsAndCrossTableCollisions(t *testing.
 }
 
 func TestSIVIParentSharedDateTransportAndCalendar(t *testing.T) {
+	t.Parallel()
 	_, _, original, _ := sftest.SharedServiceFixture(t)
 	ctx := context.Background()
 	valid := []string{"0100-01-01 00:00:00", "9999-12-31 23:59:59.999999999",
@@ -638,9 +652,11 @@ func TestSIVIParentSharedDateTransportAndCalendar(t *testing.T) {
 }
 
 func TestSIVIParentSharedDateLegacyCorrectionNullAndAuthoritativeRestore(t *testing.T) {
+	t.Parallel()
 	for _, historical := range []any{"localized old date", "", "2024-02-29", int64(45292), 45292.125, nil} {
 		for _, action := range []vprocore.AuditRestoreAction{vprocore.AuditRestoreRetain, vprocore.AuditRestorePrune} {
 			t.Run(fmt.Sprintf("%T-%v-%s", historical, historical, action), func(t *testing.T) {
+				t.Parallel()
 				service, state, _, _ := sftest.SharedServiceFixture(t)
 				db, err := sql.Open("sqlite3", sqlutil.SqliteFileURI(state.ProjectPath, "rw"))
 				if err != nil {
@@ -703,6 +719,7 @@ func TestSIVIParentSharedDateLegacyCorrectionNullAndAuthoritativeRestore(t *test
 }
 
 func TestSIVIParentSharedDateOwnershipCollisionAtomicRollbackAndRetry(t *testing.T) {
+	t.Parallel()
 	service, state, original, _ := sftest.SharedServiceFixture(t)
 	ctx := context.Background()
 	db, err := sql.Open("sqlite3", sqlutil.SqliteFileURI(state.ProjectPath, "rw"))
@@ -772,6 +789,7 @@ func TestSIVIParentSharedDateOwnershipCollisionAtomicRollbackAndRetry(t *testing
 }
 
 func TestSIVIParentSharedNumericDomainsAndOwnership(t *testing.T) {
+	t.Parallel()
 	service, state, original, _ := sftest.SharedServiceFixture(t)
 	ctx := context.Background()
 	for _, edit := range sharedNumericEdits(t, original) {
@@ -878,6 +896,7 @@ func TestSIVIParentSharedNumericDomainsAndOwnership(t *testing.T) {
 }
 
 func TestSIVIParentSharedNumericHistoricalRollbackRetryAndCancellation(t *testing.T) {
+	t.Parallel()
 	service, state, _, _ := sftest.SharedServiceFixture(t)
 	ctx := context.Background()
 	db, err := sql.Open("sqlite3", sqlutil.SqliteFileURI(state.ProjectPath, "rw"))
@@ -963,6 +982,7 @@ func TestSIVIParentSharedNumericHistoricalRollbackRetryAndCancellation(t *testin
 }
 
 func TestSIVIParentSharedSoilHistoricalOmissionsRollbackRetryAndDrift(t *testing.T) {
+	t.Parallel()
 	service, state, _, _ := sftest.SharedServiceFixture(t)
 	ctx := context.Background()
 	db, err := sql.Open("sqlite3", sqlutil.SqliteFileURI(state.ProjectPath, "rw"))

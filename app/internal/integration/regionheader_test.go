@@ -14,6 +14,7 @@ import (
 )
 
 func TestRegionAllWriteRoutesRawNullableBounds(t *testing.T) {
+	t.Parallel()
 	s, db := vprotest.HeaderFixture(t)
 	if err := os.WriteFile(filepath.Join(s.Projects.Root, "region-codes.db"), []byte("unavailable lookup"), 0600); err != nil {
 		t.Fatal(err)
@@ -67,6 +68,7 @@ func TestRegionAllWriteRoutesRawNullableBounds(t *testing.T) {
 }
 
 func TestRegionInvalidAllWriteRoutesAndHistoricalOmission(t *testing.T) {
+	t.Parallel()
 	s, db := vprotest.HeaderFixture(t)
 	h := vprocore.FS882Header{PlotNumber: "R-invalid"}
 	if err := s.CreatePlot(h); err != nil {
@@ -132,6 +134,7 @@ func TestRegionInvalidAllWriteRoutesAndHistoricalOmission(t *testing.T) {
 }
 
 func TestRegionJSONEveryOccurrenceAndUnicode(t *testing.T) {
+	t.Parallel()
 	for _, field := range vprocore.RegionHeaderFields(vprocore.FS882Header{}) {
 		for _, key := range []string{field.Property, field.Name, strings.ToUpper(field.Property), field.Property[:1] + `\u` + fmt.Sprintf("%04x", field.Property[1]) + field.Property[2:]} {
 			for _, raw := range []string{`"\ud800"`, `"\udfff"`, `"\ud800x"`, `"\ud800\u0041"`, `"\ud800\\udc00"`, `"\ud800\ud800"`, "\"\xff\"", "\"\xed\xa0\x80\""} {
@@ -160,6 +163,7 @@ func TestRegionJSONEveryOccurrenceAndUnicode(t *testing.T) {
 }
 
 func TestRegionExactAuditStrengthsAndAtomicRollback(t *testing.T) {
+	t.Parallel()
 	s, db := vprotest.HeaderFixture(t)
 	for _, field := range vprocore.RegionHeaderFields(vprocore.FS882Header{}) {
 		for strength := 0; strength <= 3; strength++ {
@@ -221,6 +225,7 @@ func TestRegionExactAuditStrengthsAndAtomicRollback(t *testing.T) {
 }
 
 func TestRegionSchemaMissingRejectsWithoutMutation(t *testing.T) {
+	t.Parallel()
 	for _, field := range vprocore.RegionHeaderFields(vprocore.FS882Header{}) {
 		s, db := vprotest.HeaderFixture(t)
 		h := vprocore.FS882Header{PlotNumber: "R-schema"}
@@ -240,6 +245,7 @@ func TestRegionSchemaMissingRejectsWithoutMutation(t *testing.T) {
 	}
 }
 func TestRegionCreateDataAndAuditRollbackRetry(t *testing.T) {
+	t.Parallel()
 	for _, trigger := range []string{
 		`CREATE TRIGGER region_create_reject BEFORE INSERT ON Sample_Env BEGIN SELECT RAISE(ABORT,'data rejected'); END`,
 		`CREATE TRIGGER region_create_reject BEFORE INSERT ON Sample_Audit WHEN NEW.EditField='Ecosection' BEGIN SELECT RAISE(ABORT,'audit rejected'); END`,

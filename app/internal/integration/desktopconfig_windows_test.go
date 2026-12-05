@@ -14,6 +14,7 @@ import (
 )
 
 func TestDesktopConfigWindowsLockedTargetRollback(t *testing.T) {
+	t.Parallel()
 	data, config := vprotest.ConfigFixture(t)
 	store, err := vprocore.OpenDesktopConfig(data, config)
 	if err != nil {

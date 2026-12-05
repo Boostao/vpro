@@ -14,11 +14,13 @@ import (
 )
 
 func TestSIVIParentTextPhysicalBoundsAndLiteralStorage(t *testing.T) {
+	t.Parallel()
 	for _, field := range []struct {
 		column  string
 		maximum int
 	}{{"SV_PolygonNumber", 25}, {"SV_CanopyComposition", 50}} {
 		t.Run(field.column, func(t *testing.T) {
+			t.Parallel()
 			env, admin, edit := sftest.SiviScalarFixture(t, field.column, vprotest.MetadataText("original"))
 			exactAstral := strings.Repeat("\U0001f600", field.maximum/2) + strings.Repeat("a", field.maximum%2)
 			for _, value := range []vprocore.ProjectMetadataCell{
@@ -54,6 +56,7 @@ func TestSIVIParentTextPhysicalBoundsAndLiteralStorage(t *testing.T) {
 }
 
 func TestSIVIParentTextHistoricalOmissionAndClone(t *testing.T) {
+	t.Parallel()
 	blob := "00ff"
 	for _, column := range []string{"SV_PolygonNumber", "SV_CanopyComposition"} {
 		for _, history := range []vprocore.ProjectMetadataCell{
@@ -87,6 +90,7 @@ func TestSIVIParentTextHistoricalOmissionAndClone(t *testing.T) {
 }
 
 func TestSIVIParentTextInvalidTailOwnershipAndDomainIsolation(t *testing.T) {
+	t.Parallel()
 	env, admin, edit := sftest.SiviScalarFixture(t, "SV_PolygonNumber", vprotest.MetadataText("original"))
 	edit.Value = vprotest.MetadataText("new")
 	for index, column := range env.Columns {
@@ -156,6 +160,7 @@ func TestSIVIParentTextInvalidTailOwnershipAndDomainIsolation(t *testing.T) {
 }
 
 func TestSIVIParentTextCombinedFieldsAndInFlightCancellation(t *testing.T) {
+	t.Parallel()
 	env, admin, polygon := sftest.SiviScalarFixture(t, "SV_PolygonNumber", vprotest.MetadataText("original"))
 	polygon.Value = vprotest.MetadataText("new")
 	canopy := sourceform.SourceParentScalarEdit{
@@ -186,6 +191,7 @@ func TestSIVIParentTextCombinedFieldsAndInFlightCancellation(t *testing.T) {
 }
 
 func TestSIVIParentTextCancellationAndRetry(t *testing.T) {
+	t.Parallel()
 	env, admin, edit := sftest.SiviScalarFixture(t, "SV_PolygonNumber", vprotest.MetadataText("original"))
 	edit.Value = vprotest.MetadataText("new")
 	ctx, cancel := context.WithCancel(context.Background())

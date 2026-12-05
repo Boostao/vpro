@@ -16,6 +16,7 @@ import (
 )
 
 func TestSubzoneMatrixDesktopWire(t *testing.T) {
+	t.Parallel()
 	service, state := subzoneMatrixServiceFixture(t)
 	ctx := context.Background()
 	first, err := service.GetPreview(ctx, state.ContextID, `{"offset":0,"limit":25}`)

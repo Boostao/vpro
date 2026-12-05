@@ -24,6 +24,7 @@ func siviPublicActionRequest(original *sourceform.SourceParentProjection, action
 }
 
 func TestSIVIParentPublicActionOriginalAndCancellation(t *testing.T) {
+	t.Parallel()
 	service, state, original, _ := siviParentActionWriteFixture(t, false, 3)
 	got, err := GetSIVIParentActionOriginal(service, context.Background(), state.ContextID, original.Plot)
 	if err != nil || !reflect.DeepEqual(got, original) {
@@ -37,6 +38,7 @@ func TestSIVIParentPublicActionOriginalAndCancellation(t *testing.T) {
 }
 
 func TestSIVIParentPublicActionStrictWireSaveRestore(t *testing.T) {
+	t.Parallel()
 	service, state, original, actions := siviParentActionWriteFixture(t, true, 3)
 	actions[1].Option = nil
 	body, err := json.Marshal(siviPublicActionRequest(original, actions))
@@ -76,6 +78,7 @@ func TestSIVIParentPublicActionStrictWireSaveRestore(t *testing.T) {
 }
 
 func TestSIVIParentPublicActionTransportRejectsMissingForeignAndMalformedFields(t *testing.T) {
+	t.Parallel()
 	_, _, original, actions := siviParentActionWriteFixture(t, false, 3)
 	body, err := json.Marshal(siviPublicActionRequest(original, actions))
 	if err != nil {

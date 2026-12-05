@@ -14,6 +14,7 @@ import (
 )
 
 func TestTwoPageEntryReferenceCompositionCompleteOwnedSnapshotAndSources(t *testing.T) {
+	t.Parallel()
 	for _, form := range []string{"FS882-8x6XL", "FS882-8x6XL-CHARS"} {
 		provider, contexts, state := twoPageEntryProviderFixture(t, form)
 		before := vprotest.DatabaseBytes(t, contexts.Projects.Sqlite.Attachments)
@@ -88,6 +89,7 @@ func (s twoPageEntryLateCancellationBEC) ListBECSubZones(ctx context.Context, zo
 }
 
 func TestTwoPageEntryReferenceCompositionFailuresNoPartialResultAndRetry(t *testing.T) {
+	t.Parallel()
 	provider, contexts, state := twoPageEntryProviderFixture(t, "FS882-8x6XL")
 	before := vprotest.DatabaseBytes(t, contexts.Projects.Sqlite.Attachments)
 	for _, failure := range []string{"missing", "late cancellation", "foreign form", "bad zone", "closed"} {

@@ -11,8 +11,10 @@ import (
 )
 
 func TestPlotChild_ExplicitZeroIDUpdate(t *testing.T) {
+	t.Parallel()
 	for _, kind := range []string{"Veg", "Humus", "Mineral", "Other"} {
 		t.Run(kind, func(t *testing.T) {
+			t.Parallel()
 			s, db := vprotest.ChildFixture(t)
 			s.SetAuditStrength(3)
 			query := `INSERT INTO "Sample_` + kind + `" (PlotNumber,ID) VALUES ('CHILD1',0)`
@@ -89,6 +91,7 @@ func TestPlotChild_ExplicitZeroIDUpdate(t *testing.T) {
 }
 
 func TestPlotChild_VegZeroDuplicateAndNullDiagnostics(t *testing.T) {
+	t.Parallel()
 	s, db := vprotest.ChildFixture(t)
 	if _, err := db.Exec(`INSERT INTO Sample_Veg (PlotNumber,ID,Species) VALUES
 		('CHILD1',0,'ONE'),('CHILD1',0,'TWO'),('CHILD2',1,'AAA'),('CHILD2',NULL,'ZZZ')`); err != nil {
@@ -108,6 +111,7 @@ func TestPlotChild_VegZeroDuplicateAndNullDiagnostics(t *testing.T) {
 }
 
 func TestPlotChild_AllocationBounds(t *testing.T) {
+	t.Parallel()
 	s, db := vprotest.ChildFixture(t)
 	// Positive IDs outside signed32, including JS-unsafe imported IDs, must
 	// not push generated IDs outside the documented Access LONG range.

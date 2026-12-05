@@ -17,9 +17,11 @@ import (
 )
 
 func TestTwoPageParentExtraOwnedAtomicAuditsAndRestorationAliases(t *testing.T) {
+	t.Parallel()
 	for _, form := range []string{"FS882-8x6XL", "FS882-8x6XL-CHARS"} {
 		for _, external := range []bool{false, true} {
 			t.Run(form+map[bool]string{false: "-local", true: "-external"}[external], func(t *testing.T) {
+				t.Parallel()
 				service, state, db, parent, edits := twoPageWriteFixture(t, form, external)
 				before := vprotest.TwoPageWriteTables(t, db)
 				written, err := twopage.WriteTwoPageParentExtra(service, context.Background(), state.ContextID, "108050", form, parent, edits)
@@ -131,6 +133,7 @@ func TestTwoPageParentExtraOwnedAtomicAuditsAndRestorationAliases(t *testing.T) 
 }
 
 func TestTwoPageParentExtraWriterCollisionRollbackAndRetry(t *testing.T) {
+	t.Parallel()
 	service, state, db, parent, edits := twoPageWriteFixture(t, "FS882-8x6XL", false)
 	for _, kind := range []string{"context", "form", "expected", "duplicate", "bad-tail", "original"} {
 		drafts := append([]sourceform.SourceParentScalarEdit(nil), edits...)
@@ -186,6 +189,7 @@ func TestTwoPageParentExtraWriterCollisionRollbackAndRetry(t *testing.T) {
 }
 
 func TestTwoPageParentExtraOwnedBlockedCancellationNoopAndRetry(t *testing.T) {
+	t.Parallel()
 	service, state, _, parent, edits := twoPageWriteFixture(t, "FS882-8x6XL-CHARS", true)
 	noops := append([]sourceform.SourceParentScalarEdit(nil), edits...)
 	for i := range noops {
@@ -214,6 +218,7 @@ func TestTwoPageParentExtraOwnedBlockedCancellationNoopAndRetry(t *testing.T) {
 }
 
 func TestTwoPageParentExtraRestorationRejectsTamperedHistoryAndCollision(t *testing.T) {
+	t.Parallel()
 	service, state, db, parent, edits := twoPageWriteFixture(t, "FS882-8x6XL", false)
 	written, err := twopage.WriteTwoPageParentExtra(service, context.Background(), state.ContextID, "108050", parent.Form, parent, edits)
 	if err != nil {

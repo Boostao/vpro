@@ -14,6 +14,7 @@ import (
 )
 
 func TestTwoPageEntryMixedProjectWriterRejectsForeignSourceSelectionAndUser(t *testing.T) {
+	t.Parallel()
 	contexts, state, _, _, selection := sftest.SiviProjectAssignmentWriteFixture(t, true, 2, 3, "old")
 	original, err := twopage.ReadTwoPageParent(contexts, context.Background(), state.ContextID, "108050", "FS882-8x6XL")
 	if err != nil {
@@ -90,6 +91,7 @@ func TestTwoPageEntryMixedProjectWriterRejectsForeignSourceSelectionAndUser(t *t
 }
 
 func TestTwoPageEntryMixedProjectWriterAllAuditStrengthsAndUnauditedRestoration(t *testing.T) {
+	t.Parallel()
 	for _, form := range []string{"FS882-8x6XL", "FS882-8x6XL-CHARS"} {
 		for _, source := range []int{1, 2} {
 			for strength := 0; strength <= 3; strength++ {

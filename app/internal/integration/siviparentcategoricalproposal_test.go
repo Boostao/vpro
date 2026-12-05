@@ -17,8 +17,10 @@ import (
 )
 
 func TestSIVIParentCategoricalProposalFourteenFieldsAndLegacyCompatibility(t *testing.T) {
+	t.Parallel()
 	for _, external := range []bool{false, true} {
 		t.Run(map[bool]string{false: "local", true: "external"}[external], func(t *testing.T) {
+			t.Parallel()
 			service, state := vprotest.ContextServiceFixture(t)
 			if external {
 				path := filepath.Join(t.TempDir(), "external # categorical proposal.db")
@@ -147,6 +149,7 @@ func TestSIVIParentCategoricalProposalFourteenFieldsAndLegacyCompatibility(t *te
 }
 
 func TestSIVIParentCategoricalProposalFourthDomainFailureAndRetry(t *testing.T) {
+	t.Parallel()
 	service, state := vprotest.ContextServiceFixture(t)
 	parent, err := sourceform.ReadSIVIParent(service, context.Background(), state.ContextID, "108050")
 	if err != nil {
@@ -219,6 +222,7 @@ func TestSIVIParentCategoricalProposalFourthDomainFailureAndRetry(t *testing.T) 
 }
 
 func TestSIVIParentCategoricalProposalHistoricalStorageAndStaleOriginal(t *testing.T) {
+	t.Parallel()
 	service, state := vprotest.ContextServiceFixture(t)
 	old, err := sourceform.ReadSIVIParent(service, context.Background(), state.ContextID, "108050")
 	if err != nil {

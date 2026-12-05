@@ -12,7 +12,8 @@ import (
 )
 
 func TestSummarySpeciesPreviewStrictRequestsAndZeroWrites(t *testing.T) {
-	service, state := vprotest.ReportServiceFixture(t, true)
+	t.Parallel()
+	service, state := envReportServiceFixture(t, true)
 	request := SiteUnitSpeciesListRequest{1, 1, 1, 1, 0, 0}
 	before := vprotest.DatabaseBytes(t, service.Projects.Sqlite.Attachments)
 	config, err := os.ReadFile(service.Projects.Preferences.Path)
@@ -67,7 +68,8 @@ func TestSummarySpeciesPreviewStrictRequestsAndZeroWrites(t *testing.T) {
 }
 
 func TestSummarySpeciesPreviewCancellationRefusalOwnershipAndRetry(t *testing.T) {
-	service, state := vprotest.ReportServiceFixture(t, false)
+	t.Parallel()
+	service, state := envReportServiceFixture(t, false)
 	request := SiteUnitSpeciesListRequest{1, 1, 1, 1, 0, 0}
 	for _, invalid := range []SiteUnitSpeciesListRequest{
 		{0, 1, 1, 1, 0, 0}, {1, 4, 1, 1, 0, 0}, {1, 1, 0, 1, 0, 0},

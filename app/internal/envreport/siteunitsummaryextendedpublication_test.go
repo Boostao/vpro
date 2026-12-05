@@ -8,6 +8,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -39,60 +40,65 @@ func summaryExtendedExportJSON(t *testing.T, request SiteUnitSummaryExtendedWork
 }
 
 func TestSummaryExtendedPublicationOwnedModesDeterminismCollisionAndZeroDataWrites(t *testing.T) {
+	t.Parallel()
 	for _, external := range []bool{false, true} {
-		service, state := vprotest.ReportServiceFixture(t, external)
-		before := vprotest.DatabaseBytes(t, service.Projects.Sqlite.Attachments)
-		config, err := os.ReadFile(service.Projects.Preferences.Path)
-		if err != nil {
-			t.Fatal(err)
-		}
 		for _, method := range []int{1, 2} {
 			for _, mode := range [][2]int{{2, 0}, {1, 1}, {2, 1}} {
-				options := SiteUnitSummaryExtendedWorkbookOptions{method, mode[0], mode[1], 1, 1, 0, 0}
-				request := summaryExtendedJSON(t, options)
-				review, err := reviewSiteUnitSummaryExtendedWorkbook(context.Background(), service, state.ContextID, request)
-				if err != nil || review == nil || review.Options != options || review.Environment.Report.Method != method ||
-					(review.Species != nil) != (mode[1] == 1) || len(review.Environment.Report.Fields) != map[int]int{1: 39, 2: 49}[mode[0]] {
-					t.Fatal("owned extended review differs", review, err)
-				}
-				again, err := reviewSiteUnitSummaryExtendedWorkbook(context.Background(), service, state.ContextID, request)
-				if err != nil || !reflect.DeepEqual(again, review) {
-					t.Fatal("unchanged review is nondeterministic", err)
-				}
-				destination := filepath.Join(t.TempDir(), "extended.xlsx")
-				export := summaryExtendedExportJSON(t, options, review.ApprovalHash, destination)
-				outcome, err := exportSiteUnitSummaryExtendedWorkbook(context.Background(), service, state.ContextID, export, siteUnitSummaryWorkbookHooks{})
-				if err != nil || outcome == nil || outcome.Status != "published" || outcome.SHA256 != review.WorkbookSHA256 {
-					t.Fatal("exact reviewed extended workbook not published", outcome, err)
-				}
-				data, err := os.ReadFile(destination)
-				if err != nil || len(data) != review.Bytes {
-					t.Fatal("published byte count differs", err)
-				}
-				hash := sha256.Sum256(data)
-				if hex.EncodeToString(hash[:]) != review.WorkbookSHA256 {
-					t.Fatal("published bytes differ from reviewed SHA256")
-				}
-				collision, err := exportSiteUnitSummaryExtendedWorkbook(context.Background(), service, state.ContextID, export, siteUnitSummaryWorkbookHooks{})
-				if err != nil || collision == nil || collision.Status != "not-published" || collision.ErrorMessage == "" {
-					t.Fatal("collision hid refusal/replaced output", collision, err)
-				}
-				after, err := os.ReadFile(destination)
-				if err != nil || !bytes.Equal(data, after) {
-					t.Fatal("collision changed existing output", err)
-				}
+				t.Run(fmt.Sprintf("ext-%t/m%d/o%d/s%d", external, method, mode[0], mode[1]), func(t *testing.T) {
+					t.Parallel()
+					service, state := envReportServiceFixture(t, external)
+					before := vprotest.DatabaseBytes(t, service.Projects.Sqlite.Attachments)
+					config, err := os.ReadFile(service.Projects.Preferences.Path)
+					if err != nil {
+						t.Fatal(err)
+					}
+					options := SiteUnitSummaryExtendedWorkbookOptions{method, mode[0], mode[1], 1, 1, 0, 0}
+					request := summaryExtendedJSON(t, options)
+					review, err := reviewSiteUnitSummaryExtendedWorkbook(context.Background(), service, state.ContextID, request)
+					if err != nil || review == nil || review.Options != options || review.Environment.Report.Method != method ||
+						(review.Species != nil) != (mode[1] == 1) || len(review.Environment.Report.Fields) != map[int]int{1: 39, 2: 49}[mode[0]] {
+						t.Fatal("owned extended review differs", review, err)
+					}
+					again, err := reviewSiteUnitSummaryExtendedWorkbook(context.Background(), service, state.ContextID, request)
+					if err != nil || !reflect.DeepEqual(again, review) {
+						t.Fatal("unchanged review is nondeterministic", err)
+					}
+					destination := filepath.Join(t.TempDir(), "extended.xlsx")
+					export := summaryExtendedExportJSON(t, options, review.ApprovalHash, destination)
+					outcome, err := exportSiteUnitSummaryExtendedWorkbook(context.Background(), service, state.ContextID, export, siteUnitSummaryWorkbookHooks{})
+					if err != nil || outcome == nil || outcome.Status != "published" || outcome.SHA256 != review.WorkbookSHA256 {
+						t.Fatal("exact reviewed extended workbook not published", outcome, err)
+					}
+					data, err := os.ReadFile(destination)
+					if err != nil || len(data) != review.Bytes {
+						t.Fatal("published byte count differs", err)
+					}
+					hash := sha256.Sum256(data)
+					if hex.EncodeToString(hash[:]) != review.WorkbookSHA256 {
+						t.Fatal("published bytes differ from reviewed SHA256")
+					}
+					collision, err := exportSiteUnitSummaryExtendedWorkbook(context.Background(), service, state.ContextID, export, siteUnitSummaryWorkbookHooks{})
+					if err != nil || collision == nil || collision.Status != "not-published" || collision.ErrorMessage == "" {
+						t.Fatal("collision hid refusal/replaced output", collision, err)
+					}
+					after, err := os.ReadFile(destination)
+					if err != nil || !bytes.Equal(data, after) {
+						t.Fatal("collision changed existing output", err)
+					}
+					vprotest.AssertProfileSUFiles(t, service, before)
+					afterCfg, err := os.ReadFile(service.Projects.Preferences.Path)
+					if err != nil || !bytes.Equal(config, afterCfg) {
+						t.Fatal("extended workbook changed configuration", err)
+					}
+				})
 			}
-		}
-		vprotest.AssertProfileSUFiles(t, service, before)
-		after, err := os.ReadFile(service.Projects.Preferences.Path)
-		if err != nil || !bytes.Equal(config, after) {
-			t.Fatal("extended workbook changed configuration", err)
 		}
 	}
 }
 
 func TestSummaryExtendedPublicationStrictTransportAndScope(t *testing.T) {
-	service, state := vprotest.ReportServiceFixture(t, false)
+	t.Parallel()
+	service, state := envReportServiceFixture(t, false)
 	request := SiteUnitSummaryExtendedWorkbookOptions{1, 2, 1, 1, 1, 0, 0}
 	raw := summaryExtendedJSON(t, request)
 	for _, malformed := range []string{
@@ -121,13 +127,15 @@ func TestSummaryExtendedPublicationStrictTransportAndScope(t *testing.T) {
 }
 
 func TestSummaryExtendedPublicationRawSevenTableDriftAndOptions(t *testing.T) {
+	t.Parallel()
 	for _, source := range []struct{ role, table string }{
 		{"project", "Sample_Env"}, {"project", "Sample_Admin"}, {"su", "Selected_SU"},
 		{"VLists", "MasterSiteUnitList"}, {"project", "Sample_Veg"},
 		{"VLists", "USysAllSpecs"}, {"VUser", "USysUserSpp"},
 	} {
 		t.Run(source.table, func(t *testing.T) {
-			service, state := vprotest.ReportServiceFixture(t, true)
+			t.Parallel()
+			service, state := envReportServiceFixture(t, true)
 			options := SiteUnitSummaryExtendedWorkbookOptions{1, 2, 1, 1, 1, 0, 0}
 			request := summaryExtendedJSON(t, options)
 			review, err := reviewSiteUnitSummaryExtendedWorkbook(context.Background(), service, state.ContextID, request)
@@ -166,9 +174,11 @@ func TestSummaryExtendedPublicationRawSevenTableDriftAndOptions(t *testing.T) {
 }
 
 func TestSummaryExtendedPublicationCancellationAndIrreversibleReceipts(t *testing.T) {
+	t.Parallel()
 	for _, phase := range []string{"first-commit", "first-cleanup", "prelink-cleanup", "published-cleanup", "prelink-cancel", "published-cancel"} {
 		t.Run(phase, func(t *testing.T) {
-			service, state := vprotest.ReportServiceFixture(t, false)
+			t.Parallel()
+			service, state := envReportServiceFixture(t, false)
 			options := SiteUnitSummaryExtendedWorkbookOptions{1, 2, 1, 1, 1, 0, 0}
 			review, err := reviewSiteUnitSummaryExtendedWorkbook(context.Background(), service, state.ContextID, summaryExtendedJSON(t, options))
 			if err != nil {

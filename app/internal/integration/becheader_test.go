@@ -10,6 +10,7 @@ import (
 )
 
 func TestBECHeaderBoundsRawCodesAndDependentPreservation(t *testing.T) {
+	t.Parallel()
 	s, db := vprotest.HeaderFixture(t)
 	h := vprocore.FS882Header{PlotNumber: "BECCODES", Zone: vprotest.BecString("bg"), SubZone: vprotest.BecString("XH1"), SiteSeries: vprotest.BecString("01")}
 	if err := s.CreatePlot(h); err != nil {
@@ -57,6 +58,7 @@ func TestBECHeaderBoundsRawCodesAndDependentPreservation(t *testing.T) {
 }
 
 func TestBECHeaderHistoricalInvalidCollisionAndRollback(t *testing.T) {
+	t.Parallel()
 	s, db := vprotest.HeaderFixture(t)
 	h := vprocore.FS882Header{PlotNumber: "BECHIST", Zone: vprotest.BecString("BG"), SiteSeries: vprotest.BecString("01")}
 	if err := s.CreatePlot(h); err != nil {

@@ -45,6 +45,7 @@ func parentCatalogueExpected(t *testing.T, _ listcatalog.Provenance) []listcatal
 }
 
 func TestParentCatalogueAll16Lists3470CellsAnd13Properties(t *testing.T) {
+	t.Parallel()
 	s, err := references.NewParentCodeService(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
@@ -101,6 +102,7 @@ func TestParentCatalogueAll16Lists3470CellsAnd13Properties(t *testing.T) {
 }
 
 func TestParentCatalogueChoiceDiagnosticsPreserveCells(t *testing.T) {
+	t.Parallel()
 	for _, list := range listcatalog.ParentProfile().Lists {
 		maximum, exists := sqlutil.ParentCodeListMaximum(list.Name)
 		if !exists {
@@ -120,6 +122,7 @@ func TestParentCatalogueChoiceDiagnosticsPreserveCells(t *testing.T) {
 }
 
 func TestParentCatalogueNonoverwriteChecksumWarmRetryAndClose(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	path := filepath.Join(dir, "parent-codes.db")
 	corrupt := []byte("owned existing corrupt catalogue")

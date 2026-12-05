@@ -13,6 +13,7 @@ import (
 )
 
 func TestVegetationReadAvailabilityPreservesLegacyRowsAndRejectsPartialNumericIdentities(t *testing.T) {
+	t.Parallel()
 	for _, fixture := range []struct {
 		name   string
 		values string
@@ -65,6 +66,7 @@ func TestVegetationReadAvailabilityPreservesLegacyRowsAndRejectsPartialNumericId
 }
 
 func TestVegetationReadAvailabilityOwnedCancellationAndRecovery(t *testing.T) {
+	t.Parallel()
 	contexts, state, db, _, _ := sftest.SiviWriteFixture(t, false, 0)
 	before := vprotest.DatabaseBytes(t, contexts.Projects.Sqlite.Attachments)
 	ctx, cancel := context.WithCancel(context.Background())

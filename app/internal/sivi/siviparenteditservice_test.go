@@ -15,6 +15,7 @@ import (
 )
 
 func TestSIVIParentDirectOwnedJSONWriteAndRestoration(t *testing.T) {
+	t.Parallel()
 	service, state, _, original, edits := sftest.SiviParentWriteFixture(t, true, 3)
 	request := sourceform.SIVIParentDirectWrite{Original: original, Scalars: edits.Scalars, Options: edits.Options, Text: edits.Text, Categorical: edits.Categorical}
 	ctx := context.Background()
@@ -55,6 +56,7 @@ func TestSIVIParentDirectOwnedJSONWriteAndRestoration(t *testing.T) {
 }
 
 func TestSIVIParentDirectTransportRejectsOmissionsUnicodeAndActions(t *testing.T) {
+	t.Parallel()
 	service, state, _, original, edits := sftest.SiviParentWriteFixture(t, false, 3)
 	request := sourceform.SIVIParentDirectWrite{Original: original, Scalars: edits.Scalars, Options: edits.Options, Text: edits.Text, Categorical: edits.Categorical}
 	wire, err := json.Marshal(request)

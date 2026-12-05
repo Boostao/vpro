@@ -16,8 +16,9 @@ import (
 )
 
 func TestSummaryQuickVegetationOwnedCaptureDetachedAndZeroWrites(t *testing.T) {
+	t.Parallel()
 	for _, external := range []bool{false, true} {
-		service, state := vprotest.ReportServiceFixture(t, external)
+		service, state := envReportServiceFixture(t, external)
 		before := vprotest.DatabaseBytes(t, service.Projects.Sqlite.Attachments)
 		config, err := os.ReadFile(service.Projects.Preferences.Path)
 		if err != nil {
@@ -62,7 +63,8 @@ func TestSummaryQuickVegetationOwnedCaptureDetachedAndZeroWrites(t *testing.T) {
 }
 
 func TestSummaryQuickVegetationOwnedCancellationCleanupOwnershipAndRetry(t *testing.T) {
-	service, state := vprotest.ReportServiceFixture(t, true)
+	t.Parallel()
+	service, state := envReportServiceFixture(t, true)
 	owner, zero := service.Projects.Sqlite, siteUnitQuickVegetationInput{}
 	owner.LockForTest()
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
@@ -109,7 +111,8 @@ func TestSummaryQuickVegetationOwnedCancellationCleanupOwnershipAndRetry(t *test
 }
 
 func TestSummaryQuickVegetationOwnedRefusesIncompleteReferenceHalf(t *testing.T) {
-	service, state := vprotest.ReportServiceFixture(t, false)
+	t.Parallel()
+	service, state := envReportServiceFixture(t, false)
 	zero := siteUnitQuickVegetationInput{}
 	for _, method := range []int{0, 3} {
 		if got, err := ReadSiteUnitQuickVegetationInput(service, context.Background(), state.ContextID, method, vprocore.PublicationReadSnapshotHooks{}); err == nil || !reflect.DeepEqual(got, zero) {

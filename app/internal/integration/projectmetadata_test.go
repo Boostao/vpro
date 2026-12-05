@@ -12,6 +12,7 @@ import (
 )
 
 func TestProjectMetadataReadonlyReviewPreservesShapesTypesAndDuplicateCandidates(t *testing.T) {
+	t.Parallel()
 	service, state := vprotest.ProjectMetadataFixture(t)
 	files := vprotest.DatabaseBytes(t, service.Projects.Sqlite.Attachments)
 	review, err := service.ReviewProjectMetadata(context.Background(), state.ContextID, "META1")
@@ -49,6 +50,7 @@ func TestProjectMetadataReadonlyReviewPreservesShapesTypesAndDuplicateCandidates
 }
 
 func TestProjectMetadataNullEmptyLiteralIdentityAndStaleCancelledRequests(t *testing.T) {
+	t.Parallel()
 	service, state := vprotest.ProjectMetadataFixture(t)
 	db, _, release, err := service.Plots.GetActiveDB()
 	if err != nil {
@@ -86,6 +88,7 @@ func TestProjectMetadataNullEmptyLiteralIdentityAndStaleCancelledRequests(t *tes
 }
 
 func TestProjectMetadataHistoricalExtraCellsRemainTypedWithoutDecoderRepair(t *testing.T) {
+	t.Parallel()
 	service, state := vprotest.ProjectMetadataFixture(t)
 	db, _, release, err := service.Plots.GetActiveDB()
 	if err != nil {
@@ -126,6 +129,7 @@ func TestProjectMetadataHistoricalExtraCellsRemainTypedWithoutDecoderRepair(t *t
 }
 
 func TestProjectMetadataRejectsMalformedAndAmbiguousPhysicalIdentities(t *testing.T) {
+	t.Parallel()
 	for _, mutation := range []string{
 		`UPDATE Sample_Metadata SET ID=NULL WHERE ProjectID='ZMETATEST'`,
 		`UPDATE Sample_Metadata SET ID=0.5 WHERE ID=-200`,
@@ -134,6 +138,7 @@ func TestProjectMetadataRejectsMalformedAndAmbiguousPhysicalIdentities(t *testin
 		`UPDATE Sample_Env SET ProjectID=x'FF' WHERE PlotNumber='META1'`,
 	} {
 		t.Run(mutation, func(t *testing.T) {
+			t.Parallel()
 			service, state := vprotest.ProjectMetadataFixture(t)
 			db, _, release, err := service.Plots.GetActiveDB()
 			if err != nil {

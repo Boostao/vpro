@@ -15,6 +15,7 @@ import (
 )
 
 func TestTwoPageEntryOptionalAcknowledgementActualCatalogueAtomicWriteAndRestore(t *testing.T) {
+	t.Parallel()
 	for _, form := range []string{"FS882-8x6XL", "FS882-8x6XL-CHARS"} {
 		contexts, state, db, parent, _ := twoPageWriteFixture(t, form, false)
 		readers := sftest.TwoPageEntryBorrowedReferenceReaders(t)

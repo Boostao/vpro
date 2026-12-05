@@ -12,6 +12,7 @@ import (
 )
 
 func TestCreateSIVIPlotAndUndoCreateSIVIPlot(t *testing.T) {
+	t.Parallel()
 	svc, state := vprotest.ContextServiceFixture(t)
 	ctx := context.Background()
 
@@ -125,6 +126,7 @@ func TestCreateSIVIPlotAndUndoCreateSIVIPlot(t *testing.T) {
 }
 
 func TestUndoCreateSIVIPlotToleratesForwardFieldsInStoredHistory(t *testing.T) {
+	t.Parallel()
 	svc, state := vprotest.ContextServiceFixture(t)
 	ctx := context.Background()
 

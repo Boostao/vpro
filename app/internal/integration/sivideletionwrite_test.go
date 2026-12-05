@@ -31,10 +31,12 @@ func assertSIVIDeletionRefused(t *testing.T, service *vprocore.ContextService, c
 }
 
 func TestSIVIDeletionAllFormsReceiptAuditsAndReadOnlyReplay(t *testing.T) {
+	t.Parallel()
 	for _, external := range []bool{false, true} {
 		for _, strength := range []int{0, 1, 2, 3} {
 			for _, form := range []string{"SubVegA-SIVI", "SubVegA-SIVI_BC", "SubVegC-SIVI", "SubVegD-SIVI"} {
 				t.Run(fmt.Sprintf("%t/%d/%s", external, strength, form), func(t *testing.T) {
+					t.Parallel()
 					service, state, db, request := sftest.SiviDeletionFixture(t, external, strength)
 					if _, err := db.Exec(`UPDATE Sample_Veg SET Cover5a=0,Cover7=0,Flag=1,Other2=' old overlength Historical literal ',Collected='bad'
 						WHERE rowid=?`, request.Original.RowID); err != nil {
@@ -149,6 +151,7 @@ func TestSIVIDeletionAllFormsReceiptAuditsAndReadOnlyReplay(t *testing.T) {
 }
 
 func TestSIVIDeletionFull44AndSchemaRejectWithoutWrites(t *testing.T) {
+	t.Parallel()
 	service, state, _, request := sftest.SiviDeletionFixture(t, false, 3)
 	for i, column := range request.Columns {
 		t.Run(column.Name, func(t *testing.T) {
@@ -182,6 +185,7 @@ func TestSIVIDeletionFull44AndSchemaRejectWithoutWrites(t *testing.T) {
 }
 
 func TestSIVIDeletionFreshStorageParentAndLogicalIDRejections(t *testing.T) {
+	t.Parallel()
 	for _, change := range []string{
 		`UPDATE Sample_Veg SET HeightA=999 WHERE ID=10000001`,
 		`UPDATE Sample_Veg SET Flag=-1 WHERE ID=10000001`,
@@ -199,6 +203,7 @@ func TestSIVIDeletionFreshStorageParentAndLogicalIDRejections(t *testing.T) {
 		`ALTER TABLE Sample_Veg ADD COLUMN Unexpected TEXT`,
 	} {
 		t.Run(change, func(t *testing.T) {
+			t.Parallel()
 			service, state, db, request := sftest.SiviDeletionFixture(t, false, 3)
 			if _, err := db.Exec(change); err != nil {
 				t.Fatal(err)
@@ -213,6 +218,7 @@ func TestSIVIDeletionFreshStorageParentAndLogicalIDRejections(t *testing.T) {
 }
 
 func TestSIVIDeletionRollbackCancellationAndRetry(t *testing.T) {
+	t.Parallel()
 	service, state, db, request := sftest.SiviDeletionFixture(t, true, 3)
 	for _, trigger := range []string{
 		`CREATE TRIGGER fail_deletion AFTER DELETE ON Sample_Veg BEGIN UPDATE Sample_Admin SET Plot='bad'; END`,
@@ -270,6 +276,7 @@ func TestSIVIDeletionRollbackCancellationAndRetry(t *testing.T) {
 }
 
 func TestSIVIDeletionSignedLogicalIDsAndBooleanRawEvidence(t *testing.T) {
+	t.Parallel()
 	for _, id := range []int64{-2147483648, -1, 0, 2147483647} {
 		service, state, db, request := sftest.SiviDeletionFixture(t, false, 3)
 		if _, err := db.Exec(`UPDATE Sample_Veg SET ID=?,Flag=7 WHERE rowid=?`, id, request.Original.RowID); err != nil {
@@ -303,6 +310,7 @@ func TestSIVIDeletionSignedLogicalIDsAndBooleanRawEvidence(t *testing.T) {
 }
 
 func TestSIVIDeletionSharedProjectsAndInternalForeignCorruption(t *testing.T) {
+	t.Parallel()
 	service, state, db, request := sftest.SiviDeletionFixture(t, false, 3)
 	for _, suffix := range vprocore.CoreTables {
 		if _, err := db.Exec(`CREATE TABLE ` + vprocore.QuoteHeaderIdentifier("Second_"+suffix) + ` AS SELECT * FROM ` + vprocore.QuoteHeaderIdentifier("Sample_"+suffix)); err != nil {
@@ -373,6 +381,7 @@ func TestSIVIDeletionSharedProjectsAndInternalForeignCorruption(t *testing.T) {
 }
 
 func TestSIVIDeletionReceiptCorruptionRefusedWithoutRepair(t *testing.T) {
+	t.Parallel()
 	for _, change := range []string{
 		`DELETE FROM "__VPRO_ChildIdentity"`,
 		`DELETE FROM Sample_Audit WHERE ID=10000001`,
@@ -383,6 +392,7 @@ func TestSIVIDeletionReceiptCorruptionRefusedWithoutRepair(t *testing.T) {
 		`INSERT INTO Sample_Veg(PlotNumber,Species,ID,Cover1) VALUES('108050','returned',10000001,0)`,
 	} {
 		t.Run(change, func(t *testing.T) {
+			t.Parallel()
 			service, state, db, request := sftest.SiviDeletionFixture(t, false, 3)
 			if receipt, err := sourceform.DeleteSIVIVegetation(service, context.Background(), state.ContextID, request); receipt == nil || err != nil {
 				t.Fatal(receipt, err)
@@ -396,6 +406,7 @@ func TestSIVIDeletionReceiptCorruptionRefusedWithoutRepair(t *testing.T) {
 }
 
 func TestSIVIDeletionSourcePhysicalOrderIsNotImplicitCanonicalOrder(t *testing.T) {
+	t.Parallel()
 	_, _, _, request := sftest.SiviDeletionFixture(t, false, 3)
 	request.Columns = append([]vprocore.ProjectMetadataColumn{}, request.Columns...)
 	request.Original.Cells = append([]vprocore.ProjectMetadataCell{}, request.Original.Cells...)
@@ -415,6 +426,7 @@ func TestSIVIDeletionSourcePhysicalOrderIsNotImplicitCanonicalOrder(t *testing.T
 }
 
 func TestSIVIDeletionAll44RawHistoricalCellsAndSigned64PhysicalRows(t *testing.T) {
+	t.Parallel()
 	for _, rowID := range []string{"-9223372036854775808", "9223372036854775807"} {
 		service, state, db, request := sftest.SiviDeletionFixture(t, false, 3)
 		if _, err := db.Exec(`UPDATE Sample_Veg SET rowid=? WHERE rowid=?`, rowID, request.Original.RowID); err != nil {
@@ -446,6 +458,7 @@ func TestSIVIDeletionAll44RawHistoricalCellsAndSigned64PhysicalRows(t *testing.T
 }
 
 func TestSIVIDeletionUnavailableLogicalStorageAndBlobsOnOriginalRead(t *testing.T) {
+	t.Parallel()
 	for _, update := range []string{
 		`ID=NULL`, `ID='bad'`, `ID=2147483648`, `ID=-2147483649`, `ID=1.5`,
 		`Other2=X'FF'`, `Flag='bad'`,
@@ -464,6 +477,7 @@ func TestSIVIDeletionUnavailableLogicalStorageAndBlobsOnOriginalRead(t *testing.
 }
 
 func TestSIVIDeletionTechnicalTableRollbackAndMissingReceipt(t *testing.T) {
+	t.Parallel()
 	service, state, db, request := sftest.SiviDeletionFixture(t, false, 3)
 	if _, err := db.Exec(`CREATE TABLE "__VPRO_SIVIDeletionHistory"(RequestID TEXT NOT NULL PRIMARY KEY,Created TEXT NOT NULL,Proposal TEXT NOT NULL);
 		CREATE TRIGGER fail_history AFTER INSERT ON "__VPRO_SIVIDeletionHistory" BEGIN DELETE FROM Sample_Admin; END`); err != nil {
@@ -494,6 +508,7 @@ func TestSIVIDeletionTechnicalTableRollbackAndMissingReceipt(t *testing.T) {
 }
 
 func TestSIVIDeletionCanonicalHistoryInternalAuthority(t *testing.T) {
+	t.Parallel()
 	service, state, db, request := sftest.SiviDeletionFixture(t, false, 3)
 	if receipt, err := sourceform.DeleteSIVIVegetation(service, context.Background(), state.ContextID, request); receipt == nil || err != nil {
 		t.Fatal(receipt, err)

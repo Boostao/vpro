@@ -16,9 +16,11 @@ import (
 )
 
 func TestSubzoneMatrixWorkbookWindowsSpillCleanupFailure(t *testing.T) {
+	t.Parallel()
 	source := subzoneMatrixMillionCellFixture(t)
 	for _, cancel := range []bool{false, true} {
 		t.Run(fmt.Sprintf("cancel-%t", cancel), func(t *testing.T) {
+			t.Parallel()
 			parent := t.TempDir()
 			handle := windows.InvalidHandle
 			t.Cleanup(func() {

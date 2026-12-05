@@ -10,11 +10,13 @@ import (
 )
 
 func TestNullableParentFlagsPreserveNullFalseAndAccessTrue(t *testing.T) {
+	t.Parallel()
 	for _, field := range []struct{ property, member, table, key string }{
 		{"speciesListComplete", "SpeciesListComplete", "Env", "PlotNumber"},
 		{"updatedFromCards", "UpdatedFromCards", "Admin", "Plot"},
 	} {
 		t.Run(field.member, func(t *testing.T) {
+			t.Parallel()
 			s, db := vprotest.HeaderFixture(t)
 			h := vprocore.FS882Header{PlotNumber: "FLAG"}
 			if err := s.SetAuditStrength(0); err != nil {

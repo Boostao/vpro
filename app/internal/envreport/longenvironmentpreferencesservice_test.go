@@ -28,6 +28,7 @@ func longEnvironmentPreferenceRequest(t *testing.T, expected, proposed string) s
 }
 
 func TestLongEnvironmentPreferencesFacadeUnavailableGuards(t *testing.T) {
+	t.Parallel()
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	for _, service := range []*LongEnvironmentPreferencesService{nil, {}, NewLongEnvironmentPreferencesService(nil)} {
@@ -43,6 +44,7 @@ func TestLongEnvironmentPreferencesFacadeUnavailableGuards(t *testing.T) {
 }
 
 func TestLongEnvironmentPreferencesFacadeOwnedYAMLOnlyCAS(t *testing.T) {
+	t.Parallel()
 	contexts, state := vprotest.PrepareKMLContextFixture(t)
 	service := NewLongEnvironmentPreferencesService(contexts)
 	beforeDB := vprotest.DatabaseBytes(t, contexts.Projects.Sqlite.Attachments)
@@ -79,6 +81,7 @@ func TestLongEnvironmentPreferencesFacadeOwnedYAMLOnlyCAS(t *testing.T) {
 }
 
 func TestLongEnvironmentPreferencesFacadeStrictTransport(t *testing.T) {
+	t.Parallel()
 	contexts, state := vprotest.PrepareKMLContextFixture(t)
 	service := NewLongEnvironmentPreferencesService(contexts)
 	before, err := os.ReadFile(contexts.Projects.Preferences.Path)
@@ -120,6 +123,7 @@ func TestLongEnvironmentPreferencesFacadeStrictTransport(t *testing.T) {
 }
 
 func TestLongEnvironmentPreferencesFacadeHistoricalAndInvalidStorage(t *testing.T) {
+	t.Parallel()
 	for _, historical := range []any{"old\x00title", string([]byte{0xff}), nil, true, 42} {
 		contexts, state := vprotest.PrepareKMLContextFixture(t)
 		store := contexts.Projects.Preferences
@@ -160,6 +164,7 @@ func TestLongEnvironmentPreferencesFacadeHistoricalAndInvalidStorage(t *testing.
 }
 
 func TestLongEnvironmentPreferencesFacadeCleanupCancellationRetryAndOwnership(t *testing.T) {
+	t.Parallel()
 	contexts, state := vprotest.PrepareKMLContextFixture(t)
 	service := NewLongEnvironmentPreferencesService(contexts)
 	review, err := service.GetLongEnvironmentPreferences(context.Background(), state.ContextID)
@@ -226,6 +231,7 @@ func TestLongEnvironmentPreferencesFacadeCleanupCancellationRetryAndOwnership(t 
 }
 
 func TestLongEnvironmentPreferencesFacadeCommittedReceipt(t *testing.T) {
+	t.Parallel()
 	contexts, state := vprotest.PrepareKMLContextFixture(t)
 	service := NewLongEnvironmentPreferencesService(contexts)
 	review, err := service.GetLongEnvironmentPreferences(context.Background(), state.ContextID)

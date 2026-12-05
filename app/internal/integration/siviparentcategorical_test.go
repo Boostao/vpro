@@ -14,11 +14,13 @@ import (
 )
 
 func TestSIVIParentCategoricalExactBoundsAndStorage(t *testing.T) {
+	t.Parallel()
 	for _, field := range []struct {
 		column  string
 		maximum int
 	}{{"SnowCoverregime", 1}, {"SV_RootZoneTexture", 100}, {"SV_AhorizonType", 5}} {
 		t.Run(field.column, func(t *testing.T) {
+			t.Parallel()
 			env, admin, edit := sftest.SiviScalarFixture(t, field.column, vprotest.MetadataText("old"))
 			exactAstral := strings.Repeat("\U0001f600", field.maximum/2) + strings.Repeat("a", field.maximum%2)
 			for _, value := range []vprocore.ProjectMetadataCell{
@@ -56,6 +58,7 @@ func TestSIVIParentCategoricalExactBoundsAndStorage(t *testing.T) {
 }
 
 func TestSIVIParentCategoricalHistoryAndClone(t *testing.T) {
+	t.Parallel()
 	blob := "00ff"
 	for _, column := range []string{"SnowCoverregime", "SV_RootZoneTexture", "SV_AhorizonType"} {
 		for _, history := range []vprocore.ProjectMetadataCell{
@@ -95,6 +98,7 @@ func TestSIVIParentCategoricalHistoryAndClone(t *testing.T) {
 }
 
 func TestSIVIParentCategoricalCompletePayloadAndDomainIsolation(t *testing.T) {
+	t.Parallel()
 	env, admin, snow := sftest.SiviScalarFixture(t, "SnowCoverregime", vprotest.MetadataText("S"))
 	snow.Value = vprotest.MetadataText("Z")
 	texture := sourceform.SourceParentScalarEdit{ContextID: "owned", Table: "Sample_Env", RowID: snow.RowID, Column: "SV_RootZoneTexture", Expected: vprotest.MetadataText("original"), Value: vprotest.MetadataText("  MiXeD \t ")}
@@ -176,6 +180,7 @@ func TestSIVIParentCategoricalCompletePayloadAndDomainIsolation(t *testing.T) {
 }
 
 func TestSIVIParentCategoricalCancellationAndRetry(t *testing.T) {
+	t.Parallel()
 	env, admin, edit := sftest.SiviScalarFixture(t, "SnowCoverregime", vprotest.MetadataText("S"))
 	edit.Value = vprotest.MetadataText("Z")
 	ah := sourceform.SourceParentScalarEdit{ContextID: "owned", Table: "Sample_Env", RowID: edit.RowID, Column: "SV_AhorizonType", Expected: vprocore.ProjectMetadataCell{Storage: "null"}, Value: vprotest.MetadataText("")}

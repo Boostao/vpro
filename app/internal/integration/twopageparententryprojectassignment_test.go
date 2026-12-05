@@ -36,6 +36,7 @@ func twoPageEntryProjectChoice(t *testing.T, original *sourceform.SourceParentPr
 }
 
 func TestTwoPageEntryProjectAssignmentExactSourcePhysicalChoiceAndBounds(t *testing.T) {
+	t.Parallel()
 	for _, form := range []string{"FS882-8x6XL", "FS882-8x6XL-CHARS"} {
 		_, _, _, original, _ := twoPageWriteFixture(t, form, false)
 		for _, source := range []int{1, 2} {
@@ -66,6 +67,7 @@ func TestTwoPageEntryProjectAssignmentExactSourcePhysicalChoiceAndBounds(t *test
 }
 
 func TestTwoPageEntryProjectAssignmentOmitsUnchangedHistoricalInvalidValues(t *testing.T) {
+	t.Parallel()
 	for _, form := range []string{"FS882-8x6XL", "FS882-8x6XL-CHARS"} {
 		_, _, _, original, _ := twoPageWriteFixture(t, form, false)
 		projectParent, err := twopage.TwoPageParentProjector(form)
@@ -98,6 +100,7 @@ func TestTwoPageEntryProjectAssignmentOmitsUnchangedHistoricalInvalidValues(t *t
 }
 
 func TestTwoPageEntryProjectAssignmentRejectsSourceIdentityAndMetadataDrift(t *testing.T) {
+	t.Parallel()
 	for _, form := range []string{"FS882-8x6XL", "FS882-8x6XL-CHARS"} {
 		contexts, state, _, _, _ := twoPageWriteFixture(t, form, false)
 		vprotest.MutateContextFixture(t, state.ProjectPath, `UPDATE Sample_Env SET ProjectID='old' WHERE PlotNumber='108050'`)

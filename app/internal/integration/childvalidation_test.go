@@ -36,10 +36,13 @@ func saveSoilChildRecord(s *vprocore.PlotService, record any, update bool) error
 }
 
 func TestSoilChildPhysicalDomainsAndRawJSON(t *testing.T) {
+	t.Parallel()
 	for _, kind := range []string{"Humus", "Mineral"} {
 		t.Run(kind, func(t *testing.T) {
+			t.Parallel()
 			for _, field := range vprocore.ChildFields[kind] {
 				t.Run(field.Column, func(t *testing.T) {
+					t.Parallel()
 					s, db := vprotest.ChildFixture(t)
 					record := newSoilChildRecord(kind)
 					member := record.FieldByName(field.Member)
@@ -131,9 +134,11 @@ func TestSoilChildPhysicalDomainsAndRawJSON(t *testing.T) {
 }
 
 func TestSoilChildHistoricalOmissionUpdatesAndRestorationAliases(t *testing.T) {
+	t.Parallel()
 	for _, kind := range []string{"Humus", "Mineral"} {
 		for _, field := range vprocore.ChildFields[kind] {
 			t.Run(kind+"/"+field.Column, func(t *testing.T) {
+				t.Parallel()
 				s, db := vprotest.ChildFixture(t)
 				if err := saveSoilChildRecord(s, newSoilChildRecord(kind).Interface(), false); err != nil {
 					t.Fatal(err)
@@ -200,6 +205,7 @@ func TestSoilChildHistoricalOmissionUpdatesAndRestorationAliases(t *testing.T) {
 }
 
 func TestChildUnicodeFoldedTextAndExplicitNullPresence(t *testing.T) {
+	t.Parallel()
 	for _, kind := range []string{"Humus", "Mineral"} {
 		record := newSoilChildRecord(kind)
 		for property := range vprocore.SoilChildJSONTextNames(kind, record.Interface()) {

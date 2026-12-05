@@ -17,6 +17,7 @@ import (
 )
 
 func TestTwoPageEntryReferenceProviderActualCataloguesAndSourceScope(t *testing.T) {
+	t.Parallel()
 	for _, form := range []string{"FS882-8x6XL", "FS882-8x6XL-CHARS"} {
 		t.Run(form, func(t *testing.T) {
 			provider, contexts, state := twoPageEntryProviderFixture(t, form)
@@ -126,6 +127,7 @@ func (s *twoPageEntryBECProbe) ListBECSiteSeries(_ context.Context, zone, subZon
 }
 
 func TestTwoPageEntryReferenceProviderBECFiltersAndCompleteDefinitions(t *testing.T) {
+	t.Parallel()
 	for _, form := range []string{"FS882-8x6XL", "FS882-8x6XL-CHARS"} {
 		probe := &twoPageEntryBECProbe{
 			subZones: []references.BECSubZone{{RowID: "1", Zone: vprotest.BecString("BG"), SubZone: vprotest.BecString("xh1")},
@@ -207,6 +209,7 @@ func TestTwoPageEntryReferenceProviderBECFiltersAndCompleteDefinitions(t *testin
 }
 
 func TestTwoPageEntryReferenceProviderMissingClosedAndCancelledReaders(t *testing.T) {
+	t.Parallel()
 	provider, contexts, state := twoPageEntryProviderFixture(t, "FS882-8x6XL")
 	for _, name := range []string{"Ecosection", "SitePlotQuality", "SoilClassGroup", "SiteSeries", "SubZone"} {
 		field := provider.Fields[name]
@@ -260,6 +263,7 @@ func TestTwoPageEntryReferenceProviderMissingClosedAndCancelledReaders(t *testin
 }
 
 func TestTwoPageEntryReferenceProviderPhysicalExclusionsAndNumericChoices(t *testing.T) {
+	t.Parallel()
 	provider, contexts, state := twoPageEntryProviderFixture(t, "FS882-8x6XL")
 	db, err := sql.Open("sqlite3", sqlutil.SqliteFileURI(contexts.Projects.Sqlite.Attachments["VLists"], "rw"))
 	if err != nil {

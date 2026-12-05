@@ -21,7 +21,8 @@ import (
 )
 
 func TestBECMasterMetaExternalLinksLicenceAndCitation(t *testing.T) {
-	srv := newTestDevSampleServer(t, nil)
+	t.Parallel()
+	srv := sharedTestDevSampleServer(t)
 	pub := srv.PublicHandler()
 
 	rec := httptest.NewRecorder()
@@ -74,7 +75,8 @@ func TestBECMasterMetaExternalLinksLicenceAndCitation(t *testing.T) {
 }
 
 func TestBECMasterHTTPFilterOptionsAndFilter(t *testing.T) {
-	srv := newTestDevSampleServer(t, nil)
+	t.Parallel()
+	srv := sharedTestDevSampleServer(t)
 	pub := srv.PublicHandler()
 
 	stateRec := doRPC(t, pub, "bm-sess", "ContextService", "GetState")
@@ -149,7 +151,8 @@ func TestBECMasterHTTPFilterOptionsAndFilter(t *testing.T) {
 }
 
 func TestBECMasterHTTPFilteredDownloadsAllFormatsAndBackpressure(t *testing.T) {
-	srv := newTestDevSampleServer(t, nil)
+	t.Parallel()
+	srv := sharedTestDevSampleServer(t)
 	pub := srv.PublicHandler()
 
 	stateRec := doRPC(t, pub, "dl-sess", "ContextService", "GetState")

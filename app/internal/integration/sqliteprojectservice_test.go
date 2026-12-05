@@ -33,6 +33,7 @@ func switchSQLiteTestSU(t *testing.T, service *vprocore.ProjectService, name str
 }
 
 func TestSQLiteProjectServiceStartupRestoresOwnedContextAndPreservesYAML(t *testing.T) {
+	t.Parallel()
 	service, preferences, data, config := vprotest.SqliteServiceFixture(t)
 	state, err := service.GetState(context.Background())
 	if err != nil || state.ContextID == "" || state.ProjectPath == "" || state.HierarchyPath == "" ||
@@ -70,6 +71,7 @@ func TestSQLiteProjectServiceStartupRestoresOwnedContextAndPreservesYAML(t *test
 }
 
 func TestSQLiteProjectServiceFailedPublishKeepsHandlesSelectionAndPreferences(t *testing.T) {
+	t.Parallel()
 	service, preferences, _, _ := vprotest.SqliteServiceFixture(t)
 	before, err := service.GetState(context.Background())
 	if err != nil {
@@ -116,6 +118,7 @@ func TestSQLiteProjectServiceFailedPublishKeepsHandlesSelectionAndPreferences(t 
 }
 
 func TestSQLiteProjectServiceExternalPathsDriveExistingReadsAndWrites(t *testing.T) {
+	t.Parallel()
 	data, config := vprotest.ConfigFixture(t)
 	selection, _ := sqliteContextFixture(t)
 	preferences, err := vprocore.OpenDesktopConfig(data, config)
@@ -192,8 +195,10 @@ func TestSQLiteProjectServiceExternalPathsDriveExistingReadsAndWrites(t *testing
 }
 
 func TestSQLiteProjectServiceMissingExternalAndInvalidSupportKeepPreferences(t *testing.T) {
+	t.Parallel()
 	for _, invalidSupport := range []bool{false, true} {
 		t.Run(map[bool]string{false: "missing project", true: "unknown support role"}[invalidSupport], func(t *testing.T) {
+			t.Parallel()
 			data, config := vprotest.ConfigFixture(t)
 			preferences, err := vprocore.OpenDesktopConfig(data, config)
 			if err != nil {
@@ -228,6 +233,7 @@ func TestSQLiteProjectServiceMissingExternalAndInvalidSupportKeepPreferences(t *
 }
 
 func TestSQLiteProjectServiceClosedContextRejectsReads(t *testing.T) {
+	t.Parallel()
 	service, _, _, _ := vprotest.SqliteServiceFixture(t)
 	conn := service.Sqlite.CoordinatorWhileLocked()
 	if err := service.CloseSQLiteContext(); err != nil {

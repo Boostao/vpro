@@ -14,6 +14,7 @@ import (
 )
 
 func TestSIVICombinedPlanningPresentationsGroupsAndAssignmentOrder(t *testing.T) {
+	t.Parallel()
 	for _, extended := range []bool{false, true} {
 		form := "SubVegA-SIVI_BC"
 		if extended {
@@ -62,6 +63,7 @@ func TestSIVICombinedPlanningPresentationsGroupsAndAssignmentOrder(t *testing.T)
 }
 
 func TestSIVICombinedPlanningRejectsWrongFormsRowsDomainsAndDuplicates(t *testing.T) {
+	t.Parallel()
 	valid := sourceform.SiviHeightEdit{RowID: "1", Form: "SubVegA-SIVI_BC", Column: "HeightA", Expected: vprotest.SiviReal(2), Value: vprotest.SiviReal(100)}
 	cover := sourceform.SiviHeightEdit{RowID: "1", Form: valid.Form, Column: "Cover1", Expected: vprotest.SiviReal(0), Value: vprotest.SiviReal(3)}
 	for _, invalid := range []sourceform.SiviHeightEdit{
@@ -94,6 +96,7 @@ func TestSIVICombinedPlanningRejectsWrongFormsRowsDomainsAndDuplicates(t *testin
 }
 
 func TestSIVICombinedPlanningSingleDomainAndNoopOrdering(t *testing.T) {
+	t.Parallel()
 	height := sourceform.SiviHeightEdit{RowID: "1", Form: "SubVegA-SIVI_BC", Column: "HeightA", Expected: vprotest.SiviReal(2), Value: vprotest.SiviReal(100)}
 	cover := sourceform.SiviHeightEdit{RowID: "1", Form: height.Form, Column: "Cover1", Expected: vprotest.SiviReal(0), Value: vprotest.SiviReal(3)}
 	for _, edits := range [][]sourceform.SiviHeightEdit{{height}, {cover}, {
@@ -121,6 +124,7 @@ func TestSIVICombinedPlanningSingleDomainAndNoopOrdering(t *testing.T) {
 }
 
 func TestSIVICombinedPlanningHeightBPhysicalBoundsAndHistoricalNoops(t *testing.T) {
+	t.Parallel()
 	cover := sourceform.SiviHeightEdit{RowID: "1", Form: "SubVegA-SIVI_BC", Column: "Cover1", Expected: vprotest.SiviReal(0), Value: vprotest.SiviReal(3)}
 	for _, value := range []vprocore.ProjectMetadataCell{
 		{Storage: "null"}, vprotest.MetadataText(""), vprotest.MetadataText("  literal  "),
@@ -170,6 +174,7 @@ func TestSIVICombinedPlanningHeightBPhysicalBoundsAndHistoricalNoops(t *testing.
 }
 
 func TestSIVICombinedPlanningCancellationDiscardsMergedPlan(t *testing.T) {
+	t.Parallel()
 	edits := []sourceform.SiviHeightEdit{
 		{RowID: "1", Form: "SubVegA-SIVI_BC", Column: "HeightA", Expected: vprotest.SiviReal(2), Value: vprotest.SiviReal(100)},
 		{RowID: "1", Form: "SubVegA-SIVI_BC", Column: "Cover1", Expected: vprotest.SiviReal(0), Value: vprotest.SiviReal(3)},

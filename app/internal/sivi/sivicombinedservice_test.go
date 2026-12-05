@@ -54,6 +54,7 @@ func siviCombinedFixtureEdits(heights []sourceform.SiviHeightEdit, extended bool
 }
 
 func TestSIVICombinedServiceNilAndCanceled(t *testing.T) {
+	t.Parallel()
 	contexts, state, _, original, heights := sftest.SiviWriteFixture(t, false, 3)
 	valid := siviCombinedRequestJSON(t, original, siviCombinedFixtureEdits(heights, false))
 	before := vprotest.DatabaseBytes(t, contexts.Projects.Sqlite.Attachments)
@@ -79,9 +80,11 @@ func TestSIVICombinedServiceNilAndCanceled(t *testing.T) {
 }
 
 func TestSIVICombinedServiceMixedTransactionHistoryAndTypedRecovery(t *testing.T) {
+	t.Parallel()
 	for _, extended := range []bool{false, true} {
 		for _, action := range []vprocore.AuditRestoreAction{vprocore.AuditRestoreRetain, vprocore.AuditRestorePrune} {
 			t.Run(strconv.FormatBool(extended)+"/"+string(action), func(t *testing.T) {
+				t.Parallel()
 				contexts, state, db, _, heights := sftest.SiviWriteFixture(t, extended, 3)
 				service := siviCombinedServiceFixture(t, contexts)
 				original, err := service.GetOriginal(context.Background(), state.ContextID, "108050", extended)
@@ -175,6 +178,7 @@ func TestSIVICombinedServiceMixedTransactionHistoryAndTypedRecovery(t *testing.T
 }
 
 func TestSIVICombinedServiceStrictRawTransportAndOwnership(t *testing.T) {
+	t.Parallel()
 	contexts, state, _, original, heights := sftest.SiviWriteFixture(t, false, 3)
 	service := siviCombinedServiceFixture(t, contexts)
 	valid := siviCombinedRequestJSON(t, original, siviCombinedFixtureEdits(heights, false))
@@ -214,8 +218,10 @@ func TestSIVICombinedServiceStrictRawTransportAndOwnership(t *testing.T) {
 }
 
 func TestSIVICombinedServiceAuditStrengthsAndNullableHeightB(t *testing.T) {
+	t.Parallel()
 	for strength := 0; strength <= 3; strength++ {
 		t.Run(strconv.Itoa(strength), func(t *testing.T) {
+			t.Parallel()
 			contexts, state, db, original, heights := sftest.SiviWriteFixture(t, strength%2 == 0, strength)
 			service := siviCombinedServiceFixture(t, contexts)
 			edits := []sourceform.SiviHeightEdit{
@@ -256,6 +262,7 @@ func TestSIVICombinedServiceAuditStrengthsAndNullableHeightB(t *testing.T) {
 }
 
 func TestSIVICombinedServiceAtomicRollbackCollisionNoopAndRetry(t *testing.T) {
+	t.Parallel()
 	contexts, state, db, original, heights := sftest.SiviWriteFixture(t, false, 3)
 	service := siviCombinedServiceFixture(t, contexts)
 	edits := siviCombinedFixtureEdits(heights, false)
@@ -314,6 +321,7 @@ func TestSIVICombinedServiceAtomicRollbackCollisionNoopAndRetry(t *testing.T) {
 }
 
 func TestSIVICombinedServiceBlockedCancellationAndRetry(t *testing.T) {
+	t.Parallel()
 	contexts, state, db, original, heights := sftest.SiviWriteFixture(t, false, 3)
 	service := siviCombinedServiceFixture(t, contexts)
 	valid := siviCombinedRequestJSON(t, original, siviCombinedFixtureEdits(heights, false))

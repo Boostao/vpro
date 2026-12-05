@@ -50,10 +50,12 @@ func substratePartnerAudit(t *testing.T, db *sql.DB, plot string) string {
 }
 
 func TestSubstrateRestoreEveryEntryPointRejectsInvalidPreservesSelection(t *testing.T) {
+	t.Parallel()
 	for _, field := range vprocore.SubstrateHeaderFields(vprocore.FS882Header{}) {
 		for _, invalid := range []string{"3.5e38", "-3.5e38", "NaN", "+Inf", "-Inf", "1e400"} {
 			for _, route := range []string{"selection", "retain", "prune", "marked-retain", "marked-prune"} {
 				t.Run(field.Property+"/"+invalid+"/"+route, func(t *testing.T) {
+					t.Parallel()
 					s, db, plot, id := substrateRestoreFixture(t, field.Column, &invalid, vprotest.QualityString("1.25"))
 					partner := substratePartnerAudit(t, db, plot)
 					if strings.HasPrefix(route, "marked") {
@@ -86,6 +88,7 @@ func TestSubstrateRestoreEveryEntryPointRejectsInvalidPreservesSelection(t *test
 }
 
 func TestSubstrateRestoreValidNullAndHistoricalClear(t *testing.T) {
+	t.Parallel()
 	for _, field := range vprocore.SubstrateHeaderFields(vprocore.FS882Header{}) {
 		for _, target := range []*string{nil, vprotest.QualityString("0"), vprotest.QualityString("-3.75"), vprotest.QualityString(".125"),
 			vprotest.QualityString("99"), vprotest.QualityString("100"), vprotest.QualityString("101"), vprotest.QualityString("1.234567890123"),
@@ -95,6 +98,7 @@ func TestSubstrateRestoreValidNullAndHistoricalClear(t *testing.T) {
 				name = *target
 			}
 			t.Run(field.Property+"/"+name, func(t *testing.T) {
+				t.Parallel()
 				// Imported overflow can be restored away from, but never into.
 				s, db, plot, id := substrateRestoreFixture(t, field.Column, target, vprotest.QualityString("1e40"))
 				vprotest.SeedHeight(t, db, plot, 0)
@@ -139,6 +143,7 @@ func TestSubstrateRestoreValidNullAndHistoricalClear(t *testing.T) {
 }
 
 func TestSubstrateRestoreCancelNoopSchemaAndRollback(t *testing.T) {
+	t.Parallel()
 	for _, field := range vprocore.SubstrateHeaderFields(vprocore.FS882Header{}) {
 		t.Run(field.Property, func(t *testing.T) {
 			s, db, plot, id := substrateRestoreFixture(t, field.Column, vprotest.QualityString("101"), vprotest.QualityString("1.25"))

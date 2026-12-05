@@ -12,6 +12,7 @@ import (
 )
 
 func TestSIVIOwnedHeightRestorationRejectsDriftTamperedAuditAndTrigger(t *testing.T) {
+	t.Parallel()
 	service, state, db, original, edits := sftest.SiviWriteFixture(t, false, 3)
 	saved, err := sourceform.WriteSIVIHeights(service, context.Background(), state.ContextID, "108050", false, original, edits)
 	if err != nil || saved == nil {
@@ -56,6 +57,7 @@ func TestSIVIOwnedHeightRestorationRejectsDriftTamperedAuditAndTrigger(t *testin
 }
 
 func TestSIVIOwnedHeightRejectsChangedFileOwnershipWithoutWrites(t *testing.T) {
+	t.Parallel()
 	service, state, _, original, edits := sftest.SiviWriteFixture(t, true, 3)
 	owner := service.Projects.Sqlite
 	before := vprotest.DatabaseBytes(t, owner.Attachments)

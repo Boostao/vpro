@@ -14,6 +14,7 @@ import (
 )
 
 func TestSiteCodeRestoreAllAliasesRejectInvalidPreserveSelection(t *testing.T) {
+	t.Parallel()
 	for _, field := range vprocore.SiteCodeHeaderFields(vprocore.FS882Header{}) {
 		invalids := []string{"", strings.Repeat("x", field.Maximum+1),
 			strings.Repeat("x", field.Maximum-1) + "\U0001F600", string([]byte{0xFF})}
@@ -23,6 +24,7 @@ func TestSiteCodeRestoreAllAliasesRejectInvalidPreserveSelection(t *testing.T) {
 		for _, invalid := range invalids {
 			for _, route := range []string{"selection", "retain", "prune", "marked-retain", "marked-prune"} {
 				t.Run(field.Name+"/"+route+"/"+strconv.Itoa(len(invalid)), func(t *testing.T) {
+					t.Parallel()
 					s, db, plot, id := vprotest.SiteCodeRestoreFixture(t, field.Name, &invalid, vprotest.QualityString("AT"))
 					result, err := db.Exec(`INSERT INTO Sample_Audit
  ("Project","User","PlotNumber","Table","EditField","EditWhen","BeforeEdit","AfterEdit","Restore","Flag")
@@ -63,6 +65,7 @@ func TestSiteCodeRestoreAllAliasesRejectInvalidPreserveSelection(t *testing.T) {
 }
 
 func TestSiteCodeRestoreValidAndNullWithoutCatalogue(t *testing.T) {
+	t.Parallel()
 	for _, field := range vprocore.SiteCodeHeaderFields(vprocore.FS882Header{}) {
 		values := []*string{nil, vprotest.QualityString("AT"), vprotest.QualityString("NA")}
 		if field.Maximum == 8 {
@@ -115,6 +118,7 @@ func TestSiteCodeRestoreValidAndNullWithoutCatalogue(t *testing.T) {
 }
 
 func TestSiteCodeRestoreRollbackRetryCancelAndNoop(t *testing.T) {
+	t.Parallel()
 	for _, trigger := range []string{
 		`CREATE TRIGGER codes_restore_reject BEFORE UPDATE OF Exposure1 ON Sample_Env BEGIN SELECT RAISE(ABORT,'data restore rejected'); END`,
 		`CREATE TRIGGER codes_restore_reject BEFORE DELETE ON Sample_Audit BEGIN SELECT RAISE(ABORT,'history pruning rejected'); END`,

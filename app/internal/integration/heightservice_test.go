@@ -17,6 +17,7 @@ func heightUpdate(id int, field string, before, after *float64) vprocore.HeightR
 }
 
 func TestHeight_AllFieldsPrecisionAndUnrelatedPreservation(t *testing.T) {
+	t.Parallel()
 	s, db := vprotest.ChildFixture(t)
 	s.SetAuditStrength(3)
 	vprotest.SeedHeight(t, db, "CHILD1", -7)
@@ -84,6 +85,7 @@ func TestHeight_AllFieldsPrecisionAndUnrelatedPreservation(t *testing.T) {
 }
 
 func TestHeight_AuditThresholdsAndDefault(t *testing.T) {
+	t.Parallel()
 	for strength := 0; strength <= 3; strength++ {
 		for _, category := range []string{"edit", "addition", "clear", "unchanged", "null-unchanged"} {
 			t.Run(string(rune('0'+strength))+"/"+category, func(t *testing.T) {
@@ -129,6 +131,7 @@ func TestHeight_AuditThresholdsAndDefault(t *testing.T) {
 }
 
 func TestHeight_ValidationAndHistoricalValues(t *testing.T) {
+	t.Parallel()
 	s, db := vprotest.ChildFixture(t)
 	vprotest.SeedHeight(t, db, "CHILD1", 1)
 	for _, field := range []string{"cover1", "totalA", "height1"} {
@@ -197,6 +200,7 @@ func TestHeight_ValidationAndHistoricalValues(t *testing.T) {
 }
 
 func TestHeight_ExpectedConflictKeysAndIdentity(t *testing.T) {
+	t.Parallel()
 	s, db := vprotest.ChildFixture(t)
 	vprotest.SeedHeight(t, db, "CHILD1", 1)
 	vprotest.SeedHeight(t, db, "CHILD1", 0)
@@ -250,6 +254,7 @@ func TestHeight_ExpectedConflictKeysAndIdentity(t *testing.T) {
 }
 
 func TestHeight_MultirowRollbackAndNoComputedPartners(t *testing.T) {
+	t.Parallel()
 	for _, failure := range []string{"field", "audit", "conflict", "trigger-conflict", "schema"} {
 		t.Run(failure, func(t *testing.T) {
 			s, db := vprotest.ChildFixture(t)
@@ -311,6 +316,7 @@ func TestHeight_MultirowRollbackAndNoComputedPartners(t *testing.T) {
 }
 
 func TestHeight_JSONShapeNormalizationAndConcurrentExpected(t *testing.T) {
+	t.Parallel()
 	var update vprocore.HeightRecordUpdate
 	if err := json.Unmarshal([]byte(`{"id":0,"values":{"height1":null},"expected":{"height1":1.25}}`), &update); err != nil ||
 		update.ID != 0 || update.Values["height1"] != nil || *update.Expected["height1"] != 1.25 {
@@ -357,6 +363,7 @@ func TestHeight_JSONShapeNormalizationAndConcurrentExpected(t *testing.T) {
 }
 
 func TestHeight_DeletedParentAndReservationCollision(t *testing.T) {
+	t.Parallel()
 	s, db := vprotest.ChildFixture(t)
 	vprotest.SeedHeight(t, db, "CHILD1", 0)
 	vprotest.SeedHeight(t, db, "CHILD1", -9)

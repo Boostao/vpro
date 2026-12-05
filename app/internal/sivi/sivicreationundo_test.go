@@ -50,10 +50,12 @@ func assertSIVICreationUndoRefused(t *testing.T, service *vprocore.ContextServic
 }
 
 func TestSIVICreationUndoRetainPruneStrengthsAliasesReceipt(t *testing.T) {
+	t.Parallel()
 	for _, external := range []bool{false, true} {
 		for _, strength := range []int{0, 1, 2, 3} {
 			for _, action := range []vprocore.AuditRestoreAction{vprocore.AuditRestoreRetain, vprocore.AuditRestorePrune} {
 				t.Run(fmt.Sprintf("%t/%d/%s", external, strength, action), func(t *testing.T) {
+					t.Parallel()
 					service, state, db, request, created := siviCreationUndoFixture(t, external, strength)
 					request.Action = action
 					if _, err := db.Exec(`UPDATE Sample_Audit SET "Table"='sAmPlE_vEg' WHERE ID=?`, created.ID); err != nil {
@@ -179,6 +181,7 @@ func assertSIVICreationUndoWire(t *testing.T, value any, keys []string) {
 }
 
 func TestSIVICreationUndoStrictTransport(t *testing.T) {
+	t.Parallel()
 	request := siviCreationUndoRequest{RequestID: "abcdef00-0000-4000-8000-000000000011", ContextID: "owner",
 		Project: "Sample", Plot: "108050", HistoryID: "abcdef00-0000-4000-8000-000000000001",
 		Action: vprocore.AuditRestoreRetain, Expected: strings.Repeat("a", 64)}
@@ -229,6 +232,7 @@ func TestSIVICreationUndoStrictTransport(t *testing.T) {
 }
 
 func TestSIVICreationUndoCancelUnresolvedOwnershipCancellation(t *testing.T) {
+	t.Parallel()
 	service, state, _, request, _ := siviCreationUndoFixture(t, false, 3)
 	files := vprotest.DatabaseBytes(t, service.Projects.Sqlite.Attachments)
 	if receipt, err := LookupSIVICreationUndoReceipt(service, context.Background(), state.ContextID, request); receipt != nil || err != nil {
@@ -289,6 +293,7 @@ func TestSIVICreationUndoCancelUnresolvedOwnershipCancellation(t *testing.T) {
 }
 
 func TestSIVICreationUndoEveryRawCellDrift(t *testing.T) {
+	t.Parallel()
 	service, state, db, request, created := siviCreationUndoFixture(t, false, 3)
 	for i, column := range created.Columns {
 		t.Run(column.Name, func(t *testing.T) {
@@ -315,6 +320,7 @@ func TestSIVICreationUndoEveryRawCellDrift(t *testing.T) {
 }
 
 func TestSIVICreationUndoDriftAuditSchemaIdentity(t *testing.T) {
+	t.Parallel()
 	for _, mutation := range []string{
 		`DELETE FROM Sample_Veg WHERE rowid=%s`,
 		`UPDATE Sample_Veg SET rowid=-10 WHERE rowid=%s`,
@@ -336,6 +342,7 @@ func TestSIVICreationUndoDriftAuditSchemaIdentity(t *testing.T) {
 		`UPDATE "__VPRO_SIVICreationHistory" SET Proposal=Proposal||' '`,
 	} {
 		t.Run(mutation, func(t *testing.T) {
+			t.Parallel()
 			service, state, db, request, created := siviCreationUndoFixture(t, false, 3)
 			if _, err := db.Exec(strings.ReplaceAll(mutation, "%s", created.RowID)); err != nil {
 				t.Fatal(err)
@@ -346,6 +353,7 @@ func TestSIVICreationUndoDriftAuditSchemaIdentity(t *testing.T) {
 }
 
 func TestSIVICreationUndoRollbackTriggersAndRetry(t *testing.T) {
+	t.Parallel()
 	service, state, db, request, _ := siviCreationUndoFixture(t, true, 3)
 	for _, trigger := range []string{
 		`CREATE TRIGGER fail_undo BEFORE DELETE ON Sample_Veg BEGIN SELECT RAISE(IGNORE); END`,
@@ -377,8 +385,10 @@ func TestSIVICreationUndoRollbackTriggersAndRetry(t *testing.T) {
 }
 
 func TestSIVICreationUndoOneWinnerConcurrentRetry(t *testing.T) {
+	t.Parallel()
 	for _, same := range []bool{false, true} {
 		t.Run(fmt.Sprint(same), func(t *testing.T) {
+			t.Parallel()
 			service, state, db, request, _ := siviCreationUndoFixture(t, true, 0)
 			var wg sync.WaitGroup
 			results := make(chan *siviCreationUndoResult, 2)
@@ -425,6 +435,7 @@ func TestSIVICreationUndoOneWinnerConcurrentRetry(t *testing.T) {
 }
 
 func TestSIVICreationUndoReplayTamperPrunedRowIDReuseAndReopen(t *testing.T) {
+	t.Parallel()
 	for _, action := range []vprocore.AuditRestoreAction{vprocore.AuditRestoreRetain, vprocore.AuditRestorePrune} {
 		for _, mutation := range []string{
 			`INSERT INTO Sample_Veg(rowid,PlotNumber,Species,ID) VALUES(%s,'outside','A',-99)`,
@@ -434,6 +445,7 @@ func TestSIVICreationUndoReplayTamperPrunedRowIDReuseAndReopen(t *testing.T) {
 			`UPDATE "__VPRO_SIVICreationHistory" SET Proposal=Proposal||' '`,
 		} {
 			t.Run(string(action)+mutation, func(t *testing.T) {
+				t.Parallel()
 				service, state, db, request, created := siviCreationUndoFixture(t, false, 3)
 				request.Action = action
 				if _, err := UndoSIVICreation(service, context.Background(), state.ContextID, request); err != nil {
@@ -482,9 +494,11 @@ func TestSIVICreationUndoReplayTamperPrunedRowIDReuseAndReopen(t *testing.T) {
 }
 
 func TestSIVICreationUndoMembershipsAndHistoricalNullAuthority(t *testing.T) {
+	t.Parallel()
 	for _, form := range []string{"SubVegA-SIVI", "SubVegA-SIVI_BC", "SubVegC-SIVI", "SubVegD-SIVI"} {
 		for _, orphan := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%s/%t", form, orphan), func(t *testing.T) {
+				t.Parallel()
 				service, state, db, creation := sftest.SiviCreationFixture(t, false, 3)
 				creation.RequestID, creation.Form = "00000000-0000-4000-8000-000000000001", form
 				switch form {
@@ -560,6 +574,7 @@ func TestSIVICreationUndoMembershipsAndHistoricalNullAuthority(t *testing.T) {
 }
 
 func TestSIVICreationUndoSHAValidCoherentEvidenceChange(t *testing.T) {
+	t.Parallel()
 	service, state, db, request, _ := siviCreationUndoFixture(t, false, 0)
 	var raw string
 	if err := db.QueryRow(`SELECT Proposal FROM "__VPRO_SIVICreationHistory"`).Scan(&raw); err != nil {
@@ -569,6 +584,7 @@ func TestSIVICreationUndoSHAValidCoherentEvidenceChange(t *testing.T) {
 }
 
 func TestSIVICreationUndoSourceAuditDuplicateOccupancy(t *testing.T) {
+	t.Parallel()
 	service, state, db, request, _ := siviCreationUndoFixture(t, false, 3)
 	if _, err := db.Exec(`INSERT INTO Sample_Audit SELECT * FROM Sample_Audit WHERE ID=(SELECT ID FROM Sample_Veg WHERE rowid=(SELECT MAX(rowid) FROM Sample_Veg))`); err != nil {
 		t.Fatal(err)
@@ -577,6 +593,7 @@ func TestSIVICreationUndoSourceAuditDuplicateOccupancy(t *testing.T) {
 }
 
 func TestSIVICreationUndoCanonicalHistoryCorruption(t *testing.T) {
+	t.Parallel()
 	for _, mutate := range []func(*sourceform.SiviCreationHistory){
 		func(h *sourceform.SiviCreationHistory) { h.Result.RequestID = "different" },
 		func(h *sourceform.SiviCreationHistory) { h.Result.HistoryID = "different" },
@@ -605,6 +622,7 @@ func TestSIVICreationUndoCanonicalHistoryCorruption(t *testing.T) {
 		func(h *sourceform.SiviCreationHistory) { h.Audits[0].ID = nil },
 	} {
 		t.Run(fmt.Sprintf("%p", mutate), func(t *testing.T) {
+			t.Parallel()
 			service, state, db, request, _ := siviCreationUndoFixture(t, false, 3)
 			var raw string
 			if err := db.QueryRow(`SELECT Proposal FROM "__VPRO_SIVICreationHistory"`).Scan(&raw); err != nil {
@@ -628,16 +646,20 @@ func TestSIVICreationUndoCanonicalHistoryCorruption(t *testing.T) {
 }
 
 func TestSIVICreationUndoTechnicalHistorySchemaAndConsumption(t *testing.T) {
+	t.Parallel()
 	for _, mutation := range []string{
 		`CREATE INDEX extra_history ON "__VPRO_SIVICreationHistory"(Created)`,
 		`ALTER TABLE "__VPRO_SIVICreationHistory" ADD COLUMN Extra TEXT`,
 		`CREATE TRIGGER extra_history AFTER UPDATE ON "__VPRO_SIVICreationHistory" BEGIN SELECT 1; END`,
 	} {
-		service, state, db, request, _ := siviCreationUndoFixture(t, false, 0)
-		if _, err := db.Exec(mutation); err != nil {
-			t.Fatal(err)
-		}
-		assertSIVICreationUndoRefused(t, service, state.ContextID, request, true)
+		t.Run("creation/"+mutation, func(t *testing.T) {
+			t.Parallel()
+			service, state, db, request, _ := siviCreationUndoFixture(t, false, 0)
+			if _, err := db.Exec(mutation); err != nil {
+				t.Fatal(err)
+			}
+			assertSIVICreationUndoRefused(t, service, state.ContextID, request, true)
+		})
 	}
 	for _, mutation := range []string{
 		`CREATE INDEX extra_undo ON "__VPRO_SIVICreationUndoHistory"(Created)`,
@@ -645,33 +667,40 @@ func TestSIVICreationUndoTechnicalHistorySchemaAndConsumption(t *testing.T) {
 		`UPDATE "__VPRO_SIVICreationUndoHistory" SET CreationID='00000000-0000-4000-8000-000000000099'`,
 		`UPDATE "__VPRO_SIVICreationUndoHistory" SET Created='different'`,
 	} {
+		t.Run("undo/"+mutation, func(t *testing.T) {
+			t.Parallel()
+			service, state, db, request, _ := siviCreationUndoFixture(t, false, 0)
+			if _, err := UndoSIVICreation(service, context.Background(), state.ContextID, request); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := db.Exec(mutation); err != nil {
+				t.Fatal(err)
+			}
+			assertSIVICreationUndoRefused(t, service, state.ContextID, request, true)
+		})
+	}
+	t.Run("duplicate-reserved-id", func(t *testing.T) {
+		t.Parallel()
 		service, state, db, request, _ := siviCreationUndoFixture(t, false, 0)
-		if _, err := UndoSIVICreation(service, context.Background(), state.ContextID, request); err != nil {
+		// A valid alternate UUID cannot create a second event for a reserved logical ID.
+		var raw string
+		if err := db.QueryRow(`SELECT Proposal FROM "__VPRO_SIVICreationHistory"`).Scan(&raw); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := db.Exec(mutation); err != nil {
+		var creation sourceform.SiviCreationHistory
+		_ = json.Unmarshal([]byte(raw), &creation)
+		creation.Request.RequestID = "00000000-0000-4000-8000-000000000002"
+		creation.Result.RequestID, creation.Result.HistoryID = creation.Request.RequestID, creation.Request.RequestID
+		duplicate, _ := json.Marshal(creation)
+		if _, err := db.Exec(`INSERT INTO "__VPRO_SIVICreationHistory" VALUES(?,?,?)`, creation.Request.RequestID, creation.When, string(duplicate)); err != nil {
 			t.Fatal(err)
 		}
 		assertSIVICreationUndoRefused(t, service, state.ContextID, request, true)
-	}
-	service, state, db, request, _ := siviCreationUndoFixture(t, false, 0)
-	// A valid alternate UUID cannot create a second event for a reserved logical ID.
-	var raw string
-	if err := db.QueryRow(`SELECT Proposal FROM "__VPRO_SIVICreationHistory"`).Scan(&raw); err != nil {
-		t.Fatal(err)
-	}
-	var creation sourceform.SiviCreationHistory
-	_ = json.Unmarshal([]byte(raw), &creation)
-	creation.Request.RequestID = "00000000-0000-4000-8000-000000000002"
-	creation.Result.RequestID, creation.Result.HistoryID = creation.Request.RequestID, creation.Request.RequestID
-	duplicate, _ := json.Marshal(creation)
-	if _, err := db.Exec(`INSERT INTO "__VPRO_SIVICreationHistory" VALUES(?,?,?)`, creation.Request.RequestID, creation.When, string(duplicate)); err != nil {
-		t.Fatal(err)
-	}
-	assertSIVICreationUndoRefused(t, service, state.ContextID, request, true)
+	})
 }
 
 func TestSIVICreationUndoNewAllocationKeepsReservationAndNonUUIDHistory(t *testing.T) {
+	t.Parallel()
 	service, state, db, request, created := siviCreationUndoFixture(t, false, 0)
 	request.Action = vprocore.AuditRestorePrune
 	if _, err := UndoSIVICreation(service, context.Background(), state.ContextID, request); err != nil {

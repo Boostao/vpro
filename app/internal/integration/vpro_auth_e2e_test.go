@@ -138,6 +138,7 @@ func startHTTPServerOnAddr(t *testing.T, addr string, handler http.Handler) (*ht
 }
 
 func TestVProAuthServerAndDesktopClientEndToEnd(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	clock := newTestStepClock(time.Now().UTC().Truncate(time.Second))
 	capture := &testLogResetCapture{}

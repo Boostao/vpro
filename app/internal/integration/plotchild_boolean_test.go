@@ -8,6 +8,7 @@ import (
 )
 
 func TestPlotChild_AccessBooleanRoundtrip(t *testing.T) {
+	t.Parallel()
 	s, db := vprotest.ChildFixture(t)
 	s.SetAuditStrength(3)
 	if err := s.SaveOtherRecord(vprocore.OtherRecord{PlotNumber: "CHILD1"}); err != nil {

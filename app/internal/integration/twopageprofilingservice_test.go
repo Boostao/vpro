@@ -17,6 +17,7 @@ import (
 )
 
 func TestTwoPageProfilingOwnedPhysicalOriginalsNoWrites(t *testing.T) {
+	t.Parallel()
 	for _, externalSU := range []bool{false, true} {
 		for _, externalProfile := range []bool{false, true} {
 			t.Run(map[bool]string{false: "embeddedSU", true: "externalSU"}[externalSU]+
@@ -86,6 +87,7 @@ func TestTwoPageProfilingOwnedPhysicalOriginalsNoWrites(t *testing.T) {
 }
 
 func TestTwoPageProfilingExplicitSelectionScopeAndRetirement(t *testing.T) {
+	t.Parallel()
 	environment, state, _ := twoPageEnvironmentTableFixture(t, false)
 	service, err := classification.NewTwoPageProfilingService(environment.Contexts)
 	if err != nil {
@@ -117,6 +119,7 @@ func TestTwoPageProfilingExplicitSelectionScopeAndRetirement(t *testing.T) {
 }
 
 func TestTwoPageProfilingGateInputsAndPaging(t *testing.T) {
+	t.Parallel()
 	service, state, db := twoPageProfilingFixture(t, false, false)
 	if _, err := classification.NewTwoPageProfilingService(nil); err == nil {
 		t.Fatal("missing owner accepted")
@@ -165,6 +168,7 @@ func TestTwoPageProfilingGateInputsAndPaging(t *testing.T) {
 }
 
 func TestTwoPageProfilingNoneSUAndLiteralNamedSource(t *testing.T) {
+	t.Parallel()
 	service, state, db := twoPageProfilingFixture(t, true, false)
 	name := " Profile O'Brien #é "
 	table := name + "_Profile"
@@ -192,6 +196,7 @@ func TestTwoPageProfilingNoneSUAndLiteralNamedSource(t *testing.T) {
 }
 
 func TestTwoPageProfilingSnapshotRetainsPreMutationWitnesses(t *testing.T) {
+	t.Parallel()
 	service, state, db := twoPageProfilingFixture(t, false, false)
 	if _, err := db.Exec(`PRAGMA journal_mode=WAL`); err != nil {
 		t.Fatal(err)
@@ -249,6 +254,7 @@ func TestTwoPageProfilingSnapshotRetainsPreMutationWitnesses(t *testing.T) {
 }
 
 func TestTwoPageProfilingSourceSchemaTextAndCorrection(t *testing.T) {
+	t.Parallel()
 	for _, mutation := range []string{
 		`UPDATE Sample_Profile SET Criteria=CAST(X'FF' AS TEXT) WHERE rowid=4`,
 		`UPDATE _table_metadata SET description=CAST(X'FF' AS TEXT) WHERE rowid=4`,
@@ -288,8 +294,10 @@ func TestTwoPageProfilingSourceSchemaTextAndCorrection(t *testing.T) {
 }
 
 func TestTwoPageProfilingMaximumPhysicalBounds(t *testing.T) {
+	t.Parallel()
 	for _, table := range []string{"Sample_Profile", "_table_metadata"} {
 		t.Run(table, func(t *testing.T) {
+			t.Parallel()
 			service, state, db := twoPageProfilingFixture(t, false, false)
 			if _, err := db.Exec(`DELETE FROM ` + table + `;
 				WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<100000)
@@ -312,6 +320,7 @@ func TestTwoPageProfilingMaximumPhysicalBounds(t *testing.T) {
 }
 
 func TestTwoPageProfilingInFlightCancellationAndRetry(t *testing.T) {
+	t.Parallel()
 	service, state, _ := twoPageProfilingFixture(t, false, false)
 	owner := service.Contexts.Projects.Sqlite
 	ctx, cancel := context.WithCancel(context.Background())

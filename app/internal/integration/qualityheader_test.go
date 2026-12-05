@@ -11,6 +11,7 @@ import (
 )
 
 func TestQualityHeaderAllFieldsCreateUpdateBoundaries(t *testing.T) {
+	t.Parallel()
 	service, db := vprotest.HeaderFixture(t)
 	for _, member := range []string{"SitePlotQuality", "VegPlotQuality", "SoilPlotQuality"} {
 		t.Run(member, func(t *testing.T) {
@@ -69,6 +70,7 @@ func TestQualityHeaderAllFieldsCreateUpdateBoundaries(t *testing.T) {
 }
 
 func TestQualityHeaderHistoricalInvalidOmittedAndCleared(t *testing.T) {
+	t.Parallel()
 	service, db := vprotest.HeaderFixture(t)
 	h := vprocore.FS882Header{PlotNumber: "QUALHIST"}
 	if err := service.CreatePlot(h); err != nil {
@@ -117,6 +119,7 @@ func TestQualityHeaderHistoricalInvalidOmittedAndCleared(t *testing.T) {
 }
 
 func TestQualityHeaderAuditsLevelsCaseOnlyAndAtomicRollback(t *testing.T) {
+	t.Parallel()
 	service, db := vprotest.HeaderFixture(t)
 	for _, member := range []string{"SitePlotQuality", "VegPlotQuality", "SoilPlotQuality"} {
 		for strength := 0; strength <= 3; strength++ {
@@ -183,6 +186,7 @@ func TestQualityHeaderAuditsLevelsCaseOnlyAndAtomicRollback(t *testing.T) {
 }
 
 func TestQualityHeaderJSONUnicodeTokens(t *testing.T) {
+	t.Parallel()
 	for _, property := range []string{"sitePlotQuality", "vegPlotQuality", "soilPlotQuality", "SITEPLOTQUALITY"} {
 		for _, raw := range []string{`"\ud800"`, `"\udfff"`, `"\ud800x"`, `"\ud800\u0041"`,
 			`"\ud800\\udc00"`, `"\ud800\ud800"`, `"\ud800\udc0"`, `"\ud"`, "\"\xff\""} {
@@ -217,6 +221,7 @@ func TestQualityHeaderJSONUnicodeTokens(t *testing.T) {
 }
 
 func TestQualityHeaderJSONCaseFoldRawUTF8AndLiteralPreservation(t *testing.T) {
+	t.Parallel()
 	for _, field := range []struct {
 		member, pascal, mixed string
 	}{
@@ -273,6 +278,7 @@ func TestQualityHeaderJSONCaseFoldRawUTF8AndLiteralPreservation(t *testing.T) {
 }
 
 func TestQualityHeaderUnsupportedIdentityCreateRollbackAndPartnerPreservation(t *testing.T) {
+	t.Parallel()
 	for _, member := range []string{"SitePlotQuality", "VegPlotQuality", "SoilPlotQuality"} {
 		t.Run(member+"-schema", func(t *testing.T) {
 			service, db := vprotest.HeaderFixture(t)

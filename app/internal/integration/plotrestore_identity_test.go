@@ -99,9 +99,11 @@ func protectVegPreservationLedger(t *testing.T, db *sql.DB) {
 }
 
 func TestPlotRestore_PreservesExactNativeVegFixture(t *testing.T) {
+	t.Parallel()
 	for _, action := range []vprocore.AuditRestoreAction{vprocore.AuditRestoreRetain, vprocore.AuditRestorePrune} {
 		for _, existingLedger := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%s-ledger-%t", action, existingLedger), func(t *testing.T) {
+				t.Parallel()
 				s, db, selected := vegPreservationFixture(t)
 				if existingLedger {
 					protectVegPreservationLedger(t, db)
@@ -136,8 +138,10 @@ func TestPlotRestore_PreservesExactNativeVegFixture(t *testing.T) {
 }
 
 func TestPlotRestore_UnrelatedImportedIdentitiesSurvive(t *testing.T) {
+	t.Parallel()
 	for _, action := range []vprocore.AuditRestoreAction{vprocore.AuditRestoreRetain, vprocore.AuditRestorePrune} {
 		t.Run(string(action), func(t *testing.T) {
+			t.Parallel()
 			s, db, selected := vegPreservationFixture(t)
 			for _, id := range []any{int64(1), int64(0), int64(math.MinInt32), int64(math.MaxInt32),
 				nil, int64(math.MaxInt32) + 1, int64(math.MinInt32) - 1, int64(9007199254740993), 1.25, "invalid"} {
@@ -164,8 +168,10 @@ func TestPlotRestore_UnrelatedImportedIdentitiesSurvive(t *testing.T) {
 }
 
 func TestPlotRestore_SurvivingIdentitiesCannotBeReallocated(t *testing.T) {
+	t.Parallel()
 	for _, action := range []vprocore.AuditRestoreAction{vprocore.AuditRestoreRetain, vprocore.AuditRestorePrune} {
 		t.Run(string(action), func(t *testing.T) {
+			t.Parallel()
 			s, db, selected := vegPreservationFixture(t)
 			if _, err := db.Exec(`INSERT INTO Sample_Veg (PlotNumber,ID,Species) VALUES
 				('CHILD1',1,'IMPORTED'),('CHILD1',0,'ZERO'),('CHILD1',-2147483648,'NEGATIVE'),
@@ -194,9 +200,11 @@ func TestPlotRestore_SurvivingIdentitiesCannotBeReallocated(t *testing.T) {
 }
 
 func TestPlotRestore_FieldOnlyVegRollback(t *testing.T) {
+	t.Parallel()
 	for _, failure := range []string{"data-update", "audit-prune"} {
 		for _, existingLedger := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%s-ledger-%t", failure, existingLedger), func(t *testing.T) {
+				t.Parallel()
 				s, db, selected := vegPreservationFixture(t)
 				expected := vegPreservationSnapshot(t, db)
 				if existingLedger {

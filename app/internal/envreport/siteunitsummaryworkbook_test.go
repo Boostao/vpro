@@ -67,8 +67,10 @@ func siteUnitSummaryWorkbookCell(t *testing.T, book *excelize.File, sheet, cell,
 }
 
 func TestSiteUnitSummaryWorkbookSourceCellsStylesAndBothMethods(t *testing.T) {
+	t.Parallel()
 	for _, method := range []int{1, 2} {
 		t.Run(strconv.Itoa(method), func(t *testing.T) {
+			t.Parallel()
 			preview := siteUnitSummaryWorkbookFixture(t, method)
 			before, err := json.Marshal(preview)
 			if err != nil {
@@ -145,6 +147,7 @@ func TestSiteUnitSummaryWorkbookSourceCellsStylesAndBothMethods(t *testing.T) {
 }
 
 func TestSiteUnitSummaryWorkbookLiteralStringsNamesProvenanceAndDeterminism(t *testing.T) {
+	t.Parallel()
 	preview := siteUnitSummaryWorkbookFixture(t, 1)
 	old := preview.Report.Units[0].Code
 	preview.Report.Units[0].Code = "Z:/raw"
@@ -241,6 +244,7 @@ func TestSiteUnitSummaryWorkbookLiteralStringsNamesProvenanceAndDeterminism(t *t
 }
 
 func TestSiteUnitSummaryWorkbookRejectsMalformedSourceAndShape(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name   string
 		change func(*SiteUnitSummaryPreview)
@@ -341,6 +345,7 @@ func TestSiteUnitSummaryWorkbookRejectsMalformedSourceAndShape(t *testing.T) {
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
 			preview := siteUnitSummaryWorkbookFixture(t, 1)
 			test.change(&preview)
 			result, err := prepareSiteUnitSummaryWorkbook(context.Background(), preview)
@@ -352,12 +357,14 @@ func TestSiteUnitSummaryWorkbookRejectsMalformedSourceAndShape(t *testing.T) {
 }
 
 func TestSiteUnitSummaryWorkbookCheckedSheetNamesAndCollisions(t *testing.T) {
+	t.Parallel()
 	for _, codes := range [][2]string{
 		{"Z?", "Z*"}, {"z", "Z"}, {strings.Repeat("Z", 31) + "b", strings.Repeat("Z", 31) + "a"},
 		{"NoName1", ""}, {"'Z", ""}, {"Z'", ""}, {"_VPRO_Source", ""},
 		{strings.Repeat("Z", 30) + "😃", ""}, {"\xff", ""},
 	} {
 		t.Run(fmt.Sprintf("%q", codes), func(t *testing.T) {
+			t.Parallel()
 			preview := siteUnitSummaryWorkbookFixture(t, 1)
 			for i, code := range codes {
 				old := preview.Report.Units[i].Code
@@ -389,6 +396,7 @@ func TestSiteUnitSummaryWorkbookCheckedSheetNamesAndCollisions(t *testing.T) {
 }
 
 func TestSiteUnitSummaryWorkbookUTF16BoundaryAndCheckedTruncation(t *testing.T) {
+	t.Parallel()
 	preview := siteUnitSummaryWorkbookFixture(t, 2)
 	code := strings.Repeat("Z", 29) + "😃" + "trailing"
 	preview.Report.Units[0].Code = code
@@ -416,9 +424,11 @@ func TestSiteUnitSummaryWorkbookUTF16BoundaryAndCheckedTruncation(t *testing.T) 
 }
 
 func TestSiteUnitSummaryWorkbookOwnedReaderKernelIntegration(t *testing.T) {
+	t.Parallel()
 	for _, external := range []bool{false, true} {
 		t.Run(fmt.Sprintf("external-%t", external), func(t *testing.T) {
-			service, state := vprotest.ReportServiceFixture(t, external)
+			t.Parallel()
+			service, state := envReportServiceFixture(t, external)
 			before := vprotest.DatabaseBytes(t, service.Projects.Sqlite.Attachments)
 			config, err := os.ReadFile(service.Projects.Preferences.Path)
 			if err != nil {
@@ -498,6 +508,7 @@ func (ctx *siteUnitSummaryWorkbookCountingContext) Err() error {
 }
 
 func TestSiteUnitSummaryWorkbookNilCancelledAndLateCancellation(t *testing.T) {
+	t.Parallel()
 	preview := siteUnitSummaryWorkbookFixture(t, 1)
 	cancelled, cancel := context.WithCancel(context.Background())
 	cancel()

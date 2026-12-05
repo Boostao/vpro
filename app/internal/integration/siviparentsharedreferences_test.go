@@ -45,6 +45,7 @@ func sharedReferenceEdits(t *testing.T, service *sourceform.SourceParentSharedSe
 }
 
 func TestSIVIParentSharedReferencePhysicalPolicies(t *testing.T) {
+	t.Parallel()
 	service, _, original := sftest.SharedReferenceFixture(t)
 	if len(sourceform.SourceParentSharedReferenceFields) != 28 || len(sourceform.SiviParentSharedOwners) != 32 {
 		t.Fatal("scope count changed")
@@ -73,6 +74,7 @@ func TestSIVIParentSharedReferencePhysicalPolicies(t *testing.T) {
 }
 
 func TestSIVIParentSharedSixRawReferenceDefinitionsOwnershipAndRetry(t *testing.T) {
+	t.Parallel()
 	service, state, _ := sftest.SharedReferenceFixture(t)
 	ctx := context.Background()
 	zone := vprocore.ProjectMetadataCell{Storage: "null"}
@@ -173,8 +175,10 @@ func TestSIVIParentSharedSixRawReferenceDefinitionsOwnershipAndRetry(t *testing.
 }
 
 func TestSIVIParentSharedTwentyEightReferencesAtomicMembershipAndAuthoritativeRestore(t *testing.T) {
+	t.Parallel()
 	for _, action := range []vprocore.AuditRestoreAction{vprocore.AuditRestoreRetain, vprocore.AuditRestorePrune} {
 		t.Run(string(action), func(t *testing.T) {
+			t.Parallel()
 			service, state, original := sftest.SharedReferenceFixture(t)
 			ctx := context.Background()
 			edits := sharedReferenceEdits(t, service, state, original)
@@ -241,6 +245,7 @@ func (stub sharedReferenceParentStub) ListChoices(context.Context, string) ([]re
 }
 
 func TestSIVIParentSharedBorrowedValidityAndEmptyAvailability(t *testing.T) {
+	t.Parallel()
 	service, state, original := sftest.SharedReferenceFixture(t)
 	code, list := "Q", "SoilDrainage"
 	service.References.Parent = sharedReferenceParentStub{[]referencespkg.ParentCodeChoice{
@@ -273,6 +278,7 @@ func TestSIVIParentSharedBorrowedValidityAndEmptyAvailability(t *testing.T) {
 }
 
 func TestSIVIParentSharedAllSixtyMixedAtomicAndRestoration(t *testing.T) {
+	t.Parallel()
 	service, state, original := sftest.SharedReferenceFixture(t)
 	edits := sharedReferenceEdits(t, service, state, original)
 	edits = append(edits, sharedTextEdits(t, original)...)
@@ -327,8 +333,10 @@ func TestSIVIParentSharedAllSixtyMixedAtomicAndRestoration(t *testing.T) {
 }
 
 func TestSIVIParentSharedReferenceHistoricalNoOpNullableAndMissingCatalogues(t *testing.T) {
+	t.Parallel()
 	for _, action := range []vprocore.AuditRestoreAction{vprocore.AuditRestoreRetain, vprocore.AuditRestorePrune} {
 		t.Run(string(action), func(t *testing.T) {
+			t.Parallel()
 			service, state, _ := sftest.SharedReferenceFixture(t)
 			db, err := sql.Open("sqlite3", sqlutil.SqliteFileURI(state.ProjectPath, "rw"))
 			if err != nil {
@@ -382,6 +390,7 @@ func TestSIVIParentSharedReferenceHistoricalNoOpNullableAndMissingCatalogues(t *
 }
 
 func TestSIVIParentSharedReferencePreservesAcceptedThirtyTwo(t *testing.T) {
+	t.Parallel()
 	service, state, original, request := sftest.SharedServiceFixture(t)
 	ctx := context.Background()
 	fresh, err := service.GetOriginal(ctx, state.ContextID, "108050")
@@ -409,6 +418,7 @@ func TestSIVIParentSharedReferencePreservesAcceptedThirtyTwo(t *testing.T) {
 }
 
 func TestSIVIParentSharedRawReferenceSchemaGuards(t *testing.T) {
+	t.Parallel()
 	service, state, _ := sftest.SharedReferenceFixture(t)
 	db, err := sql.Open("sqlite3", sqlutil.SqliteFileURI(service.Contexts.Projects.Sqlite.Attachments["VLists"], "rw"))
 	if err != nil {

@@ -14,6 +14,7 @@ import (
 )
 
 func TestParentCodeDescriptorLimitsAndExclusions(t *testing.T) {
+	t.Parallel()
 	want := map[string]int{
 		"CoarseFragLith1": 12, "CoarseFragLith2": 12, "CoarseFragLith3": 12,
 		"FloodingRegimeDur": 2, "FloodingRegimeFreq": 7, "GeoMorProSubSurf": 3, "GeoMorProSurf": 3,
@@ -39,8 +40,10 @@ func TestParentCodeDescriptorLimitsAndExclusions(t *testing.T) {
 }
 
 func TestParentCodeAllFieldSaveRoutesAndUTF16Bounds(t *testing.T) {
+	t.Parallel()
 	for _, field := range vprocore.ParentCodeFields(vprocore.FS882Header{}) {
 		t.Run(field.Name, func(t *testing.T) {
+			t.Parallel()
 			s, db := vprotest.HeaderFixture(t)
 			if err := os.WriteFile(filepath.Join(s.Projects.Root, "parent-codes.db"), []byte("unavailable catalogue"), 0600); err != nil {
 				t.Fatal(err)
@@ -103,6 +106,7 @@ func TestParentCodeAllFieldSaveRoutesAndUTF16Bounds(t *testing.T) {
 }
 
 func TestParentCodeRawJSONEveryOccurrenceAndPhysicalBoundary(t *testing.T) {
+	t.Parallel()
 	s, db := vprotest.HeaderFixture(t)
 	for _, field := range vprocore.ParentCodeFields(vprocore.FS882Header{}) {
 		for _, key := range []string{field.Property, field.Name, strings.ToUpper(field.Property),
@@ -139,6 +143,7 @@ func TestParentCodeRawJSONEveryOccurrenceAndPhysicalBoundary(t *testing.T) {
 }
 
 func TestParentCodeAtomicWritesExactAuditAndIdentity(t *testing.T) {
+	t.Parallel()
 	s, db := vprotest.HeaderFixture(t)
 	h := vprocore.FS882Header{PlotNumber: "P-atomic", CoarseFragLith1: vprotest.QualityString("AB"), HumusFormPhase: vprotest.QualityString("phase")}
 	s.SetAuditStrength(0)
@@ -209,8 +214,10 @@ func TestParentCodeAtomicWritesExactAuditAndIdentity(t *testing.T) {
 }
 
 func TestParentCodeHistoricalOmissionSchemaAndClear(t *testing.T) {
+	t.Parallel()
 	for _, field := range vprocore.ParentCodeFields(vprocore.FS882Header{}) {
 		t.Run(field.Name, func(t *testing.T) {
+			t.Parallel()
 			s, db := vprotest.HeaderFixture(t)
 			h := vprocore.FS882Header{PlotNumber: "P-history"}
 			if err := s.CreatePlot(h); err != nil {

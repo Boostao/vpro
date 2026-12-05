@@ -6,11 +6,10 @@ import (
 	"errors"
 	"path/filepath"
 	"testing"
-
-	"github.com/boostao/vpro/app/internal/vprocore/vprotest"
 )
 
 func TestSummaryExtendedWorkbookServiceMethodsAndGuards(t *testing.T) {
+	t.Parallel()
 	unowned, err := NewSiteUnitSummaryExtendedWorkbookService(nil)
 	if err != nil {
 		t.Fatal(err)
@@ -21,7 +20,7 @@ func TestSummaryExtendedWorkbookServiceMethodsAndGuards(t *testing.T) {
 	if value, err := unowned.ExportReviewed(context.Background(), "unowned", "{}"); err == nil || value != nil {
 		t.Fatal("unowned service returned publication", value, err)
 	}
-	contexts, state := vprotest.ReportServiceFixture(t, false)
+	contexts, state := envReportServiceFixture(t, false)
 	service, err := NewSiteUnitSummaryExtendedWorkbookService(contexts)
 	if err != nil {
 		t.Fatal(err)
@@ -49,7 +48,8 @@ func TestSummaryExtendedWorkbookServiceMethodsAndGuards(t *testing.T) {
 }
 
 func TestSummaryExtendedWorkbookServiceReviewedPublication(t *testing.T) {
-	contexts, state := vprotest.ReportServiceFixture(t, false)
+	t.Parallel()
+	contexts, state := envReportServiceFixture(t, false)
 	service, err := NewSiteUnitSummaryExtendedWorkbookService(contexts)
 	if err != nil {
 		t.Fatal(err)

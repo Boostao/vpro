@@ -15,6 +15,7 @@ import (
 )
 
 func TestTwoPageEnvironmentTableProductionWire(t *testing.T) {
+	t.Parallel()
 	service, state, db := twoPageEnvironmentTableFixture(t, true)
 	read := func(target string, offset, limit int) *datasheet.TwoPageEnvironmentTableReview {
 		t.Helper()

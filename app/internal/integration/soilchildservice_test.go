@@ -16,6 +16,7 @@ func soilTextPatch(kind string, id int, property string, expected, value *string
 }
 
 func TestSoilAtomicExpectedPatchesDomainsAndNull(t *testing.T) {
+	t.Parallel()
 	s, db := vprotest.ChildFixture(t)
 	s.SetAuditStrength(3)
 	var updates []vprocore.SoilRecordUpdate
@@ -98,6 +99,7 @@ func TestSoilAtomicExpectedPatchesDomainsAndNull(t *testing.T) {
 }
 
 func TestSoilPatchIdentityOwnershipTypesAndHistoricalOmission(t *testing.T) {
+	t.Parallel()
 	s, db := vprotest.ChildFixture(t)
 	s.SetAuditStrength(3)
 	if _, err := db.Exec(`INSERT INTO Sample_Humus (PlotNumber,ID,Horizon,UpperDepth) VALUES ('CHILD1',-9,?,?)`,
@@ -145,6 +147,7 @@ func TestSoilPatchIdentityOwnershipTypesAndHistoricalOmission(t *testing.T) {
 }
 
 func TestSoilPatchExplicitTransportAndRawUnicode(t *testing.T) {
+	t.Parallel()
 	for _, payload := range []string{
 		`{}`, `{"id":null,"kind":"Humus"}`, `{"id":0}`, `{"id":0,"kind":null}`,
 		`{"id":0,"kind":"Humus","text":{"horizon":{}}}`,

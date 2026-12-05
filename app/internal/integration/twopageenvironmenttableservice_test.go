@@ -18,8 +18,10 @@ import (
 )
 
 func TestTwoPageEnvironmentTableTargetsPairsAndCompleteOriginals(t *testing.T) {
+	t.Parallel()
 	for _, external := range []bool{false, true} {
 		t.Run(map[bool]string{false: "embedded", true: "external"}[external], func(t *testing.T) {
+			t.Parallel()
 			service, state, _ := twoPageEnvironmentTableFixture(t, external)
 			before := vprotest.DatabaseBytes(t, service.Contexts.Projects.Sqlite.Attachments)
 			for _, target := range []string{"FS882-6x4", "FS882-6x4XL", "FS882-8x6XL", "FS882-8x6XL-CHARS"} {
@@ -95,6 +97,7 @@ func TestTwoPageEnvironmentTableTargetsPairsAndCompleteOriginals(t *testing.T) {
 }
 
 func TestTwoPageEnvironmentTableConfigStorageErrorsAndRetry(t *testing.T) {
+	t.Parallel()
 	service, state, db := twoPageEnvironmentTableFixture(t, false)
 	for _, value := range []any{"", "FS882-6x4 ", "unknown", nil, 1} {
 		if err := service.Contexts.Projects.Preferences.Update("Current", map[string]any{"DataFormName": value}); err != nil {
@@ -131,6 +134,7 @@ func TestTwoPageEnvironmentTableConfigStorageErrorsAndRetry(t *testing.T) {
 }
 
 func TestTwoPageEnvironmentTableMissingTargetDefaultIsReadonly(t *testing.T) {
+	t.Parallel()
 	service, state, _ := twoPageEnvironmentTableFixture(t, false)
 	preferences := service.Contexts.Projects.Preferences
 	values, err := preferences.Snapshot()
@@ -160,6 +164,7 @@ func TestTwoPageEnvironmentTableMissingTargetDefaultIsReadonly(t *testing.T) {
 }
 
 func TestTwoPageEnvironmentTableBoundsAndVirtualJoin(t *testing.T) {
+	t.Parallel()
 	service, state, db := twoPageEnvironmentTableFixture(t, false)
 	if _, err := db.Exec(`DELETE FROM Sample_Env WHERE rowid != -1; DELETE FROM Sample_Admin WHERE rowid != -2;
 		WITH RECURSIVE n(x) AS(VALUES(1) UNION ALL SELECT x+1 FROM n WHERE x<100000)
@@ -199,6 +204,7 @@ func TestTwoPageEnvironmentTableBoundsAndVirtualJoin(t *testing.T) {
 }
 
 func TestTwoPageEnvironmentTableInFlightCancellationPreservesCoordinator(t *testing.T) {
+	t.Parallel()
 	service, state, _ := twoPageEnvironmentTableFixture(t, false)
 	owner := service.Contexts.Projects.Sqlite
 	ctx, cancel := context.WithCancel(context.Background())
@@ -261,6 +267,7 @@ func TestTwoPageEnvironmentTableInFlightCancellationPreservesCoordinator(t *test
 }
 
 func TestTwoPageEnvironmentTableGateCancellationAndOpeningScope(t *testing.T) {
+	t.Parallel()
 	service, state, _ := twoPageEnvironmentTableFixture(t, false)
 	if _, err := datasheet.NewTwoPageEnvironmentTableService(nil); err == nil {
 		t.Fatal("nil context accepted")

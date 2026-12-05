@@ -9,8 +9,10 @@ import (
 )
 
 func TestSoilChildSourceDepthOrderingAndNoReadMutations(t *testing.T) {
+	t.Parallel()
 	for _, kind := range []string{"Humus", "Mineral"} {
 		t.Run(kind, func(t *testing.T) {
+			t.Parallel()
 			s, db := vprotest.ChildFixture(t)
 			for _, entry := range []struct {
 				id    int

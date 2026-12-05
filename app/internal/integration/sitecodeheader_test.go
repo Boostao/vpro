@@ -19,6 +19,7 @@ func setSiteCode(h *vprocore.FS882Header, member string, value *string) {
 }
 
 func TestSiteCodeAllFieldsWritePathsAndBoundaries(t *testing.T) {
+	t.Parallel()
 	s, _ := vprotest.HeaderFixture(t)
 	for _, field := range vprocore.SiteCodeHeaderFields(vprocore.FS882Header{}) {
 		values := []*string{nil, vprotest.QualityString("AT"), vprotest.QualityString("X")}
@@ -58,6 +59,7 @@ func TestSiteCodeAllFieldsWritePathsAndBoundaries(t *testing.T) {
 }
 
 func TestSiteCodeInvalidEveryWritePathAndExposureStrictCanonical(t *testing.T) {
+	t.Parallel()
 	s, db := vprotest.HeaderFixture(t)
 	h := vprocore.FS882Header{PlotNumber: "CODEINVALID"}
 	if err := s.CreatePlot(h); err != nil {
@@ -91,8 +93,10 @@ func TestSiteCodeInvalidEveryWritePathAndExposureStrictCanonical(t *testing.T) {
 }
 
 func TestSiteCodeHistoricalOmissionAndCatalogueFailureIsolation(t *testing.T) {
+	t.Parallel()
 	for _, failure := range []string{"corrupt-default", "closed-injected", "startup-error"} {
 		t.Run(failure, func(t *testing.T) {
+			t.Parallel()
 			s, db := vprotest.HeaderFixture(t)
 			h := vprocore.FS882Header{PlotNumber: "CODEHIST"}
 			if err := s.CreatePlot(h); err != nil {
@@ -161,6 +165,7 @@ func TestSiteCodeHistoricalOmissionAndCatalogueFailureIsolation(t *testing.T) {
 }
 
 func TestSiteCodeJSONAllOccurrencesCaseFoldEscapedKeysAndUnicode(t *testing.T) {
+	t.Parallel()
 	for _, field := range vprocore.SiteCodeHeaderFields(vprocore.FS882Header{}) {
 		keys := []string{field.Property, field.Name, strings.ToUpper(field.Property),
 			field.Property[:1] + `\u` + fmt.Sprintf("%04x", field.Property[1]) + field.Property[2:]}
@@ -210,6 +215,7 @@ func TestSiteCodeJSONAllOccurrencesCaseFoldEscapedKeysAndUnicode(t *testing.T) {
 }
 
 func TestSiteCodeAuditAllLevelsRawCaseAndNoop(t *testing.T) {
+	t.Parallel()
 	s, db := vprotest.HeaderFixture(t)
 	if err := s.SetCurrentUser("HeaderTester"); err != nil {
 		t.Fatal(err)
@@ -273,6 +279,7 @@ func TestSiteCodeAuditAllLevelsRawCaseAndNoop(t *testing.T) {
 }
 
 func TestSiteCodeSchemaIdentityRollbackRetryAndPartnerPreservation(t *testing.T) {
+	t.Parallel()
 	for _, field := range vprocore.SiteCodeHeaderFields(vprocore.FS882Header{}) {
 		t.Run(field.Name, func(t *testing.T) {
 			s, db := vprotest.HeaderFixture(t)

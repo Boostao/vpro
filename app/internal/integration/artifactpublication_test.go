@@ -32,6 +32,7 @@ func testArtifactPublicationFormat(data []byte) vprocore.ArtifactPublicationForm
 }
 
 func TestArtifactPublicationDetachesEncoderBytesAndPreservesCommitOrder(t *testing.T) {
+	t.Parallel()
 	directory := t.TempDir()
 	path := filepath.Join(directory, "literal.no-added-extension")
 	data := []byte{0, 255, '<', '&', '\r', '\n'}
@@ -62,8 +63,10 @@ func TestArtifactPublicationDetachesEncoderBytesAndPreservesCommitOrder(t *testi
 }
 
 func TestArtifactPublicationFormatAuthorityAndCancellationErrorsDoNotPublish(t *testing.T) {
+	t.Parallel()
 	for _, failure := range []string{"missing-contract", "encode", "validate", "authority", "cancel", "late-stage-change"} {
 		t.Run(failure, func(t *testing.T) {
+			t.Parallel()
 			directory := t.TempDir()
 			path := filepath.Join(directory, "output")
 			data := []byte("validated non-CSV bytes")
@@ -110,6 +113,7 @@ func TestArtifactPublicationFormatAuthorityAndCancellationErrorsDoNotPublish(t *
 }
 
 func TestArtifactPublicationOperationLabelsAndCleanupFailureKeepCommittedResult(t *testing.T) {
+	t.Parallel()
 	directory := t.TempDir()
 	path := filepath.Join(directory, "output")
 	data := []byte("committed")

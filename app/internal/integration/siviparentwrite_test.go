@@ -23,8 +23,10 @@ import (
 )
 
 func TestSIVIParentDirectWriterFourDomainsAndExactAudits(t *testing.T) {
+	t.Parallel()
 	for domain := 0; domain < 4; domain++ {
 		t.Run(strconv.Itoa(domain), func(t *testing.T) {
+			t.Parallel()
 			service, state, db, parent, all := sftest.SiviParentWriteFixture(t, domain%2 == 0, 3)
 			drafts := sourceform.SiviParentDirectEdits{}
 			var edits []sourceform.SourceParentScalarEdit
@@ -139,6 +141,7 @@ func TestSIVIParentDirectWriterFourDomainsAndExactAudits(t *testing.T) {
 }
 
 func TestSIVIParentDirectWriterRejectsInvalidDomainsAndOwnership(t *testing.T) {
+	t.Parallel()
 	service, state, _, parent, all := sftest.SiviParentWriteFixture(t, false, 3)
 	before := vprotest.DatabaseBytes(t, service.Projects.Sqlite.Attachments)
 	for _, kind := range []string{"empty", "stale-context", "original-context", "original-row", "expected", "row", "table", "duplicate",
@@ -214,6 +217,7 @@ func TestSIVIParentDirectWriterRejectsInvalidDomainsAndOwnership(t *testing.T) {
 }
 
 func TestSIVIParentDirectWriterJoinRechecksAliasesAndContext(t *testing.T) {
+	t.Parallel()
 	service, state, db, parent, all := sftest.SiviParentWriteFixture(t, true, 3)
 	for _, test := range []struct{ sql, restore string }{
 		{`INSERT INTO Sample_Admin(Plot) VALUES('108050 ')`, `DELETE FROM Sample_Admin WHERE Plot='108050 ' COLLATE BINARY`},
@@ -245,6 +249,7 @@ func TestSIVIParentDirectWriterJoinRechecksAliasesAndContext(t *testing.T) {
 }
 
 func TestSIVIParentDirectWriterStaleWholeRowTriggersAndProvenanceRollback(t *testing.T) {
+	t.Parallel()
 	service, state, db, parent, all := sftest.SiviParentWriteFixture(t, false, 3)
 	for _, test := range []struct{ sql, restore string }{
 		{`UPDATE Sample_Env SET FieldNumber='changed sibling field' WHERE PlotNumber='108050'`,
@@ -279,6 +284,7 @@ func TestSIVIParentDirectWriterStaleWholeRowTriggersAndProvenanceRollback(t *tes
 }
 
 func TestSIVIParentDirectWriterCancellationCollisionAndRetry(t *testing.T) {
+	t.Parallel()
 	service, state, db, parent, all := sftest.SiviParentWriteFixture(t, false, 3)
 	cancelled, cancel := context.WithCancel(context.Background())
 	cancel()
@@ -330,6 +336,7 @@ func TestSIVIParentDirectWriterCancellationCollisionAndRetry(t *testing.T) {
 }
 
 func TestSIVIParentDirectWriterHistoricalNoopAndBLOBReplacement(t *testing.T) {
+	t.Parallel()
 	service, state, db, _, _ := sftest.SiviParentWriteFixture(t, false, 3)
 	if _, err := db.Exec(`UPDATE Sample_Env SET SV_PolygonNumber='',SV_CanopyComposition=?,SV_RootZoneTexture=X'00FF',
 		SV_FloodPlain=1,SV_StandAgeEstMeas='bad' WHERE PlotNumber='108050'`, strings.Repeat("x", 51)); err != nil {
@@ -376,6 +383,7 @@ func TestSIVIParentDirectWriterHistoricalNoopAndBLOBReplacement(t *testing.T) {
 }
 
 func TestSIVIParentDirectWriterFileReplacementAndSUDrift(t *testing.T) {
+	t.Parallel()
 	service, state, _, parent, all := sftest.SiviParentWriteFixture(t, true, 3)
 	path := service.Projects.Sqlite.Attachments["su"]
 	su, err := sql.Open("sqlite3", sqlutil.SqliteFileURI(path, "rw"))
@@ -411,6 +419,7 @@ func TestSIVIParentDirectWriterFileReplacementAndSUDrift(t *testing.T) {
 }
 
 func TestSIVIParentDirectWriterPhysicalSUAndAuditSchema(t *testing.T) {
+	t.Parallel()
 	service, state, db, parent, all := sftest.SiviParentWriteFixture(t, false, 3)
 	for _, test := range []struct{ sql, restore string }{
 		{`ALTER TABLE Report_SU RENAME TO Report_SU_Saved; CREATE VIEW Report_SU AS SELECT * FROM Report_SU_Saved`,
@@ -443,6 +452,7 @@ func TestSIVIParentDirectWriterPhysicalSUAndAuditSchema(t *testing.T) {
 }
 
 func TestSIVIParentDirectWriterExternalProjectAndUnfilteredContext(t *testing.T) {
+	t.Parallel()
 	service, state, _, _, _ := sftest.SiviParentWriteFixture(t, true, 3)
 	originalFiles := vprotest.DatabaseBytes(t, service.Projects.Sqlite.Attachments)
 	data, err := os.ReadFile(state.ProjectPath)
@@ -481,6 +491,7 @@ func TestSIVIParentDirectWriterExternalProjectAndUnfilteredContext(t *testing.T)
 }
 
 func TestSIVIParentDirectTransactionLateCancellationOwnershipRollbackAndRetry(t *testing.T) {
+	t.Parallel()
 	service, state, _, parent, all := sftest.SiviParentWriteFixture(t, true, 3)
 	for _, kind := range []string{"cancel", "ownership", "operation"} {
 		t.Run(kind, func(t *testing.T) {

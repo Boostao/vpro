@@ -20,20 +20,21 @@ import (
 
 func subzoneMatrixFixture(t *testing.T) (*vprocore.ContextService, vprocore.ProjectState) {
 	t.Helper()
-	service, state := vprotest.ContextServiceFixture(t)
-	vprotest.MutateContextFixture(t, state.HierarchyPath, `
-		DELETE FROM Sample_Hierarchy;
-		INSERT INTO Sample_Hierarchy(ID,Name,Parent,Level,Tag,Flag) VALUES
-		(1,'Association Alpha',NULL,10,X'00FF',-1),(2,'Association Beta',NULL,10,NULL,0),
-		(11,'AAAAAAAAA101',1,11,NULL,0),(12,'BBBBBBBBB102',1,11,NULL,0),(13,'AAAAAAAAA103',2,11,NULL,0);`)
-	vprotest.MutateContextFixture(t, service.Projects.Sqlite.Attachments["VPro64"], `
-		DELETE FROM USysSubzoneMatrixLabels;
-		INSERT INTO USysSubzoneMatrixLabels("BGC unit",Len,MyUnit) VALUES
-		(NULL,1.125,'AAAAAAAAA1'),('',NULL,'BBBBBBBBB1'),(NULL,NULL,'ZZZZZZZZZ1');`)
-	return service, state
+	tpl, err := envreportCachedDBSetOnce()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return vprotest.StageContextServiceFixture(t, vprotest.StagedFixtureOptions{
+		SampleBytes: tpl.subzoneSample,
+		FamilyOverrides: map[string][]byte{
+			"VLists": tpl.vlistsCompact,
+			"VPro64": tpl.subzoneVPro64,
+		},
+	})
 }
 
 func TestSubzoneMatrixOwnedOriginalsAndSourceProjection(t *testing.T) {
+	t.Parallel()
 	service, state := subzoneMatrixFixture(t)
 	before := vprotest.DatabaseBytes(t, service.Projects.Sqlite.Attachments)
 	result, err := ReadSubzoneMatrix(service, context.Background(), state.ContextID)
@@ -73,6 +74,7 @@ func TestSubzoneMatrixOwnedOriginalsAndSourceProjection(t *testing.T) {
 }
 
 func TestSubzoneMatrixAllControlledNativeCases(t *testing.T) {
+	t.Parallel()
 	data, err := os.ReadFile(resources.Path("internal", "reports", "subzonematrix", "testdata", "source.json"))
 	if err != nil {
 		t.Fatal(err)
@@ -146,6 +148,7 @@ func TestSubzoneMatrixAllControlledNativeCases(t *testing.T) {
 }
 
 func TestSubzoneMatrixReadFailuresCorrectionAndRetry(t *testing.T) {
+	t.Parallel()
 	service, state := subzoneMatrixFixture(t)
 	for _, test := range []struct{ mutation, correction, want string }{
 		{`UPDATE Sample_Hierarchy SET Parent=2147483648 WHERE ID=11`, `UPDATE Sample_Hierarchy SET Parent=1 WHERE ID=11`, "source-width"},
@@ -187,6 +190,7 @@ func TestSubzoneMatrixReadFailuresCorrectionAndRetry(t *testing.T) {
 }
 
 func TestSubzoneMatrixOwnershipAndNoneRefusal(t *testing.T) {
+	t.Parallel()
 	service, state := subzoneMatrixFixture(t)
 	for _, id := range []string{"", "foreign", state.ContextID + " "} {
 		if result, err := ReadSubzoneMatrix(service, context.Background(), id); err == nil || !reflect.DeepEqual(result, subzoneMatrixReview{}) {
@@ -220,6 +224,7 @@ func TestSubzoneMatrixOwnershipAndNoneRefusal(t *testing.T) {
 }
 
 func TestSubzoneMatrixPhysicalRowAndOriginalCellBounds(t *testing.T) {
+	t.Parallel()
 	service, state := subzoneMatrixFixture(t)
 	path := service.Projects.Sqlite.Attachments["VPro64"]
 	vprotest.MutateContextFixture(t, path, `DELETE FROM USysSubzoneMatrixLabels;
@@ -256,6 +261,7 @@ func TestSubzoneMatrixPhysicalRowAndOriginalCellBounds(t *testing.T) {
 }
 
 func TestSubzoneMatrixCompleteOriginalByteBound(t *testing.T) {
+	t.Parallel()
 	service, state := subzoneMatrixFixture(t)
 	vprotest.MutateContextFixture(t, service.Projects.Sqlite.Attachments["VPro64"], `DELETE FROM USysSubzoneMatrixLabels`)
 	vprotest.MutateContextFixture(t, state.HierarchyPath, `DROP TABLE Sample_Hierarchy;
@@ -274,6 +280,7 @@ func TestSubzoneMatrixCompleteOriginalByteBound(t *testing.T) {
 }
 
 func TestSubzoneMatrixOriginalColumnBoundsAndScalarWidths(t *testing.T) {
+	t.Parallel()
 	service, state := subzoneMatrixFixture(t)
 	vprotest.MutateContextFixture(t, service.Projects.Sqlite.Attachments["VPro64"], `DELETE FROM USysSubzoneMatrixLabels`)
 	ddl := `DROP TABLE Sample_Hierarchy; CREATE TABLE Sample_Hierarchy(ID INTEGER,Name TEXT,Parent INTEGER,Level INTEGER`
@@ -325,6 +332,7 @@ func TestSubzoneMatrixOriginalColumnBoundsAndScalarWidths(t *testing.T) {
 }
 
 func TestSubzoneMatrixGeneratedAndShadowedSchemaRefusal(t *testing.T) {
+	t.Parallel()
 	service, state := subzoneMatrixFixture(t)
 	for _, column := range []string{
 		`GeneratedPayload BLOB GENERATED ALWAYS AS (zeroblob(67108865)) STORED`,
@@ -356,6 +364,7 @@ func TestSubzoneMatrixGeneratedAndShadowedSchemaRefusal(t *testing.T) {
 }
 
 func TestSubzoneMatrixInFlightCancellationAndPinnedRetry(t *testing.T) {
+	t.Parallel()
 	service, state := subzoneMatrixFixture(t)
 	owner := service.Projects.Sqlite
 	before := vprotest.DatabaseBytes(t, owner.Attachments)

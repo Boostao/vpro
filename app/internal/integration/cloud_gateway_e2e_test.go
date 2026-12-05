@@ -527,6 +527,7 @@ func buildE2ESubsetSQLiteBuilder(t *testing.T, samplePath string) func(projectNa
 }
 
 func TestCloudGatewayAndDesktopClientEndToEnd(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	clock := newTestStepClock(time.Now().UTC().Truncate(time.Second))
 	capture := &testLogResetCapture{}

@@ -12,8 +12,10 @@ import (
 )
 
 func TestSourceParentBooleanNormalHistoricalNullAndLegacyReceipt(t *testing.T) {
+	t.Parallel()
 	for _, action := range []bool{false, true} {
 		t.Run(map[bool]string{false: "direct", true: "action"}[action], func(t *testing.T) {
+			t.Parallel()
 			service, state, db, _, _ := sftest.SiviParentWriteFixture(t, false, 3)
 			column := "SV_FloodPlain"
 			history := sourceform.SiviParentDirectHistory
@@ -113,6 +115,7 @@ func TestSourceParentBooleanNormalHistoricalNullAndLegacyReceipt(t *testing.T) {
 }
 
 func TestSourceParentBooleanOrdinaryHistoricalOmissionAndMixedRefusal(t *testing.T) {
+	t.Parallel()
 	service, db := vprotest.HeaderFixture(t)
 	if err := service.SetAuditStrength(0); err != nil {
 		t.Fatal(err)

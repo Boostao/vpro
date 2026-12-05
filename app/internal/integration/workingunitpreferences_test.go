@@ -12,6 +12,7 @@ import (
 )
 
 func TestWorkingUnitPreferencesNoSUForceRestartAndAtomicFailure(t *testing.T) {
+	t.Parallel()
 	service, projects, db := vprotest.WorkingUnitServiceFixture(t)
 	state, err := service.GetWorkingUnitMode()
 	if err != nil || state.Mode != "master" || state.Warning == nil {
@@ -66,6 +67,7 @@ func TestWorkingUnitPreferencesNoSUForceRestartAndAtomicFailure(t *testing.T) {
 }
 
 func TestWorkingUnitMalformedSavedPreferencesFailExplicitly(t *testing.T) {
+	t.Parallel()
 	service, projects, _ := vprotest.WorkingUnitServiceFixture(t)
 	for _, malformed := range []string{
 		`{}`, `null`, `[]`, `{"mode":null}`, `{"mode":1}`, `{"mode":"unknown"}`,

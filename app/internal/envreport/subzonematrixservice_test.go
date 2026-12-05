@@ -34,6 +34,7 @@ func subzoneMatrixExportJSON(t *testing.T, approval, destination string) string 
 }
 
 func TestSubzoneMatrixServiceOwnedPagingReviewPublicationAndCollision(t *testing.T) {
+	t.Parallel()
 	service, state := subzoneMatrixServiceFixture(t)
 	before := vprotest.DatabaseBytes(t, service.contexts.Projects.Sqlite.Attachments)
 	config, err := os.ReadFile(service.contexts.Projects.Preferences.Path)
@@ -108,6 +109,7 @@ func TestSubzoneMatrixServiceOwnedPagingReviewPublicationAndCollision(t *testing
 }
 
 func TestSubzoneMatrixServiceStrictRequestsAndCancellation(t *testing.T) {
+	t.Parallel()
 	unowned, err := NewSubzoneMatrixService(nil)
 	if err != nil {
 		t.Fatal(err)
@@ -168,8 +170,10 @@ func TestSubzoneMatrixServiceStrictRequestsAndCancellation(t *testing.T) {
 }
 
 func TestSubzoneMatrixServiceSnapshotFailuresAndIrreversibleReceipts(t *testing.T) {
+	t.Parallel()
 	for _, phase := range []string{"first-commit", "first-cleanup", "prelink-cleanup", "published-cleanup", "prelink-cancel", "published-cancel", "remove-stage"} {
 		t.Run(phase, func(t *testing.T) {
+			t.Parallel()
 			service, state := subzoneMatrixServiceFixture(t)
 			review, err := service.GetReview(context.Background(), state.ContextID)
 			if err != nil {
@@ -243,6 +247,7 @@ func TestSubzoneMatrixServiceSnapshotFailuresAndIrreversibleReceipts(t *testing.
 }
 
 func TestSubzoneMatrixServiceCompleteOriginalDriftAndRetiredOwner(t *testing.T) {
+	t.Parallel()
 	service, state := subzoneMatrixServiceFixture(t)
 	review, err := service.GetReview(context.Background(), state.ContextID)
 	if err != nil {
@@ -274,8 +279,10 @@ func TestSubzoneMatrixServiceCompleteOriginalDriftAndRetiredOwner(t *testing.T) 
 }
 
 func TestSubzoneMatrixServiceSourceDriftAtPublicationBoundary(t *testing.T) {
+	t.Parallel()
 	for _, phase := range []string{"prelink", "published"} {
 		t.Run(phase, func(t *testing.T) {
+			t.Parallel()
 			service, state := subzoneMatrixServiceFixture(t)
 			review, err := service.GetReview(context.Background(), state.ContextID)
 			if err != nil {
@@ -322,6 +329,7 @@ func TestSubzoneMatrixServiceSourceDriftAtPublicationBoundary(t *testing.T) {
 }
 
 func TestSubzoneMatrixServicePreviewIndependentFromWorkbookAndDTOOwnership(t *testing.T) {
+	t.Parallel()
 	service, state := subzoneMatrixServiceFixture(t)
 	vprotest.MutateContextFixture(t, state.HierarchyPath, `UPDATE Sample_Hierarchy SET Name='AAAAAAAAA1bad'||char(1)||'text' WHERE ID=11`)
 	preview, err := service.GetPreview(context.Background(), state.ContextID, `{"offset":1,"limit":100}`)

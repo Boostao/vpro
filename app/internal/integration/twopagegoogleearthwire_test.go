@@ -12,6 +12,7 @@ import (
 )
 
 func TestTwoPageGoogleEarthProductionWireFixture(t *testing.T) {
+	t.Parallel()
 	service, state, db := twoPageGoogleEarthFixture(t, false)
 	if _, err := db.Exec(`ALTER TABLE Sample_Env RENAME TO Archived_Env;
 		CREATE TABLE Sample_Env(PlotNumber TEXT,Longitude REAL,Latitude REAL,PlotRepresenting TEXT,Unmapped BLOB);

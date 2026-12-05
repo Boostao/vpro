@@ -27,7 +27,8 @@ func fullSummaryPreferenceRequest(t *testing.T, expected, proposed SiteUnitSumma
 }
 
 func TestSiteUnitSummaryHierarchyBreakpointsAndFieldDerivedS514AndS517(t *testing.T) {
-	service, state := vprotest.ReportServiceFixture(t, false)
+	t.Parallel()
+	service, state := envReportServiceFixture(t, false)
 
 	// Setup multi-plot dataset with ascending/descending code separation ('Alpha' vs 'Zeta')
 	// and '~' hierarchy breakpoints in Sample_Hierarchy.
@@ -142,7 +143,8 @@ func TestSiteUnitSummaryHierarchyBreakpointsAndFieldDerivedS514AndS517(t *testin
 }
 
 func TestSiteUnitSpeciesStrataOrderBy3ViaLayerCodeS515(t *testing.T) {
-	service, state := vprotest.ReportServiceFixture(t, false)
+	t.Parallel()
+	service, state := envReportServiceFixture(t, false)
 	vprotest.MutateContextFixture(t, state.ProjectPath, `
 		DELETE FROM Report_SU;
 		DELETE FROM Sample_Veg WHERE PlotNumber = 'W3P1';
@@ -233,7 +235,8 @@ func TestSiteUnitSpeciesStrataOrderBy3ViaLayerCodeS515(t *testing.T) {
 }
 
 func TestSiteUnitSummaryFullPreferencesCASAndBoundsS516(t *testing.T) {
-	contexts, state := vprotest.ReportServiceFixture(t, false)
+	t.Parallel()
+	contexts, state := envReportServiceFixture(t, false)
 	svc := NewSiteUnitSummaryPreferencesService(contexts)
 
 	got, err := svc.GetFullSiteUnitSummaryPreferences(context.Background(), state.ContextID)

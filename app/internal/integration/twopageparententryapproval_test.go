@@ -17,6 +17,7 @@ import (
 )
 
 func TestTwoPageEntryFixedApprovalAtomicWriterRollbackRetryAndRestoration(t *testing.T) {
+	t.Parallel()
 	for _, form := range []string{"FS882-8x6XL", "FS882-8x6XL-CHARS"} {
 		provider, contexts, state := twoPageEntryProviderFixture(t, form)
 		snapshot, err := twopage.ReadTwoPageEntryReferences(contexts, context.Background(), state.ContextID, "108050", form,
@@ -95,6 +96,7 @@ func TestTwoPageEntryFixedApprovalAtomicWriterRollbackRetryAndRestoration(t *tes
 }
 
 func TestTwoPageEntryFixedApprovalCurrentPlannedFiltersMembershipAndAcknowledgement(t *testing.T) {
+	t.Parallel()
 	for _, form := range []string{"FS882-8x6XL", "FS882-8x6XL-CHARS"} {
 		provider, contexts, state := twoPageEntryProviderFixture(t, form)
 		before := vprotest.DatabaseBytes(t, contexts.Projects.Sqlite.Attachments)

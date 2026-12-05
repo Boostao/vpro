@@ -18,6 +18,7 @@ import (
 )
 
 func TestSiteCodeCatalogueFrozenCellsDTOOrderAndDuplicates(t *testing.T) {
+	t.Parallel()
 	service, err := references.NewSiteCodeService(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
@@ -122,6 +123,7 @@ func TestSiteCodeCatalogueFrozenCellsDTOOrderAndDuplicates(t *testing.T) {
 }
 
 func TestSiteCodeCatalogueFailClosedNonoverwritingAndReadonly(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	path := filepath.Join(dir, "site-codes.db")
 	if err := os.WriteFile(path, []byte("corrupt existing catalogue"), 0600); err != nil {
@@ -169,6 +171,7 @@ func TestSiteCodeCatalogueFailClosedNonoverwritingAndReadonly(t *testing.T) {
 }
 
 func TestSiteCodeCatalogueConcurrentReadsAndClose(t *testing.T) {
+	t.Parallel()
 	service, err := references.NewSiteCodeService(t.TempDir())
 	if err != nil {
 		t.Fatal(err)

@@ -32,6 +32,7 @@ func siviCreationUndoServiceOperations(service *SIVICreationUndoService, ctx con
 }
 
 func TestSIVICreationUndoServiceGuards(t *testing.T) {
+	t.Parallel()
 	if _, err := NewSIVICreationUndoService(nil); err == nil {
 		t.Fatal("nil ownership accepted")
 	}
@@ -61,6 +62,7 @@ func TestSIVICreationUndoServiceGuards(t *testing.T) {
 }
 
 func TestSIVICreationUndoServiceRawRequestsRefuseWithoutWrites(t *testing.T) {
+	t.Parallel()
 	contexts, state, _, request, _ := siviCreationUndoFixture(t, false, 3)
 	service := siviCreationUndoServiceFixture(t, contexts)
 	base := siviDeletionServiceJSON(t, request)
@@ -90,6 +92,7 @@ func TestSIVICreationUndoServiceRawRequestsRefuseWithoutWrites(t *testing.T) {
 }
 
 func TestSIVICreationUndoHistoryMissingEmptyAndUncommitted(t *testing.T) {
+	t.Parallel()
 	contexts, state, db, creation := sftest.SiviCreationFixture(t, true, 3)
 	service := siviCreationUndoServiceFixture(t, contexts)
 	before := vprotest.DatabaseBytes(t, contexts.Projects.Sqlite.Attachments)
@@ -131,6 +134,7 @@ func TestSIVICreationUndoHistoryMissingEmptyAndUncommitted(t *testing.T) {
 }
 
 func TestSIVICreationUndoHistoryReopenReviewConsumeAndReadOnlyReceipt(t *testing.T) {
+	t.Parallel()
 	for _, action := range []vprocore.AuditRestoreAction{vprocore.AuditRestoreRetain, vprocore.AuditRestorePrune} {
 		contexts, state, _, request, creation := siviCreationUndoFixture(t, true, 3)
 		reopened, err := contexts.SwitchContext(state.ContextID, vprotest.ContextSelection(state))
@@ -188,6 +192,7 @@ func TestSIVICreationUndoHistoryReopenReviewConsumeAndReadOnlyReceipt(t *testing
 }
 
 func TestSIVICreationUndoHistoryRejectsCorruptionBeforeOwnerFiltering(t *testing.T) {
+	t.Parallel()
 	contexts, state, db, request, _ := siviCreationUndoFixture(t, false, 0)
 	service := siviCreationUndoServiceFixture(t, contexts)
 	if _, err := db.Exec(`INSERT INTO "__VPRO_SIVICreationHistory" VALUES('foreign','2001-01-01 00:00:00','{}')`); err != nil {
@@ -201,6 +206,7 @@ func TestSIVICreationUndoHistoryRejectsCorruptionBeforeOwnerFiltering(t *testing
 }
 
 func TestSIVICreationUndoHistoryLegacyIdentityVisibleWithoutBlockingUUIDChoices(t *testing.T) {
+	t.Parallel()
 	contexts, state, _, request, _ := siviCreationUndoFixture(t, false, 3)
 	legacy := sourceform.SiviCreationRequest{RequestID: "legacy-creation", ContextID: state.ContextID,
 		Project: request.Project, Plot: request.Plot, Form: "SubVegA-SIVI", Species: "A",

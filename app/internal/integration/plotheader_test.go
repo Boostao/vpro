@@ -81,6 +81,7 @@ func fullHeader(plot string) vprocore.FS882Header {
 }
 
 func TestPlotHeader_StrictCreateUpdate(t *testing.T) {
+	t.Parallel()
 	service, db := vprotest.HeaderFixture(t)
 	h := fullHeader("HDRMODE")
 	if err := service.CreatePlot(h); err != nil {
@@ -116,6 +117,7 @@ func TestPlotHeader_StrictCreateUpdate(t *testing.T) {
 }
 
 func TestPlotHeader_NonFiniteCoordinates(t *testing.T) {
+	t.Parallel()
 	service, db := vprotest.HeaderFixture(t)
 	for _, value := range []float64{math.NaN(), math.Inf(1), math.Inf(-1)} {
 		for _, mapping := range vprocore.HeaderFields {
@@ -137,6 +139,7 @@ func TestPlotHeader_NonFiniteCoordinates(t *testing.T) {
 }
 
 func TestPlotHeader_AllFieldsRoundTripAndAudit(t *testing.T) {
+	t.Parallel()
 	s, db := vprotest.HeaderFixture(t)
 	caps, err := s.GetHeaderCapabilities()
 	if err != nil {
@@ -322,8 +325,10 @@ func TestPlotHeader_AllFieldsRoundTripAndAudit(t *testing.T) {
 }
 
 func TestPlotHeader_AuditStrengths(t *testing.T) {
+	t.Parallel()
 	for strength := 0; strength <= 3; strength++ {
 		t.Run(string(rune('0'+strength)), func(t *testing.T) {
+			t.Parallel()
 			s, db := vprotest.HeaderFixture(t)
 			if err := s.SetAuditStrength(strength); err != nil {
 				t.Fatal(err)
@@ -372,6 +377,7 @@ func TestPlotHeader_AuditStrengths(t *testing.T) {
 }
 
 func TestPlotHeader_UnsupportedSchemaAndValues(t *testing.T) {
+	t.Parallel()
 	s, db := vprotest.HeaderFixture(t)
 	rows, err := db.Query(`SELECT name FROM sqlite_master WHERE type = 'view'`)
 	if err != nil {
@@ -465,8 +471,10 @@ func TestPlotHeader_UnsupportedSchemaAndValues(t *testing.T) {
 }
 
 func TestPlotHeader_Rollback(t *testing.T) {
+	t.Parallel()
 	for _, failure := range []string{"collision", "missing-admin", "admin-insert", "admin-update", "audit-insert"} {
 		t.Run(failure, func(t *testing.T) {
+			t.Parallel()
 			s, db := vprotest.HeaderFixture(t)
 			h := fullHeader("HDRFAIL")
 			if failure == "admin-update" {

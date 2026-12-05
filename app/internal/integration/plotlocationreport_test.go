@@ -14,6 +14,7 @@ import (
 )
 
 func TestPlotLocationsSourceEightFieldsSignNullsScopeAndDetachedValues(t *testing.T) {
+	t.Parallel()
 	env, admin, su := vprotest.LocationTestTables()
 	report, err := vprocore.PlanPlotLocations(context.Background(), "Project", "None", env, admin, su)
 	if err != nil || len(report.Rows) != 2 || len(report.Fields) != 8 {
@@ -48,6 +49,7 @@ func TestPlotLocationsSourceEightFieldsSignNullsScopeAndDetachedValues(t *testin
 }
 
 func TestPlotLocationsNumericNegationPreservesHistoricalValuesAndRejectsCoercion(t *testing.T) {
+	t.Parallel()
 	for _, test := range []struct {
 		cell vprocore.ProjectMetadataCell
 		want string
@@ -96,6 +98,7 @@ func TestPlotLocationsNumericNegationPreservesHistoricalValuesAndRejectsCoercion
 }
 
 func TestPlotLocationsMalformedAmbiguousAndCancelledInputYieldsNoPartialReport(t *testing.T) {
+	t.Parallel()
 	for _, test := range []struct {
 		name   string
 		mutate func(*vprocore.ProjectMetadataTable, *vprocore.ProjectMetadataTable, *vprocore.ProjectMetadataTable)

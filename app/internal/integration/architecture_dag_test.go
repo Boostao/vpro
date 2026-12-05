@@ -24,6 +24,7 @@ type goListPackage struct {
 }
 
 func TestFourLayerAcyclicArchitectureZeroLayer2SiblingImports(t *testing.T) {
+	t.Parallel()
 	const modulePrefix = "github.com/boostao/vpro/app/"
 
 	// All Layer-2 domain packages (covering the 12 domain service packages plus sub-domain Layer-2 packages).
@@ -100,6 +101,7 @@ func TestFourLayerAcyclicArchitectureZeroLayer2SiblingImports(t *testing.T) {
 }
 
 func TestSharedReportPreferenceStrictValidationPrecedence(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 
 	// Shared report string preference CAS reads and validates all typed keys (e.g. GoogleEarthDescField) before CAS mismatch.

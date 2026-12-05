@@ -75,6 +75,7 @@ func assertRestoreField(t *testing.T, db *sql.DB, table, field, plot string, id 
 }
 
 func TestPlotRestore_SelectionExactIDsCancelAndEmpty(t *testing.T) {
+	t.Parallel()
 	s, db := restoreFixture(t)
 	if _, err := db.Exec(`UPDATE Sample_Env SET Elevation = 2 WHERE PlotNumber = 'CHILD1'`); err != nil {
 		t.Fatal(err)
@@ -136,8 +137,10 @@ func TestPlotRestore_SelectionExactIDsCancelAndEmpty(t *testing.T) {
 }
 
 func TestPlotRestore_AllVerifiedFieldsTypedRoundTrip(t *testing.T) {
+	t.Parallel()
 	for _, kind := range []string{"Env", "Admin", "Veg", "Humus", "Mineral", "Other"} {
 		t.Run(kind, func(t *testing.T) {
+			t.Parallel()
 			s, db := restoreFixture(t)
 			if err := s.SetCurrentUser("Will MacKenzie"); err != nil {
 				t.Fatal(err)
@@ -243,6 +246,7 @@ func TestPlotRestore_AllVerifiedFieldsTypedRoundTrip(t *testing.T) {
 }
 
 func TestPlotRestore_OrderingAndStaleChain(t *testing.T) {
+	t.Parallel()
 	for _, sameTime := range []bool{false, true} {
 		t.Run(fmt.Sprint(sameTime), func(t *testing.T) {
 			s, db := restoreFixture(t)
@@ -294,8 +298,10 @@ func TestPlotRestore_OrderingAndStaleChain(t *testing.T) {
 }
 
 func TestPlotRestore_CoverGuardWithoutCleanup(t *testing.T) {
+	t.Parallel()
 	for _, failure := range []string{"", "cover", "missing-unrelated-column", "delete-trigger"} {
 		t.Run("case-"+failure, func(t *testing.T) {
+			t.Parallel()
 			s, db := restoreFixture(t)
 			if _, err := db.Exec(`INSERT INTO Sample_Veg (PlotNumber,ID,Species,Cover1,Cover5a,Height1) VALUES
 					('CHILD1',1,'CURRENT',0,NULL,2),
@@ -345,8 +351,10 @@ func TestPlotRestore_CoverGuardWithoutCleanup(t *testing.T) {
 }
 
 func TestPlotRestore_TriggerRollbackAndTableOrder(t *testing.T) {
+	t.Parallel()
 	for _, failure := range []string{"", "data-update", "data-ignore", "audit-delete", "selection-update"} {
 		t.Run("case-"+failure, func(t *testing.T) {
+			t.Parallel()
 			s, db := restoreFixture(t)
 			if _, err := db.Exec(`UPDATE Sample_Env SET Elevation = 2 WHERE PlotNumber = 'CHILD1';
 					UPDATE Sample_Admin SET OfficeNotes = 'after' WHERE Plot = 'CHILD1';
@@ -426,6 +434,7 @@ func TestPlotRestore_TriggerRollbackAndTableOrder(t *testing.T) {
 }
 
 func TestPlotRestore_BooleanLegacyEncodingAndSelectivePrune(t *testing.T) {
+	t.Parallel()
 	s, db := restoreFixture(t)
 	if _, err := db.Exec(`UPDATE Sample_Env SET SpeciesListComplete = 1, Elevation = 2 WHERE PlotNumber = 'CHILD1';
 			INSERT INTO Sample_Other (PlotNumber, ID, UserFlag1) VALUES ('CHILD1',-2147483648,-1)`); err != nil {
@@ -450,6 +459,7 @@ func TestPlotRestore_BooleanLegacyEncodingAndSelectivePrune(t *testing.T) {
 	}
 }
 func TestPlotRestore_InvalidOwnershipSchemaAndValues(t *testing.T) {
+	t.Parallel()
 	cases := []string{
 		"foreign-plot", "foreign-project", "duplicate-selection", "duplicate-audit", "missing-audit",
 		"missing-child", "foreign-child", "duplicate-child", "missing-child-id", "large-child-id",
@@ -460,6 +470,7 @@ func TestPlotRestore_InvalidOwnershipSchemaAndValues(t *testing.T) {
 	}
 	for _, failure := range cases {
 		t.Run(failure, func(t *testing.T) {
+			t.Parallel()
 			s, db := restoreFixture(t)
 			id := int64(7)
 			if _, err := db.Exec(`INSERT INTO Sample_Veg (PlotNumber,ID,Species,Cover1,Height1)

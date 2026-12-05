@@ -16,6 +16,7 @@ import (
 )
 
 func TestContextServiceRejectsStaleReadsEveryMutationAndLegacyBypass(t *testing.T) {
+	t.Parallel()
 	service, old := vprotest.ContextServiceFixture(t)
 	current, err := service.SwitchContext(old.ContextID, vprotest.ContextSelection(old))
 	if err != nil || current.ContextID == old.ContextID {
@@ -154,6 +155,7 @@ func TestContextServiceRejectsStaleReadsEveryMutationAndLegacyBypass(t *testing.
 }
 
 func TestContextServiceOperationLeaseBlocksSwitchUntilOriginalContextCompletes(t *testing.T) {
+	t.Parallel()
 	service, before := vprotest.ContextServiceFixture(t)
 	entered, release := make(chan struct{}), make(chan struct{})
 	finished := make(chan error, 1)
@@ -199,6 +201,7 @@ func TestContextServiceOperationLeaseBlocksSwitchUntilOriginalContextCompletes(t
 }
 
 func TestContextServiceClosedOwnerRejectsCurrentToken(t *testing.T) {
+	t.Parallel()
 	service, state := vprotest.ContextServiceFixture(t)
 	if err := service.Projects.CloseSQLiteContext(); err != nil {
 		t.Fatal(err)

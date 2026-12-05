@@ -53,6 +53,7 @@ func summaryReportFixture() (vprocore.ProjectMetadataTable, vprocore.ProjectMeta
 }
 
 func TestSiteUnitSummaryCompleteRegistryPhysicalWeightsAndNames(t *testing.T) {
+	t.Parallel()
 	env, admin, su, master := summaryReportFixture()
 	report, err := planSiteUnitSummary(context.Background(), "Sample", "Selected", 1, 9, env, admin, su, master)
 	if err != nil {
@@ -91,6 +92,7 @@ func TestSiteUnitSummaryCompleteRegistryPhysicalWeightsAndNames(t *testing.T) {
 }
 
 func TestSiteUnitSummaryCategoryNullEmptyBGCAndAspectBoundaries(t *testing.T) {
+	t.Parallel()
 	null := vprocore.ProjectMetadataCell{Storage: "null"}
 	cases := []struct {
 		cells, zones []vprocore.ProjectMetadataCell
@@ -122,6 +124,7 @@ func TestSiteUnitSummaryCategoryNullEmptyBGCAndAspectBoundaries(t *testing.T) {
 }
 
 func TestSiteUnitSummaryFailureReturnsNoPartialReport(t *testing.T) {
+	t.Parallel()
 	env, admin, su, master := summaryReportFixture()
 	for _, test := range []struct{ method, budget int }{{0, 9}, {3, 9}, {1, 8}} {
 		result, err := planSiteUnitSummary(context.Background(), "Sample", "Selected", test.method, test.budget, env, admin, su, master)

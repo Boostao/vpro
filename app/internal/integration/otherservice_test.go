@@ -15,6 +15,7 @@ func otherPatch(id int, property string, before, after *string) vprocore.OtherRe
 }
 
 func TestOtherPhysicalTextSaveRoutesAndRawJSON(t *testing.T) {
+	t.Parallel()
 	s, db := vprotest.ChildFixture(t)
 	for column, maximum := range vprocore.OtherTextMaximum {
 		property := vprocore.ChildJSONKey(reflect.ValueOf(vprocore.OtherRecord{}), vprocore.ChildField{Member: column, Column: column})
@@ -57,6 +58,7 @@ func TestOtherPhysicalTextSaveRoutesAndRawJSON(t *testing.T) {
 }
 
 func TestOtherHistoricalOmissionAndFreshRestoration(t *testing.T) {
+	t.Parallel()
 	s, db := vprotest.ChildFixture(t)
 	if err := s.SaveOtherRecord(vprocore.OtherRecord{PlotNumber: "CHILD1"}); err != nil {
 		t.Fatal(err)
@@ -98,6 +100,7 @@ func TestOtherHistoricalOmissionAndFreshRestoration(t *testing.T) {
 }
 
 func TestOtherAtomicPatchesNullFlagsConflictRollbackRetry(t *testing.T) {
+	t.Parallel()
 	s, db := vprotest.ChildFixture(t)
 	s.SetAuditStrength(3)
 	for range 2 {

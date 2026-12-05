@@ -14,6 +14,7 @@ import (
 )
 
 func TestVegetationSpeciesSourceClassesAndAliasAmbiguity(t *testing.T) {
+	t.Parallel()
 	service, state := vprotest.ContextServiceFixture(t)
 	before, err := os.ReadFile(state.ProjectPath)
 	if err != nil {
@@ -87,6 +88,7 @@ func TestVegetationSpeciesSourceClassesAndAliasAmbiguity(t *testing.T) {
 }
 
 func TestVegetationSpeciesNullableTransportPreservesAllSourceFields(t *testing.T) {
+	t.Parallel()
 	for _, payload := range []string{`{}`, `{"code":null}`, `{"code":"\ud800"}`, `{"code":"C","CODE":"\udfff"}`} {
 		if err := json.Unmarshal([]byte(payload), &vprocore.VegetationSpeciesLookup{}); err == nil {
 			t.Fatal("invalid raw lookup transport accepted:", payload)
