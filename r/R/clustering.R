@@ -227,7 +227,7 @@ vpro_cluster <- function(
     exclude_modifiers = exclude_modifiers,
     ...
   )
-  env_attr <- attr(mat_raw, "env")
+  env_attr <- attr(mat_raw, "env", exact = TRUE)
   mat <- as.matrix(mat_raw)
   attr(mat, "env") <- env_attr
 
@@ -493,7 +493,7 @@ vpro_indicators <- function(
   )
   mat_args$sparse <- FALSE
   mat <- as.matrix(do.call(vpro_matrix, mat_args))
-  env_df <- attr(mat, "env")
+  env_df <- attr(mat, "env", exact = TRUE)
   plots_chr <- as.character(rownames(mat))
 
   empty_res <- tibble::tibble(

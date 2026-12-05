@@ -282,7 +282,7 @@ vpro_cloud_dispatch_http <- function(req, secrets = character()) {
   hook <- getOption("vpro.cloud_http_fn", NULL)
   if (is.function(hook)) {
     raw_resp <- tryCatch(
-      hook(req),
+      do.call(hook, list(req)),
       error = function(e) {
         clean_msg <- vpro_redact_auth_secrets(conditionMessage(e), secrets = secrets)
         cli::cli_abort(
@@ -539,18 +539,30 @@ vpro_gunzip_file_to <- function(src_gz_path, dest_path) {
 
   tryCatch(
     {
-      in_con <- gzfile(src_gz_path, open = "rb")
-      on.exit(close(in_con), add = TRUE)
-      out_con <- file(dest_path, open = "wb")
-      on.exit(close(out_con), add = TRUE)
-      chunk_n <- 1048576L
-      repeat {
-        buf <- readBin(in_con, what = "raw", n = chunk_n)
-        if (length(buf) == 0L) {
-          break
+      in_con <- NULL
+      out_con <- NULL
+      tryCatch(
+        {
+          in_con <- gzfile(src_gz_path, open = "rb")
+          out_con <- file(dest_path, open = "wb")
+          chunk_n <- 1048576L
+          repeat {
+            buf <- readBin(in_con, what = "raw", n = chunk_n)
+            if (length(buf) == 0L) {
+              break
+            }
+            writeBin(buf, out_con)
+          }
+        },
+        finally = {
+          if (!is.null(out_con)) {
+            tryCatch(close(out_con), error = function(e) NULL)
+          }
+          if (!is.null(in_con)) {
+            tryCatch(close(in_con), error = function(e) NULL)
+          }
         }
-        writeBin(buf, out_con)
-      }
+      )
     },
     error = function(e) {
       unlink(dest_path, force = TRUE)

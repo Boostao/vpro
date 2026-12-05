@@ -206,7 +206,7 @@ vpro_diagnostics <- function(
   data.table::set(agg_dt, j = "n_plots", value = unname(n_plots_map[agg_dt[["SiteUnit"]]]))
 
   if (min_constancy > 0) {
-    agg_dt[, "constancy_raw" := pmin(get("n_present") / get("n_plots"), 1.0) * 100.0]
+    data.table::set(agg_dt, j = "constancy_raw", value = pmin(agg_dt[["n_present"]] / agg_dt[["n_plots"]], 1.0) * 100.0)
     max_c_dt <- agg_dt[, list(max_c = max(get("constancy_raw"))), by = "Species"]
     keep_spp <- max_c_dt[["Species"]][max_c_dt[["max_c"]] >= min_constancy]
     agg_dt <- agg_dt[agg_dt[["Species"]] %in% keep_spp]

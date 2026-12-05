@@ -43,6 +43,8 @@ vpro_sqlite_ro <- function(path) {
     flags = RSQLite::SQLITE_RO,
     synchronous = NULL
   )
+  ok <- FALSE
+  on.exit(if (!ok && DBI::dbIsValid(con)) DBI::dbDisconnect(con), add = TRUE)
   tryCatch(
     {
       DBI::dbExecute(con, "PRAGMA busy_timeout = 5000")
@@ -50,6 +52,7 @@ vpro_sqlite_ro <- function(path) {
     },
     error = function(e) NULL
   )
+  ok <- TRUE
   con
 }
 

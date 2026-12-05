@@ -260,7 +260,7 @@ vpro_hash_cloud_snapshot <- function(snap) {
     total_rows <- 0L
     for (pi in seq_along(p_names)) {
       p_nm <- p_names[[pi]]
-      p_hash_df <- attr(s_raw[[p_nm]], "hash_df")
+      p_hash_df <- attr(s_raw[[p_nm]], "hash_df", exact = TRUE)
       rks <- rownames(p_hash_df)
       ord <- order(rks, method = "radix")
       rks <- rks[ord]

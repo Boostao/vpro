@@ -313,7 +313,7 @@ vpro_pairwise <- function(
   if (nrow(veg_ps) == 0L) {
     pair_rows <- list()
     for (i in seq_len(n_u - 1L)) {
-      for (j in (i + 1L):n_u) {
+      for (j in seq.int(i + 1L, n_u)) {
         u1 <- elig_units[[i]]
         u2 <- elig_units[[j]]
         sim_mat[i, j] <- 0.0
@@ -384,7 +384,7 @@ vpro_pairwise <- function(
 
   for (i in seq_len(n_u - 1L)) {
     u1 <- elig_units[[i]]
-    for (j in (i + 1L):n_u) {
+    for (j in seq.int(i + 1L, n_u)) {
       u2 <- elig_units[[j]]
       cmp <- .vpro_pairwise_compare_pair(
         u1 = u1,

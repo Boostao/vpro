@@ -366,23 +366,31 @@ vpro_list_projects <- function(ws = NULL, path = vpro_data_dir()) {
       next
     }
     dbc <- vpro_sqlite_ro(p)
-    for (i in seq_len(nrow(disc))) {
-      prj <- disc$project[[i]]
-      n_plots <- tryCatch(
-        as.integer(DBI::dbGetQuery(dbc, paste0("SELECT COUNT(*) AS n FROM ", vpro_quote_ident(paste0(prj, "_Env"))))$n[[1L]]),
-        error = function(e) NA_integer_
-      )
-      rows[[length(rows) + 1L]] <- tibble::tibble(
-        project = prj,
-        path = p,
-        version = disc$version[[i]],
-        complete = disc$complete[[i]],
-        core_tables = disc$core_tables[[i]],
-        optional_tables = disc$optional_tables[[i]],
-        n_plots = n_plots
-      )
-    }
-    DBI::dbDisconnect(dbc)
+    tryCatch(
+      {
+        for (i in seq_len(nrow(disc))) {
+          prj <- disc$project[[i]]
+          n_plots <- tryCatch(
+            as.integer(DBI::dbGetQuery(dbc, paste0("SELECT COUNT(*) AS n FROM ", vpro_quote_ident(paste0(prj, "_Env"))))$n[[1L]]),
+            error = function(e) NA_integer_
+          )
+          rows[[length(rows) + 1L]] <- tibble::tibble(
+            project = prj,
+            path = p,
+            version = disc$version[[i]],
+            complete = disc$complete[[i]],
+            core_tables = disc$core_tables[[i]],
+            optional_tables = disc$optional_tables[[i]],
+            n_plots = n_plots
+          )
+        }
+      },
+      finally = {
+        if (DBI::dbIsValid(dbc)) {
+          DBI::dbDisconnect(dbc)
+        }
+      }
+    )
   }
   if (length(rows) == 0L) {
     return(empty_tbl)

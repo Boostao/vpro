@@ -311,9 +311,9 @@ test_that("cloud env, veg, soil, and audit queries preserve VP08 invariants, LMH
   expect_true(isTRUE(env_tbl$SpeciesListComplete[[1L]]))
   expect_false(isTRUE(env_tbl$Flag[[1L]]))
   expect_lt(env_tbl$StrataCoverTree[[1L]], 100)
-  expect_true(isTRUE(attr(env_tbl, "cloud_redacted")))
-  expect_true(isTRUE(attr(env_tbl, "coordinates_masked")))
-  expect_identical(attr(env_tbl, "sensitive_plots_masked"), 1L)
+  expect_true(isTRUE(attr(env_tbl, "cloud_redacted", exact = TRUE)))
+  expect_true(isTRUE(attr(env_tbl, "coordinates_masked", exact = TRUE)))
+  expect_identical(attr(env_tbl, "sensitive_plots_masked", exact = TRUE), 1L)
   expect_identical(seen_bodies[["/api/cloud/v1/query/env"]]$filter$zones, list("CWH"))
   expect_true(isTRUE(seen_bodies[["/api/cloud/v1/query/env"]]$maskSensitiveCoordinates))
 
@@ -377,7 +377,7 @@ test_that("cloud env, veg, soil, and audit queries preserve VP08 invariants, LMH
   expect_identical(aud_tbl$PlotNumber, "00337")
   expect_true(isTRUE(aud_tbl$Flag[[1L]]))
   expect_false(isTRUE(aud_tbl$Restore[[1L]]))
-  cv <- attr(aud_tbl, "chain_verification")
+  cv <- attr(aud_tbl, "chain_verification", exact = TRUE)
   expect_true(isTRUE(cv$valid))
   expect_identical(cv$verified_rows, 1L)
   expect_identical(cv$tail_hash, strrep("c", 64L))
@@ -405,6 +405,13 @@ test_that("cloud pull, workspace, RDS roundtrip, and fail-closed SHA-256 verific
         tmp_src <- tempfile(fileext = ".db")
         on.exit(unlink(tmp_src, force = TRUE), add = TRUE)
         build_mini_vp08_project_db(tmp_src, body_obj$targetProject)
+        if (identical(body_obj$targetProject, "EphemeralNoSU")) {
+          c_tmp <- DBI::dbConnect(RSQLite::SQLite(), tmp_src)
+          tryCatch(
+            DBI::dbExecute(c_tmp, 'UPDATE "EphemeralNoSU_Admin" SET "UserSiteUnit" = NULL'),
+            finally = if (DBI::dbIsValid(c_tmp)) DBI::dbDisconnect(c_tmp)
+          )
+        }
         sha_real <- vpro:::vpro_sha256_file(tmp_src)
         gz_real <- gzip_file_bytes(tmp_src)
         writeBin(gz_real, req$dest_file)
@@ -431,8 +438,8 @@ test_that("cloud pull, workspace, RDS roundtrip, and fail-closed SHA-256 verific
   expect_identical(pulled$project_name, "CoastSub")
   expect_identical(pulled$download_log_id, 77L)
   expect_identical(pulled$masked_sensitive_plots, 2L)
-  expect_true(isTRUE(attr(pulled$workspace, "cloud_redacted")))
-  expect_true(isTRUE(attr(pulled$workspace, "cloud_server_redacted")))
+  expect_true(isTRUE(attr(pulled$workspace, "cloud_redacted", exact = TRUE)))
+  expect_true(isTRUE(attr(pulled$workspace, "cloud_server_redacted", exact = TRUE)))
   expect_true("00337" %in% vpro_env(pulled$workspace, scope = "project")$PlotNumber)
   expect_true(isTRUE(pull_bodies[[1L]]$logDownload))
   expect_true(isTRUE(pull_bodies[[1L]]$maskSensitiveCoordinates))
@@ -449,6 +456,14 @@ test_that("cloud pull, workspace, RDS roundtrip, and fail-closed SHA-256 verific
   expect_s3_class(cws, "vpro_workspace")
   expect_identical(cws$source, "cloud_workspace")
   expect_false(isTRUE(pull_bodies[[2L]]$logDownload))
+
+  # Empty SU assignment preserves explicit NULL "su" slot without partial-$ match to su_path
+  cws_no_su <- withr::with_options(
+    list(warnPartialMatchDollar = TRUE),
+    vpro_master_workspace(pg, zones = "CWH", unit_col = "UserSiteUnit", project_name = "EphemeralNoSU")
+  )
+  expect_true("su" %in% names(cws_no_su))
+  expect_null(withr::with_options(list(warnPartialMatchDollar = TRUE), cws_no_su$su))
 
   # Tampered SHA-256 fails closed
   tamper_sha <- TRUE

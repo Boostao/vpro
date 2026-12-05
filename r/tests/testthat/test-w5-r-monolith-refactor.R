@@ -125,7 +125,7 @@ test_that("ENG-R-009 structural complexity, super-assignment, and error AST boun
     expect_gt(length(r_files), 30L)
     for (f in r_files) {
       ex <- parse(f, keep.source = TRUE)
-      sr <- attr(ex, "srcref")
+      sr <- attr(ex, "srcref", exact = TRUE)
       for (i in seq_along(ex)) {
         e <- ex[[i]]
         if (
