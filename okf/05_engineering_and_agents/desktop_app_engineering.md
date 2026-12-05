@@ -2,7 +2,7 @@
 title: "Desktop Workstation Engineering Playbook (app/)"
 status: active
 type: playbook
-verified_at: "2026-12-04"
+verified_at: "2026-12-05"
 ---
 
 # Desktop Workstation Engineering Playbook (`app/` — Go, Wails v3 & Svelte 5)
@@ -88,9 +88,15 @@ The Go backend in `app/` (`module github.com/boostao/vpro/app`) enforces a stric
      11. `PictureService` — cold-boot `VPics.db` seeding, plot photo browser, metadata editing, native OS file dialogs, add/delete/restore.
      12. `HelpService` — offline `F1` `LMH25 (2023)` contextual help (`app/resources/help_bundle.json`), 4 spotlight tours, keyboard shortcuts, `What's New`, lock-safe `Reset Workspace to Sample`, `About & Standards Stamps`.
 
-### Frontend Svelte 5 Domain Organization (`app/frontend/`)
+### Module Size Discipline & Decomposed Architecture (`2026-12-05` Maintenance Baseline)
 
-- Preserve the 14-domain directory layout under `app/frontend/src/{shell,entry,datasheet,classification,reports,spatial,diagnostics,rsidecar,interchange,admin,pictures,help,shared,web}/` (8-menu desktop shell, Editable 4-Card Classic FS882 + 4 card layouts + sticky Access Record Selector, sandboxed `HTMLReportPreviewModal`, `InterchangeVPro64Tab`, and Map-First `web/WebBECMasterExplorer.svelte`) and the single-pass Node test suite under `app/frontend/tests/` (`app/frontend/scripts/run-tests.mjs` + shared wire round-trip `fixtures/`).
+- **Decomposed Go Modules (`664` production `.go` files, `0` non-test files `>1,000L`, max `996L`):** All `23` formerly `>1,000`-line Go monoliths are split into cohesive single-responsibility modules without changing any exported APIs or Wails bindings:
+  - *Cloud, Auth & Headless Services (`12` monoliths $\rightarrow$ `35` files, max `996L` `app/internal/cloudgateway/handlers.go`):* `cloudsync/{server_ops,server_standards,server_subset,server_queries,server_staging,server_admin}.go`, `cloudsync/{http_transport,http_transport_standards,http_transport_staging}.go`, `cloudsync/{config,config_conn}.go`, `cloudsync/{contributor_staging,compliance_layer1}.go`, `cmd/vpro-web/{rpc_handlers_vegreport,rpc_handlers_vegreport_long,rpc_handlers_vegreport_lifeform}.go`, `cmd/vpro-web/{becmaster_http,becmaster_subset_db,becmaster_export_formats}.go`, `cmd/vpro-web/{rpc_handlers_context,rpc_handlers_context_analysis}.go`, `cmd/vpro-web/{rpc_handlers_envreport,rpc_handlers_envreport_quickrun}.go`, `cmd/vpro-snapshot/{publish,stage,verify,discover}.go`, `auth/{oidc,oidc_flow,oidc_jwt}.go`, `auth/{vpro_client,vpro_session,vpro_admin}.go`, and `authserver/{handlers,handlers_account,handlers_admin}.go`.
+  - *Core, Access, Reports, Spatial & Classification (`11` monoliths $\rightarrow$ `32` files):* `accessreader/accesstest/{fixtures,fixtures_legacy,fixtures_legacy_columns,fixtures_venus_mensuration,writer,writer_encoding,writer_pages}.go`, `vprocore/{mensuration,mensuration_read_validate,mensuration_write}.go`, `vprocore/{workspace_resources,workspace_resources_attach,workspace_resources_create}.go`, `vprocore/{readonly_pool,readonly_pool_slots,readonly_pool_catalog}.go`, `vprocore/{desktopconfig,desktopconfig_migrate}.go`, `vegreport/{quick_report,quick_report_summary,quick_report_long_lifeform}.go`, `lifecycle/{startupservice,startupservice_support_db,startupservice_recover}.go`, `spatial/{bgc_tile_cache,bgc_tile_cache_fetch,bgc_tile_cache_precache}.go`, `spatial/{becmaster_filter,becmaster_filter_query,becmaster_filter_exec}.go`, and `classification/{hierarchyexplorer_mutations,hierarchyexplorer_flat}.go`.
+- **Frontend Svelte 5 Domain Organization & Decomposition (`app/frontend/`):**
+  - Preserve the 14-domain directory layout under `app/frontend/src/{shell,entry,datasheet,classification,reports,spatial,diagnostics,rsidecar,interchange,admin,pictures,help,shared,web}/` (`286` `.svelte` + `286` `.ts` source files; 8-menu desktop shell, Editable 4-Card Classic FS882 + 4 card layouts + sticky Access Record Selector, sandboxed `HTMLReportPreviewModal`, `InterchangeVPro64Tab`, and Map-First `web/WebBECMasterExplorer.svelte`).
+  - **Zero Non-Generated Code Files `>1,000L` (max `978L` `app/frontend/src/reports/summaryVegetationReportOps.ts`):** All `14` formerly `>1,000`-line non-generated `.ts`/`.svelte` files are decomposed (`6` in `entry/`: `useSiviSessions`, `useFS882ChildWorkflows`, `fs882FormController`, `FS882CardSite`, `fieldCardPreview`, `FS882CardMensuration`; `8` across `spatial/`, `admin/`, `web/`, `shell/`: `geospatialWorkbench`, `cloudSyncWorkbench`, `WebBECMasterExplorer`, `AuthSignInModal`, `WorkspaceSidebar`, `webBECMasterFilter`, `WebFilterSidebar`, `shellUiController`).
+  - **Dead-Code Pruning & Modular Test Helpers:** `17` unreachable legacy frontend files, dead exports, and `18` orphaned CSS selectors are removed. Test shims `app/frontend/tests/svelteTestHelpers.cjs` and `app/frontend/tests/fs882TestShim.cjs` are slim facades backed by `13` modular helper files in `app/frontend/tests/helpers/` (`srcResolver.cjs`, `moduleLoader.cjs`, `composites.cjs`, `reactiveHarnesses.cjs`, `componentFunctions.cjs`, `twoPageReadersVm.cjs`, `longVegVm.cjs`, `fs882VmDefaults.cjs`, `fs882VmRunner.cjs`, and `fs882Vm{LoadSave,Workbench,ChildDrafts,Sivi}.vm.js`), driving `232` single-pass suites (`2,323` subtests) via `app/frontend/scripts/run-tests.mjs` + shared wire round-trip `fixtures/`.
 
 ---
 
@@ -102,7 +108,7 @@ The Go backend in `app/` (`module github.com/boostao/vpro/app`) enforces a stric
    - Preserve `<Project>.db` (`VP08` 8 core tables: `_Env`, `_Admin`, `_Veg`, `_Humus`, `_Mineral`, `_Other`, `_Audit`, `_Metadata`, plus optional Card 4 mensuration tables `_TreePlot` [26 cols] and `_Trees` [43 cols] initialized on demand via `EnsureMensurationTables`), `VPro64.db`, `VLists.db`, `VUser.db`, `VMetaData.db`, `VMessageBoard.db`, `VPics.db`, `_table_metadata` (`'VP08'`), and `config.yml` (with lossless legacy JSON migration) + `<configDir>/auth_session.json` (`0600`).
    - Desktop mutations are gated centrally through `vprocore/edit_lock.go` (`CheckEditLock()` + `RequireContextEdit` across all Layer-2 mutating services): data editing is locked by default until VPro Account sign-in (or optional BC Gov OIDC sign-in; dev-only evaluation sign-in is strictly restricted to non-production builds when neither VPro Account auth nor OIDC is configured). All signed-in roles (`viewer`, `contributor`, legacy `regional_ecologist`, `custodian`) unlock editing on local working projects; `contributor` unlocks staging (`SubmitProjectToStaging`); and `BECMaster` writes plus Custodian admin/cloud RPCs require the `custodian` role (`TestDesktopEditLockEnforcedAcrossAllMutatingServicesAndBECMaster`).
    - Embedded reference `.db` files in `app/resources/` are read-models, **never** replacements for `VLists.db` / `VUser.db`; `ReferenceService` provisions its 2-table (`Lists`, `Species`) lookup read-model at `<dataDir>/readmodels/vlists-lookup.db` so it never collides with `<dataDir>/VLists.db` or `<dataDir>/database-family/VLists.db` on case-insensitive filesystems (Windows NTFS / macOS APFS).
-   - `app/internal/sqlutil/sqlutil_foundation.go` (`UserDataDir()` and `UserConfigDir()`) defines the shared workspace contract consumed identically by `r/R/workspace.R` (`VPRO_DATA_DIR` / `VPRO_CONFIG_DIR` overrides first; Windows `%LOCALAPPDATA%\vpro` & `%APPDATA%\vpro`; macOS `~/Library/Application Support/vpro`; Linux `${XDG_DATA_HOME:-~/.local/share}/vpro` & `${XDG_CONFIG_HOME:-~/.config}/vpro`).
+   - `app/internal/sqlutil/sqlutil_foundation.go` (`UserDataDir()` and `UserConfigDir()`) defines the shared workspace contract consumed identically by `r/R/workspace_paths.R` (`VPRO_DATA_DIR` / `VPRO_CONFIG_DIR` overrides first; Windows `%LOCALAPPDATA%\vpro` & `%APPDATA%\vpro`; macOS `~/Library/Application Support/vpro`; Linux `${XDG_DATA_HOME:-~/.local/share}/vpro` & `${XDG_CONFIG_HOME:-~/.config}/vpro`).
 2. **URI Escaping & TOCTOU Protection:**
    - Always build SQLite `file:` URIs from resolved absolute paths using proper `net/url` escaping (`#`, `?`, or `%` in raw file paths can truncate `mode=ro`!) and verify `os.SameFile` before and after `ATTACH DATABASE`.
 3. **Pinned `:memory:` Read Coordinator & Snapshot Cleanup:**
@@ -181,39 +187,56 @@ The Go backend in `app/` (`module github.com/boostao/vpro/app`) enforces a stric
   1. `becmaster` (`14` tables) — `schema_migrations`, `env` (`112` cols + PostGIS `geom`), `admin` (`20` cols), `veg`/`humus`/`mineral`/`other` with monotonic `child_identity` + `child_identity_watermark`, `metadata` (`75` cols), SHA-256 hash-chained `audit` (`prev_hash` $\rightarrow$ `row_hash`) + `merge_ledger`, `snapshots`, and `download_log`.
   2. `staging` (`9` tables) — `submissions` enforced by PostgreSQL Row-Level Security (RLS) + `BEFORE INSERT` role/compliance trigger + 8 submission-keyed `VP08` staging tables (`env`, `admin`, `veg`, `humus`, `mineral`, `other`, `metadata`, `audit`).
   3. `standards` (`8` tables) — `library_releases` + 7 versioned 2026 `BCPlantTaxonomy v19` (`usys_all_specs`, `usys_spp_attributes`), `LMH25` (`usys_table_of_lists`), & `BECdb v13` (`bec_site_series`, `master_site_unit_list`, `usys_zone_list`, `project_metadata`) catalogues.
-- **Security, Compliance Gate & `SERIALIZABLE` Custodian 3-Way Merge:**
-  - Strictly redact passwords, JWTs, refresh tokens, and DSNs across all logs, errors, and frontend DTOs; require TLS (`sslmode=require` / `verify-full`) for non-loopback PostgreSQL hosts and HTTPS for non-loopback gateway URLs; and enforce fail-closed `USysSppAttributes.RedBlueList` rare-plant coordinate truncation (`0.1°` ~10 km lat/lon, `10,000 m` UTM) for non-custodian reads and snapshots.
-  - Enforce local `RunComplianceValidation` + `UserSpeciesManifest` packaging prior to every `staging.submissions` upload (`contributor.go`) and server-side compliance re-validation inside `vpro-sync`.
-  - Standards publish/pull (`< 3 s`) performs an atomic local `VLists.db` swap after SHA-256 verification (with `ETag` / `304 Not Modified` over `/api/cloud/v1/standards/download`); baseline seeding (`seed.go`) streams all `71,567` `BECMaster` plots (`1.65M` veg, `597K` audit) via `pgx.CopyFrom` without OOM; regional subset checkouts write canonical WAL `VP08` `.db` files and append `becmaster.download_log` entries.
+- **Security, Compliance Gate, `D-18` P0–P2 Hardening & `SERIALIZABLE` Custodian 3-Way Merge:**
+  - Strictly redact passwords, JWTs, refresh tokens, and DSNs across all logs, errors, and frontend DTOs; enforce remote PostgreSQL TLS (`sslmode=require` / `verify-full`) checking `hostaddr`, multi-host lists, IPv6-mapped hosts, and all `cfg.Fallbacks` across `cloudsync`, `cloudgateway`, `authserver`, and `auth/telemetry.go`; require HTTPS for non-loopback gateway URLs; and enforce fail-closed `USysSppAttributes.RedBlueList` rare-plant coordinate truncation (`0.1°` ~10 km lat/lon, `10,000 m` UTM) for non-custodian reads and snapshots.
+  - Enforce both local `RunComplianceValidation` + `UserSpeciesManifest` packaging (`contributor.go`) and **server-side VP08 Layer-1 compliance validation** directly against uploaded SQLite `tmpPath` inside `ServerExecutor.IngestStagingSubmission` (`compliance_layer1.go`, `server_staging.go`), stripping `CustodianOverride` for non-custodians (`cloudgateway/handlers.go`). Force `becmaster.download_log` recording unconditionally whenever `!actor.IsCustodian()` (`handleSubsetPull` + `PullSubsetToFile`), normalize `regional_ecologist -> contributor`, and stream multipart uploads directly into `s.tempDir`.
+  - **Reliability & Availability Guards (`D-18` P1–P2):** Cache embedded template reviews behind a mutex + bounded internal context only on `err == nil` (no `sync.Once` poisoning on caller cancel); decouple remote public-key HTTP refresh from `s.mu` via separate `refreshMu` (`cloudgateway/auth.go`); enforce hard JSON row caps on `QueryEnv` (`10k`), `QueryVeg` (`100k`), and `QuerySoil` (`50k`) directing bulk checkouts to `/api/cloud/v1/subset/pull`; bound dedicated PG connections via semaphore (cap `2`); cap `UserSpeciesManifest.Species` (`5,000`) and batch provisional lookups via `ANY($1)`; bound gzip decompression in `cloudsync/seed.go` via `io.LimitReader`; run constant-time Argon2id + bounded async mailer on `/api/auth/forgot-password` (`authserver`); preserve single-use download tokens on `HEAD` in `cmd/vpro-web/downloads.go` (`ServeDownload`); clear `proxy.Sqlite = nil` before pool lease release (`cmd/vpro-web/server.go`); coalesce auth telemetry flushes + guard cross-origin redirects (`auth/telemetry.go`), reap browser subprocesses (`auth/oidc_flow.go`), write keys via temp + `os.Link` (`authserver/crypto.go`), and check `sql.Rows.Err()` across all query loops.
+  - **Interchange & CGO `accessreader` Hardening (`D-18` P1–P2):** Guard nil species resolvers (`turboveg_transfer.go`), stream SHA-256 export hashes via `io.Copy` instead of `os.ReadFile` and check `fkRows.Err()` (`turboveg_sqlite_write.go`), reject `Inf`/`NaN` floats and enforce `512 MiB` / `25M`-element / `64`-depth / `ctx.Err()` caps on TurboVeg XML (`turboveg_xml_parse.go`, `turboveg_sqlite_read.go`); validate UTF-8/NUL in `DB.Scan`, guard `count == 0` before `calloc`, and enforce `num_cols <= 256` / `num_real_idxs <= 65535` / `columns->len` / `block.entries` bounds in `accessreader/{bridge.c,reader.go}`.
+  - Standards publish/pull (`< 3 s`) performs an atomic local `VLists.db` swap after SHA-256 verification (with `ETag` / `304 Not Modified` over `/api/cloud/v1/standards/download`); baseline seeding (`seed.go`, `seed_baseline.go`) streams all `71,567` `BECMaster` plots (`1.65M` veg, `597K` audit) via `pgx.CopyFrom` without OOM; regional subset checkouts write canonical WAL `VP08` `.db` files and append `becmaster.download_log` entries.
   - Custodian 3-way merge (`custodian_merge.go`, `< 300 ms`) executes `pgx.Batch`-pipelined mutations inside a `SERIALIZABLE` PostgreSQL transaction with monotonic `child_identity` allocation and tamper-evident SHA-256 hash-chained `becmaster.audit` (`prev_hash` $\rightarrow$ `row_hash`, verified from genesis when `limit == 0`) + `becmaster.merge_ledger` provenance, remaining 100% interoperable with `r/R/cloud_*.R`.
 
 ---
 
-## 7. Toolchain, Build Tiers & Validation Reference
+## 7. Toolchain, Fuzz Targets, CI Hygiene Gates & Validation Reference
 
-### Prerequisites
+### Prerequisites & TypeScript 7 Trial Note
 - **Node `24+` & npm** on `PATH` (aligned with `.github/workflows/*.yml` and `CONTRIBUTING.md`).
+- **TypeScript 7 Trial Finding (`typescript ~6.0.3` Retained):** `app/frontend/package.json` intentionally retains `typescript ~6.0.3`. Upgrading standalone `typescript` to `7.0.2` triggers an `ERESOLVE` peer conflict with `svelte-check@4.7.8` (and `4.7.9`, both pinning `peer typescript@"^5.0.0 || ^6.0.0"`) and fails `npm run check` (`svelte-check` requires installing both `typescript@~6` and `@typescript/native@npm:typescript@7` with `--tsgo` / `--tsgo-experimental-api`). Revisit when `svelte-check` ships native single-package TypeScript 7 support.
 - **Go `1.27+` (`toolchain go1.27.4`, `CGO_ENABLED=1`)** plus `~/go/bin` (`wails3` `v3.1.0`, `task`, `nfpm`) and `~/.local/bin` (`pmtiles`, `tippecanoe`). Whenever running Go commands with an isolated `XDG_CONFIG_HOME` on Linux distributions whose `/usr/bin/go` defaults to `GOTOOLCHAIN=local` (e.g., Fedora), explicitly export `GOTOOLCHAIN=go1.27.4+auto`.
 - **CGO Compilers & WebView Dev Libraries:** Linux `gcc` + GTK4 & WebKitGTK 6.0 dev packages (GTK3 & WebKitGTK 4.1 for legacy `gtk3` build tag); Windows `x86_64-w64-mingw32-gcc` / LLVM-MinGW + `makensis`.
 - **Optional Sidecar Runtime:** `Rscript` (`R >= 4.4.0` with `vpro` and `climr`), `quarto`, and `gh` CLI.
+
+### Go Fuzz Targets (`7` Targets Across Binary, XML, Auth, Cloud & Web Boundaries)
+1. `FuzzAccessReaderBinary` (`app/internal/accessreader/accessreader_fuzz_test.go`) — CGO `libmdb` Jet3/Jet4 binary parsing & row-quarantine bounds safety.
+2. `FuzzTurboVegXMLAndParsers` (`app/internal/interchange/turboveg_fuzz_test.go`) — untrusted XML streaming, WKT point parsing, date normalization & finite-float invariants.
+3. `FuzzAuthTokenVerification` ×3 (`app/internal/authserver/fuzz_test.go`, `app/internal/auth/fuzz_test.go`, `app/internal/cloudgateway/fuzz_test.go`) — unauthenticated Ed25519 JWT parsing & verification boundaries.
+4. `FuzzCloudSyncCanonicalizeAndTLSGuard` (`app/internal/cloudsync/fuzz_test.go`) — PostgreSQL DSN TLS guard, VP08 type coercion, `LMH25` horizon depth validation & rare-plant truncation.
+5. `FuzzWebRPCAndDownloadSanitizer` (`app/cmd/vpro-web/fuzz_test.go`) — public HTTP RPC dispatch, download filename sanitization & BECMaster filter parsing.
+
+### Blocking CI Hygiene Gates & Advisory Security Scans (`.github/workflows/ci.yml`)
+- **Deduplicated Composite Actions:** `.github/actions/{setup-wails3,install-linux-gtk,bootstrap-pg-roles,build-pages-site}/action.yml` eliminate duplicated workflow steps across `ci.yml`, `release.yml`, `dev-builds.yml`, `pages.yml`, and `upstream-canary.yml`, with `scripts/check-dep-lockstep.py` scanning both `.github/workflows/*.y*ml` and `.github/actions/*/action.y*ml` for Go/Wails/WebGPU pin drift.
+- **Blocking Gates:** `gofmt -l` (all non-vendored `.go`), `go mod tidy -diff`, `go vet ./...`, Prettier `npm run format:check`, `svelte-check`, `shellcheck -x -P SCRIPTDIR` + `bash -n` across `deploy/vpro-web/**/*.sh` & `scripts/*.sh`, workflow/action YAML syntax validation, `app/cmd/vpro-sync/**` in `changes.web` + `-tags vpro_headless` zero-Wails/accessreader import check, expanded `go test -race` covering `./internal/{auth,authserver,cloudgateway,vprocore,cloudsync,spatial,rsidecar}/...` and `./cmd/{vpro-web,vpro-sync,vpro-snapshot}/...`, and Playwright real-browser Chromium smoke QA against hermetic `vpro-web`.
+- **Advisory Vulnerability Scans (`continue-on-error: true`):** `govulncheck ./...` (Go) and `npm audit --omit=dev` (frontend production dependencies).
 
 ### Canonical Commands (Run from Monorepo Root or `app/`)
 ```bash
 # Regenerate Wails TypeScript bindings (MUST include -ts -i so nullable arrays emit interfaces, not classes)
 (cd app && GOTOOLCHAIN=go1.27.4+auto wails3 generate bindings -ts -i)
 
-# Frontend unit tests (single-pass runner), svelte-check & Vite production bundle
-(cd app/frontend && npm test && npm run check && npm run build)
+# Frontend formatting, unit tests (single-pass runner), svelte-check & Desktop/Web Vite bundles
+(cd app/frontend && npm run format:check && npm test && npm run check && npm run build && npm run build:web)
 
-# Backend Go test & vet suite
-(cd app && GOTOOLCHAIN=go1.27.4+auto go test ./... && GOTOOLCHAIN=go1.27.4+auto go vet ./...)
+# Backend formatting, module hygiene, vet, tests & 5s fuzz smoke
+gofmt -l $(find app -name '*.go' -not -path '*/third_party/*')
+(cd app && GOTOOLCHAIN=go1.27.4+auto go mod tidy -diff && GOTOOLCHAIN=go1.27.4+auto go vet ./... && GOTOOLCHAIN=go1.27.4+auto go test ./...)
+(cd app && GOTOOLCHAIN=go1.27.4+auto go test -fuzz=FuzzWebRPCAndDownloadSanitizer -fuzztime=5s ./cmd/vpro-web)
 
 # Native desktop packaging (.deb / .rpm / .tar.gz on Linux; NSIS .exe / .zip on Windows; Universal .dmg on macOS)
 (cd app && GOTOOLCHAIN=go1.27.4+auto wails3 task linux:build)
 (cd app && GOTOOLCHAIN=go1.27.4+auto wails3 task windows:build)
 
 # Root single-source F1 help bundle, OKF/lockstep hygiene, BC Gov release portal & packaging unit tests
-python3 scripts/check-okf.py && python3 scripts/check-dep-lockstep.py
+python3 scripts/check-okf.py && python3 scripts/check-dep-lockstep.py --strict-brand
 python3 -m unittest discover -s scripts/tests -p 'test_*.py'
 node scripts/build-docs-src.mjs && node site/build.mjs && node --test scripts/tests/downloadPortal.test.cjs
 ```
