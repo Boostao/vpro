@@ -409,6 +409,9 @@ try {
         runShardedBatch('standard-vite', viteBuildMatches, Math.min(workerCount, viteBuildMatches.length), [], childEnv)
       )
     : null;
+  // Attach an immediate rejection observer so an early Vite build error while browserSuites
+  // are awaiting never triggers UnhandledPromiseRejection before `finally` removes runTmpDir.
+  viteBuildAndSuitesPromise?.catch(() => {});
 
   if (browserSuites.length > 0) {
     const brwRes = await runShardedBatch('browser', browserSuites, brwShardCount, ['--conditions=browser'], childEnv);
@@ -419,13 +422,15 @@ try {
     ? standardSuites.filter(rel => !VITE_PROD_BUILD_SUITES.has(path.posix.basename(rel)))
     : standardSuites;
 
-  const [stdRes, viteRes] = await Promise.all([
+  const [stdOutcome, viteOutcome] = await Promise.allSettled([
     regularStandard.length > 0
       ? runShardedBatch('standard', regularStandard, stdShardCount, [], childEnv)
       : Promise.resolve([]),
     viteBuildAndSuitesPromise ?? Promise.resolve([]),
   ]);
-  allResults.push(...stdRes, ...viteRes);
+  if (stdOutcome.status === 'rejected') throw stdOutcome.reason;
+  if (viteOutcome.status === 'rejected') throw viteOutcome.reason;
+  allResults.push(...stdOutcome.value, ...viteOutcome.value);
 } finally {
   rmSync(runTmpDir, { recursive: true, force: true });
 }
