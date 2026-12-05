@@ -44,7 +44,8 @@ is_allowed_key() {
     VPRO_CLOUD_PG_CUSTODIAN_DSN|\
     VPRO_CLOUD_ALLOW_INSECURE_PG_TLS|\
     VPRO_SYNC_MEM_LIMIT|\
-    VPRO_SYNC_CPUS)
+    VPRO_SYNC_CPUS|\
+    VPRO_SYNC_GOMEMLIMIT)
       return 0
       ;;
     *)

@@ -208,6 +208,7 @@ if [ "${PROJECTS_ONLY}" -eq 0 ]; then
 
   # Build inbound rules: SSH (customizable CIDR) + HTTP 80 + HTTPS 443 TCP/UDP only
   SSH_INBOUND_RULES=""
+  DESIRED_INBOUND_TUPLES=()
   IFS=',' read -r -a ssh_cidr_list <<< "${SSH_CIDR}"
   for raw_cidr in "${ssh_cidr_list[@]}"; do
     cidr="$(printf '%s' "${raw_cidr}" | tr -d '[:space:]')"
@@ -216,8 +217,19 @@ if [ "${PROJECTS_ONLY}" -eq 0 ]; then
       SSH_INBOUND_RULES="${SSH_INBOUND_RULES} "
     fi
     SSH_INBOUND_RULES="${SSH_INBOUND_RULES}protocol:tcp,ports:22,address:${cidr}"
+    DESIRED_INBOUND_TUPLES+=("tcp:22:${cidr}")
   done
   [ -n "${SSH_INBOUND_RULES}" ] || vpro_infra_die "--ssh-cidr yielded no valid CIDR entries"
+
+  DESIRED_INBOUND_TUPLES+=(
+    "tcp:80:0.0.0.0/0"
+    "tcp:80:::/0"
+    "tcp:443:0.0.0.0/0"
+    "tcp:443:::/0"
+    "udp:443:0.0.0.0/0"
+    "udp:443:::/0"
+  )
+  DESIRED_INBOUND_CANON="$(printf '%s\n' "${DESIRED_INBOUND_TUPLES[@]}" | LC_ALL=C sort -u | paste -sd ',' -)"
 
   INBOUND_RULES="${SSH_INBOUND_RULES} protocol:tcp,ports:80,address:0.0.0.0/0 protocol:tcp,ports:80,address:::/0 protocol:tcp,ports:443,address:0.0.0.0/0 protocol:tcp,ports:443,address:::/0 protocol:udp,ports:443,address:0.0.0.0/0 protocol:udp,ports:443,address:::/0"
   OUTBOUND_RULES="protocol:tcp,ports:0,address:0.0.0.0/0 protocol:tcp,ports:0,address:::/0 protocol:udp,ports:0,address:0.0.0.0/0 protocol:udp,ports:0,address:::/0 protocol:icmp,address:0.0.0.0/0 protocol:icmp,address:::/0"
@@ -241,10 +253,29 @@ if [ "${PROJECTS_ONLY}" -eq 0 ]; then
   else
     FIREWALL_ID="$(printf '%s' "${FIREWALL_OBJ}" | jq -r '.id // empty')"
     [ -n "${FIREWALL_ID}" ] || vpro_infra_die "failed to read firewall ID for '${FIREWALL_NAME}'"
+    EXISTING_INBOUND_CANON="$(printf '%s' "${FIREWALL_OBJ}" | jq -r \
+      '(.inbound_rules // [])[] | .protocol as $p | (.ports | tostring) as $ports | (.sources.addresses // [])[] | "\($p):\($ports):\(.)"' \
+      | LC_ALL=C sort -u | paste -sd ',' -)"
     ATTACHED="$(printf '%s' "${FIREWALL_OBJ}" | jq -r --arg id "${DROPLET_ID}" \
       '((.droplet_ids // []) | map(tostring) | index($id)) != null')"
-    if [ "${ATTACHED}" = "true" ]; then
-      vpro_infra_log "Cloud Firewall '${FIREWALL_NAME}' (${FIREWALL_ID}) already protects Droplet ${DROPLET_ID}."
+    if [ "${EXISTING_INBOUND_CANON}" != "${DESIRED_INBOUND_CANON}" ]; then
+      ALL_DROPLET_IDS="$(printf '%s' "${FIREWALL_OBJ}" | jq -r --arg id "${DROPLET_ID}" \
+        '((.droplet_ids // []) | map(tostring)) + [$id] | unique | join(",")')"
+      EXISTING_TAGS="$(printf '%s' "${FIREWALL_OBJ}" | jq -r '(.tags // []) | join(",")')"
+      FW_UPDATE_ARGS=(
+        compute firewall update "${FIREWALL_ID}"
+        --name "${FIREWALL_NAME}"
+        --inbound-rules "${INBOUND_RULES}"
+        --outbound-rules "${OUTBOUND_RULES}"
+        --droplet-ids "${ALL_DROPLET_IDS}"
+      )
+      if [ -n "${EXISTING_TAGS}" ]; then
+        FW_UPDATE_ARGS+=(--tag-names "${EXISTING_TAGS}")
+      fi
+      vpro_infra_log "Reconciling rules on Cloud Firewall '${FIREWALL_NAME}' (${FIREWALL_ID}) for --ssh-cidr='${SSH_CIDR}'..."
+      doctl_cmd "${FW_UPDATE_ARGS[@]}" >/dev/null
+    elif [ "${ATTACHED}" = "true" ]; then
+      vpro_infra_log "Cloud Firewall '${FIREWALL_NAME}' (${FIREWALL_ID}) already protects Droplet ${DROPLET_ID} with matching rules."
     else
       vpro_infra_log "Attaching Droplet ${DROPLET_ID} to Cloud Firewall '${FIREWALL_NAME}' (${FIREWALL_ID})..."
       doctl_cmd compute firewall add-droplets "${FIREWALL_ID}" --droplet-ids "${DROPLET_ID}" >/dev/null

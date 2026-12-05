@@ -83,7 +83,7 @@ resolve_vpro_env_defaults "${ENV_ARG}"
 [ -n "${OVERRIDE_DOMAIN}" ] && VPRO_DOMAIN="${OVERRIDE_DOMAIN}"
 
 [ -n "${IP_ADDR}" ] || vpro_infra_die "--ip is required"
-if ! printf '%s' "${IP_ADDR}" | grep -Eq '^([0-9]{1,3}\.){3}[0-9]{1,3}$'; then
+if ! printf '%s' "${IP_ADDR}" | grep -Eq '^((25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])\.){3}(25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])$'; then
   vpro_infra_die "invalid IPv4 address: ${IP_ADDR}"
 fi
 
@@ -109,7 +109,7 @@ PAYLOAD="$(jq -cn \
   '{type: $type, name: $name, content: $content, proxied: $proxied, ttl: $ttl, comment: $comment}')"
 
 vpro_infra_log "Checking Cloudflare DNS A record '${VPRO_DOMAIN}' in zone '${CF_ZONE}'..."
-RECORDS_JSON="$(cf dns records list --zone "${CF_ZONE}" --name "${VPRO_DOMAIN}" --type A -q 2>/dev/null)"
+RECORDS_JSON="$(cf dns records list --zone "${CF_ZONE}" --name "${VPRO_DOMAIN}" --type A -q)"
 EXISTING_RECORD="$(printf '%s' "${RECORDS_JSON}" | jq -c --arg name "${VPRO_DOMAIN}" \
   '(. // []) | map(select(.type == "A" and ((.name | ascii_downcase) == ($name | ascii_downcase)))) | .[0] // empty')"
 

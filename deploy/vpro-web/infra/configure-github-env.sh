@@ -53,12 +53,17 @@ Idempotently ensures the GitHub Environment (dev or prod) exists and sets the
 6 deployment secrets required by .github/workflows/web-deploy.yml:
   DO_HOST, DO_USER, DO_SSH_KEY, DO_SSH_KNOWN_HOSTS, DO_DEPLOY_DIR, VPRO_HEALTHCHECK_URL
 
-Optionally configures Central Account Auth (/api/auth/*) secrets & variables
-synced atomically into ${DO_DEPLOY_DIR}/.env by web-deploy.yml:
-  Secrets:   VPRO_AUTH_PG_DSN, VPRO_AUTH_SIGNING_KEY, VPRO_AUTH_RESEND_API_KEY, VPRO_AUTH_SMTP_PASS
+Optionally configures Central Account Auth (/api/auth/*) and Cloud BECMaster
+Sync (/api/cloud/v1/*) secrets & variables synced atomically into
+${DO_DEPLOY_DIR}/.env by web-deploy.yml:
+  Secrets:   VPRO_AUTH_PG_DSN, VPRO_AUTH_RO_PG_DSN, VPRO_AUTH_SIGNING_KEY,
+             VPRO_AUTH_PUBLIC_KEY, VPRO_AUTH_RESEND_API_KEY, VPRO_AUTH_SMTP_PASS,
+             VPRO_CLOUD_PG_CONTRIB_DSN, VPRO_CLOUD_PG_CUSTODIAN_DSN
   Variables: VPRO_AUTH_BOOTSTRAP_ADMINS, VPRO_AUTH_MAILER, VPRO_AUTH_ALLOW_LOG_MAILER,
              VPRO_AUTH_FROM_EMAIL, VPRO_AUTH_SMTP_HOST, VPRO_AUTH_SMTP_PORT,
-             VPRO_AUTH_SMTP_USER, VPRO_AUTH_ALLOW_INSECURE_PG_TLS (dev only)
+             VPRO_AUTH_SMTP_USER, VPRO_AUTH_PUBLIC_KEY_URL,
+             VPRO_AUTH_ALLOW_INSECURE_PG_TLS (dev only),
+             VPRO_CLOUD_ALLOW_INSECURE_PG_TLS (dev only)
 
 Options:
   --env <devl|prod>                     Target environment (default: devl; maps to GH env dev|prod)
@@ -68,8 +73,8 @@ Options:
   --user <deploy-user>                  Droplet SSH deploy user (default: deploy)
   --deploy-dir <dir>                    Remote deploy directory (default: /srv/vpro/deploy)
   --domain <fqdn>                       Override VPRO_DOMAIN for VPRO_HEALTHCHECK_URL
-  --auth-only                           Configure only VPRO_AUTH_* secrets/vars (skip DO SSH secrets)
-  --from-auth-env                       Also read any non-empty VPRO_AUTH_* variables from process env
+  --auth-only                           Configure only VPRO_AUTH_*/VPRO_CLOUD_* secrets/vars (skip DO SSH secrets)
+  --from-auth-env                       Also read any non-empty VPRO_AUTH_*/VPRO_CLOUD_* variables from process env
   --auth-pg-dsn-file <path>             Read VPRO_AUTH_PG_DSN secret from file
   --auth-signing-key-file <path>        Read VPRO_AUTH_SIGNING_KEY secret from file
   --generate-auth-signing-key           Generate fresh 32-byte base64 Ed25519 seed for VPRO_AUTH_SIGNING_KEY
@@ -293,8 +298,9 @@ fi
 
 read_secret_file() {
   local path="$1" label="$2"
-  [ -f "${path}" ] && [ -r "${path}" ] && [ -s "${path}" ] \
-    || vpro_infra_die "${label} file is missing, unreadable, or empty: ${path}"
+  if [ ! -f "${path}" ] || [ ! -r "${path}" ] || [ ! -s "${path}" ]; then
+    vpro_infra_die "${label} file is missing, unreadable, or empty: ${path}"
+  fi
   tr -d '\r\n' < "${path}"
 }
 
@@ -314,8 +320,9 @@ if [ "${AUTH_ONLY}" -eq 0 ]; then
   vpro_infra_require_cmd ssh-keyscan
   [ -n "${HOST}" ] || vpro_infra_die "--host is required (or pass --auth-only)"
   [ -n "${SSH_KEY_FILE}" ] || vpro_infra_die "--ssh-key-file is required (or pass --auth-only)"
-  [ -f "${SSH_KEY_FILE}" ] && [ -r "${SSH_KEY_FILE}" ] && [ -s "${SSH_KEY_FILE}" ] \
-    || vpro_infra_die "SSH private key file is missing, unreadable, or empty: ${SSH_KEY_FILE}"
+  if [ ! -f "${SSH_KEY_FILE}" ] || [ ! -r "${SSH_KEY_FILE}" ] || [ ! -s "${SSH_KEY_FILE}" ]; then
+    vpro_infra_die "SSH private key file is missing, unreadable, or empty: ${SSH_KEY_FILE}"
+  fi
 fi
 
 vpro_infra_log "Ensuring GitHub Environment '${GH_ENV}' exists on '${GH_REPO}'..."
