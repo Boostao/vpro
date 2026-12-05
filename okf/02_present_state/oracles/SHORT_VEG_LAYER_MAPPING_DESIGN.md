@@ -2,7 +2,7 @@
 title: "Short-Vegetation Layer Mapping Design"
 status: active
 type: oracle
-verified_at: "2026-12-01"
+verified_at: "2026-12-05"
 ---
 
 # Short-vegetation layer mapping design
@@ -11,7 +11,7 @@ verified_at: "2026-12-01"
 
 `r/data-raw/projects/short-veg-layer-mapping-v1.sqlite` is the versioned source
 oracle artifact verifying `LayerCode` schema and join keys. At runtime, both the R SDK
-(`vpro_veg()` in `r/R/read_plots.R` and `vpro_summary_veg()` in `r/R/summary_reports.R`)
+(`vpro_veg()` in `r/R/read_veg.R` and `vpro_summary_veg()` in `r/R/summary_reports.R`)
 and the Go desktop workstation (`app/internal/vegreport`) read `LayerCode` directly from
 `VPro64.db` (`r/inst/extdata/VPro64.db.gz` / `app/resources/database-family/VPro64.db`).
 Neither artifact replaces an Access database or confers taxonomic review. Regenerate the
