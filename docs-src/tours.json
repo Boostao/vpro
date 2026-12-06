@@ -73,15 +73,15 @@
   },
   {
     "id": "tour-map-diagnostics-reports",
-    "title": "Tour 4 — Live BGC v13 Map, Analysis & Reports",
+    "title": "Tour 4 — Full-Bleed BGC v13 Map, Analysis & Reports",
     "duration": "2 min",
-    "description": "Browse live BGC v13 zones and cache fieldwork areas offline, run live BEC Differential Synthesis under Analysis, inspect compact VPro64-style Reports with instant HTML preview, and publish Excel or Quarto Unit Reports.",
+    "description": "Explore the full-bleed BC BGC v13 map and offline field cache, run live BEC Differential Synthesis under Analysis, inspect compact VPro64-style Reports with instant HTML preview, and publish Excel or Quarto Unit Reports.",
     "steps": [
       {
         "target": "[data-tour=\"geospatial-workbench-root\"]",
         "view": "geospatial-map",
-        "title": "Live BGC v13 3D Map & Offline Field Cache",
-        "body": "Browse live BC BGC v13 zones over Satellite Hybrid, OpenStreetMap, or BC Gov Topographic basemaps, save the BC Overview or your fieldwork area for offline BGC lookup, check plot coordinates against regional boundaries, and select plots directly into Site Units."
+        "title": "Full-Bleed BGC v13 Map & Offline Field Cache",
+        "body": "Explore continuous BC BGC v13 zones over Satellite Hybrid, BC Gov Topographic, World Topo, World Streets, Light/Dark Canvas, or Offline basemaps with optional BC Roads & FSRs. Use the top-left search and Draw & Measure tools, toggle clustering or overlays in the top-right Layers & Basemaps menu, and open the right-edge Map Tools rail to inspect plots, check coordinates, assign drawn shapes to Site Units, or save fieldwork areas offline."
       },
       {
         "target": "[data-tour=\"diagnostic-synthesis-root\"]",

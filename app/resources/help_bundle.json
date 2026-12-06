@@ -1102,12 +1102,16 @@
       "id": "geospatial-and-r-sidecar",
       "slug": "geospatial-and-r-sidecar",
       "category": "Spatial QA & R / Quarto Analytics",
-      "title": "Live BGC v13 Map, Offline Field Caching & R Analytics",
-      "summary": "Interactive 3D Map with live BC BGC v13 boundaries, offline field caching, hybrid basemaps, lasso Site Unit selection, climr aSMR grids, and Quarto BEC guides.",
+      "title": "Full-Bleed BGC v13 Map, Field Tools & R Analytics",
+      "summary": "Full-bleed BC BGC v13 map with a floating Layers & Basemaps menu, BC Roads & FSRs, Draw & Measure toolbar, plot clustering and overlap picker, right-edge Map Tools rail, offline field caching, climr aSMR grids, and Quarto BEC guides.",
       "sections": [
         {
-          "heading": "Live BGC v13 Map, Hybrid Basemaps & Offline Field Caching",
-          "body": "Open Map to browse up-to-date BC BGC v13 zones live as you pan and zoom, inspect BGC polygons on hover or click, toggle BC Forest Regions, Ecosections, and NR Districts, and switch between Offline Neutral, Satellite Hybrid, Google Hybrid, OpenStreetMap, and BC Gov Topographic basemaps. In Layers & Sync, pre-cache the provincial BC Overview or your current fieldwork area for offline map viewing and automatic BGC lookup in the field, flag swapped coordinates or BGC boundary mismatches, and select plots directly into Site Units with a lasso tool."
+          "heading": "Full-Bleed BGC v13 Map, Layers & Basemaps Menu, and BC Roads & FSRs",
+          "body": "Open Map for a full-bleed view of continuous BC BGC v13 zones at every zoom level, with hover and click BGC readouts and optional on-map unit labels. Open the floating Layers & Basemaps menu in the top-right corner to switch smoothly among Satellite Hybrid, BC Gov Topographic, World Topo, World Streets, Light or Dark Gray Canvas, Satellite Imagery, Offline Neutral, and custom Google Hybrid basemaps. From the same menu, toggle DataBC BC Roads & FSRs (roads and Forest Service Roads), BC Forest Regions, Ecosections, Natural Resource Districts, BC OpenMaps reference overlays, UTM discrepancy vectors, and 3D terrain tilt with opacity sliders, or cluster nearby plots and colour them by Status, BEC Zone, or Site Unit. Use the top-left search bar to jump to any PlotNumber, Site Unit, or pasted Lat/Lon or NAD83 UTM coordinate, and click stacked markers to choose the exact plot from the Overlapping Plots picker."
+        },
+        {
+          "heading": "Draw & Measure Toolbar and Right-Edge Map Tools Rail",
+          "body": "Use the floating Draw & Measure toolbar in the top-left corner to draw rectangles, polygons, freehand lassos, or radius circles (including multiple shapes with undo and vertex editing), measure ground distances, or drop pins with Lat/Lon, NAD83 UTM, and BGC v13 readouts ready to copy. Along the right edge, open the Map Tools rail whenever you need a side sheet without crowding the map: Plot Inspector to review a plot and open it in FS882, AOI Selection -> Site Unit to assign plots inside your drawn shapes directly to an active or new Site Unit, Coordinate & BGC Stamp to flag swapped coordinates or BGC boundary mismatches and stamp verified values, Offline Sync & Settings to save the provincial BC Overview or your current fieldwork area for offline viewing and automatic BGC lookup, and Export GeoPackage (.gpkg)."
         },
         {
           "heading": "R Companion Tools (climr, Clustering & Quarto)",
@@ -1233,15 +1237,15 @@
     },
     {
       "id": "tour-map-diagnostics-reports",
-      "title": "Tour 4 — Live BGC v13 Map, Analysis & Reports",
+      "title": "Tour 4 — Full-Bleed BGC v13 Map, Analysis & Reports",
       "duration": "2 min",
-      "description": "Browse live BGC v13 zones and cache fieldwork areas offline, run live BEC Differential Synthesis under Analysis, inspect compact VPro64-style Reports with instant HTML preview, and publish Excel or Quarto Unit Reports.",
+      "description": "Explore the full-bleed BC BGC v13 map and offline field cache, run live BEC Differential Synthesis under Analysis, inspect compact VPro64-style Reports with instant HTML preview, and publish Excel or Quarto Unit Reports.",
       "steps": [
         {
           "target": "[data-tour=\"geospatial-workbench-root\"]",
           "view": "geospatial-map",
-          "title": "Live BGC v13 3D Map & Offline Field Cache",
-          "body": "Browse live BC BGC v13 zones over Satellite Hybrid, OpenStreetMap, or BC Gov Topographic basemaps, save the BC Overview or your fieldwork area for offline BGC lookup, check plot coordinates against regional boundaries, and select plots directly into Site Units."
+          "title": "Full-Bleed BGC v13 Map & Offline Field Cache",
+          "body": "Explore continuous BC BGC v13 zones over Satellite Hybrid, BC Gov Topographic, World Topo, World Streets, Light/Dark Canvas, or Offline basemaps with optional BC Roads & FSRs. Use the top-left search and Draw & Measure tools, toggle clustering or overlays in the top-right Layers & Basemaps menu, and open the right-edge Map Tools rail to inspect plots, check coordinates, assign drawn shapes to Site Units, or save fieldwork areas offline."
         },
         {
           "target": "[data-tour=\"diagnostic-synthesis-root\"]",
@@ -1322,8 +1326,8 @@
         "VPro Account sign-in, offline access, and Custodian roles — create a VPro Account or sign in once per computer to unlock editing on your local projects while keeping BECMaster read-only by default, stay signed in offline in the field, reset passwords by email code, and assign Read-only, Staging (3-way merge), or Direct Edit & Admin roles from Desktop or Web.",
         "Unified Cloud BECMaster Sync in Desktop and R — your signed-in VPro Account now authenticates Cloud BECMaster Sync in Desktop and vpro_login() in the vpro R package automatically over an encrypted web connection, with no separate database credentials or becmaster.env file needed and automatic 10 km rare-species coordinate protection.",
         "Compact VPro64-style Reports, HTML preview, and Analysis menu — all six Vegetation and Environment reports use compact options with saved defaults, one-click Export to Spreadsheet and Display Report previews, direct Quarto Unit Report access under Reports, and a dedicated Analysis menu for BEC Diagnostics and R Climate and Clustering.",
-        "Live BGC v13 map with offline field caching and hybrid basemaps — browse up-to-date BC BGC v13 zones live as you pan and zoom, save the provincial BC Overview or your current fieldwork area for offline viewing and automatic BGC lookup, switch between Satellite Hybrid, Google Hybrid, OpenStreetMap, and BC Gov Topographic basemaps, and toggle BC Forest Regions.",
-        "Map-First Web BECMaster Explorer — browse published BECMaster snapshots on an interactive BC map with live BGC v13 zones and Region, Project, Bounding Box, BGC, and quality filters, inspect read-only FS882 plot cards, run reports, manage user roles as a custodian, and download filtered subsets in VPro64, CSV, GeoPackage, R, TurboVeg 3, or KML."
+        "Full-bleed Map workspace with floating overlays — explore continuous BC BGC v13 coverage at every zoom level with optional on-map labels, switch basemaps quickly (Satellite Hybrid, BC Gov Topographic, World Topo, World Streets, Light/Dark Canvas, and Offline) with a DataBC BC Roads & Forest Service Roads overlay, draw rectangles, polygons, freehand lassos, or circles, measure distances, drop pins with Lat/Lon and NAD83 UTM readouts, jump to plots or coordinates via search, cluster or pick overlapping plots, and save fieldwork areas to the offline field cache.",
+        "Full-bleed Web BECMaster Explorer — browse published BECMaster snapshots on an interactive BC map with floating collapsible filters and a compact bottom download dock, draw rectangles, polygons, circles, or freehand lassos (including multiple shapes) to filter plots alongside Region, Project, BGC, and quality filters, cluster or colour plots by Status, BEC Zone, or Site Unit, inspect read-only FS882 plot cards, and download filtered subsets in VPro64, CSV, GeoPackage, R, TurboVeg 3, or KML."
       ]
     },
     {
