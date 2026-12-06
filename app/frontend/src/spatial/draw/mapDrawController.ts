@@ -5,23 +5,45 @@
 
 import type { Map as MapLibreMap } from 'maplibre-gl';
 import {
-  TerraDraw, TerraDrawCircleMode, TerraDrawFreehandMode, TerraDrawLineStringMode,
-  TerraDrawModeUndoRedo, TerraDrawPointMode, TerraDrawPolygonMode, TerraDrawRectangleMode,
-  TerraDrawSelectMode, TerraDrawSessionUndoRedo, TerraDrawUndoRedoKeyboardShortcuts,
+  TerraDraw,
+  TerraDrawCircleMode,
+  TerraDrawFreehandMode,
+  TerraDrawLineStringMode,
+  TerraDrawModeUndoRedo,
+  TerraDrawPointMode,
+  TerraDrawPolygonMode,
+  TerraDrawRectangleMode,
+  TerraDrawSelectMode,
+  TerraDrawSessionUndoRedo,
+  TerraDrawUndoRedoKeyboardShortcuts,
   type TerraDrawExtend,
 } from 'terra-draw';
 import { TerraDrawMapLibreGLAdapter } from 'terra-draw-maplibre-gl-adapter';
 import {
-  bboxToPolygonRing, computeMultiPolygonAreaKm2, computePathDistanceMeters, computeRingAreaKm2,
-  countPointsInPolygons, estimateCircleRadiusMeters, extractRectangleBBox, normalizePolygonRing,
-  type LonLat, type PointWithCoords, type RectangleBBox,
+  bboxToPolygonRing,
+  computeMultiPolygonAreaKm2,
+  computePathDistanceMeters,
+  computeRingAreaKm2,
+  countPointsInPolygons,
+  estimateCircleRadiusMeters,
+  extractRectangleBBox,
+  normalizePolygonRing,
+  type LonLat,
+  type PointWithCoords,
+  type RectangleBBox,
 } from './geometryMetrics';
 
-export type DrawToolMode =
-  | 'idle' | 'select' | 'rectangle' | 'polygon' | 'freehand' | 'circle' | 'linestring' | 'point';
+export type DrawToolMode = 'idle' | 'select' | 'rectangle' | 'polygon' | 'freehand' | 'circle' | 'linestring' | 'point';
 
-export interface DroppedDrawPin { id: string; lon: number; lat: number; }
-export interface DrawMeasurementSummary { distanceMeters: number | null; areaKm2: number | null; }
+export interface DroppedDrawPin {
+  id: string;
+  lon: number;
+  lat: number;
+}
+export interface DrawMeasurementSummary {
+  distanceMeters: number | null;
+  areaKm2: number | null;
+}
 
 export interface DrawControllerState {
   mode: DrawToolMode;
@@ -84,7 +106,14 @@ type SnapshotFeature = ReturnType<TerraDraw['getSnapshot']>[number];
 const COLORS = { navy: '#003366', gold: '#FCBA19', forest: '#1E5128', white: '#FFFFFF' } as const;
 const SELECTION_MODES = new Set(['rectangle', 'polygon', 'freehand', 'circle']);
 const VALID_MODES = new Set<DrawToolMode>([
-  'idle', 'select', 'rectangle', 'polygon', 'freehand', 'circle', 'linestring', 'point',
+  'idle',
+  'select',
+  'rectangle',
+  'polygon',
+  'freehand',
+  'circle',
+  'linestring',
+  'point',
 ]);
 
 const MODE_INSTRUCTIONS: Record<Exclude<DrawToolMode, 'idle' | 'select'>, string> = {
@@ -100,7 +129,7 @@ class VProMapLibreAdapter extends TerraDrawMapLibreGLAdapter<MapLibreDrawHost> {
   private lastDraggability = true;
   constructor(
     config: { map: MapLibreDrawHost; renderBelowLayerId?: string; prefixId?: string },
-    private readonly isPaused: () => boolean,
+    private readonly isPaused: () => boolean
   ) {
     super(config);
   }
@@ -108,7 +137,9 @@ class VProMapLibreAdapter extends TerraDrawMapLibreGLAdapter<MapLibreDrawHost> {
     this.lastDraggability = enabled;
     super.setDraggability(enabled);
   }
-  getLastDraggability(): boolean { return this.lastDraggability; }
+  getLastDraggability(): boolean {
+    return this.lastDraggability;
+  }
   override register(callbacks: TerraDrawExtend.TerraDrawCallbacks): void {
     super.register({
       ...callbacks,
@@ -151,45 +182,92 @@ export function getDrawInstruction(mode: DrawToolMode, shapeCount: number, selec
 }
 
 function createVProModes() {
-  const polyStyle = { fillColor: COLORS.gold, fillOpacity: 0.16, outlineColor: COLORS.navy, outlineWidth: 2.5 } as const;
-  const closingPt = {
-    closingPointColor: COLORS.gold, closingPointOutlineColor: COLORS.navy, closingPointOutlineWidth: 2, closingPointWidth: 5,
+  const polyStyle = {
+    fillColor: COLORS.gold,
+    fillOpacity: 0.16,
+    outlineColor: COLORS.navy,
+    outlineWidth: 2.5,
   } as const;
-  const editFlags = { feature: { draggable: true, coordinates: { midpoints: true, draggable: true, deletable: true } } } as const;
+  const closingPt = {
+    closingPointColor: COLORS.gold,
+    closingPointOutlineColor: COLORS.navy,
+    closingPointOutlineWidth: 2,
+    closingPointWidth: 5,
+  } as const;
+  const editFlags = {
+    feature: { draggable: true, coordinates: { midpoints: true, draggable: true, deletable: true } },
+  } as const;
   const resizeFlags = (resizable: 'opposite' | 'center-fixed') =>
-    ({ feature: { draggable: true, coordinates: { midpoints: false, draggable: false, deletable: false, resizable } } }) as const;
+    ({
+      feature: { draggable: true, coordinates: { midpoints: false, draggable: false, deletable: false, resizable } },
+    }) as const;
 
   return [
     new TerraDrawSelectMode({
-      allowManualSelection: true, allowManualDeselection: true, keyEvents: null,
+      allowManualSelection: true,
+      allowManualDeselection: true,
+      keyEvents: null,
       flags: {
-        polygon: editFlags, freehand: editFlags, linestring: editFlags,
-        rectangle: resizeFlags('opposite'), circle: resizeFlags('center-fixed'),
+        polygon: editFlags,
+        freehand: editFlags,
+        linestring: editFlags,
+        rectangle: resizeFlags('opposite'),
+        circle: resizeFlags('center-fixed'),
         point: { feature: { draggable: true } },
       },
       styles: {
-        selectedPolygonColor: COLORS.gold, selectedPolygonFillOpacity: 0.24,
-        selectedPolygonOutlineColor: COLORS.navy, selectedPolygonOutlineWidth: 3,
-        selectedLineStringColor: COLORS.gold, selectedLineStringWidth: 3.5,
-        selectedPointColor: COLORS.gold, selectedPointWidth: 7,
-        selectedPointOutlineColor: COLORS.navy, selectedPointOutlineWidth: 2.5,
-        selectionPointColor: COLORS.gold, selectionPointWidth: 5,
-        selectionPointOutlineColor: COLORS.navy, selectionPointOutlineWidth: 2,
-        midPointColor: COLORS.white, midPointWidth: 3.5,
-        midPointOutlineColor: COLORS.navy, midPointOutlineWidth: 1.5,
+        selectedPolygonColor: COLORS.gold,
+        selectedPolygonFillOpacity: 0.24,
+        selectedPolygonOutlineColor: COLORS.navy,
+        selectedPolygonOutlineWidth: 3,
+        selectedLineStringColor: COLORS.gold,
+        selectedLineStringWidth: 3.5,
+        selectedPointColor: COLORS.gold,
+        selectedPointWidth: 7,
+        selectedPointOutlineColor: COLORS.navy,
+        selectedPointOutlineWidth: 2.5,
+        selectionPointColor: COLORS.gold,
+        selectionPointWidth: 5,
+        selectionPointOutlineColor: COLORS.navy,
+        selectionPointOutlineWidth: 2,
+        midPointColor: COLORS.white,
+        midPointWidth: 3.5,
+        midPointOutlineColor: COLORS.navy,
+        midPointOutlineWidth: 1.5,
       },
     }),
     new TerraDrawRectangleMode({
-      drawInteraction: 'click-move-or-drag', keyEvents: null,
+      drawInteraction: 'click-move-or-drag',
+      keyEvents: null,
       styles: {
-        ...polyStyle, coordinatePointColor: COLORS.gold, coordinatePointOutlineColor: COLORS.navy,
-        coordinatePointOutlineWidth: 1.5, coordinatePointWidth: 4,
+        ...polyStyle,
+        coordinatePointColor: COLORS.gold,
+        coordinatePointOutlineColor: COLORS.navy,
+        coordinatePointOutlineWidth: 1.5,
+        coordinatePointWidth: 4,
       },
     }),
-    new TerraDrawPolygonMode({ editable: true, keyEvents: { cancel: null, finish: 'Enter' }, styles: { ...polyStyle, ...closingPt } }),
-    new TerraDrawFreehandMode({ autoClose: true, keyEvents: null, styles: { ...polyStyle, ...closingPt, closingPointWidth: 4 } }),
-    new TerraDrawCircleMode({ projection: 'globe', drawInteraction: 'click-move-or-drag', keyEvents: null, styles: polyStyle }),
-    new TerraDrawLineStringMode({ editable: true, keyEvents: { cancel: null, finish: 'Enter' }, styles: { lineStringColor: COLORS.navy, lineStringWidth: 3, ...closingPt } }),
+    new TerraDrawPolygonMode({
+      editable: true,
+      keyEvents: { cancel: null, finish: 'Enter' },
+      styles: { ...polyStyle, ...closingPt },
+    }),
+    new TerraDrawFreehandMode({
+      autoClose: true,
+      keyEvents: null,
+      styles: { ...polyStyle, ...closingPt, closingPointWidth: 4 },
+    }),
+    new TerraDrawCircleMode({
+      projection: 'globe',
+      drawInteraction: 'click-move-or-drag',
+      keyEvents: null,
+      styles: polyStyle,
+    }),
+    new TerraDrawLineStringMode({
+      editable: true,
+      keyEvents: { cancel: null, finish: 'Enter' },
+      styles: { lineStringColor: COLORS.navy, lineStringWidth: 3, ...closingPt },
+    }),
     new TerraDrawPointMode({
       styles: { pointColor: COLORS.forest, pointWidth: 6.5, pointOutlineColor: COLORS.white, pointOutlineWidth: 2.5 },
     }),
@@ -235,7 +313,7 @@ export class MapDrawController {
   private mountTerraDraw(): void {
     this.adapter = new VProMapLibreAdapter(
       { map: this.opts.map, prefixId: this.opts.prefixId, renderBelowLayerId: this.opts.renderBelowLayerId },
-      () => this.spacePanActive,
+      () => this.spacePanActive
     );
     this.draw = new TerraDraw({
       adapter: this.adapter,
@@ -248,8 +326,14 @@ export class MapDrawController {
     });
     this.draw.on('change', () => this.refreshAndEmit());
     this.draw.on('history', () => this.refreshAndEmit());
-    this.draw.on('select', (id) => { this.selectedId = String(id); this.refreshAndEmit(); });
-    this.draw.on('deselect', () => { this.selectedId = null; this.refreshAndEmit(); });
+    this.draw.on('select', (id) => {
+      this.selectedId = String(id);
+      this.refreshAndEmit();
+    });
+    this.draw.on('deselect', () => {
+      this.selectedId = null;
+      this.refreshAndEmit();
+    });
     this.draw.on('finish', (id) => {
       const featureId = String(id);
       const next = this.refreshAndEmit();
@@ -267,7 +351,9 @@ export class MapDrawController {
   private readonly handleStyleLoad = (): void => {
     if (!this.destroyed && !this.opts.map.getSource(`${this.opts.prefixId}-polygon`)) this.reattachLayers();
   };
-  private readonly handleWindowBlur = (): void => { if (this.spacePanActive) this.setSpacePan(false); };
+  private readonly handleWindowBlur = (): void => {
+    if (this.spacePanActive) this.setSpacePan(false);
+  };
 
   private readonly handleKeyDown = (rawEvent: Event): void => {
     if (this.destroyed) return;
@@ -293,7 +379,12 @@ export class MapDrawController {
       }
     } else if ((key === 'Delete' || key === 'Backspace') && this.selectedId !== null) {
       if (this.deleteSelected()) event.preventDefault?.();
-    } else if ((event.code === 'Space' || key === ' ') && !event.repeat && this.activeMode !== 'idle' && !this.spacePanActive) {
+    } else if (
+      (event.code === 'Space' || key === ' ') &&
+      !event.repeat &&
+      this.activeMode !== 'idle' &&
+      !this.spacePanActive
+    ) {
       event.preventDefault?.();
       this.setSpacePan(true);
     }
@@ -326,7 +417,10 @@ export class MapDrawController {
       const m = featureMode(f);
       if (f.geometry.type === 'Polygon' && SELECTION_MODES.has(m)) {
         const ring = normalizePolygonRing(f.geometry.coordinates[0] as LonLat[]);
-        if (ring.length >= 4) { selectionPolygons.push(ring); polygonFeatures.push(f); }
+        if (ring.length >= 4) {
+          selectionPolygons.push(ring);
+          polygonFeatures.push(f);
+        }
       } else if (f.geometry.type === 'LineString' && m === 'linestring') {
         totalLineMeters += computePathDistanceMeters(f.geometry.coordinates as LonLat[]);
       } else if (f.geometry.type === 'Point' && m === 'point') {
@@ -339,13 +433,19 @@ export class MapDrawController {
     const totalAreaKm2 = selectionPolygons.length > 0 ? computeMultiPolygonAreaKm2(selectionPolygons) : null;
     const distanceMeters = totalLineMeters > 0 ? totalLineMeters : null;
     const activeCircle =
-      polygonFeatures.find((f) => featureMode(f) === 'circle' &&
-        (Boolean((f.properties as Record<string, unknown>)?.currentlyDrawing) || String(f.id) === this.selectedId)) ??
+      polygonFeatures.find(
+        (f) =>
+          featureMode(f) === 'circle' &&
+          (Boolean((f.properties as Record<string, unknown>)?.currentlyDrawing) || String(f.id) === this.selectedId)
+      ) ??
       (polygonFeatures.length === 1 && featureMode(polygonFeatures[0]) === 'circle' ? polygonFeatures[0] : undefined);
-    const rawRadius = activeCircle?.geometry.type === 'Polygon'
-      ? estimateCircleRadiusMeters(activeCircle.geometry.coordinates[0] as LonLat[]) : 0;
+    const rawRadius =
+      activeCircle?.geometry.type === 'Polygon'
+        ? estimateCircleRadiusMeters(activeCircle.geometry.coordinates[0] as LonLat[])
+        : 0;
     const selPoly = this.selectedId ? polygonFeatures.find((f) => String(f.id) === this.selectedId) : undefined;
-    const selArea = selPoly?.geometry.type === 'Polygon' ? computeRingAreaKm2(selPoly.geometry.coordinates[0] as LonLat[]) : 0;
+    const selArea =
+      selPoly?.geometry.type === 'Polygon' ? computeRingAreaKm2(selPoly.geometry.coordinates[0] as LonLat[]) : 0;
     const rectangleBBox = selectionPolygons.length === 1 ? extractRectangleBBox(selectionPolygons[0]) : null;
 
     return {
@@ -374,12 +474,17 @@ export class MapDrawController {
     return this.state;
   }
 
-  getState(): DrawControllerState { return this.state; }
+  getState(): DrawControllerState {
+    return this.state;
+  }
   subscribe(listener: (state: DrawControllerState) => void): () => void {
     this.listeners.add(listener);
     return () => this.listeners.delete(listener);
   }
-  setPoints(points: readonly PointWithCoords[]): void { this.points = points ?? []; this.refreshAndEmit(); }
+  setPoints(points: readonly PointWithCoords[]): void {
+    this.points = points ?? [];
+    this.refreshAndEmit();
+  }
 
   setMode(mode: DrawToolMode): void {
     if (this.destroyed || !VALID_MODES.has(mode)) return;
@@ -392,12 +497,14 @@ export class MapDrawController {
 
   loadRectangleBBox(bbox: RectangleBBox, options: { replaceSelection?: boolean } = {}): string | null {
     const ring = bboxToPolygonRing(bbox);
-    return ring.length < 4 ? null : this.loadPolygonRing(ring, { replaceSelection: options.replaceSelection ?? true, mode: 'rectangle' });
+    return ring.length < 4
+      ? null
+      : this.loadPolygonRing(ring, { replaceSelection: options.replaceSelection ?? true, mode: 'rectangle' });
   }
 
   loadPolygonRing(
     ring: ReadonlyArray<LonLat>,
-    options: { replaceSelection?: boolean; mode?: 'polygon' | 'rectangle' } = {},
+    options: { replaceSelection?: boolean; mode?: 'polygon' | 'rectangle' } = {}
   ): string | null {
     if (this.destroyed) return null;
     const closed = normalizePolygonRing(ring);
@@ -440,14 +547,24 @@ export class MapDrawController {
     this.removeByFilter((f) => SELECTION_MODES.has(featureMode(f)));
     this.refreshAndEmit();
   }
-  clearAll(): void { if (!this.destroyed) { this.selectedId = null; this.draw.clear(); this.refreshAndEmit(); } }
+  clearAll(): void {
+    if (!this.destroyed) {
+      this.selectedId = null;
+      this.draw.clear();
+      this.refreshAndEmit();
+    }
+  }
   undo(): boolean {
     if (this.destroyed || !this.draw.canUndo()) return false;
-    const ok = this.draw.undo(); this.refreshAndEmit(); return ok;
+    const ok = this.draw.undo();
+    this.refreshAndEmit();
+    return ok;
   }
   redo(): boolean {
     if (this.destroyed || !this.draw.canRedo()) return false;
-    const ok = this.draw.redo(); this.refreshAndEmit(); return ok;
+    const ok = this.draw.redo();
+    this.refreshAndEmit();
+    return ok;
   }
 
   reattachLayers(): void {
@@ -455,9 +572,15 @@ export class MapDrawController {
     const preserved = this.draw
       .getSnapshot()
       .filter((f) => !isGuidanceFeature(f))
-      .map((f) => ({ type: 'Feature' as const, geometry: f.geometry, properties: { mode: featureMode(f) || 'polygon' } }));
+      .map((f) => ({
+        type: 'Feature' as const,
+        geometry: f.geometry,
+        properties: { mode: featureMode(f) || 'polygon' },
+      }));
     const priorMode = this.activeMode;
-    try { this.draw.stop(); } catch {}
+    try {
+      this.draw.stop();
+    } catch {}
     this.mountTerraDraw();
     if (preserved.length > 0) this.draw.addFeatures(preserved);
     this.activeMode = priorMode;
@@ -474,12 +597,17 @@ export class MapDrawController {
     this.keyboardTarget?.removeEventListener('blur', this.handleWindowBlur);
     this.opts.map.off?.('style.load', this.handleStyleLoad);
     this.listeners.clear();
-    try { this.draw.stop(); } catch {}
+    try {
+      this.draw.stop();
+    } catch {}
   }
 
   private removeByFilter(predicate: (feature: SnapshotFeature) => boolean): void {
-    const ids = this.draw.getSnapshot().filter((f) => !isGuidanceFeature(f) && predicate(f))
-      .map((f) => f.id).filter((id): id is string | number => id !== undefined);
+    const ids = this.draw
+      .getSnapshot()
+      .filter((f) => !isGuidanceFeature(f) && predicate(f))
+      .map((f) => f.id)
+      .filter((id): id is string | number => id !== undefined);
     if (ids.length === 0) return;
     if (this.selectedId !== null && ids.some((id) => String(id) === this.selectedId)) this.selectedId = null;
     this.draw.removeFeatures(ids);

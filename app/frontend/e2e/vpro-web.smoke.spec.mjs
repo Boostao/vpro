@@ -167,7 +167,9 @@ test.describe('VPro Web Read-Only Smoke & Responsive Visual QA', () => {
     page,
   }, testInfo) => {
     const projectName = testInfo.project.name;
-    const isNarrow = (page.viewportSize()?.width ?? 1440) <= 640;
+    const viewportWidth = page.viewportSize()?.width ?? 1440;
+    const isNarrow = viewportWidth <= 640;
+    const startsFilterCollapsed = viewportWidth < 1200;
 
     await stubExternalNetwork(page);
     const watcher = attachRuntimeWatchers(page);
@@ -188,8 +190,14 @@ test.describe('VPro Web Read-Only Smoke & Responsive Visual QA', () => {
     await assertWithinViewportWidth(page.locator('[data-web-filter-sidebar]'), `${projectName} filter sidebar`);
     await assertWithinViewportWidth(page.locator('[data-web-map-canvas]'), `${projectName} map canvas`);
     await assertWithinViewportWidth(page.locator('[data-web-download-card]'), `${projectName} download card`);
-    await assertWithinViewportWidth(page.locator('[data-filter-apply-btn]'), `${projectName} Apply button`);
-    await assertWithinViewportWidth(page.locator('[data-filter-clear-btn]'), `${projectName} Clear button`);
+    if (startsFilterCollapsed) {
+      const filterToggle = page.locator('[data-filter-collapse-btn]');
+      await expect(filterToggle).toHaveAttribute('aria-expanded', 'false');
+      await assertWithinViewportWidth(filterToggle, `${projectName} Filters toggle pill`);
+    } else {
+      await assertWithinViewportWidth(page.locator('[data-filter-apply-btn]'), `${projectName} Apply button`);
+      await assertWithinViewportWidth(page.locator('[data-filter-clear-btn]'), `${projectName} Clear button`);
+    }
     await assertWithinViewportWidth(page.locator('[data-web-download-btn]'), `${projectName} Download button`);
     await assertNoHorizontalOverflow(page, `${projectName} explorer-initial`);
     await assertLiveDomA11yInvariants(page, `${projectName} explorer-initial`);
@@ -210,7 +218,15 @@ test.describe('VPro Web Read-Only Smoke & Responsive Visual QA', () => {
       await maybeCaptureScreenshot(page, 'vpro-web-narrow-390x844-explorer.png');
     }
 
-    // 2. Exercise Filter Controls (select a BGC zone chip -> Apply -> verify filtered count -> Clear -> collapse/expand)
+    // 2. Exercise Filter Controls (expand floating filter card on <1200px viewports -> select a BGC zone chip -> Apply -> verify filtered count -> Clear -> collapse/expand)
+    if (startsFilterCollapsed) {
+      await page.locator('[data-filter-collapse-btn]').click();
+      await expect(page.locator('[data-filter-collapse-btn]')).toHaveAttribute('aria-expanded', 'true');
+      await assertWithinViewportWidth(page.locator('[data-filter-apply-btn]'), `${projectName} Apply button (expanded)`);
+      await assertWithinViewportWidth(page.locator('[data-filter-clear-btn]'), `${projectName} Clear button (expanded)`);
+      await assertNoHorizontalOverflow(page, `${projectName} filter-opened`);
+      await assertLiveDomA11yInvariants(page, `${projectName} filter-opened`);
+    }
     const firstZoneChip = page.locator('[data-zone-chip]').first();
     await expect(firstZoneChip).toBeVisible();
     await firstZoneChip.click();
@@ -226,11 +242,11 @@ test.describe('VPro Web Read-Only Smoke & Responsive Visual QA', () => {
 
     // Collapse & expand filter panel
     await page.locator('[data-filter-collapse-btn]').click();
-    if (isNarrow) {
-      await expect(page.locator('[data-web-filter-sidebar] .web-filter-heading')).toBeVisible();
-    }
+    await expect(page.locator('[data-filter-collapse-btn]')).toHaveAttribute('aria-expanded', 'false');
+    await assertWithinViewportWidth(page.locator('[data-filter-collapse-btn]'), `${projectName} collapsed Filters pill`);
     await assertNoHorizontalOverflow(page, `${projectName} filter-collapsed`);
     await page.locator('[data-filter-collapse-btn]').click();
+    await expect(page.locator('[data-filter-collapse-btn]')).toHaveAttribute('aria-expanded', 'true');
     await expect(page.locator('[data-filter-apply-btn]')).toBeVisible();
     await assertNoHorizontalOverflow(page, `${projectName} filter-expanded`);
 
