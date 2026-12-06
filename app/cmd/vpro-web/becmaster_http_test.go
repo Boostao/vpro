@@ -150,6 +150,133 @@ func TestBECMasterHTTPFilterOptionsAndFilter(t *testing.T) {
 	}
 }
 
+func TestBECMasterHTTPFilterFlatAndNestedPolygons(t *testing.T) {
+	t.Parallel()
+	srv := sharedTestDevSampleServer(t)
+	pub := srv.PublicHandler()
+
+	stateRec := doRPC(t, pub, "bm-poly-sess", "ContextService", "GetState")
+	state := decodeRPCResult[struct {
+		ContextID string `json:"contextId"`
+	}](t, stateRec)
+
+	postFilter := func(payload map[string]any) *httptest.ResponseRecorder {
+		t.Helper()
+		raw, _ := json.Marshal(payload)
+		rec := httptest.NewRecorder()
+		req := httptest.NewRequest(http.MethodPost, "/api/becmaster/filter", bytes.NewReader(raw))
+		req.Header.Set("Content-Type", "application/json")
+		pub.ServeHTTP(rec, req)
+		return rec
+	}
+
+	allRec := postFilter(map[string]any{"contextId": state.ContextID, "mode": "all"})
+	if allRec.Code != http.StatusOK {
+		t.Fatalf("filter all failed: %d %s", allRec.Code, allRec.Body.String())
+	}
+	var allRes spatial.BECMasterFilterResult
+	if err := json.Unmarshal(allRec.Body.Bytes(), &allRes); err != nil {
+		t.Fatalf("decode all result: %v", err)
+	}
+	if len(allRes.Points) < 2 {
+		t.Fatalf("expected at least 2 located plots, got %d", len(allRes.Points))
+	}
+	p0 := allRes.Points[0]
+	p1 := allRes.Points[len(allRes.Points)-1]
+
+	makeSmallRing := func(lon, lat, d float64) [][2]float64 {
+		return [][2]float64{
+			{lon - d, lat - d},
+			{lon + d, lat - d},
+			{lon + d, lat + d},
+			{lon - d, lat + d},
+			{lon - d, lat - d},
+		}
+	}
+	ring0 := makeSmallRing(p0.Lon, p0.Lat, 0.01)
+	ring0Overlap := makeSmallRing(p0.Lon+0.002, p0.Lat+0.002, 0.01)
+	ring1 := makeSmallRing(p1.Lon, p1.Lat, 0.01)
+
+	// 1. Flat request with single `polygon`
+	flatSingleRec := postFilter(map[string]any{
+		"contextId": state.ContextID,
+		"mode":      "polygon",
+		"polygon":   ring0,
+	})
+	if flatSingleRec.Code != http.StatusOK {
+		t.Fatalf("flat single polygon status=%d body=%s", flatSingleRec.Code, flatSingleRec.Body.String())
+	}
+	var flatSingleRes spatial.BECMasterFilterResult
+	if err := json.Unmarshal(flatSingleRec.Body.Bytes(), &flatSingleRes); err != nil {
+		t.Fatalf("decode flat single polygon: %v", err)
+	}
+	foundP0 := false
+	for _, p := range flatSingleRes.PlotNumbers {
+		if p == p0.PlotNumber {
+			foundP0 = true
+		}
+	}
+	if !foundP0 {
+		t.Fatalf("flat single polygon missed %q: %v", p0.PlotNumber, flatSingleRes.PlotNumbers)
+	}
+
+	// 2. Flat request with multi-shape `polygons` (including overlapping rings -> OR union, never XOR)
+	flatMultiRec := postFilter(map[string]any{
+		"contextId": state.ContextID,
+		"mode":      "polygon",
+		"polygons":  [][][2]float64{ring0, ring0Overlap, ring1},
+	})
+	if flatMultiRec.Code != http.StatusOK {
+		t.Fatalf("flat multi polygons status=%d body=%s", flatMultiRec.Code, flatMultiRec.Body.String())
+	}
+	var flatMultiRes spatial.BECMasterFilterResult
+	if err := json.Unmarshal(flatMultiRec.Body.Bytes(), &flatMultiRes); err != nil {
+		t.Fatalf("decode flat multi polygons: %v", err)
+	}
+	hasP0, hasP1 := false, false
+	for _, p := range flatMultiRes.PlotNumbers {
+		if p == p0.PlotNumber {
+			hasP0 = true
+		}
+		if p == p1.PlotNumber {
+			hasP1 = true
+		}
+	}
+	if !hasP0 || !hasP1 {
+		t.Fatalf("flat multi polygons union missed expected plots (%q=%v, %q=%v): %v",
+			p0.PlotNumber, hasP0, p1.PlotNumber, hasP1, flatMultiRes.PlotNumbers)
+	}
+
+	// 3. Nested request with `filter.polygons` matches flat multi-polygon result identically
+	nestedMultiRec := postFilter(map[string]any{
+		"contextId": state.ContextID,
+		"filter": map[string]any{
+			"mode":     "polygon",
+			"polygons": [][][2]float64{ring0, ring0Overlap, ring1},
+		},
+	})
+	if nestedMultiRec.Code != http.StatusOK {
+		t.Fatalf("nested multi polygons status=%d body=%s", nestedMultiRec.Code, nestedMultiRec.Body.String())
+	}
+	var nestedMultiRes spatial.BECMasterFilterResult
+	if err := json.Unmarshal(nestedMultiRec.Body.Bytes(), &nestedMultiRes); err != nil {
+		t.Fatalf("decode nested multi polygons: %v", err)
+	}
+	if nestedMultiRes.MatchedCount != flatMultiRes.MatchedCount {
+		t.Fatalf("nested matched=%d != flat matched=%d", nestedMultiRes.MatchedCount, flatMultiRes.MatchedCount)
+	}
+
+	// 4. Malformed polygon ring returns 400 Bad Request
+	badRec := postFilter(map[string]any{
+		"contextId": state.ContextID,
+		"mode":      "polygon",
+		"polygon":   [][2]float64{{-127.0, 54.0}, {-126.0, 54.0}},
+	})
+	if badRec.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 for malformed polygon ring, got %d: %s", badRec.Code, badRec.Body.String())
+	}
+}
+
 func TestBECMasterHTTPFilteredDownloadsAllFormatsAndBackpressure(t *testing.T) {
 	t.Parallel()
 	srv := sharedTestDevSampleServer(t)

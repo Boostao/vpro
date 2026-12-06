@@ -27,6 +27,8 @@ type becmasterFilterHTTPRequest struct {
 	NWLon                *float64                        `json:"nwLon,omitempty"`
 	SELat                *float64                        `json:"seLat,omitempty"`
 	SELon                *float64                        `json:"seLon,omitempty"`
+	Polygon              [][2]float64                    `json:"polygon,omitempty"`
+	Polygons             [][][2]float64                  `json:"polygons,omitempty"`
 	Zones                []string                        `json:"zones,omitempty"`
 	Subzones             []string                        `json:"subzones,omitempty"`
 	MinYear              *int                            `json:"minYear,omitempty"`
@@ -53,6 +55,8 @@ func (r becmasterFilterHTTPRequest) toFilterRequest() spatial.BECMasterFilterReq
 		NWLon:                r.NWLon,
 		SELat:                r.SELat,
 		SELon:                r.SELon,
+		Polygon:              r.Polygon,
+		Polygons:             r.Polygons,
 		Zones:                r.Zones,
 		Subzones:             r.Subzones,
 		MinYear:              r.MinYear,
