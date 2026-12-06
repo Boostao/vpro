@@ -201,6 +201,15 @@ export function createShellUiController(bridge: ShellControllerBridge) {
     });
   });
 
+  let previousShellView: string | null = null;
+  $effect(() => {
+    const currentView = bridge.read().view;
+    if (currentView === 'geospatial-map' && previousShellView !== 'geospatial-map') {
+      contextExpanded = false;
+    }
+    previousShellView = currentView;
+  });
+
   async function resolveNavigation(proposal: ProjectPlotProfileFilterRequest, contextId: string) {
     const response = await bridge.plotReads.track(
       ContextService.ResolveProjectPlotProfileNavigation(contextId, proposal)

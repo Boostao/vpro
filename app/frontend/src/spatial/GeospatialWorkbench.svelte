@@ -7,34 +7,37 @@
 </script>
 
 <script lang="ts">
-  import { onMount, onDestroy } from 'svelte';
-  import { Map as MapLibreMap, NavigationControl, ScaleControl, addProtocol, setWorkerUrl } from 'maplibre-gl';
-  import maplibreWorkerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
-  import 'maplibre-gl/dist/maplibre-gl.css';
-  import { Protocol } from 'pmtiles';
-  import { MapboxOverlay } from '@deck.gl/mapbox';
-  import { LineLayer, ScatterplotLayer } from '@deck.gl/layers';
+  import { onDestroy, onMount } from 'svelte';
   import {
     ImportExportService,
     SpatialService,
     type BGCMapSyncResult,
     type BGCMapSyncStatus,
+    type SpatialWorkbenchPayload,
   } from '../../bindings/github.com/boostao/vpro/app';
   import type { GeoPackageExportOutcome } from '../../bindings/github.com/boostao/vpro/app/internal/interchange/models';
+  import type { DrawControllerState, DrawToolMode, RectangleBBox } from './draw/drawKit';
+  import type { MapPlotPoint } from './engine/engineKit';
   import * as geoOps from './geospatialWorkbench';
   import {
     buildDefaultGeoPackageExportPath,
-    buildMapLibreGeospatialStyle,
-    classifyWMSMapError,
-    fitMapToPayloadBounds,
+    computeMapFitBounds,
     initQASelectedPlots,
     isAbsoluteFilesystemPath,
     materializeWorkbenchPlots,
     resolveGeoPackageDestinationPath,
     summarizePMTilesManifestWarnings,
   } from './geospatialWorkbench';
-  import GeospatialMapStage from './GeospatialMapStage.svelte';
   import GeospatialSidebarDrawer from './GeospatialSidebarDrawer.svelte';
+  import SharedMapStage from './SharedMapStage.svelte';
+  import {
+    createEmptyDrawState,
+    type PinEnrichmentResult,
+    type SharedMapStageHandle,
+    type SharedMapVisualState,
+  } from './sharedMapStageHelpers';
+
+  type DesktopToolTabId = 'inspector' | 'aoi' | 'qa' | 'layers' | 'export';
 
   let {
     contextId,
@@ -52,11 +55,11 @@
     onOpenPlot?: (plotNumber: string) => void;
   } = $props();
 
-  let mapContainer: HTMLDivElement | undefined = $state();
-  let [mapInstance, deckOverlay]: [MapLibreMap | null, MapboxOverlay | null] = [null, null];
+  let stageRef = $state<SharedMapStageHandle | undefined>(undefined);
   let alive = true;
+  let initialFitDone = false;
+  let unregisterBoundsGetter: (() => void) | null = null;
   let [loadGeneration, qaGeneration, inspectorGeneration, syncStatusGeneration] = [0, 0, 0, 0];
-  let removeWindowListeners: (() => void) | null = null;
 
   let loading = $state(false);
   let mutating = $state(false);
@@ -64,21 +67,16 @@
   let statusMsg = $state('');
   let mapRenderWarning = $state('');
   let wmsOfflineWarning = $state('');
-  let basemapOfflineWarning = $state('');
   let pmtilesArchiveWarning = $state('');
-  let pmtilesGraticuleFallback = $state(false);
-  let computeInfo = $state<geoOps.SpatialComputeBackendInfo>({ ...geoOps.INITIAL_COMPUTE_INFO });
 
-  let payload = $state<Parameters<typeof fitMapToPayloadBounds>[1]>(null);
+  let payload = $state<SpatialWorkbenchPayload | null>(null);
   let plotPoints = $state.raw<geoOps.WorkbenchPlotPoint[]>([]);
-  let plotCoordsF32 = $state.raw<Float32Array>(new Float32Array(0));
   let discrepancySegments = $state.raw<geoOps.DiscrepancyVectorSegment[]>([]);
   let flatGeobufCount = $state(0);
-  let viewportMatchedCount = $state(0);
-  let visibility = $state<geoOps.MapLayerVisibility>({ ...geoOps.INITIAL_LAYER_VISIBILITY });
+
   let basemap = $state<geoOps.MapBasemapId>(geoOps.DEFAULT_MAP_BASEMAP);
+  let visibility = $state<geoOps.MapLayerVisibility>({ ...geoOps.INITIAL_LAYER_VISIBILITY });
   let wmsLayer = $state<geoOps.BCOpenMapsWMSLayerId>(geoOps.DEFAULT_BC_WMS_LAYER);
-  let layerOpacity = $state<geoOps.MapLayerOpacity>({ ...geoOps.INITIAL_LAYER_OPACITY });
   let googleHybridConfig = $state<geoOps.GoogleHybridConfig>({ tileUrlTemplate: '', apiKey: '' });
   let bgcTileRevision = $state('');
   let bgcSyncStatus = $state<BGCMapSyncStatus | null>(null);
@@ -88,16 +86,19 @@
   let bgcSyncSha256 = $state('');
   let bgcSyncError = $state('');
   let bgcLastSyncResult = $state<BGCMapSyncResult | null>(null);
+
   let zoneFilter = $state('');
   let plotSearch = $state('');
-  let activePanel = $state<'inspector' | 'aoi' | 'qa' | 'layers'>('inspector');
+  let drawerOpen = $state(false);
+  let activePanel = $state<DesktopToolTabId>('inspector');
+  let expandCustomTiles = $state(false);
 
   let selectedPlot = $state<geoOps.WorkbenchPlotPoint | null>(null);
   let selectedSuggestion = $state<Awaited<ReturnType<typeof SpatialService.SuggestSpatialAttributes>> | null>(null);
   let suggestionBusy = $state(false);
 
-  let aoiDrawMode = $state(false);
-  let aoiVertices = $state<Array<[number, number]>>([]);
+  let drawState = $state.raw<DrawControllerState>(createEmptyDrawState());
+  let aoiPolygons = $state.raw<Array<Array<[number, number]>>>([]);
   let aoiPreview = $state<Awaited<ReturnType<typeof SpatialService.SelectPlotsInPolygonAOI>> | null>(null);
   let aoiFilterActive = $state(false);
   let aoiTargetMode = $state<'update_active' | 'create_project_su' | 'create_su_file'>('create_project_su');
@@ -107,7 +108,6 @@
   let qaReport = $state<Awaited<ReturnType<typeof SpatialService.BatchAuditSpatialQA>> | null>(null);
   let qaSelectedPlots = $state<Record<string, boolean>>({});
 
-  let gpkgPanelOpen = $state(false);
   let gpkgExporting = $state(false);
   let gpkgDestPath = $state('');
   let gpkgOutcome = $state.raw<GeoPackageExportOutcome | null>(null);
@@ -120,8 +120,16 @@
     }
     return base;
   });
+  const stagePlots = $derived(geoOps.toMapPlotPoints(filteredPoints));
+  const stageUtmVectors = $derived(geoOps.toMapUtmVectors(discrepancySegments));
+  const initialView = $derived(geoOps.computePayloadInitialView(payload));
   const distinctZones = $derived(geoOps.extractDistinctZones(plotPoints));
   const qaCoordinateDiagnosticRows = $derived(geoOps.filterCoordinateDiagnosticRows(qaReport?.rows));
+  const qaIssueCount = $derived.by(() => {
+    if (qaReport) return geoOps.filterSpatialQARows(qaReport.rows ?? [], true).length;
+    return (payload?.bgcMismatchCount ?? 0) + (payload?.utmDivergenceCount ?? 0) + (payload?.unsignedLonCount ?? 0);
+  });
+  const webPmtilesBaseUrl = $derived(IS_WEB_READONLY ? resolveWebPMTilesBaseUrl(getCachedWebMeta()) : undefined);
   const setBusyState = (nextBusy: boolean) => onBusyChange?.(nextBusy);
 
   function pushGeoError(title: string, msg: string) {
@@ -129,195 +137,30 @@
     notifications.error(title, msg, { category: 'entry', source: '3D Map', contextTag: project || undefined });
   }
 
-  function ensurePMTilesProtocol() {
-    geoOps.ensureMapLibrePMTilesProtocol(setWorkerUrl, maplibreWorkerUrl, addProtocol, Protocol);
-  }
-
-  function refreshDeckOverlay() {
-    if (!deckOverlay) return;
-    const onPin = (pt: geoOps.WorkbenchPlotPoint) => {
-      if (!aoiDrawMode) void inspectPlotPin(pt);
-    };
-    const selNum = selectedPlot?.plotNumber ?? '';
-    const layers = geoOps.makeWorkbenchDeckLayers(
-      LineLayer,
-      ScatterplotLayer,
-      filteredPoints,
-      aoiMatchedSet,
-      selNum,
-      visibility.discrepancyVectors,
-      discrepancySegments,
-      aoiPreview,
-      onPin
-    );
-    deckOverlay.setProps({ layers });
-  }
-
-  function syncAOIOverlay() {
-    geoOps.syncMapAOIOverlay(mapInstance, aoiVertices);
-    refreshDeckOverlay();
-  }
-
-  function applyLayerOpacity() {
-    if (!mapInstance) return;
-    geoOps.applyMapLayerOpacity(mapInstance, $state.snapshot(layerOpacity));
-  }
-
-  function applyLayerVisibilities() {
-    const bgOpt = { category: 'background' as const, source: '3D Map', contextTag: project || undefined, toast: true };
-    const isOffline = typeof navigator !== 'undefined' && navigator.onLine === false;
-    const curBasemap = typeof basemap !== 'undefined' ? basemap : 'offline-neutral';
-    const curWmsLayer = typeof wmsLayer !== 'undefined' ? wmsLayer : 'bc-parks';
-    const curOpacity = typeof layerOpacity !== 'undefined' ? $state.snapshot(layerOpacity) : undefined;
-    const curGoogleCfg = typeof googleHybridConfig !== 'undefined' ? $state.snapshot(googleHybridConfig) : undefined;
-    const curBgcRev = typeof bgcTileRevision !== 'undefined' ? bgcTileRevision : '';
-    if (!visibility.bcOpenMapsWMS) wmsOfflineWarning = '';
-    else if (isOffline) {
-      const nextWarn =
-        classifyWMSMapError({}, true, false) ??
-        'BC OpenMaps WMS imagery is unreachable while offline. Offline map layers remain active.';
-      if (nextWarn !== wmsOfflineWarning) notifications.warning('BC OpenMaps WMS offline', nextWarn, bgOpt);
-      wmsOfflineWarning = nextWarn;
-    } else wmsOfflineWarning = '';
-    if (typeof geoOps !== 'undefined' && typeof basemapOfflineWarning !== 'undefined') {
-      const baseOpt = geoOps.getMapBasemapOption(curBasemap);
-      if (!baseOpt.online) basemapOfflineWarning = '';
-      else if (isOffline) {
-        const nextBaseWarn = geoOps.classifyBasemapError({}, curBasemap, false) ?? '';
-        if (nextBaseWarn && nextBaseWarn !== basemapOfflineWarning) {
-          notifications.warning('Online basemap offline', nextBaseWarn, bgOpt);
-        }
-        basemapOfflineWarning = nextBaseWarn;
-      } else basemapOfflineWarning = '';
+  function ensureDefaultGpkgPath() {
+    if (payload?.projectPath && (!gpkgDestPath.trim() || !isAbsoluteFilesystemPath(gpkgDestPath))) {
+      gpkgDestPath = buildDefaultGeoPackageExportPath(payload.project || project, payload.projectPath);
     }
-    if (!mapInstance) return;
-    const snap = $state.snapshot(visibility);
-    const force = typeof pmtilesGraticuleFallback !== 'undefined' && pmtilesGraticuleFallback;
-    const webPmtilesBase =
-      typeof IS_WEB_READONLY !== 'undefined' && IS_WEB_READONLY && typeof resolveWebPMTilesBaseUrl === 'function'
-        ? resolveWebPMTilesBaseUrl(typeof getCachedWebMeta === 'function' ? getCachedWebMeta() : null)
-        : undefined;
-    mapInstance.setStyle(
-      buildMapLibreGeospatialStyle(payload?.manifest, snap, {
-        ...(force ? { forceGraticuleFallback: true } : {}),
-        basemap: curBasemap,
-        wmsLayer: curWmsLayer,
-        opacity: curOpacity,
-        ...(curGoogleCfg ? { googleHybrid: curGoogleCfg } : {}),
-        ...(curBgcRev ? { bgcCacheVersion: curBgcRev } : {}),
-        ...(webPmtilesBase ? { pmtilesBaseUrl: webPmtilesBase } : {}),
-      })
-    );
-    mapInstance.easeTo({
-      pitch: visibility.hillshade3D ? 52 : 0,
-      bearing: visibility.hillshade3D ? -14 : 0,
-      duration: 450,
-    });
-    mapInstance.once('styledata', syncAOIOverlay);
   }
 
-  async function runViewportKernel() {
-    if (plotCoordsF32.length === 0) {
-      viewportMatchedCount = 0;
+  function openToolSheet(tab: DesktopToolTabId, opts?: { expandCustom?: boolean }) {
+    activePanel = tab;
+    drawerOpen = true;
+    if (opts?.expandCustom) expandCustomTiles = true;
+    if (tab === 'qa' && !qaReport) void loadBatchAuditQA();
+    if (tab === 'layers' && !IS_WEB_READONLY && !bgcSyncStatus && !bgcSyncLoading) void loadBgcMapSyncStatus();
+    if (tab === 'export') ensureDefaultGpkgPath();
+  }
+
+  function fitStageToPayload(wb: SpatialWorkbenchPayload | null, animate = false) {
+    if (!stageRef || !wb) return;
+    const target = computeMapFitBounds(wb);
+    if (!target) return;
+    if (target.kind === 'jump') {
+      stageRef.flyToCoordinate(target.center[1], target.center[0], { zoom: target.zoom, dropPin: false });
       return;
     }
-    const bounds = geoOps.computeViewportFilterBounds(mapInstance, payload?.boundingBox);
-    const res = await geoOps.executeSpatialFilterKernel(plotCoordsF32, bounds, { gridSize: 16 });
-    if (alive) viewportMatchedCount = res.matchedCount;
-  }
-
-  function onMapError(m: { setStyle(s: ReturnType<typeof buildMapLibreGeospatialStyle>): unknown }, evt: unknown) {
-    const bgOpt = { category: 'background' as const, source: '3D Map', contextTag: project || undefined, toast: true };
-    const st: [
-      boolean,
-      string,
-      string,
-      boolean,
-      geoOps.MapBasemapId,
-      geoOps.BCOpenMapsWMSLayerId,
-      geoOps.MapLayerOpacity,
-      string,
-      geoOps.GoogleHybridConfig,
-    ] = [
-      visibility.bcOpenMapsWMS,
-      wmsOfflineWarning,
-      pmtilesArchiveWarning,
-      pmtilesGraticuleFallback,
-      basemap,
-      wmsLayer,
-      $state.snapshot(layerOpacity),
-      basemapOfflineWarning,
-      $state.snapshot(googleHybridConfig),
-    ];
-    geoOps.routeGeospatialMapError(
-      evt,
-      st,
-      payload?.manifest,
-      $state.snapshot(visibility),
-      (w, pm, s, bw) => {
-        if (w !== null) wmsOfflineWarning = w;
-        if (bw !== undefined && bw !== null) basemapOfflineWarning = bw;
-        if (pm !== null) pmtilesArchiveWarning = pm;
-        if (s !== null) {
-          pmtilesGraticuleFallback = true;
-          m.setStyle(s);
-        }
-      },
-      (t, msg) => notifications.warning(t, msg, bgOpt)
-    );
-  }
-
-  function onMapClick(pt: [number, number]) {
-    if (!aoiDrawMode) return;
-    aoiVertices = [...aoiVertices, pt];
-    syncAOIOverlay();
-  }
-
-  function initializeMapCanvas() {
-    if (!mapContainer || mapInstance) return;
-    ensurePMTilesProtocol();
-    const bgOpt = { category: 'background' as const, source: '3D Map', contextTag: project || undefined, toast: true };
-    try {
-      setWorkerUrl(maplibreWorkerUrl);
-      const curBasemap = typeof basemap !== 'undefined' ? basemap : 'offline-neutral';
-      const curWmsLayer = typeof wmsLayer !== 'undefined' ? wmsLayer : 'bc-parks';
-      const curOpacity = typeof layerOpacity !== 'undefined' ? $state.snapshot(layerOpacity) : undefined;
-      const curGoogleCfg = typeof googleHybridConfig !== 'undefined' ? $state.snapshot(googleHybridConfig) : undefined;
-      const curBgcRev = typeof bgcTileRevision !== 'undefined' ? bgcTileRevision : '';
-      const webPmtilesBase =
-        typeof IS_WEB_READONLY !== 'undefined' && IS_WEB_READONLY && typeof resolveWebPMTilesBaseUrl === 'function'
-          ? resolveWebPMTilesBaseUrl(typeof getCachedWebMeta === 'function' ? getCachedWebMeta() : null)
-          : undefined;
-      const style = buildMapLibreGeospatialStyle(payload?.manifest, $state.snapshot(visibility), {
-        basemap: curBasemap,
-        wmsLayer: curWmsLayer,
-        opacity: curOpacity,
-        ...(curGoogleCfg ? { googleHybrid: curGoogleCfg } : {}),
-        ...(curBgcRev ? { bgcCacheVersion: curBgcRev } : {}),
-        ...(webPmtilesBase ? { pmtilesBaseUrl: webPmtilesBase } : {}),
-      });
-      const onLoad = () => {
-        syncAOIOverlay();
-        fitMapToPayloadBounds(mapInstance, payload);
-        void runViewportKernel();
-      };
-      const hooks = {
-        isAlive: () => alive,
-        onLoad,
-        onMoveEnd: () => void runViewportKernel(),
-        onError: onMapError,
-        onClick: onMapClick,
-      };
-      const created = geoOps.createGeospatialMapInstance<MapLibreMap, MapboxOverlay>(
-        [MapLibreMap as never, NavigationControl, ScaleControl, MapboxOverlay],
-        [mapContainer, style],
-        hooks
-      );
-      [mapInstance, deckOverlay] = [created.map, created.overlay];
-    } catch (cause) {
-      mapRenderWarning = `Hardware 3D map rendering is unavailable in this environment (${formatError(cause)}). Table-based Coordinate Check, BGC Stamp, and Site Unit selection remain active.`;
-      notifications.warning('3D map rendering fallback', mapRenderWarning, bgOpt);
-    }
+    stageRef.fitToBounds(target.bounds, { padding: 48, maxZoom: 10, duration: animate ? 450 : 0 });
   }
 
   async function loadWorkbenchData() {
@@ -329,18 +172,18 @@
     try {
       const wb = await SpatialService.GetSpatialWorkbenchPayload(contextId);
       if (!alive || gen !== loadGeneration) return;
-      [payload, pmtilesGraticuleFallback] = [wb, false];
+      payload = wb;
       const manifestWarn = summarizePMTilesManifestWarnings(wb?.manifest) ?? '';
-      if (manifestWarn && manifestWarn !== pmtilesArchiveWarning)
+      if (manifestWarn && manifestWarn !== pmtilesArchiveWarning) {
         notifications.warning('Local map archive unreadable', manifestWarn, bgOpt);
+      }
       pmtilesArchiveWarning = manifestWarn;
       if (wb?.projectPath && (!gpkgDestPath.trim() || !isAbsoluteFilesystemPath(gpkgDestPath))) {
         gpkgDestPath = buildDefaultGeoPackageExportPath(wb.project || project, wb.projectPath);
       }
       const mat = materializeWorkbenchPlots(wb?.geoArrow);
-      [plotPoints, plotCoordsF32, discrepancySegments, flatGeobufCount] = [
+      [plotPoints, discrepancySegments, flatGeobufCount] = [
         mat.points,
-        mat.coordsFloat32,
         mat.discrepancyVectors,
         wb?.plottableCount ?? mat.points.length,
       ];
@@ -349,13 +192,13 @@
         aoiTargetMode = 'create_project_su';
         if (!aoiSUName) aoiSUName = `${project}_AOI`;
       }
-      if (mapInstance) {
-        applyLayerVisibilities();
-        fitMapToPayloadBounds(mapInstance, payload);
-      } else initializeMapCanvas();
-      refreshDeckOverlay();
-      await runViewportKernel();
-      if (plotPoints.length > 0 && !selectedPlot) void inspectPlotPin(plotPoints[0], false);
+      if (!initialFitDone && wb) {
+        initialFitDone = true;
+        fitStageToPayload(wb, false);
+      }
+      if (plotPoints.length > 0 && !selectedPlot) {
+        void inspectPlotPin(plotPoints[0], false, false);
+      }
     } catch (cause) {
       if (alive && gen === loadGeneration) {
         errorMsg = `Failed to load spatial workbench: ${formatError(cause)}`;
@@ -368,16 +211,18 @@
     } finally {
       if (alive && gen === loadGeneration) {
         loading = false;
-        setBusyState(mutating);
+        setBusyState(mutating || gpkgExporting);
       }
     }
   }
 
-  async function inspectPlotPin(pt: geoOps.WorkbenchPlotPoint, fly = true) {
-    [selectedPlot, selectedSuggestion, activePanel] = [pt, null, 'inspector'];
-    refreshDeckOverlay();
-    if (fly && mapInstance)
-      mapInstance.easeTo({ center: [pt.lon, pt.lat], zoom: Math.max(mapInstance.getZoom(), 8.5), duration: 400 });
+  async function inspectPlotPin(pt: geoOps.WorkbenchPlotPoint, fly = true, openSheet = true) {
+    [selectedPlot, selectedSuggestion] = [pt, null];
+    if (openSheet) {
+      activePanel = 'inspector';
+      drawerOpen = true;
+    }
+    if (fly) stageRef?.flyToPlot(pt.plotNumber, 10);
     const gen = ++inspectorGeneration;
     suggestionBusy = true;
     try {
@@ -400,6 +245,85 @@
     } finally {
       if (alive && gen === inspectorGeneration) suggestionBusy = false;
     }
+  }
+
+  function handleSelectMapPlot(plot: MapPlotPoint) {
+    const full = plotPoints.find((pt) => pt.plotNumber === plot.plotNumber);
+    if (full) void inspectPlotPin(full, false, true);
+  }
+
+  async function enrichDroppedPin(lat: number, lon: number): Promise<PinEnrichmentResult | null> {
+    if (typeof SpatialService?.SuggestSpatialAttributes !== 'function') return null;
+    try {
+      const sug = await SpatialService.SuggestSpatialAttributes(lat, lon);
+      if (!sug) return null;
+      return {
+        bgcUnit: sug.gisBgc || sug.mapLabel || undefined,
+        zoneName: sug.zoneName || undefined,
+        ecosection: sug.ecosection || undefined,
+        district: sug.fsRegionDistrict || undefined,
+        ntsSheet: sug.ntsMapSheet || undefined,
+      };
+    } catch {
+      return null;
+    }
+  }
+
+  async function warmDesktopBgcCache() {
+    if (typeof IS_WEB_READONLY !== 'undefined' && IS_WEB_READONLY) return;
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+    if (
+      typeof SpatialService?.GetBGCTileCacheStatus !== 'function' ||
+      typeof SpatialService?.PreCacheBGCArea !== 'function'
+    ) {
+      return;
+    }
+    try {
+      const status = await SpatialService.GetBGCTileCacheStatus();
+      if (!alive || !status || status.tileCount > 0) return;
+      await SpatialService.PreCacheBGCArea(-139.06, 48.3, -114.05, 60.0, 6);
+    } catch {
+      // Silent background cache warm; never disrupt map interaction.
+    }
+  }
+
+  function handleDrawStateChange(next: DrawControllerState) {
+    drawState = next;
+    aoiPolygons = next.selectionPolygons;
+    if (next.selectionPolygons.length === 0) {
+      aoiPreview = null;
+      aoiFilterActive = false;
+    }
+  }
+
+  function handleApplyDrawSelection(next: DrawControllerState) {
+    drawState = next;
+    aoiPolygons = next.selectionPolygons;
+    activePanel = 'aoi';
+    drawerOpen = true;
+  }
+
+  function handleStageStateSync(next: SharedMapVisualState) {
+    basemap = next.basemap;
+    visibility = { ...next.visibility };
+    wmsLayer = next.wmsLayer;
+  }
+
+  function handleStageWarning(msg: string) {
+    const bgOpt = { category: 'background' as const, source: '3D Map', contextTag: project || undefined, toast: true };
+    if (/wms/i.test(msg)) {
+      if (msg !== wmsOfflineWarning) notifications.warning('BC OpenMaps WMS offline', msg, bgOpt);
+      wmsOfflineWarning = msg;
+      return;
+    }
+    if (msg !== mapRenderWarning) notifications.warning('Map notice', msg, bgOpt);
+    mapRenderWarning = msg;
+  }
+
+  function handleStageError(msg: string) {
+    const bgOpt = { category: 'background' as const, source: '3D Map', contextTag: project || undefined, toast: true };
+    mapRenderWarning = msg;
+    notifications.warning('3D map rendering fallback', msg, bgOpt);
   }
 
   async function runMutation(action: () => Promise<void>, label: string, keepBusyGpkg = false) {
@@ -445,7 +369,7 @@
     } finally {
       if (alive && gen === qaGeneration) {
         loading = false;
-        setBusyState(mutating);
+        setBusyState(mutating || gpkgExporting);
       }
     }
   }
@@ -459,19 +383,13 @@
       notifications.error('Coordinate & BGC stamp blocked', errorMsg, meta);
       return;
     }
-    const p1 = {
+    const req = $state.snapshot({
       plotNumbers: opts.allScoped ? [] : opts.plotNumbers,
       allScopedPlots: opts.allScoped,
       onlyWhenBlank: opts.onlyWhenBlank,
-    };
-    const p2 = {
       stampGisBgc: opts.stampGisBgc,
       stampAdminFields: opts.stampAdminFields,
       normalizeLongitudeSign: opts.normalizeLongitudeSign,
-    };
-    const req = $state.snapshot({
-      ...p1,
-      ...p2,
       syncUtmFromLatLon: opts.syncUtmFromLatLon,
       syncLatLonFromUtm: opts.syncLatLonFromUTM,
     });
@@ -545,36 +463,6 @@
     }
   }
 
-  $effect(() => {
-    void zoneFilter;
-    void plotSearch;
-    void aoiFilterActive;
-    refreshDeckOverlay();
-  });
-
-  const handleBrowserOffline = () => {
-    if (!alive) return;
-    const bgOpt = { category: 'background' as const, source: '3D Map', contextTag: project || undefined, toast: true };
-    if (visibility.bcOpenMapsWMS) {
-      const msg = classifyWMSMapError({}, true, false);
-      if (msg) {
-        if (msg !== wmsOfflineWarning) notifications.warning('BC OpenMaps WMS offline', msg, bgOpt);
-        wmsOfflineWarning = msg;
-      }
-    }
-    const baseMsg = geoOps.classifyBasemapError({}, basemap, false);
-    if (baseMsg) {
-      if (baseMsg !== basemapOfflineWarning) notifications.warning('Online basemap offline', baseMsg, bgOpt);
-      basemapOfflineWarning = baseMsg;
-    }
-  };
-  const handleBrowserOnline = () => {
-    if (alive) {
-      wmsOfflineWarning = '';
-      basemapOfflineWarning = '';
-    }
-  };
-
   function saveGoogleHybridSettings(next: geoOps.GoogleHybridConfig) {
     const normalized: geoOps.GoogleHybridConfig = {
       tileUrlTemplate: (next.tileUrlTemplate ?? '').trim(),
@@ -582,15 +470,19 @@
     };
     googleHybridConfig = normalized;
     geoOps.saveGoogleHybridConfig(normalized);
-    applyLayerVisibilities();
+    if (basemap === 'google-hybrid') {
+      stageRef?.setBasemap('google-hybrid', normalized);
+    }
   }
 
-  function openLayersSyncTab() {
-    aoiDrawMode = false;
-    activePanel = 'layers';
-    if (!IS_WEB_READONLY && !bgcSyncStatus && !bgcSyncLoading) {
-      void loadBgcMapSyncStatus();
-    }
+  function applyBasemapFromTab(nextBasemap: geoOps.MapBasemapId) {
+    basemap = nextBasemap;
+    stageRef?.setBasemap(nextBasemap, $state.snapshot(googleHybridConfig));
+  }
+
+  function applyVisibilityFromTab(nextVisibility: geoOps.MapLayerVisibility) {
+    visibility = { ...nextVisibility };
+    stageRef?.setVisibility($state.snapshot(nextVisibility), { wmsLayer });
   }
 
   async function loadBgcMapSyncStatus() {
@@ -634,32 +526,23 @@
       const res = await SpatialService.SyncLatestBGCMap(trimmedUrl, trimmedSha);
       if (!alive || !res) return;
       bgcLastSyncResult = res;
-      if (res.status) {
-        bgcSyncStatus = res.status;
-      }
-      if (res.sourceUrl) {
-        bgcSyncUrl = res.sourceUrl;
-      }
-      geoOps.invalidatePMTilesProtocolCache(res.archiveName || 'bc-bgc-v13.pmtiles');
+      if (res.status) bgcSyncStatus = res.status;
+      if (res.sourceUrl) bgcSyncUrl = res.sourceUrl;
+      stageRef?.evictPMTilesCache(res.archiveName || 'bc-bgc-v13.pmtiles');
       bgcTileRevision = res.sha256 ? res.sha256.slice(0, 12) : String(Date.now());
       let nextManifest = geoOps.buildUpdatedManifestAfterBGCSync(payload?.manifest, res);
       if (typeof SpatialService.GetPMTilesManifest === 'function') {
         try {
           const freshManifest = await SpatialService.GetPMTilesManifest();
-          if (alive && freshManifest?.archives) {
-            nextManifest = freshManifest;
-          }
+          if (alive && freshManifest?.archives) nextManifest = freshManifest;
         } catch {
           // Keep locally derived manifest from sync result
         }
       }
       if (!alive) return;
-      if (payload) {
-        payload = { ...payload, manifest: nextManifest };
-      }
-      pmtilesGraticuleFallback = false;
+      if (payload) payload = { ...payload, manifest: nextManifest };
       pmtilesArchiveWarning = summarizePMTilesManifestWarnings(nextManifest) ?? '';
-      applyLayerVisibilities();
+      stageRef?.reloadBgcLayer(bgcTileRevision);
       statusMsg = `Synced BGC base map (${geoOps.formatMapByteSize(res.sizeBytes)}, z${res.minZoom}..${res.maxZoom}) and reloaded the map live.`;
       notifications.success('BGC base map updated', statusMsg, meta);
     } catch (cause) {
@@ -676,13 +559,32 @@
     }
   }
 
+  async function handleCommittedAOI(msg: string, activated: boolean) {
+    statusMsg = msg;
+    if (activated) await onContextChanged?.();
+    else await loadWorkbenchData();
+  }
+
+  function handleStartDrawMode(mode: DrawToolMode) {
+    stageRef?.setDrawMode(drawState.mode === mode ? 'idle' : mode);
+  }
+
+  function handleSeedViewportBBox(bbox: RectangleBBox): boolean {
+    if (!stageRef) return false;
+    stageRef.loadRectangleBBox(bbox, { replaceSelection: true });
+    return true;
+  }
+
+  function handleClearDraw() {
+    stageRef?.clearDrawShapes();
+    aoiPolygons = [];
+    aoiPreview = null;
+    aoiFilterActive = false;
+  }
+
   onMount(() => {
     googleHybridConfig = geoOps.loadGoogleHybridConfig();
-    void geoOps.detectSpatialComputeBackend().then((info) => {
-      if (alive) computeInfo = info;
-    });
-    removeWindowListeners = geoOps.bindWindowConnectivityListeners(handleBrowserOffline, handleBrowserOnline);
-    initializeMapCanvas();
+    unregisterBoundsGetter = geoOps.registerActiveGeospatialBoundsGetter(() => stageRef?.getMapBounds() ?? null);
     void loadWorkbenchData();
     if (!IS_WEB_READONLY) {
       void loadBgcMapSyncStatus();
@@ -691,7 +593,8 @@
 
   onDestroy(() => {
     alive = false;
-    removeWindowListeners?.();
+    unregisterBoundsGetter?.();
+    unregisterBoundsGetter = null;
     [loadGeneration, qaGeneration, inspectorGeneration, syncStatusGeneration] = [
       loadGeneration + 1,
       qaGeneration + 1,
@@ -699,114 +602,148 @@
       syncStatusGeneration + 1,
     ];
     setBusyState(false);
-    geoOps.disposeGeospatialMap(mapInstance, deckOverlay);
-    [deckOverlay, mapInstance] = [null, null];
-  });
-
-  async function handleCommittedAOI(msg: string, activated: boolean) {
-    statusMsg = msg;
-    if (activated) await onContextChanged?.();
-    else await loadWorkbenchData();
-  }
-
-  const fitBounds = () => fitMapToPayloadBounds(mapInstance, payload);
-  const refreshStream = () => void loadWorkbenchData();
-  const getBounds = () => (mapInstance ? mapInstance.getBounds() : null);
-  const stgA = $derived({ contextId, project, computeInfo, payload, flatGeobufCount, plotCount: plotPoints.length });
-  const stgB = $derived({ distinctZones, discrepancyCount: discrepancySegments.length, pmtilesArchiveWarning });
-  const stgC = $derived({ gpkgExporting, gpkgOutcome, loading, mutating, aoiDrawMode, viewportMatchedCount });
-  const stgD = $derived({
-    aoiMatchedCount: aoiPreview?.matchedCount ?? 0,
-    googleHybridConfig,
-    onFitBounds: fitBounds,
-    onRefreshStream: refreshStream,
-    onOpenLayersSyncTab: openLayersSyncTab,
-  });
-  const stgE = {
-    onApplyLayers: applyLayerVisibilities,
-    onApplyOpacity: applyLayerOpacity,
-    onRefreshDeck: refreshDeckOverlay,
-  };
-  const stgAll = $derived({ ...stgA, ...stgB, ...stgC, ...stgD, ...stgE, onExportGpkg: exportGeoPackageShortcut });
-  const drwA = $derived({ contextId, project, su, zoneFilter, boundingBox: payload?.boundingBox, plotPoints });
-  const drwB = $derived({ selectedPlot, selectedSuggestion, suggestionBusy, filteredPoints, qaReport });
-  const drwC = $derived({ qaCoordinateDiagnosticRows, loading, mutating, onOpenPlot, onInspectPlot: inspectPlotPin });
-  const drwD = { getViewportBounds: getBounds, onSyncAOIOverlay: syncAOIOverlay, onRunMutation: runMutation };
-  const drwE = {
-    onPushError: pushGeoError,
-    onCommittedAOI: handleCommittedAOI,
-    onLoadBatchAuditQA: loadBatchAuditQA,
-    onApplyLayers: applyLayerVisibilities,
-    onSaveGoogleHybridConfig: saveGoogleHybridSettings,
-    onRefreshBgcSyncStatus: loadBgcMapSyncStatus,
-    onSyncLatestBgcMap: syncLatestBgcMap,
-  };
-  const drwSync = $derived({
-    googleHybridConfig,
-    bgcSyncStatus,
-    bgcSyncLoading,
-    bgcSyncBusy,
-    bgcSyncError,
-    bgcLastSyncResult,
-  });
-  const drwAll = $derived({
-    ...drwA,
-    ...drwB,
-    ...drwC,
-    ...drwD,
-    ...drwE,
-    ...drwSync,
-    onApplyStamp: applyAuto1SpatialStamp,
-    aoiFilterActive,
-    onToggleAoiFilter: (active: boolean) => {
-      aoiFilterActive = active;
-      refreshDeckOverlay();
-    },
   });
 </script>
 
-<section class="geospatial-workbench" data-tour="geospatial-workbench-root" aria-label="3D Map">
-  <GeospatialMapStage
-    {...stgAll}
-    bind:visibility
-    bind:basemap
-    bind:wmsLayer
-    bind:layerOpacity
+<section
+  class="geospatial-workbench geospatial-workbench--fullbleed"
+  data-tour="geospatial-workbench-root"
+  data-plot-count={flatGeobufCount}
+  aria-label="3D Map"
+>
+  <SharedMapStage
+    bind:this={stageRef}
+    plots={stagePlots}
+    activePlotNumber={selectedPlot?.plotNumber ?? ''}
+    matchedPlotNumbers={aoiMatchedSet.size > 0 ? aoiMatchedSet : null}
+    isFiltered={IS_WEB_READONLY && aoiFilterActive && aoiMatchedSet.size > 0}
+    utmVectors={stageUtmVectors}
+    manifest={payload?.manifest ?? null}
+    pmtilesBaseUrl={webPmtilesBaseUrl}
+    bgcCacheVersion={bgcTileRevision}
+    {googleHybridConfig}
+    isWebMode={IS_WEB_READONLY}
+    showAdminBoundaries={true}
+    showWmsOverlay={true}
+    showDiscrepancyVectors={true}
+    show3DTilt={true}
+    {distinctZones}
     bind:zoneFilter
     bind:plotSearch
-    bind:gpkgPanelOpen
-    bind:gpkgDestPath
-    bind:mapContainer
+    applySelectionLabel={IS_WEB_READONLY ? 'Filter Map to Selection' : 'Assign to SU...'}
+    exportLabel={IS_WEB_READONLY ? 'Download .gpkg' : 'Export .gpkg'}
+    exportDisabled={loading || mutating || gpkgExporting || !contextId}
+    refreshing={loading}
+    initialBounds={initialView.initialBounds}
+    initialCenter={initialView.initialCenter}
+    initialZoom={initialView.initialZoom}
+    deferInitialFit={loading || !payload}
+    onSelectPlot={handleSelectMapPlot}
+    onEnrichPin={enrichDroppedPin}
+    onDrawStateChange={handleDrawStateChange}
+    onApplySelection={handleApplyDrawSelection}
+    onWarmDesktopBgcCache={warmDesktopBgcCache}
+    onOpenOfflineSync={() => openToolSheet('layers')}
+    onOpenCustomTiles={() => openToolSheet('layers', { expandCustom: true })}
+    onExport={() => openToolSheet('export')}
+    onRefresh={() => void loadWorkbenchData()}
+    onStateSync={handleStageStateSync}
+    onWarning={handleStageWarning}
+    onError={handleStageError}
   >
-    <GeospatialSidebarDrawer
-      {...drwAll}
-      bind:activePanel
-      bind:basemap
-      bind:visibility
-      bind:bgcSyncUrl
-      bind:bgcSyncSha256
-      bind:aoiDrawMode
-      bind:aoiTargetMode
-      bind:aoiSUName
-      bind:aoiSiteUnit
-      bind:aoiVertices
-      bind:aoiPreview
-      bind:qaSelectedPlots
-    />
-  </GeospatialMapStage>
+    {#snippet alertOverlay()}
+      {#if pmtilesArchiveWarning}
+        <div class="vmo-stage-warning" role="alert" data-pmtiles-fallback-warning>
+          {pmtilesArchiveWarning}
+        </div>
+      {/if}
+    {/snippet}
+
+    {#snippet rightOverlay()}
+      <GeospatialSidebarDrawer
+        {contextId}
+        {project}
+        {su}
+        {zoneFilter}
+        boundingBox={payload?.boundingBox ?? null}
+        {plotPoints}
+        bind:drawerOpen
+        bind:activePanel
+        bind:basemap
+        bind:visibility
+        {googleHybridConfig}
+        {expandCustomTiles}
+        {bgcSyncStatus}
+        {bgcSyncLoading}
+        {bgcSyncBusy}
+        bind:bgcSyncUrl
+        bind:bgcSyncSha256
+        {bgcSyncError}
+        {bgcLastSyncResult}
+        {drawState}
+        bind:aoiPolygons
+        bind:aoiTargetMode
+        bind:aoiSUName
+        bind:aoiSiteUnit
+        bind:aoiPreview
+        {aoiFilterActive}
+        {selectedPlot}
+        {selectedSuggestion}
+        {suggestionBusy}
+        {filteredPoints}
+        {qaReport}
+        bind:qaSelectedPlots
+        {qaCoordinateDiagnosticRows}
+        {qaIssueCount}
+        bind:gpkgDestPath
+        {gpkgExporting}
+        {gpkgOutcome}
+        {loading}
+        {mutating}
+        {onOpenPlot}
+        onInspectPlot={(pt) => void inspectPlotPin(pt, true, true)}
+        getViewportBounds={() => stageRef?.getMapBounds() ?? null}
+        onStartDrawMode={handleStartDrawMode}
+        onSeedViewportBBox={handleSeedViewportBBox}
+        onClearDraw={handleClearDraw}
+        onRunMutation={runMutation}
+        onPushError={pushGeoError}
+        onCommittedAOI={handleCommittedAOI}
+        onLoadBatchAuditQA={loadBatchAuditQA}
+        onApplyStamp={applyAuto1SpatialStamp}
+        onSelectBasemap={applyBasemapFromTab}
+        onUpdateVisibility={applyVisibilityFromTab}
+        onSaveGoogleHybridConfig={saveGoogleHybridSettings}
+        onRefreshBgcSyncStatus={loadBgcMapSyncStatus}
+        onSyncLatestBgcMap={syncLatestBgcMap}
+        onExportGpkg={exportGeoPackageShortcut}
+        onToggleAoiFilter={(active) => {
+          aoiFilterActive = active;
+        }}
+      />
+    {/snippet}
+  </SharedMapStage>
 </section>
 
 <style>
-  @media (max-width: 960px) {
-    .geospatial-workbench :global(.wb-main-split) {
-      grid-template-columns: minmax(0, 1fr);
-    }
+  .geospatial-workbench--fullbleed {
+    position: relative;
+    flex: 1 1 0%;
+    width: 100%;
+    height: 100%;
+    min-height: 0;
+    overflow: hidden;
   }
   .geospatial-workbench :global(.wb-gpkg-grid) {
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
   }
-  .geospatial-workbench :global(.wb-badge-gold) {
-    background: var(--vpro-gold);
-    color: var(--vpro-navy);
+  .geospatial-workbench :global(.wb-tool-sheet-head) {
+    background: var(--vpro-navy);
+    border-bottom: 2px solid var(--vpro-gold);
+  }
+  @media (max-width: 960px) {
+    .geospatial-workbench :global(.wb-tool-sheet) {
+      width: min(320px, calc(100vw - 76px));
+    }
   }
 </style>

@@ -473,6 +473,16 @@ test('ENG-FE-008: GeospatialWorkbench.loadWorkbenchData fetches and decodes plot
     /decodeFlatGeobufPoints/,
     'GeospatialWorkbench.svelte must not decode FlatGeobuf on load'
   );
+  assert.doesNotMatch(
+    wbSource,
+    /@deck\.gl\//,
+    'GeospatialWorkbench.svelte must not import legacy @deck.gl packages'
+  );
+  assert.match(
+    wbSource,
+    /<SharedMapStage\b/,
+    'GeospatialWorkbench.svelte must mount the unified SharedMapStage'
+  );
 
   const wbHelpers = loadTypeScript('spatial/geospatialWorkbench.ts');
   const { createNotificationController } = loadTypeScript(
@@ -542,47 +552,47 @@ test('ENG-FE-008: GeospatialWorkbench.loadWorkbenchData fetches and decodes plot
 
   const host = componentFunctions(
     'spatial/GeospatialWorkbench.svelte',
-    ['loadWorkbenchData'],
+    ['fitStageToPayload', 'loadWorkbenchData'],
     {
       contextId: 'ctx-single-pass',
       project: 'Sample',
       su: 'None',
       alive: true,
+      initialFitDone: false,
       loadGeneration: 0,
       loading: false,
       mutating: false,
+      gpkgExporting: false,
       errorMsg: '',
-      pmtilesGraticuleFallback: true,
       pmtilesArchiveWarning: '',
       gpkgDestPath: '',
       payload: null,
       plotPoints: [],
-      plotCoordsF32: new Float32Array(0),
       discrepancySegments: [],
       flatGeobufCount: 0,
       aoiTargetMode: 'update_active',
       aoiSUName: '',
       selectedPlot: { plotNumber: 'QAANT1' },
-      mapInstance: {},
+      stageRef: {
+        fitToBounds(bounds, opts) {
+          fittedCalls++;
+          assert.equal(opts?.duration, 0, 'Initial camera fit must jump without double-load animation');
+          assert.ok(Math.abs(bounds[0][0] - 179.9) < 1e-6);
+          assert.ok(Math.abs(bounds[1][0] - 180.1) < 1e-6);
+        },
+        flyToCoordinate() {
+          fittedCalls++;
+        },
+      },
       setBusyState() {},
-      applyLayerVisibilities() {},
-      initializeMapCanvas() {},
-      refreshDeckOverlay() {},
-      runViewportKernel: async () => {},
       inspectPlotPin: async () => {},
+      computeMapFitBounds: wbHelpers.computeMapFitBounds,
       summarizePMTilesManifestWarnings: wbHelpers.summarizePMTilesManifestWarnings,
       isAbsoluteFilesystemPath: wbHelpers.isAbsoluteFilesystemPath,
       buildDefaultGeoPackageExportPath: wbHelpers.buildDefaultGeoPackageExportPath,
       materializeWorkbenchPlots(geoArrow) {
         materializeCalls++;
         return wbHelpers.materializeWorkbenchPlots(geoArrow);
-      },
-      fitMapToPayloadBounds(_map, wb) {
-        fittedCalls++;
-        const fit = wbHelpers.computeMapFitBounds(wb);
-        assert.equal(fit.kind, 'bounds');
-        assert.ok(Math.abs(fit.bounds[0][0] - 179.9) < 1e-6);
-        assert.ok(Math.abs(fit.bounds[1][0] - 180.1) < 1e-6);
       },
       SpatialService: {
         async GetSpatialWorkbenchPayload(ctxId) {
@@ -602,10 +612,15 @@ test('ENG-FE-008: GeospatialWorkbench.loadWorkbenchData fetches and decodes plot
 
   assert.equal(payloadCalls, 1, 'Expected exactly 1 GetSpatialWorkbenchPayload RPC call');
   assert.equal(materializeCalls, 1, 'Expected plot points to be decoded once per load');
-  assert.equal(fittedCalls, 1, 'Expected antimeridian fitMapToPayloadBounds to run');
+  assert.equal(fittedCalls, 1, 'Expected single-shot antimeridian fitStageToPayload to run once');
+  assert.equal(host.initialFitDone, true);
   assert.equal(host.plotPoints.length, 2);
   assert.equal(host.flatGeobufCount, 2);
   assert.equal(host.gpkgDestPath, '/var/lib/vpro/exports/Sample_plots.gpkg');
   assert.match(host.pmtilesArchiveWarning, /bc-bgc-v13\.pmtiles is unreadable/);
   assert.equal(notifications.getSnapshot().entries.length, 1);
+
+  // Subsequent refresh preserves user camera (no duplicate repan)
+  await host.actions.loadWorkbenchData();
+  assert.equal(fittedCalls, 1, 'Refresh must not repan the map after initial fit');
 });
