@@ -982,6 +982,36 @@ func TestBGCTileCacheMemLRUHotHitsCopySafetyTTLBoundsAndInvalidation(t *testing.
 	if _, _, found, err := cache.GetCachedTile(ctx, 12, tx12, ty12); err != nil || found {
 		t.Fatalf("expected evicted oldest z12 tile to miss after pruneIfNeeded, got found=%v err=%v", found, err)
 	}
+
+	// 8. Monotonic generation: stale gen < m.gen calls (get/has/invalidate/putIfGen) must never roll m.gen backwards
+	//    or wipe valid entries stored at a newer generation.
+	monoLRU := newBGCTileMemLRU(16, int64(len(tileA)*4))
+	var monoGen atomic.Uint64
+	monoGen.Store(2)
+	monoLRU.putIfGen(2, &monoGen, kA, tileA, false, now.Unix())
+
+	if _, _, hit := monoLRU.get(1, kA, now, 5); hit {
+		t.Fatal("stale get(gen=1) must miss when m.gen=2")
+	}
+	if monoLRU.has(1, kA, now, 5) {
+		t.Fatal("stale has(gen=1) must return false when m.gen=2")
+	}
+	monoLRU.invalidate(1)
+	monoLRU.putIfGen(1, nil, kB, tileB, false, now.Unix())
+	monoLRU.putIfGen(1, nil, kA, bytes.Repeat([]byte{'X'}, len(tileA)*5), false, now.Unix())
+
+	// Newer gen=2 entry kA must still be intact and m.gen must remain 2.
+	if got, empty, hit := monoLRU.get(2, kA, now, 5); !hit || empty || !bytes.Equal(got, tileA) {
+		t.Fatalf("stale gen=1 operations rolled back or cleared gen=2 entry kA: hit=%v empty=%v len=%d", hit, empty, len(got))
+	}
+	if monoLRU.has(2, kB, now, 5) {
+		t.Fatal("stale putIfGen(gen=1) should not have inserted kB into gen=2")
+	}
+	// Advancing invalidate(2) (gen >= m.gen) DOES clear gen=2 cleanly.
+	monoLRU.invalidate(2)
+	if entries, curBytes, _, _ := monoLRU.stats(); entries != 0 || curBytes != 0 {
+		t.Fatalf("invalidate(2) should clear gen=2, got entries=%d bytes=%d", entries, curBytes)
+	}
 }
 
 func TestBGCTileCacheMemLRUConcurrentRace(t *testing.T) {

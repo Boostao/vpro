@@ -165,7 +165,9 @@ func (m *bgcTileMemLRU) invalidate(gen uint64) {
 		return
 	}
 	m.mu.Lock()
-	m.resetLocked(gen)
+	if gen >= m.gen {
+		m.resetLocked(gen)
+	}
 	m.mu.Unlock()
 }
 
@@ -198,7 +200,11 @@ func (m *bgcTileMemLRU) get(gen uint64, key bgcTileKey, now time.Time, maxCached
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
-	if m.gen != gen {
+	if gen < m.gen {
+		m.misses.Add(1)
+		return nil, false, false
+	}
+	if gen > m.gen {
 		m.resetLocked(gen)
 		m.misses.Add(1)
 		return nil, false, false
@@ -239,7 +245,10 @@ func (m *bgcTileMemLRU) has(gen uint64, key bgcTileKey, now time.Time, maxCached
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
-	if m.gen != gen {
+	if gen < m.gen {
+		return false
+	}
+	if gen > m.gen {
 		m.resetLocked(gen)
 		return false
 	}
@@ -277,13 +286,25 @@ func (m *bgcTileMemLRU) putIfGen(expectedGen uint64, currentGen *atomic.Uint64, 
 		if size > m.maxBytes {
 			// Never store an entry larger than the entire byte ceiling, and evict any stale entry for key.
 			m.mu.Lock()
-			if currentGen == nil || currentGen.Load() == expectedGen {
-				if m.gen != expectedGen {
-					m.resetLocked(expectedGen)
+			if currentGen != nil {
+				latestGen := currentGen.Load()
+				if latestGen != expectedGen {
+					if latestGen > m.gen {
+						m.resetLocked(latestGen)
+					}
+					m.mu.Unlock()
+					return
 				}
-				if elem, exists := m.items[key]; exists {
-					m.removeElemLocked(elem)
-				}
+			}
+			if expectedGen < m.gen {
+				m.mu.Unlock()
+				return
+			}
+			if expectedGen > m.gen {
+				m.resetLocked(expectedGen)
+			}
+			if elem, exists := m.items[key]; exists {
+				m.removeElemLocked(elem)
 			}
 			m.mu.Unlock()
 			return
@@ -298,13 +319,16 @@ func (m *bgcTileMemLRU) putIfGen(expectedGen uint64, currentGen *atomic.Uint64, 
 	if currentGen != nil {
 		latestGen := currentGen.Load()
 		if latestGen != expectedGen {
-			if m.gen != latestGen {
+			if latestGen > m.gen {
 				m.resetLocked(latestGen)
 			}
 			return
 		}
 	}
-	if m.gen != expectedGen {
+	if expectedGen < m.gen {
+		return
+	}
+	if expectedGen > m.gen {
 		m.resetLocked(expectedGen)
 	}
 
