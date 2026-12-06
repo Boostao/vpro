@@ -23,6 +23,7 @@ export type {
   BECMasterFilterRequest,
   BECMasterFilterResult,
   BECMasterFilterState,
+  BECMasterLonLat,
   BECMasterMapPoint,
   BECMasterProjectOption,
   BECMasterPublicationOption,
@@ -43,6 +44,7 @@ export {
   parseBoundingBoxFromState,
   parseExplorerUrlState,
   pruneSelectedSubzones,
+  sanitizePolygonRings,
   syncExplorerUrlState,
 } from './webBECMasterUrlState';
 

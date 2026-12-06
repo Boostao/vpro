@@ -35,7 +35,9 @@ export interface BECMasterFilterOptions {
   locationAccuracies: BECMasterCodedOption[];
 }
 
-export type BECMasterSelectMode = 'all' | 'region' | 'project' | 'bbox';
+export type BECMasterSelectMode = 'all' | 'region' | 'project' | 'bbox' | 'polygon';
+
+export type BECMasterLonLat = [number, number];
 
 export interface BECMasterFilterRequest {
   mode: BECMasterSelectMode;
@@ -46,6 +48,8 @@ export interface BECMasterFilterRequest {
   nwLon?: number;
   seLat?: number;
   seLon?: number;
+  polygon?: BECMasterLonLat[];
+  polygons?: BECMasterLonLat[][];
   zones?: string[];
   subzones?: string[];
   minYear?: number;
@@ -161,6 +165,7 @@ export interface BECMasterFilterState {
   nwLon: string;
   seLat: string;
   seLon: string;
+  polygons: BECMasterLonLat[][];
   zones: string[];
   subzones: string[];
   minYear: string;

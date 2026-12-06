@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { Check, Download, ExternalLink } from '@lucide/svelte';
+  import { untrack } from 'svelte';
+  import { Check, ChevronUp, Copy, Download, ExternalLink, Scale, X } from '@lucide/svelte';
   import {
     BECMASTER_DOWNLOAD_FORMATS,
     BECMasterHttpError,
@@ -22,19 +23,23 @@
     totalPlots,
     plotNumbers,
     meta,
+    initialLicenceOpen = false,
   }: {
     contextId: string;
     matchedCount: number;
     totalPlots: number;
     plotNumbers: readonly string[];
     meta: WebMetaResponse | null;
+    initialLicenceOpen?: boolean;
   } = $props();
 
+  let dockEl = $state<HTMLElement | undefined>(undefined);
   let selectedFormat = $state<BECMasterDownloadFormat>('vpro64');
   let downloading = $state(false);
   let errorMsg = $state('');
   let busyNotice = $state('');
   let lastDownload = $state<BECMasterDownloadResponse | null>(null);
+  let licenceOpen = $state(untrack(() => initialLicenceOpen));
   let citationCopied = $state(false);
 
   const selectedFormatInfo = $derived(
@@ -74,6 +79,12 @@
     }
   }
 
+  function dismissToast() {
+    busyNotice = '';
+    errorMsg = '';
+    lastDownload = null;
+  }
+
   async function copyCitation() {
     if (typeof navigator === 'undefined' || !navigator.clipboard?.writeText) return;
     try {
@@ -86,271 +97,437 @@
       // Clipboard API unavailable in restricted context
     }
   }
+
+  function handleWindowPointerDown(event: MouseEvent) {
+    if (!licenceOpen || !dockEl) return;
+    const target = event.target as Node | null;
+    if (target && !dockEl.contains(target)) {
+      licenceOpen = false;
+    }
+  }
+
+  function handleWindowKeydown(event: KeyboardEvent) {
+    if (licenceOpen && event.key === 'Escape' && !event.defaultPrevented) {
+      event.preventDefault();
+      licenceOpen = false;
+    }
+  }
 </script>
 
-<section class="web-download-card" aria-label="Download Selected Data" data-web-download-card>
-  <div class="web-dl-top">
-    <div class="web-dl-summary">
-      <div class="web-dl-count tabular-nums" data-web-selected-count>
-        Number of plots selected: <strong>{matchedCount.toLocaleString()}</strong> of {totalPlots.toLocaleString()}
+<svelte:window onmousedown={handleWindowPointerDown} onkeydown={handleWindowKeydown} />
+
+<section bind:this={dockEl} class="web-download-dock-wrap" aria-label="Download Selected Data" data-web-download-card>
+  {#if licenceOpen}
+    <div
+      id="web-dl-licence-popover"
+      class="web-dl-popover"
+      role="dialog"
+      aria-label="Open Government Licence and Suggested Citation"
+      data-web-licence-block
+    >
+      <div class="web-dl-popover-head">
+        <div class="web-dl-popover-title">
+          <Scale size={14} aria-hidden="true" />
+          <span>Data Licence &amp; Citation</span>
+        </div>
+        <button
+          type="button"
+          class="web-dl-icon-btn"
+          aria-label="Close licence and citation details"
+          onclick={() => (licenceOpen = false)}
+        >
+          <X size={14} aria-hidden="true" />
+        </button>
       </div>
-      <div class="web-dl-desc">{selectedFormatInfo.description}</div>
-    </div>
 
-    <div class="web-dl-controls">
-      <label class="web-dl-format-field">
-        <span class="web-dl-format-label">Format</span>
-        <select class="web-dl-select" bind:value={selectedFormat} disabled={downloading} data-web-download-format>
-          {#each BECMASTER_DOWNLOAD_FORMATS as fmt (fmt.id)}
-            <option value={fmt.id}>{fmt.label}</option>
-          {/each}
-        </select>
-      </label>
+      <div class="web-dl-popover-body">
+        <div class="web-dl-popover-row">
+          <span class="web-dl-popover-label">Data Licence</span>
+          <a
+            href={licenceUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            class="web-dl-licence-link"
+            data-web-licence-link
+          >
+            <span>{licenceName}</span>
+            <ExternalLink size={12} aria-hidden="true" />
+          </a>
+        </div>
 
-      <button
-        type="button"
-        class="web-dl-btn"
-        disabled={downloading || matchedCount === 0 || plotNumbers.length === 0}
-        onclick={handleDownload}
-        data-web-download-btn
-      >
-        <Download size={15} aria-hidden="true" />
-        <span>{downloading ? 'Preparing Download...' : 'Download'}</span>
-      </button>
-    </div>
-  </div>
+        <div class="web-dl-popover-row">
+          <div class="web-dl-citation-head">
+            <span class="web-dl-popover-label">Suggested Citation</span>
+            <button
+              type="button"
+              class="web-dl-copy-btn"
+              onclick={copyCitation}
+              title="Copy formal BECMaster citation"
+              data-copy-citation-btn
+            >
+              {#if citationCopied}
+                <Check size={12} aria-hidden="true" />
+                <span>Copied</span>
+              {:else}
+                <Copy size={12} aria-hidden="true" />
+                <span>Copy Citation</span>
+              {/if}
+            </button>
+          </div>
+          <p class="web-dl-citation" data-web-citation-text>{citation}</p>
+        </div>
 
-  {#if busyNotice}
-    <div class="web-dl-banner web-dl-busy" role="status" data-web-download-busy>
-      {busyNotice}
-    </div>
-  {:else if errorMsg}
-    <div class="web-dl-banner web-dl-error" role="alert" data-web-download-error>
-      {errorMsg}
-    </div>
-  {:else if lastDownload}
-    <div class="web-dl-banner web-dl-success" role="status" data-web-download-success>
-      Ready: <strong class="font-mono">{lastDownload.filename}</strong> ({lastDownload.plotCount.toLocaleString()} plots,
-      {formatByteSize(lastDownload.bytes)}).
+        <p class="web-dl-format-note">
+          <strong>{selectedFormatInfo.label}:</strong>
+          {selectedFormatInfo.description}
+        </p>
+      </div>
     </div>
   {/if}
 
-  <div class="web-dl-licence" data-web-licence-block>
-    <div class="web-dl-licence-row">
-      <div class="web-dl-licence-title">
-        <svg
-          width="13"
-          height="13"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="2"
-          aria-hidden="true"
-        >
-          <path d="M12 3v18" />
-          <path d="M5 7h14" />
-          <path d="M3 14h4l-2-7-2 7z" />
-          <path d="M17 14h4l-2-7-2 7z" />
-          <path d="M8 21h8" />
-        </svg>
-        <span>Data Licence:</span>
-        <a
-          href={licenceUrl}
-          target="_blank"
-          rel="noopener noreferrer"
-          class="web-dl-licence-link"
-          data-web-licence-link
-        >
-          <span>{licenceName}</span>
-          <ExternalLink size={11} aria-hidden="true" />
-        </a>
-      </div>
-
-      <button
-        type="button"
-        class="web-dl-copy-btn"
-        onclick={copyCitation}
-        title="Copy formal BECMaster citation"
-        data-copy-citation-btn
-      >
-        {#if citationCopied}
-          <Check size={12} aria-hidden="true" />
-          <span>Copied</span>
-        {:else}
-          <svg
-            width="12"
-            height="12"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="2"
-            aria-hidden="true"
-          >
-            <rect x="9" y="9" width="13" height="13" rx="2" ry="2" />
-            <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
-          </svg>
-          <span>Copy Citation</span>
-        {/if}
+  {#if busyNotice}
+    <div class="web-dl-toast web-dl-busy" role="status" data-web-download-busy>
+      <span>{busyNotice}</span>
+      <button type="button" class="web-dl-toast-close" aria-label="Dismiss notice" onclick={dismissToast}>
+        <X size={13} aria-hidden="true" />
       </button>
     </div>
+  {:else if errorMsg}
+    <div class="web-dl-toast web-dl-error" role="alert" data-web-download-error>
+      <span>{errorMsg}</span>
+      <button type="button" class="web-dl-toast-close" aria-label="Dismiss error" onclick={dismissToast}>
+        <X size={13} aria-hidden="true" />
+      </button>
+    </div>
+  {:else if lastDownload}
+    <div class="web-dl-toast web-dl-success" role="status" data-web-download-success>
+      <span>
+        Ready: <strong class="web-dl-mono">{lastDownload.filename}</strong> ({lastDownload.plotCount.toLocaleString()}
+        plots, {formatByteSize(lastDownload.bytes)}).
+      </span>
+      <button type="button" class="web-dl-toast-close" aria-label="Dismiss message" onclick={dismissToast}>
+        <X size={13} aria-hidden="true" />
+      </button>
+    </div>
+  {/if}
 
-    <p class="web-dl-citation" data-web-citation-text>
-      <strong>Suggested Citation:</strong>
-      {citation}
-    </p>
+  <div class="web-download-dock">
+    <div class="web-dl-count tabular-nums" data-web-selected-count>
+      <strong>{matchedCount.toLocaleString()}</strong> of {totalPlots.toLocaleString()} plots selected
+    </div>
+
+    <span class="web-dl-sep" aria-hidden="true"></span>
+
+    <label class="web-dl-format-field">
+      <span class="sr-only">Download format</span>
+      <select
+        class="web-dl-select"
+        bind:value={selectedFormat}
+        disabled={downloading}
+        title={selectedFormatInfo.description}
+        data-web-download-format
+      >
+        {#each BECMASTER_DOWNLOAD_FORMATS as fmt (fmt.id)}
+          <option value={fmt.id}>{fmt.label}</option>
+        {/each}
+      </select>
+    </label>
+
+    <button
+      type="button"
+      class="web-dl-btn"
+      disabled={downloading || matchedCount === 0 || plotNumbers.length === 0}
+      onclick={handleDownload}
+      data-web-download-btn
+    >
+      <Download size={14} aria-hidden="true" />
+      <span>{downloading ? 'Preparing...' : 'Download'}</span>
+    </button>
+
+    <button
+      type="button"
+      class="web-dl-licence-toggle"
+      class:is-open={licenceOpen}
+      aria-expanded={licenceOpen}
+      aria-controls="web-dl-licence-popover"
+      onclick={() => (licenceOpen = !licenceOpen)}
+      title="View Open Government Licence – BC and Suggested Citation"
+      data-web-licence-toggle
+    >
+      <Scale size={13} aria-hidden="true" />
+      <span>Licence &amp; Citation</span>
+      <ChevronUp size={13} class={licenceOpen ? 'web-dl-chev-open' : ''} aria-hidden="true" />
+    </button>
   </div>
 </section>
 
 <style>
-  .web-download-card {
-    background: var(--vpro-surface, #ffffff);
-    border: 1px solid var(--vpro-border, #d1d5db);
-    border-left: 4px solid var(--vpro-gold, #fcba19);
-    border-radius: 6px;
-    padding: 12px 14px;
+  .web-download-dock-wrap {
+    position: relative;
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    align-items: flex-end;
+    gap: 6px;
+    max-width: 100%;
+    font-family: var(--vpro-font-sans);
+    color: var(--vpro-ink);
   }
 
-  .web-dl-top {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-  }
-
-  .web-dl-summary {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-    min-width: 220px;
-  }
-
-  .web-dl-count {
-    font-size: 14px;
-    color: var(--vpro-navy, #003366);
-  }
-
-  .web-dl-desc {
-    font-size: 12px;
-    color: var(--vpro-ink-secondary, #4b5563);
-  }
-
-  .web-dl-controls {
-    display: flex;
+  .web-download-dock {
+    display: inline-flex;
     flex-wrap: wrap;
     align-items: center;
     gap: 8px;
+    padding: 6px 10px;
+    background: var(--vpro-surface);
+    border: 1px solid var(--vpro-border-strong);
+    border-left: 4px solid var(--vpro-gold);
+    border-radius: var(--vpro-radius-md);
+    box-shadow: var(--vpro-shadow-lg);
+    max-width: 100%;
+  }
+
+  .web-dl-count {
+    font-size: 12.5px;
+    color: var(--vpro-navy);
+    white-space: nowrap;
+  }
+
+  .web-dl-sep {
+    width: 1px;
+    height: 18px;
+    background: var(--vpro-border);
+    flex-shrink: 0;
   }
 
   .web-dl-format-field {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
-  }
-
-  .web-dl-format-label {
-    font-size: 12px;
-    font-weight: 700;
-    color: var(--vpro-ink, #313132);
   }
 
   .web-dl-select {
-    padding: 6px 10px;
-    border-radius: 4px;
-    border: 1px solid var(--vpro-border-strong, #9ca3af);
-    background: #ffffff;
-    font-size: 12.5px;
+    height: 30px;
+    padding: 0 8px;
+    border-radius: var(--vpro-radius-sm);
+    border: 1px solid var(--vpro-border-strong);
+    background: var(--vpro-surface);
+    font-family: var(--vpro-font-sans);
+    font-size: 12px;
     font-weight: 600;
-    color: var(--vpro-ink, #313132);
+    color: var(--vpro-ink);
+    cursor: pointer;
   }
 
   .web-dl-btn {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
-    padding: 7px 14px;
-    border-radius: 4px;
-    border: 1px solid var(--vpro-navy, #003366);
-    background: var(--vpro-navy, #003366);
-    color: #ffffff;
-    font-size: 13px;
+    gap: 5px;
+    height: 30px;
+    padding: 0 11px;
+    border-radius: var(--vpro-radius-sm);
+    border: 1px solid var(--vpro-navy);
+    background: var(--vpro-navy);
+    color: var(--vpro-surface);
+    font-family: var(--vpro-font-sans);
+    font-size: 12px;
     font-weight: 700;
     cursor: pointer;
+    white-space: nowrap;
   }
 
   .web-dl-btn:hover:not(:disabled) {
-    background: var(--vpro-navy-hover, #0a4480);
+    background: var(--vpro-navy-hover);
   }
 
   .web-dl-btn:disabled {
-    opacity: 0.55;
+    opacity: 0.5;
     cursor: not-allowed;
   }
 
-  .web-dl-banner {
-    padding: 7px 10px;
-    border-radius: 4px;
+  .web-dl-licence-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    height: 30px;
+    padding: 0 8px;
+    border-radius: var(--vpro-radius-sm);
+    border: 1px solid var(--vpro-border);
+    background: var(--vpro-canvas);
+    color: var(--vpro-navy);
+    font-family: var(--vpro-font-sans);
+    font-size: 11.5px;
+    font-weight: 700;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+
+  .web-dl-licence-toggle:hover {
+    background: var(--vpro-navy-tint);
+    border-color: var(--vpro-navy);
+  }
+
+  .web-dl-licence-toggle.is-open {
+    background: var(--vpro-navy);
+    border-color: var(--vpro-navy);
+    color: var(--vpro-surface);
+  }
+
+  :global(.web-dl-chev-open) {
+    transform: rotate(180deg);
+  }
+
+  .web-dl-select:focus-visible,
+  .web-dl-btn:focus-visible,
+  .web-dl-licence-toggle:focus-visible,
+  .web-dl-copy-btn:focus-visible,
+  .web-dl-icon-btn:focus-visible,
+  .web-dl-toast-close:focus-visible {
+    outline: 2px solid var(--vpro-focus-ring);
+    outline-offset: 1px;
+  }
+
+  .web-dl-toast {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    max-width: min(520px, calc(100vw - 24px));
+    padding: 6px 9px;
+    border-radius: var(--vpro-radius-sm);
     font-size: 12px;
+    font-weight: 600;
+    box-shadow: var(--vpro-shadow-md);
+  }
+
+  .web-dl-mono {
+    font-family: var(--vpro-font-mono);
   }
 
   .web-dl-busy {
-    background: var(--vpro-warning-bg, #fef6e0);
-    border: 1px solid var(--vpro-warning-border, #d99b26);
-    color: var(--vpro-warning-ink, #704b00);
+    background: var(--vpro-warning-bg);
+    border: 1px solid var(--vpro-warning-border);
+    color: var(--vpro-warning-ink);
   }
 
   .web-dl-error {
-    background: var(--vpro-error-bg, #fbeaea);
-    border: 1px solid var(--vpro-error-border, #e59ba0);
-    color: var(--vpro-error-ink, #a61b20);
+    background: var(--vpro-error-bg);
+    border: 1px solid var(--vpro-error-border);
+    color: var(--vpro-error-ink);
   }
 
   .web-dl-success {
-    background: var(--vpro-success-bg, #ebf5ed);
-    border: 1px solid var(--vpro-success-border, #96cfa2);
-    color: var(--vpro-success-ink, #1b5e29);
+    background: var(--vpro-success-bg);
+    border: 1px solid var(--vpro-success-border);
+    color: var(--vpro-success-ink);
   }
 
-  .web-dl-licence {
-    padding-top: 8px;
-    border-top: 1px solid var(--vpro-border, #d1d5db);
+  .web-dl-toast-close {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 20px;
+    height: 20px;
+    padding: 0;
+    border: none;
+    border-radius: var(--vpro-radius-xs);
+    background: transparent;
+    color: inherit;
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+
+  .web-dl-popover {
+    position: absolute;
+    bottom: calc(100% + 8px);
+    right: 0;
+    z-index: 34;
+    width: min(440px, calc(100vw - 24px));
+    background: var(--vpro-surface);
+    border: 1px solid var(--vpro-border-strong);
+    border-top: 3px solid var(--vpro-navy);
+    border-radius: var(--vpro-radius-md);
+    box-shadow: var(--vpro-shadow-lg);
+    overflow: hidden;
+  }
+
+  .web-dl-popover-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 8px 11px;
+    background: var(--vpro-canvas);
+    border-bottom: 1px solid var(--vpro-border);
+  }
+
+  .web-dl-popover-title {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12.5px;
+    font-weight: 700;
+    color: var(--vpro-navy);
+  }
+
+  .web-dl-icon-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 24px;
+    height: 24px;
+    padding: 0;
+    border: none;
+    border-radius: var(--vpro-radius-sm);
+    background: transparent;
+    color: var(--vpro-ink-secondary);
+    cursor: pointer;
+  }
+
+  .web-dl-icon-btn:hover {
+    background: var(--vpro-navy-tint);
+    color: var(--vpro-navy);
+  }
+
+  .web-dl-popover-body {
+    padding: 10px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+  }
+
+  .web-dl-popover-row {
     display: flex;
     flex-direction: column;
     gap: 4px;
   }
 
-  .web-dl-licence-row {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-  }
-
-  .web-dl-licence-title {
-    display: inline-flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 5px;
-    font-size: 12px;
-    font-weight: 600;
-    color: var(--vpro-ink, #313132);
+  .web-dl-popover-label {
+    font-size: 10.5px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--vpro-ink-secondary);
   }
 
   .web-dl-licence-link {
     display: inline-flex;
     align-items: center;
-    gap: 3px;
-    color: var(--vpro-navy, #003366);
+    gap: 4px;
+    color: var(--vpro-navy);
     text-decoration: underline;
+    font-size: 12.5px;
     font-weight: 700;
+    width: fit-content;
   }
 
   .web-dl-licence-link:hover {
-    color: var(--vpro-navy-hover, #0a4480);
+    color: var(--vpro-navy-hover);
+  }
+
+  .web-dl-citation-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
   }
 
   .web-dl-copy-btn {
@@ -358,23 +535,44 @@
     align-items: center;
     gap: 4px;
     padding: 3px 8px;
-    border-radius: 4px;
-    border: 1px solid var(--vpro-border, #d1d5db);
-    background: var(--vpro-surface-subtle, #f8fafb);
-    color: var(--vpro-navy, #003366);
+    border-radius: var(--vpro-radius-sm);
+    border: 1px solid var(--vpro-border-strong);
+    background: var(--vpro-canvas);
+    color: var(--vpro-navy);
+    font-family: var(--vpro-font-sans);
     font-size: 11px;
-    font-weight: 600;
+    font-weight: 700;
     cursor: pointer;
   }
 
   .web-dl-copy-btn:hover {
-    background: var(--vpro-navy-tint, #ebf1f8);
+    background: var(--vpro-navy-tint);
+    border-color: var(--vpro-navy);
   }
 
   .web-dl-citation {
     margin: 0;
+    padding: 7px 8px;
+    border-radius: var(--vpro-radius-sm);
+    background: var(--vpro-surface-subtle);
+    border: 1px solid var(--vpro-border);
     font-size: 11.5px;
     line-height: 1.45;
-    color: var(--vpro-ink-secondary, #4b5563);
+    color: var(--vpro-ink);
+  }
+
+  .web-dl-format-note {
+    margin: 0;
+    padding-top: 6px;
+    border-top: 1px solid var(--vpro-border);
+    font-size: 11px;
+    line-height: 1.4;
+    color: var(--vpro-ink-secondary);
+  }
+
+  @media (max-width: 720px) {
+    .web-dl-sep {
+      display: none;
+    }
   }
 </style>
