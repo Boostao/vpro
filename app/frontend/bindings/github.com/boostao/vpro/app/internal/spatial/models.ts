@@ -94,7 +94,7 @@ export interface BECMasterFilterOptions {
  */
 export interface BECMasterFilterRequest {
     /**
-     * "all" | "region" | "project" | "bbox"
+     * "all" | "region" | "project" | "bbox" | "polygon"
      */
     "mode": string;
     "regions"?: string[] | null;
@@ -104,6 +104,16 @@ export interface BECMasterFilterRequest {
     "nwLon"?: number | null;
     "seLat"?: number | null;
     "seLon"?: number | null;
+
+    /**
+     * Single exterior ring [lon, lat]
+     */
+    "polygon"?: number[][] | null;
+
+    /**
+     * Multiple drawn shapes [lon, lat] rings (OR union)
+     */
+    "polygons"?: (number[][] | null)[] | null;
     "zones"?: string[] | null;
     "subzones"?: string[] | null;
     "minYear"?: number | null;

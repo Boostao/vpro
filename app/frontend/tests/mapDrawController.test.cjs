@@ -422,7 +422,7 @@ test('MapDrawController: modes, loadRectangleBBox/loadPolygonRing, pins, undo/re
 });
 
 test('MapDrawController: linestring measure, circle radius, select+Delete, mid-draw Esc, and barrel exports', () => {
-  const barrel = loadTypeScript('spatial/draw/index.ts', {
+  const barrel = loadTypeScript('spatial/draw/drawKit.ts', {
     'terra-draw': require('terra-draw'),
     'terra-draw-maplibre-gl-adapter': require('terra-draw-maplibre-gl-adapter'),
   });

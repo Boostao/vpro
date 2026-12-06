@@ -272,6 +272,7 @@ export class MapDrawController {
   private readonly handleKeyDown = (rawEvent: Event): void => {
     if (this.destroyed) return;
     const event = rawEvent as KeyboardEvent;
+    if (event.defaultPrevented) return;
     if (isEditableTarget(event.target)) return;
     const key = event.key;
     const mod = Boolean(event.ctrlKey || event.metaKey);
