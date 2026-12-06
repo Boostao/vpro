@@ -771,3 +771,288 @@ func TestBGCTileCacheRedirectSecurity(t *testing.T) {
 		t.Fatalf("expected remote HTTPS->HTTPS redirect to be allowed, got %v", err)
 	}
 }
+
+func TestBGCTileCacheMemLRUHotHitsCopySafetyTTLBoundsAndInvalidation(t *testing.T) {
+	t.Setenv(BGCTileServerURLEnvVar, "")
+
+	// 1. Verify bumped HTTP/2 connection pool sizing
+	client := newBGCTileCacheHTTPClient()
+	tr, ok := client.Transport.(*http.Transport)
+	if !ok {
+		t.Fatalf("expected *http.Transport, got %T", client.Transport)
+	}
+	if tr.MaxIdleConns != 32 || tr.MaxIdleConnsPerHost != 16 || !tr.ForceAttemptHTTP2 {
+		t.Fatalf("unexpected HTTP transport pool config: MaxIdleConns=%d MaxIdleConnsPerHost=%d ForceAttemptHTTP2=%v",
+			tr.MaxIdleConns, tr.MaxIdleConnsPerHost, tr.ForceAttemptHTTP2)
+	}
+
+	dataDir := t.TempDir()
+	tileA := makeSyntheticBGCLiveTile(t, "CWHvm1", true)
+	tileB := makeSyntheticBGCLiveTile(t, "SBSmk1", true)
+	tileC := makeSyntheticBGCLiveTile(t, "ESSFdc1", true)
+
+	var upstreamHits atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		upstreamHits.Add(1)
+		switch r.URL.Path {
+		case "/tiles/5/4/10.pbf":
+			w.Header().Set("Content-Encoding", "gzip")
+			_, _ = w.Write(tileA)
+		case "/tiles/5/4/11.pbf":
+			w.Header().Set("Content-Encoding", "gzip")
+			_, _ = w.Write(tileB)
+		case "/tiles/5/5/10.pbf":
+			w.Header().Set("Content-Encoding", "gzip")
+			_, _ = w.Write(tileC)
+		case "/tiles/5/3/9.pbf":
+			w.WriteHeader(http.StatusNoContent)
+		default:
+			w.Header().Set("Content-Encoding", "gzip")
+			_, _ = w.Write(tileA)
+		}
+	}))
+	defer srv.Close()
+
+	cache, err := NewBGCTileCache(dataDir, srv.URL+"/tiles/{z}/{x}/{y}.pbf")
+	if err != nil {
+		t.Fatalf("NewBGCTileCache: %v", err)
+	}
+	defer cache.Close()
+
+	var clockMu sync.Mutex
+	curTime := time.Date(2026, 8, 1, 12, 0, 0, 0, time.UTC)
+	cache.nowFn = func() time.Time {
+		clockMu.Lock()
+		defer clockMu.Unlock()
+		return curTime
+	}
+
+	ctx := context.Background()
+
+	// 2. Fetch tileA once -> populates both SQLite and memLRU; repeat reads hit memLRU with copy safety.
+	got1, empty, err := cache.GetOrFetchTile(ctx, 5, 4, 10)
+	if err != nil || empty || !bytes.Equal(got1, tileA) {
+		t.Fatalf("first fetch tileA failed: len=%d empty=%v err=%v", len(got1), empty, err)
+	}
+	if _, _, hits, _ := cache.memLRU.stats(); hits != 0 {
+		t.Fatalf("expected 0 memLRU hits on initial miss, got %d", hits)
+	}
+	// Mutate caller slice to verify defensive copy isolation.
+	got1[0] ^= 0xff
+
+	got2, empty, err := cache.GetOrFetchTile(ctx, 5, 4, 10)
+	if err != nil || empty || !bytes.Equal(got2, tileA) {
+		t.Fatalf("second fetch tileA corrupted or missed: empty=%v err=%v", empty, err)
+	}
+	got2[0] ^= 0xaa
+	got3, empty, found, err := cache.GetCachedTile(ctx, 5, 4, 10)
+	if err != nil || empty || !found || !bytes.Equal(got3, tileA) {
+		t.Fatalf("third cached read tileA failed: found=%v empty=%v err=%v", found, empty, err)
+	}
+	if entries, curBytes, hits, _ := cache.memLRU.stats(); entries != 1 || curBytes != int64(len(tileA)) || hits != 2 {
+		t.Fatalf("unexpected memLRU stats after hot hits: entries=%d bytes=%d hits=%d", entries, curBytes, hits)
+	}
+	if upstreamHits.Load() != 1 {
+		t.Fatalf("expected strictly 1 upstream fetch, got %d", upstreamHits.Load())
+	}
+
+	// 3. Empty marker caching in memLRU & TTL expiry
+	if _, empty, err := cache.GetOrFetchTile(ctx, 5, 3, 9); err != nil || !empty {
+		t.Fatalf("empty tile fetch failed: empty=%v err=%v", empty, err)
+	}
+	if _, empty, found, err := cache.GetCachedTile(ctx, 5, 3, 9); err != nil || !empty || !found {
+		t.Fatalf("empty tile hot hit failed: found=%v empty=%v err=%v", found, empty, err)
+	}
+	if _, _, hits, _ := cache.memLRU.stats(); hits != 3 {
+		t.Fatalf("expected memLRU hit for unexpired empty marker (hits=3), got %d", hits)
+	}
+	clockMu.Lock()
+	curTime = curTime.Add(BGCTileEmptyTTL + time.Second)
+	clockMu.Unlock()
+	if _, _, found, err := cache.GetCachedTile(ctx, 5, 3, 9); err != nil || found {
+		t.Fatalf("expected expired empty marker miss in memLRU & SQLite, got found=%v err=%v", found, err)
+	}
+
+	// 4. Cold second instance warms memLRU from SQLite on first read, then serves from memLRU on second read,
+	//    without poisoning unprobed MaxCachedZoom() when reading a lower-zoom tile first.
+	tx12Seed, ty12Seed := lonLatToTileXY(-122.75, 53.92, 12)
+	if _, _, err := cache.GetOrFetchTile(ctx, 12, tx12Seed, ty12Seed); err != nil {
+		t.Fatalf("seed z12 tile before reopen: %v", err)
+	}
+	cache2, err := NewBGCTileCache(dataDir, srv.URL+"/tiles/{z}/{x}/{y}.pbf")
+	if err != nil {
+		t.Fatalf("second NewBGCTileCache: %v", err)
+	}
+	if got, empty, found, err := cache2.GetCachedTile(ctx, 5, 4, 10); err != nil || empty || !found || !bytes.Equal(got, tileA) {
+		t.Fatalf("cold SQLite read failed: found=%v empty=%v err=%v", found, empty, err)
+	}
+	if _, _, hits, misses := cache2.memLRU.stats(); hits != 0 || misses != 1 {
+		t.Fatalf("expected 0 hits / 1 miss on cold SQLite read, got hits=%d misses=%d", hits, misses)
+	}
+	if got, empty, found, err := cache2.GetCachedTile(ctx, 5, 4, 10); err != nil || empty || !found || !bytes.Equal(got, tileA) {
+		t.Fatalf("warm memLRU read failed: found=%v empty=%v err=%v", found, empty, err)
+	}
+	if _, _, hits, _ := cache2.memLRU.stats(); hits != 1 {
+		t.Fatalf("expected 1 memLRU hit after SQLite warm-up, got %d", hits)
+	}
+	if maxZ := cache2.MaxCachedZoom(); maxZ != 12 {
+		t.Fatalf("MaxCachedZoom after reading z=5 on reopened DB = %d, want 12", maxZ)
+	}
+	// Close() clears memLRU and returns closed error on subsequent reads.
+	if err := cache2.Close(); err != nil {
+		t.Fatalf("cache2.Close: %v", err)
+	}
+	if entries, curBytes, _, _ := cache2.memLRU.stats(); entries != 0 || curBytes != 0 {
+		t.Fatalf("expected memLRU cleared on Close, got entries=%d bytes=%d", entries, curBytes)
+	}
+	if _, _, _, err := cache2.GetCachedTile(ctx, 5, 4, 10); err == nil {
+		t.Fatal("expected closed error after Close()")
+	}
+
+	// 5. Entry ceiling & LRU ordering + byte ceiling enforcement
+	smallLRU := newBGCTileMemLRU(2, int64(len(tileA)+len(tileB)+len(tileC)))
+	now := time.Now().UTC()
+	var gen atomic.Uint64
+	kA := bgcTileKey{z: 5, x: 4, y: 10}
+	kB := bgcTileKey{z: 5, x: 4, y: 11}
+	kC := bgcTileKey{z: 5, x: 5, y: 10}
+	smallLRU.putIfGen(0, &gen, kA, tileA, false, now.Unix())
+	smallLRU.putIfGen(0, &gen, kB, tileB, false, now.Unix())
+	// Touch kA so kB becomes least recently used.
+	if _, _, hit := smallLRU.get(0, kA, now, 5); !hit {
+		t.Fatal("expected hit on kA")
+	}
+	smallLRU.putIfGen(0, &gen, kC, tileC, false, now.Unix())
+	if _, _, hit := smallLRU.get(0, kB, now, 5); hit {
+		t.Fatal("expected kB to be evicted as LRU")
+	}
+	if _, _, hit := smallLRU.get(0, kA, now, 5); !hit {
+		t.Fatal("expected recently touched kA to remain cached")
+	}
+	if _, _, hit := smallLRU.get(0, kC, now, 5); !hit {
+		t.Fatal("expected newly inserted kC to be cached")
+	}
+	// Byte ceiling strictly enforced & oversized single tile skipped.
+	byteBounded := newBGCTileMemLRU(16, int64(len(tileA)))
+	byteBounded.putIfGen(0, &gen, kA, tileA, false, now.Unix())
+	byteBounded.putIfGen(0, &gen, kB, tileB, false, now.Unix())
+	if entries, curBytes, _, _ := byteBounded.stats(); entries > 1 || curBytes > int64(len(tileA)) {
+		t.Fatalf("byte ceiling violated: entries=%d bytes=%d cap=%d", entries, curBytes, len(tileA))
+	}
+	oversized := bytes.Repeat([]byte{'Z'}, len(tileA)+10)
+	byteBounded.putIfGen(0, &gen, kC, oversized, false, now.Unix())
+	if _, _, hit := byteBounded.get(0, kC, now, 5); hit {
+		t.Fatal("expected tile larger than maxBytes not to be cached")
+	}
+
+	// 6. Clear() bumps generation and atomically invalidates memLRU
+	if _, _, err := cache.GetOrFetchTile(ctx, 5, 4, 11); err != nil {
+		t.Fatalf("fetch tileB: %v", err)
+	}
+	if _, err := cache.Clear(); err != nil {
+		t.Fatalf("Clear: %v", err)
+	}
+	if _, _, found, err := cache.GetCachedTile(ctx, 5, 4, 10); err != nil || found {
+		t.Fatalf("expected tileA miss immediately after Clear, got found=%v err=%v", found, err)
+	}
+	if _, _, found, err := cache.GetCachedTile(ctx, 5, 4, 11); err != nil || found {
+		t.Fatalf("expected tileB miss immediately after Clear, got found=%v err=%v", found, err)
+	}
+
+	// 7. SQLite pruneIfNeeded() eviction bumps generation and invalidates memLRU
+	cache.maxEntries = 4
+	tx12, ty12 := lonLatToTileXY(-122.75, 53.92, 12)
+	for i := 0; i < 6; i++ {
+		clockMu.Lock()
+		curTime = curTime.Add(time.Minute)
+		clockMu.Unlock()
+		if _, _, err := cache.GetOrFetchTile(ctx, 12, tx12+i, ty12); err != nil {
+			t.Fatalf("seed z12 #%d: %v", i, err)
+		}
+	}
+	genBeforePrune := cache.Generation()
+	cache.pruneIfNeeded()
+	if cache.Generation() <= genBeforePrune {
+		t.Fatalf("expected pruneIfNeeded to bump generation (before=%d after=%d)", genBeforePrune, cache.Generation())
+	}
+	if entries, curBytes, _, _ := cache.memLRU.stats(); entries != 0 || curBytes != 0 {
+		t.Fatalf("expected memLRU invalidated on pruneIfNeeded, got entries=%d bytes=%d", entries, curBytes)
+	}
+	// Oldest evicted z12 tile must not be served stale from memLRU.
+	if _, _, found, err := cache.GetCachedTile(ctx, 12, tx12, ty12); err != nil || found {
+		t.Fatalf("expected evicted oldest z12 tile to miss after pruneIfNeeded, got found=%v err=%v", found, err)
+	}
+
+	// 8. Monotonic generation: stale gen < m.gen calls (get/has/invalidate/putIfGen) must never roll m.gen backwards
+	//    or wipe valid entries stored at a newer generation.
+	monoLRU := newBGCTileMemLRU(16, int64(len(tileA)*4))
+	var monoGen atomic.Uint64
+	monoGen.Store(2)
+	monoLRU.putIfGen(2, &monoGen, kA, tileA, false, now.Unix())
+
+	if _, _, hit := monoLRU.get(1, kA, now, 5); hit {
+		t.Fatal("stale get(gen=1) must miss when m.gen=2")
+	}
+	if monoLRU.has(1, kA, now, 5) {
+		t.Fatal("stale has(gen=1) must return false when m.gen=2")
+	}
+	monoLRU.invalidate(1)
+	monoLRU.putIfGen(1, nil, kB, tileB, false, now.Unix())
+	monoLRU.putIfGen(1, nil, kA, bytes.Repeat([]byte{'X'}, len(tileA)*5), false, now.Unix())
+
+	// Newer gen=2 entry kA must still be intact and m.gen must remain 2.
+	if got, empty, hit := monoLRU.get(2, kA, now, 5); !hit || empty || !bytes.Equal(got, tileA) {
+		t.Fatalf("stale gen=1 operations rolled back or cleared gen=2 entry kA: hit=%v empty=%v len=%d", hit, empty, len(got))
+	}
+	if monoLRU.has(2, kB, now, 5) {
+		t.Fatal("stale putIfGen(gen=1) should not have inserted kB into gen=2")
+	}
+	// Advancing invalidate(2) (gen >= m.gen) DOES clear gen=2 cleanly.
+	monoLRU.invalidate(2)
+	if entries, curBytes, _, _ := monoLRU.stats(); entries != 0 || curBytes != 0 {
+		t.Fatalf("invalidate(2) should clear gen=2, got entries=%d bytes=%d", entries, curBytes)
+	}
+}
+
+func TestBGCTileCacheMemLRUConcurrentRace(t *testing.T) {
+	t.Setenv(BGCTileServerURLEnvVar, "")
+	dataDir := t.TempDir()
+	tileBytes := makeSyntheticBGCLiveTile(t, "CWHvm1", true)
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Encoding", "gzip")
+		_, _ = w.Write(tileBytes)
+	}))
+	defer srv.Close()
+
+	cache, err := NewBGCTileCache(dataDir, srv.URL+"/tiles/{z}/{x}/{y}.pbf")
+	if err != nil {
+		t.Fatalf("NewBGCTileCache: %v", err)
+	}
+	defer cache.Close()
+	cache.maxEntries = 12
+
+	tx12, ty12 := lonLatToTileXY(-122.75, 53.92, 12)
+	ctx := context.Background()
+
+	var wg sync.WaitGroup
+	for g := 0; g < 8; g++ {
+		wg.Add(1)
+		go func(worker int) {
+			defer wg.Done()
+			for i := 0; i < 20; i++ {
+				x := tx12 + (worker+i)%8
+				_, _, _ = cache.GetOrFetchTile(ctx, 12, x, ty12)
+				_, _, _, _ = cache.GetCachedTile(ctx, 12, x, ty12)
+				_, _ = cache.hasCachedTile(ctx, 12, x, ty12)
+				if i%7 == 0 && worker == 0 {
+					_, _ = cache.Clear()
+				}
+				if i%5 == 0 && worker == 1 {
+					cache.pruneIfNeeded()
+				}
+			}
+		}(g)
+	}
+	wg.Wait()
+}

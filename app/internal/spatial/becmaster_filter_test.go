@@ -3,6 +3,7 @@ package spatial
 import (
 	"context"
 	"encoding/json"
+	"math"
 	"slices"
 	"testing"
 
@@ -294,5 +295,249 @@ func TestBECMasterFilterModesAndComposableAttributes(t *testing.T) {
 	badMin, badMax := 2025, 2020
 	if _, err := FilterBECMasterPlots(ctx, contexts, state.ContextID, BECMasterFilterRequest{MinYear: &badMin, MaxYear: &badMax}); err == nil {
 		t.Fatal("expected error when minYear > maxYear")
+	}
+}
+
+func TestBECMasterFilterPolygonAndMultiShapeUnion(t *testing.T) {
+	contexts, state := vprotest.ContextServiceFixture(t)
+	ctx := context.Background()
+
+	// Seed deterministic coordinates for two plots:
+	//   00337  -> lat 54.7804, lon -127.1743 (Skeena; stored as legacy positive West 127.1743)
+	//   108050 -> lat 53.9171, lon -122.7497 (Prince George; stored as signed -122.7497)
+	vprotest.MutateContextFixture(t, state.ProjectPath, `
+		UPDATE Sample_Env SET
+			ProjectID = 'SKEENA2024',
+			Zone = 'SBS',
+			SubZone = 'mc2',
+			Latitude = 54.7804,
+			Longitude = 127.1743,
+			LocationAccuracy = 5
+		WHERE PlotNumber = '00337';
+		UPDATE Sample_Env SET
+			ProjectID = 'OMINECA2018',
+			Zone = 'SBS',
+			SubZone = 'mk1',
+			Latitude = 53.9171,
+			Longitude = -122.7497,
+			LocationAccuracy = 25
+		WHERE PlotNumber = '108050';
+	`)
+
+	// 1. Exact non-rectangular triangle whose bounding box covers BOTH 00337 and 108050,
+	//    while ONLY 00337 lies inside the triangle (108050 sits below the diagonal hypotenuse).
+	//    Triangle vertices: (-128.0, 53.5), (-128.0, 55.5), (-122.0, 55.5) -> line from (-128,53.5) to (-122,55.5)
+	//    has lat = 53.5 + (lon + 128)/3. At lon = -127.1743 -> edge lat = 53.775 < 54.7804 (00337 INSIDE).
+	//    At lon = -122.7497 -> edge lat = 55.250 > 53.9171 (108050 OUTSIDE despite being inside bbox!).
+	triangleClosed := [][2]float64{
+		{-128.0, 53.5},
+		{-128.0, 55.5},
+		{-122.0, 55.5},
+		{-128.0, 53.5},
+	}
+	triRes, err := FilterBECMasterPlots(ctx, contexts, state.ContextID, BECMasterFilterRequest{
+		Mode:    "polygon",
+		Polygon: triangleClosed,
+	})
+	if err != nil {
+		t.Fatalf("mode=polygon single triangle failed: %v", err)
+	}
+	if !slices.Contains(triRes.PlotNumbers, "00337") || slices.Contains(triRes.PlotNumbers, "108050") {
+		t.Fatalf("triangle polygon filter mismatch: got %v (want 00337 included, 108050 excluded)", triRes.PlotNumbers)
+	}
+
+	// 2. Multi-shape OR UNION across two disjoint polygons (one around 00337, one around 108050).
+	shapeSkeena := [][2]float64{
+		{-127.5, 54.5},
+		{-126.8, 54.5},
+		{-126.8, 55.1},
+		{-127.5, 55.1},
+	}
+	shapePG := [][2]float64{
+		{-123.1, 53.6},
+		{-122.4, 53.6},
+		{-122.4, 54.2},
+		{-123.1, 54.2},
+	}
+	unionRes, err := FilterBECMasterPlots(ctx, contexts, state.ContextID, BECMasterFilterRequest{
+		Mode:     "polygon",
+		Polygons: [][][2]float64{shapeSkeena, shapePG},
+	})
+	if err != nil {
+		t.Fatalf("mode=polygon disjoint union failed: %v", err)
+	}
+	if !slices.Contains(unionRes.PlotNumbers, "00337") || !slices.Contains(unionRes.PlotNumbers, "108050") {
+		t.Fatalf("disjoint multi-shape union missed plot(s): %v", unionRes.PlotNumbers)
+	}
+
+	// 3. CRITICAL: Overlapping shapes MUST use OR UNION (never XOR!).
+	//    Both overlapping rings contain 00337; XOR would erroneously exclude 00337.
+	overlapA := [][2]float64{
+		{-127.6, 54.4},
+		{-126.7, 54.4},
+		{-126.7, 55.2},
+		{-127.6, 55.2},
+		{-127.6, 54.4},
+	}
+	overlapB := [][2]float64{
+		{-127.4, 54.6},
+		{-126.5, 54.6},
+		{-126.5, 55.0},
+		{-127.4, 55.0},
+		{-127.4, 54.6},
+	}
+	overlapRes, err := FilterBECMasterPlots(ctx, contexts, state.ContextID, BECMasterFilterRequest{
+		Mode:     "polygon",
+		Polygons: [][][2]float64{overlapA, overlapB},
+	})
+	if err != nil {
+		t.Fatalf("mode=polygon overlapping union failed: %v", err)
+	}
+	if !slices.Contains(overlapRes.PlotNumbers, "00337") {
+		t.Fatalf("overlapping shapes excluded 00337 (XOR bug!): got %v", overlapRes.PlotNumbers)
+	}
+
+	// 4. Backward-compatible mode="bbox" WITH Polygons/Polygon evaluates exact polygon union
+	//    (even without nwLat/nwLon/seLat/seLon, or when synced bbox corners are also present).
+	bboxPolyRes, err := FilterBECMasterPlots(ctx, contexts, state.ContextID, BECMasterFilterRequest{
+		Mode:     "bbox",
+		Polygons: [][][2]float64{triangleClosed},
+	})
+	if err != nil {
+		t.Fatalf("mode=bbox with Polygons failed: %v", err)
+	}
+	if !slices.Equal(bboxPolyRes.PlotNumbers, triRes.PlotNumbers) {
+		t.Fatalf("mode=bbox with Polygons (%v) diverged from mode=polygon (%v)", bboxPolyRes.PlotNumbers, triRes.PlotNumbers)
+	}
+	nwLat, nwLon, seLat, seLon := 55.5, -128.0, 53.5, -122.0
+	bboxWithCornersAndPoly, err := FilterBECMasterPlots(ctx, contexts, state.ContextID, BECMasterFilterRequest{
+		Mode:    "bbox",
+		NWLat:   &nwLat,
+		NWLon:   &nwLon,
+		SELat:   &seLat,
+		SELon:   &seLon,
+		Polygon: triangleClosed,
+	})
+	if err != nil {
+		t.Fatalf("mode=bbox with corners + Polygon failed: %v", err)
+	}
+	if !slices.Equal(bboxWithCornersAndPoly.PlotNumbers, triRes.PlotNumbers) {
+		t.Fatalf("mode=bbox with synced corners + Polygon (%v) diverged from exact triangle (%v)",
+			bboxWithCornersAndPoly.PlotNumbers, triRes.PlotNumbers)
+	}
+
+	// 5. Polygon filter composes cleanly with attribute AND filters.
+	composedRes, err := FilterBECMasterPlots(ctx, contexts, state.ContextID, BECMasterFilterRequest{
+		Mode:             "polygon",
+		Polygons:         [][][2]float64{shapeSkeena, shapePG},
+		Subzones:         []string{"SBSMK1"},
+		LocationAccuracy: "<=30",
+	})
+	if err != nil {
+		t.Fatalf("composed polygon + attribute filter failed: %v", err)
+	}
+	if !slices.Equal(composedRes.PlotNumbers, []string{"108050"}) {
+		t.Fatalf("composed polygon filter = %v, want [108050]", composedRes.PlotNumbers)
+	}
+
+	// 6. Plot resting directly on a polygon edge / vertex is included.
+	edgeRing := [][2]float64{
+		{-127.1743, 54.7804}, // exact vertex on 00337
+		{-126.5, 54.7804},
+		{-126.5, 55.2},
+	}
+	edgeRes, err := FilterBECMasterPlots(ctx, contexts, state.ContextID, BECMasterFilterRequest{
+		Mode:    "polygon",
+		Polygon: edgeRing,
+	})
+	if err != nil {
+		t.Fatalf("edge/vertex polygon filter failed: %v", err)
+	}
+	if !slices.Contains(edgeRes.PlotNumbers, "00337") {
+		t.Fatalf("expected plot 00337 on polygon vertex to match, got %v", edgeRes.PlotNumbers)
+	}
+
+	// 7. Strict JSON round-trip accepts polygon & polygons fields cleanly.
+	rawJSON := `{"mode":"polygon","polygon":[[-127.6,54.5],[-126.7,54.5],[-127.2,55.2]],"polygons":[[[-123.2,53.6],[-122.3,53.6],[-122.75,54.3]]]}`
+	var decoded BECMasterFilterRequest
+	if err := json.Unmarshal([]byte(rawJSON), &decoded); err != nil {
+		t.Fatalf("strict JSON unmarshal for polygon/polygons failed: %v", err)
+	}
+	if decoded.Mode != "polygon" || len(decoded.Polygon) != 3 || len(decoded.Polygons) != 1 {
+		t.Fatalf("unexpected decoded polygon request: %+v", decoded)
+	}
+	combinedRes, err := FilterBECMasterPlots(ctx, contexts, state.ContextID, decoded)
+	if err != nil {
+		t.Fatalf("decoded combined polygon+polygons request failed: %v", err)
+	}
+	if !slices.Contains(combinedRes.PlotNumbers, "00337") || !slices.Contains(combinedRes.PlotNumbers, "108050") {
+		t.Fatalf("combined polygon+polygons union missed plot(s): %v", combinedRes.PlotNumbers)
+	}
+
+	// 8. Validation errors for malformed rings, non-finite coords, out-of-range EPSG:4326, and <3 distinct vertices.
+	badRequests := []struct {
+		name string
+		req  BECMasterFilterRequest
+	}{
+		{
+			name: "polygon mode without rings",
+			req:  BECMasterFilterRequest{Mode: "polygon"},
+		},
+		{
+			name: "empty ring inside polygons",
+			req:  BECMasterFilterRequest{Mode: "polygon", Polygons: [][][2]float64{{}}},
+		},
+		{
+			name: "fewer than 3 vertices",
+			req:  BECMasterFilterRequest{Mode: "polygon", Polygon: [][2]float64{{-127, 54}, {-126, 54}}},
+		},
+		{
+			name: "4 vertices with only 2 distinct points (consecutive duplicates)",
+			req: BECMasterFilterRequest{Mode: "polygon", Polygon: [][2]float64{
+				{-127, 54}, {-127, 54}, {-126, 54}, {-127, 54},
+			}},
+		},
+		{
+			name: "4 vertices alternating 2 distinct points",
+			req: BECMasterFilterRequest{Mode: "polygon", Polygon: [][2]float64{
+				{-127, 54}, {-126, 54}, {-127, 54}, {-126, 54},
+			}},
+		},
+		{
+			name: "NaN coordinate",
+			req: BECMasterFilterRequest{Mode: "polygon", Polygon: [][2]float64{
+				{math.NaN(), 54}, {-126, 54}, {-126, 55},
+			}},
+		},
+		{
+			name: "+Inf coordinate",
+			req: BECMasterFilterRequest{Mode: "polygon", Polygon: [][2]float64{
+				{-127, math.Inf(1)}, {-126, 54}, {-126, 55},
+			}},
+		},
+		{
+			name: "longitude out of EPSG:4326 bounds",
+			req: BECMasterFilterRequest{Mode: "polygon", Polygon: [][2]float64{
+				{-181.0, 54}, {-126, 54}, {-126, 55},
+			}},
+		},
+		{
+			name: "latitude out of EPSG:4326 bounds",
+			req: BECMasterFilterRequest{Mode: "polygon", Polygon: [][2]float64{
+				{-127, 91.0}, {-126, 54}, {-126, 55},
+			}},
+		},
+		{
+			name: "malformed second ring in multi-shape Polygons",
+			req: BECMasterFilterRequest{Mode: "bbox", Polygons: [][][2]float64{
+				shapeSkeena,
+				{{-123, 53}, {-122, 53}},
+			}},
+		},
+	}
+	for _, tc := range badRequests {
+		if _, err := FilterBECMasterPlots(ctx, contexts, state.ContextID, tc.req); err == nil {
+			t.Fatalf("expected validation error for %s, got nil", tc.name)
+		}
 	}
 }

@@ -51,25 +51,27 @@ type BECMasterFilterOptions struct {
 
 // BECMasterFilterRequest mirrors MoF-Skeena-Research/BEC_plots_Shiny primary + attribute + quality filters.
 type BECMasterFilterRequest struct {
-	Mode                 string   `json:"mode"` // "all" | "region" | "project" | "bbox"
-	Regions              []string `json:"regions,omitempty"`
-	ProjectIDs           []string `json:"projectIds,omitempty"`
-	PublicationIDs       []string `json:"publicationIds,omitempty"`
-	NWLat                *float64 `json:"nwLat,omitempty"`
-	NWLon                *float64 `json:"nwLon,omitempty"`
-	SELat                *float64 `json:"seLat,omitempty"`
-	SELon                *float64 `json:"seLon,omitempty"`
-	Zones                []string `json:"zones,omitempty"`
-	Subzones             []string `json:"subzones,omitempty"`
-	MinYear              *int     `json:"minYear,omitempty"`
-	MaxYear              *int     `json:"maxYear,omitempty"`
-	SuccessionalStatuses []string `json:"successionalStatuses,omitempty"`
-	StructuralStages     []string `json:"structuralStages,omitempty"`
-	InPublicationsOnly   bool     `json:"inPublicationsOnly,omitempty"`
-	SitePlotQualities    []string `json:"sitePlotQualities,omitempty"`
-	VegPlotQualities     []string `json:"vegPlotQualities,omitempty"`
-	SoilPlotQualities    []string `json:"soilPlotQualities,omitempty"`
-	LocationAccuracy     string   `json:"locationAccuracy,omitempty"`
+	Mode                 string         `json:"mode"` // "all" | "region" | "project" | "bbox" | "polygon"
+	Regions              []string       `json:"regions,omitempty"`
+	ProjectIDs           []string       `json:"projectIds,omitempty"`
+	PublicationIDs       []string       `json:"publicationIds,omitempty"`
+	NWLat                *float64       `json:"nwLat,omitempty"`
+	NWLon                *float64       `json:"nwLon,omitempty"`
+	SELat                *float64       `json:"seLat,omitempty"`
+	SELon                *float64       `json:"seLon,omitempty"`
+	Polygon              [][2]float64   `json:"polygon,omitempty"`  // Single exterior ring [lon, lat]
+	Polygons             [][][2]float64 `json:"polygons,omitempty"` // Multiple drawn shapes [lon, lat] rings (OR union)
+	Zones                []string       `json:"zones,omitempty"`
+	Subzones             []string       `json:"subzones,omitempty"`
+	MinYear              *int           `json:"minYear,omitempty"`
+	MaxYear              *int           `json:"maxYear,omitempty"`
+	SuccessionalStatuses []string       `json:"successionalStatuses,omitempty"`
+	StructuralStages     []string       `json:"structuralStages,omitempty"`
+	InPublicationsOnly   bool           `json:"inPublicationsOnly,omitempty"`
+	SitePlotQualities    []string       `json:"sitePlotQualities,omitempty"`
+	VegPlotQualities     []string       `json:"vegPlotQualities,omitempty"`
+	SoilPlotQualities    []string       `json:"soilPlotQualities,omitempty"`
+	LocationAccuracy     string         `json:"locationAccuracy,omitempty"`
 }
 
 func (r *BECMasterFilterRequest) UnmarshalJSON(data []byte) error {

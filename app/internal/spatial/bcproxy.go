@@ -1,6 +1,7 @@
 package spatial
 
 import (
+	"container/list"
 	"context"
 	"fmt"
 	"io"
@@ -10,16 +11,21 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"time"
 )
 
 const (
-	bcGovMapsHostBase      = "https://maps.gov.bc.ca"
-	bcGovOpenMapsHostBase  = "https://openmaps.gov.bc.ca"
-	bcGovProxyTimeout      = 15 * time.Second
-	bcGovProxyMaxBodyBytes = 8 * 1024 * 1024 // 8 MiB per tile/WMS image
-	bcGovProxyUserAgent    = "VPro/2.0 (BC Ministry of Forests BEC Desktop)"
-	bcGovWebMercatorMax    = 20037509.0
+	bcGovMapsHostBase         = "https://maps.gov.bc.ca"
+	bcGovOpenMapsHostBase     = "https://openmaps.gov.bc.ca"
+	bcGovProxyTimeout         = 15 * time.Second
+	bcGovProxyMaxBodyBytes    = 8 * 1024 * 1024 // 8 MiB per tile/WMS image
+	bcGovProxyUserAgent       = "VPro/2.0 (BC Ministry of Forests BEC Desktop)"
+	bcGovWebMercatorMax       = 20037509.0
+	bcGovProxyCacheMaxEntries = 512
+	bcGovProxyCacheMaxBytes   = 32 * 1024 * 1024 // 32 MiB bounded in-memory tile LRU ceiling
+	bcGovProxyCacheTTL        = 30 * time.Minute
 )
 
 const (
@@ -51,10 +57,258 @@ type bcGovProxyConfig struct {
 	openMapsBaseURL string
 	client          *http.Client
 	maxBodyBytes    int64
+	cache           *bcGovProxyCache
 }
+
+type bcGovProxyTileEntry struct {
+	key         string
+	contentType string
+	body        []byte
+	expiresAt   time.Time
+	size        int64
+}
+
+type bcGovProxyFetchOutcome struct {
+	statusCode  int
+	errMsg      string
+	contentType string
+	body        []byte
+}
+
+type bcGovProxyInflightCall struct {
+	done        chan struct{}
+	waiters     int
+	cancelFetch context.CancelFunc
+	outcome     bcGovProxyFetchOutcome
+}
+
+// bcGovProxyCache is a bounded thread-safe in-memory LRU tile cache with TTL expiry
+// and waiter-counted singleflight deduplication keyed by normalized upstream URL.
+type bcGovProxyCache struct {
+	maxEntries int
+	maxBytes   int64
+	ttl        time.Duration
+	nowFn      func() time.Time
+
+	mu       sync.Mutex
+	curBytes int64
+	ll       *list.List
+	items    map[string]*list.Element
+	hits     atomic.Uint64
+	misses   atomic.Uint64
+
+	inflightMu sync.Mutex
+	inflight   map[string]*bcGovProxyInflightCall
+}
+
+func newBCGovProxyCache(maxEntries int, maxBytes int64, ttl time.Duration) *bcGovProxyCache {
+	if maxEntries <= 0 {
+		maxEntries = bcGovProxyCacheMaxEntries
+	}
+	if maxBytes <= 0 {
+		maxBytes = bcGovProxyCacheMaxBytes
+	}
+	if ttl <= 0 {
+		ttl = bcGovProxyCacheTTL
+	}
+	return &bcGovProxyCache{
+		maxEntries: maxEntries,
+		maxBytes:   maxBytes,
+		ttl:        ttl,
+		nowFn:      time.Now,
+		ll:         list.New(),
+		items:      make(map[string]*list.Element),
+		inflight:   make(map[string]*bcGovProxyInflightCall),
+	}
+}
+
+func (c *bcGovProxyCache) now() time.Time {
+	if c != nil && c.nowFn != nil {
+		return c.nowFn().UTC()
+	}
+	return time.Now().UTC()
+}
+
+func (c *bcGovProxyCache) removeElemLocked(elem *list.Element) {
+	entry := elem.Value.(*bcGovProxyTileEntry)
+	c.ll.Remove(elem)
+	delete(c.items, entry.key)
+	c.curBytes -= entry.size
+	if c.curBytes < 0 {
+		c.curBytes = 0
+	}
+}
+
+func (c *bcGovProxyCache) clear() {
+	if c == nil {
+		return
+	}
+	c.mu.Lock()
+	c.curBytes = 0
+	c.ll.Init()
+	clear(c.items)
+	c.mu.Unlock()
+}
+
+func (c *bcGovProxyCache) stats() (entries int, bytes int64, hits, misses uint64) {
+	if c == nil {
+		return 0, 0, 0, 0
+	}
+	c.mu.Lock()
+	entries = len(c.items)
+	bytes = c.curBytes
+	c.mu.Unlock()
+	return entries, bytes, c.hits.Load(), c.misses.Load()
+}
+
+func (c *bcGovProxyCache) get(key string) (contentType string, body []byte, ok bool) {
+	if c == nil || c.maxEntries <= 0 || c.maxBytes <= 0 || c.ttl <= 0 {
+		return "", nil, false
+	}
+	now := c.now()
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	elem, exists := c.items[key]
+	if !exists {
+		c.misses.Add(1)
+		return "", nil, false
+	}
+	entry := elem.Value.(*bcGovProxyTileEntry)
+	if !now.Before(entry.expiresAt) {
+		c.removeElemLocked(elem)
+		c.misses.Add(1)
+		return "", nil, false
+	}
+	c.ll.MoveToFront(elem)
+	c.hits.Add(1)
+	cp := make([]byte, len(entry.body))
+	copy(cp, entry.body)
+	return entry.contentType, cp, true
+}
+
+func (c *bcGovProxyCache) put(key, contentType string, body []byte) {
+	if c == nil || c.maxEntries <= 0 || c.maxBytes <= 0 || c.ttl <= 0 || len(body) == 0 {
+		return
+	}
+	size := int64(len(body))
+	if size > c.maxBytes {
+		c.mu.Lock()
+		if elem, exists := c.items[key]; exists {
+			c.removeElemLocked(elem)
+		}
+		c.mu.Unlock()
+		return
+	}
+	stored := make([]byte, len(body))
+	copy(stored, body)
+	expiresAt := c.now().Add(c.ttl)
+
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	if elem, exists := c.items[key]; exists {
+		entry := elem.Value.(*bcGovProxyTileEntry)
+		c.curBytes += size - entry.size
+		entry.contentType = contentType
+		entry.body = stored
+		entry.expiresAt = expiresAt
+		entry.size = size
+		c.ll.MoveToFront(elem)
+	} else {
+		entry := &bcGovProxyTileEntry{
+			key:         key,
+			contentType: contentType,
+			body:        stored,
+			expiresAt:   expiresAt,
+			size:        size,
+		}
+		elem := c.ll.PushFront(entry)
+		c.items[key] = elem
+		c.curBytes += size
+	}
+
+	for len(c.items) > c.maxEntries || c.curBytes > c.maxBytes {
+		back := c.ll.Back()
+		if back == nil {
+			break
+		}
+		c.removeElemLocked(back)
+	}
+}
+
+func (c *bcGovProxyCache) doSingleflight(
+	ctx context.Context,
+	key string,
+	fetchFn func(fetchCtx context.Context) bcGovProxyFetchOutcome,
+) (bcGovProxyFetchOutcome, error) {
+	c.inflightMu.Lock()
+	call, exists := c.inflight[key]
+	if exists {
+		call.waiters++
+		c.inflightMu.Unlock()
+	} else {
+		fetchCtx, cancelFetch := context.WithTimeout(context.Background(), bcGovProxyTimeout)
+		call = &bcGovProxyInflightCall{
+			done:        make(chan struct{}),
+			waiters:     1,
+			cancelFetch: cancelFetch,
+		}
+		c.inflight[key] = call
+		c.inflightMu.Unlock()
+
+		go func() {
+			defer cancelFetch()
+			outcome := fetchFn(fetchCtx)
+			if outcome.statusCode == http.StatusOK && fetchCtx.Err() == nil {
+				c.put(key, outcome.contentType, outcome.body)
+			}
+			c.inflightMu.Lock()
+			call.outcome = outcome
+			if c.inflight[key] == call {
+				delete(c.inflight, key)
+			}
+			close(call.done)
+			c.inflightMu.Unlock()
+		}()
+	}
+
+	select {
+	case <-call.done:
+		out := call.outcome
+		if len(out.body) > 0 {
+			cp := make([]byte, len(out.body))
+			copy(cp, out.body)
+			out.body = cp
+		}
+		return out, nil
+	case <-ctx.Done():
+		c.inflightMu.Lock()
+		call.waiters--
+		shouldCancel := call.waiters <= 0
+		cancelFn := call.cancelFetch
+		if shouldCancel && c.inflight[key] == call {
+			delete(c.inflight, key)
+		}
+		c.inflightMu.Unlock()
+		if shouldCancel && cancelFn != nil {
+			cancelFn()
+		}
+		return bcGovProxyFetchOutcome{}, ctx.Err()
+	}
+}
+
+var defaultBCGovProxyCache = newBCGovProxyCache(bcGovProxyCacheMaxEntries, bcGovProxyCacheMaxBytes, bcGovProxyCacheTTL)
 
 var defaultBCGovHTTPClient = &http.Client{
 	Timeout: bcGovProxyTimeout,
+	Transport: &http.Transport{
+		Proxy:               http.ProxyFromEnvironment,
+		MaxIdleConns:        32,
+		MaxIdleConnsPerHost: 16,
+		IdleConnTimeout:     60 * time.Second,
+		ForceAttemptHTTP2:   true,
+	},
 	CheckRedirect: func(*http.Request, []*http.Request) error {
 		return http.ErrUseLastResponse
 	},
@@ -66,6 +320,7 @@ func defaultBCGovProxyConfig() bcGovProxyConfig {
 		openMapsBaseURL: bcGovOpenMapsHostBase,
 		client:          defaultBCGovHTTPClient,
 		maxBodyBytes:    bcGovProxyMaxBodyBytes,
+		cache:           defaultBCGovProxyCache,
 	}
 }
 
@@ -214,6 +469,85 @@ func resolveBCGovProxyUpstreamURL(r *http.Request, cfg bcGovProxyConfig) (upstre
 	}
 }
 
+func fetchBCGovUpstreamTile(ctx context.Context, client *http.Client, upstreamURL string, maxBytes int64) bcGovProxyFetchOutcome {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, upstreamURL, nil)
+	if err != nil {
+		return bcGovProxyFetchOutcome{
+			statusCode: http.StatusInternalServerError,
+			errMsg:     "failed to construct upstream request",
+		}
+	}
+	req.Header.Set("User-Agent", bcGovProxyUserAgent)
+	req.Header.Set("Accept", "image/png,image/jpeg,image/webp,*/*;q=0.1")
+
+	resp, err := client.Do(req)
+	if err != nil {
+		return bcGovProxyFetchOutcome{
+			statusCode: http.StatusBadGateway,
+			errMsg:     "upstream BC Gov map service unreachable",
+		}
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode == http.StatusNotFound {
+		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))
+		return bcGovProxyFetchOutcome{statusCode: http.StatusNotFound}
+	}
+	if resp.StatusCode != http.StatusOK {
+		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))
+		return bcGovProxyFetchOutcome{
+			statusCode: http.StatusBadGateway,
+			errMsg:     fmt.Sprintf("upstream BC Gov map service returned HTTP %d", resp.StatusCode),
+		}
+	}
+
+	mediaType, _, err := mime.ParseMediaType(resp.Header.Get("Content-Type"))
+	if err != nil {
+		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))
+		return bcGovProxyFetchOutcome{
+			statusCode: http.StatusBadGateway,
+			errMsg:     "upstream returned invalid content type",
+		}
+	}
+	safeMIME, allowed := bcGovAllowedImageMIME[strings.ToLower(mediaType)]
+	if !allowed {
+		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))
+		return bcGovProxyFetchOutcome{
+			statusCode: http.StatusBadGateway,
+			errMsg:     "upstream returned non-image response",
+		}
+	}
+
+	body, err := io.ReadAll(io.LimitReader(resp.Body, maxBytes+1))
+	if err != nil {
+		return bcGovProxyFetchOutcome{
+			statusCode: http.StatusBadGateway,
+			errMsg:     "failed reading upstream map tile",
+		}
+	}
+	if int64(len(body)) > maxBytes {
+		return bcGovProxyFetchOutcome{
+			statusCode: http.StatusBadGateway,
+			errMsg:     "upstream map tile exceeded maximum allowed size",
+		}
+	}
+
+	return bcGovProxyFetchOutcome{
+		statusCode:  http.StatusOK,
+		contentType: safeMIME,
+		body:        body,
+	}
+}
+
+func writeBCGovProxyImageResponse(w http.ResponseWriter, contentType string, body []byte) {
+	w.Header().Set("Content-Type", contentType)
+	w.Header().Set("Cache-Control", "public, max-age=3600")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("Content-Length", strconv.Itoa(len(body)))
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write(body)
+}
+
 func serveBCGovMapProxy(w http.ResponseWriter, r *http.Request, cfg bcGovProxyConfig) {
 	if r.Method != http.MethodGet {
 		w.Header().Set("Allow", http.MethodGet)
@@ -236,63 +570,56 @@ func serveBCGovMapProxy(w http.ResponseWriter, r *http.Request, cfg bcGovProxyCo
 		maxBytes = bcGovProxyMaxBodyBytes
 	}
 
-	ctx, cancel := context.WithTimeout(r.Context(), bcGovProxyTimeout)
-	defer cancel()
-
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, upstreamURL, nil)
-	if err != nil {
-		http.Error(w, "failed to construct upstream request", http.StatusInternalServerError)
-		return
+	if cfg.cache != nil {
+		if contentType, body, hit := cfg.cache.get(upstreamURL); hit {
+			writeBCGovProxyImageResponse(w, contentType, body)
+			return
+		}
 	}
-	req.Header.Set("User-Agent", bcGovProxyUserAgent)
-	req.Header.Set("Accept", "image/png,image/jpeg,image/webp,*/*;q=0.1")
 
-	resp, err := client.Do(req)
-	if err != nil {
+	if r.Context().Err() != nil {
 		http.Error(w, "upstream BC Gov map service unreachable", http.StatusBadGateway)
 		return
 	}
-	defer resp.Body.Close()
 
-	if resp.StatusCode == http.StatusNotFound {
+	var outcome bcGovProxyFetchOutcome
+	if cfg.cache != nil {
+		var err error
+		outcome, err = cfg.cache.doSingleflight(r.Context(), upstreamURL, func(fetchCtx context.Context) bcGovProxyFetchOutcome {
+			return fetchBCGovUpstreamTile(fetchCtx, client, upstreamURL, maxBytes)
+		})
+		if err != nil {
+			http.Error(w, "upstream BC Gov map service unreachable", http.StatusBadGateway)
+			return
+		}
+	} else {
+		ctx, cancel := context.WithTimeout(r.Context(), bcGovProxyTimeout)
+		defer cancel()
+		outcome = fetchBCGovUpstreamTile(ctx, client, upstreamURL, maxBytes)
+	}
+
+	switch outcome.statusCode {
+	case http.StatusOK:
+		writeBCGovProxyImageResponse(w, outcome.contentType, outcome.body)
+	case http.StatusNotFound:
 		http.NotFound(w, r)
-		return
+	default:
+		status := outcome.statusCode
+		if status == 0 {
+			status = http.StatusBadGateway
+		}
+		msg := outcome.errMsg
+		if msg == "" {
+			msg = "upstream BC Gov map service unreachable"
+		}
+		http.Error(w, msg, status)
 	}
-	if resp.StatusCode != http.StatusOK {
-		http.Error(w, fmt.Sprintf("upstream BC Gov map service returned HTTP %d", resp.StatusCode), http.StatusBadGateway)
-		return
-	}
-
-	mediaType, _, err := mime.ParseMediaType(resp.Header.Get("Content-Type"))
-	if err != nil {
-		http.Error(w, "upstream returned invalid content type", http.StatusBadGateway)
-		return
-	}
-	safeMIME, allowed := bcGovAllowedImageMIME[strings.ToLower(mediaType)]
-	if !allowed {
-		http.Error(w, "upstream returned non-image response", http.StatusBadGateway)
-		return
-	}
-
-	body, err := io.ReadAll(io.LimitReader(resp.Body, maxBytes+1))
-	if err != nil {
-		http.Error(w, "failed reading upstream map tile", http.StatusBadGateway)
-		return
-	}
-	if int64(len(body)) > maxBytes {
-		http.Error(w, "upstream map tile exceeded maximum allowed size", http.StatusBadGateway)
-		return
-	}
-
-	w.Header().Set("Content-Type", safeMIME)
-	w.Header().Set("Cache-Control", "public, max-age=3600")
-	w.Header().Set("X-Content-Type-Options", "nosniff")
-	w.Header().Set("Content-Length", strconv.Itoa(len(body)))
-	w.WriteHeader(http.StatusOK)
-	_, _ = w.Write(body)
 }
 
 func newBCGovMapProxyHandler(cfg bcGovProxyConfig) http.Handler {
+	if cfg.cache == nil {
+		cfg.cache = newBCGovProxyCache(bcGovProxyCacheMaxEntries, bcGovProxyCacheMaxBytes, bcGovProxyCacheTTL)
+	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		serveBCGovMapProxy(w, r, cfg)
 	})

@@ -45,9 +45,12 @@ func IsGzipPayload(data []byte) bool {
 	return len(data) >= 2 && data[0] == 0x1f && data[1] == 0x8b
 }
 
-// GetCachedTile reads a tile directly from the local SQLite MBTiles cache without any network I/O.
-// Expired empty tiles (>= 7 days old) are reported as a cache miss (found=false).
+// GetCachedTile reads a tile from the in-memory hot LRU cache or local SQLite MBTiles cache
+// without any network I/O. Expired empty tiles (>= 7 days old) are reported as a cache miss (found=false).
 func (c *BGCTileCache) GetCachedTile(ctx context.Context, z, x, y int) (data []byte, isEmpty bool, found bool, err error) {
+	if c == nil {
+		return nil, false, false, errors.New("BGC tile cache is unavailable")
+	}
 	if err := validateBGCTileCoords(z, x, y); err != nil {
 		return nil, false, false, err
 	}
@@ -56,20 +59,55 @@ func (c *BGCTileCache) GetCachedTile(ctx context.Context, z, x, y int) (data []b
 			return nil, false, false, err
 		}
 	}
+	if c.closedAtomic.Load() {
+		return nil, false, false, errors.New("BGC tile cache is closed")
+	}
+
+	key := bgcTileKey{z: z, x: x, y: y}
+	now := c.now()
+	startGen := c.generation.Load()
+	if c.memLRU != nil {
+		if memData, memEmpty, hit := c.memLRU.get(startGen, key, now, c.maxCachedZoom.Load()); hit {
+			return memData, memEmpty, true, nil
+		}
+	}
+
 	tmsY := xyzToTMSY(z, y)
-	var raw []byte
-	var cachedAt int64
-	var emptyFlag int
+	var cp []byte
+	var resEmpty bool
+	var resFound bool
 	err = c.withDB(false, func(db *sql.DB) error {
 		qCtx := ctx
 		if qCtx == nil {
 			qCtx = context.Background()
 		}
-		return db.QueryRowContext(
+		var raw []byte
+		var cachedAt int64
+		var emptyFlag int
+		if qErr := db.QueryRowContext(
 			qCtx,
 			`SELECT tile_data, cached_at, is_empty FROM tiles WHERE zoom_level = ? AND tile_column = ? AND tile_row = ?`,
 			z, x, tmsY,
-		).Scan(&raw, &cachedAt, &emptyFlag)
+		).Scan(&raw, &cachedAt, &emptyFlag); qErr != nil {
+			return qErr
+		}
+		if emptyFlag != 0 || len(raw) == 0 {
+			if cachedAt > 0 && now.Sub(time.Unix(cachedAt, 0)) < BGCTileEmptyTTL {
+				resEmpty = true
+				resFound = true
+				if c.memLRU != nil && c.generation.Load() == startGen {
+					c.memLRU.putIfGen(startGen, &c.generation, key, nil, true, cachedAt)
+				}
+			}
+			return nil
+		}
+		cp = make([]byte, len(raw))
+		copy(cp, raw)
+		resFound = true
+		if c.memLRU != nil && c.generation.Load() == startGen {
+			c.memLRU.putIfGen(startGen, &c.generation, key, cp, false, cachedAt)
+		}
+		return nil
 	})
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, false, false, nil
@@ -77,19 +115,14 @@ func (c *BGCTileCache) GetCachedTile(ctx context.Context, z, x, y int) (data []b
 	if err != nil {
 		return nil, false, false, err
 	}
-	if emptyFlag != 0 || len(raw) == 0 {
-		if cachedAt > 0 && c.now().Sub(time.Unix(cachedAt, 0)) < BGCTileEmptyTTL {
-			return nil, true, true, nil
-		}
-		return nil, false, false, nil
-	}
-	cp := make([]byte, len(raw))
-	copy(cp, raw)
-	return cp, false, true, nil
+	return cp, resEmpty, resFound, nil
 }
 
 // hasCachedTile performs a metadata-only cache existence check (zero tile_data BLOB reads or copies).
 func (c *BGCTileCache) hasCachedTile(ctx context.Context, z, x, y int) (bool, error) {
+	if c == nil {
+		return false, errors.New("BGC tile cache is unavailable")
+	}
 	if err := validateBGCTileCoords(z, x, y); err != nil {
 		return false, err
 	}
@@ -97,6 +130,13 @@ func (c *BGCTileCache) hasCachedTile(ctx context.Context, z, x, y int) (bool, er
 		if err := ctx.Err(); err != nil {
 			return false, err
 		}
+	}
+	if c.closedAtomic.Load() {
+		return false, errors.New("BGC tile cache is closed")
+	}
+	now := c.now()
+	if c.memLRU != nil && c.memLRU.has(c.generation.Load(), bgcTileKey{z: z, x: x, y: y}, now, c.maxCachedZoom.Load()) {
+		return true, nil
 	}
 	tmsY := xyzToTMSY(z, y)
 	var cachedAt int64
@@ -119,7 +159,7 @@ func (c *BGCTileCache) hasCachedTile(ctx context.Context, z, x, y int) (bool, er
 		return false, err
 	}
 	if emptyFlag != 0 {
-		return cachedAt > 0 && c.now().Sub(time.Unix(cachedAt, 0)) < BGCTileEmptyTTL, nil
+		return cachedAt > 0 && now.Sub(time.Unix(cachedAt, 0)) < BGCTileEmptyTTL, nil
 	}
 	return true, nil
 }
@@ -149,13 +189,16 @@ func (c *BGCTileCache) storeTile(startGen uint64, z, x, y int, data []byte, isEm
 			return err
 		}
 		wrote = true
+		if emptyInt == 0 {
+			c.noteCachedNonEmptyZoom(z)
+		}
+		if c.memLRU != nil {
+			c.memLRU.putIfGen(startGen, &c.generation, bgcTileKey{z: z, x: x, y: y}, payload, emptyInt != 0, nowUnix)
+		}
 		return nil
 	})
 	if err != nil || !wrote {
 		return err
-	}
-	if emptyInt == 0 {
-		c.noteCachedNonEmptyZoom(z)
 	}
 	if c.maxEntries > 0 && c.writesSincePrune.Add(1)%bgcTileCachePruneInterval == 0 {
 		c.pruneIfNeeded()
@@ -169,7 +212,6 @@ func (c *BGCTileCache) pruneIfNeeded() {
 	if c == nil || c.maxEntries <= 0 {
 		return
 	}
-	evicted := false
 	_ = c.withDB(false, func(db *sql.DB) error {
 		var total int
 		if err := db.QueryRow(`SELECT COUNT(*) FROM tiles`).Scan(&total); err != nil || total <= c.maxEntries {
@@ -204,12 +246,12 @@ func (c *BGCTileCache) pruneIfNeeded() {
 			return err
 		}
 		c.maxCachedZoom.Store(int32(newMaxZ))
-		evicted = true
+		newGen := c.generation.Add(1)
+		if c.memLRU != nil {
+			c.memLRU.invalidate(newGen)
+		}
 		return nil
 	})
-	if evicted {
-		c.generation.Add(1)
-	}
 }
 
 func (c *BGCTileCache) fetchAndStoreTile(ctx context.Context, z, x, y int) ([]byte, bool, error) {
