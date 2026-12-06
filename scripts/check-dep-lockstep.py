@@ -192,18 +192,17 @@ def check_lockstep(repo_root: Path, *, strict_brand: bool = False) -> list[str]:
                     f"Workflow go-version mismatch at {loc}: app/go.mod toolchain is {expected_go}, found {pin}"
                 )
 
-    # 3. Coupled @deck.gl/* and (optional) @luma.gl/* exact semver families (package.json + package-lock.json)
-    # @deck.gl/core is a required peer dependency of @deck.gl/layers and @deck.gl/mapbox;
-    # patch skew (e.g. core 9.4.1 vs layers 9.4.2) breaks GLSL/WGSL project shaderlib compilation.
-    required_deck_pkgs = ("@deck.gl/core", "@deck.gl/layers", "@deck.gl/mapbox")
-    missing_deck = [name for name in required_deck_pkgs if name not in deps]
-    if missing_deck:
-        errors.append(f"Missing required @deck.gl packages in package.json: {', '.join(missing_deck)}")
+    # 3. Optional coupled @deck.gl/* and @luma.gl/* exact semver families (package.json + package-lock.json)
+    # Enforced only when any @deck.gl/* or @luma.gl/* package is present: @deck.gl/core is a required
+    # peer dependency of sibling @deck.gl/* packages, and patch skew breaks GLSL/WGSL shaderlib compilation.
     deck_versions = {name: ver for name, ver in sorted(deps.items()) if name.startswith("@deck.gl/")}
-    if len(deck_versions) >= 2:
-        deck_norm = {name: normalize_semver(ver) for name, ver in deck_versions.items()}
-        if len(set(deck_norm.values())) != 1:
-            errors.append(f"@deck.gl/* lockstep mismatch in package.json: {deck_versions}")
+    if deck_versions:
+        if "@deck.gl/core" not in deck_versions:
+            errors.append("Missing required @deck.gl packages in package.json: @deck.gl/core")
+        if len(deck_versions) >= 2:
+            deck_norm = {name: normalize_semver(ver) for name, ver in deck_versions.items()}
+            if len(set(deck_norm.values())) != 1:
+                errors.append(f"@deck.gl/* lockstep mismatch in package.json: {deck_versions}")
 
     luma_versions = {name: ver for name, ver in sorted(deps.items()) if name.startswith("@luma.gl/")}
     if len(luma_versions) >= 2:
@@ -216,17 +215,13 @@ def check_lockstep(repo_root: Path, *, strict_brand: bool = False) -> list[str]:
         lock_packages = lock_data.get("packages")
         if isinstance(lock_packages, dict):
             lock_deck = collect_lockfile_family_versions(lock_packages, "@deck.gl/")
-            missing_lock_deck = [
-                f"node_modules/{name}"
-                for name in required_deck_pkgs
-                if f"node_modules/{name}" not in lock_deck
-            ]
-            if missing_lock_deck:
-                errors.append(
-                    f"Missing required @deck.gl packages in package-lock.json: {', '.join(missing_lock_deck)}"
-                )
-            if len(lock_deck) >= 2 and len(set(lock_deck.values())) != 1:
-                errors.append(f"@deck.gl/* lockstep mismatch in package-lock.json: {lock_deck}")
+            if deck_versions or lock_deck:
+                if "node_modules/@deck.gl/core" not in lock_deck:
+                    errors.append(
+                        "Missing required @deck.gl packages in package-lock.json: node_modules/@deck.gl/core"
+                    )
+                if len(lock_deck) >= 2 and len(set(lock_deck.values())) != 1:
+                    errors.append(f"@deck.gl/* lockstep mismatch in package-lock.json: {lock_deck}")
 
             lock_luma = collect_lockfile_family_versions(lock_packages, "@luma.gl/")
             if len(lock_luma) >= 2 and len(set(lock_luma.values())) != 1:
@@ -279,7 +274,7 @@ def main(argv: list[str] | None = None) -> int:
         for item in violations:
             print(f"ERROR: {item}", file=sys.stderr)
         return 1
-    print("OK: Go, Wails v3, WebGPU/deck.gl, and workflow dependency pins are in lockstep.")
+    print("OK: Go, Wails v3, frontend, and workflow dependency pins are in lockstep.")
     return 0
 
 

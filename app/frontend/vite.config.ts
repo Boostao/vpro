@@ -233,14 +233,10 @@ export default defineConfig({
             return "vendor-maplibre";
           }
           if (
-            normalized.includes("/node_modules/@deck.gl/") ||
-            normalized.includes("/node_modules/@luma.gl/") ||
-            normalized.includes("/node_modules/@math.gl/") ||
-            normalized.includes("/node_modules/@loaders.gl/") ||
-            normalized.includes("/node_modules/@probe.gl/") ||
-            normalized.includes("/node_modules/mjolnir.js/")
+            normalized.includes("/node_modules/terra-draw/") ||
+            normalized.includes("/node_modules/terra-draw-maplibre-gl-adapter/")
           ) {
-            return "vendor-deckgl";
+            return "vendor-terradraw";
           }
           if (normalized.endsWith("/resources/fs882-xl-layout.json")) {
             return "layout-fs882-xl";

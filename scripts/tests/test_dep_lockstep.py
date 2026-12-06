@@ -19,8 +19,16 @@ def load_module():
 MOD = load_module()
 
 
-def make_fixture_repo(tmp: Path, *, go_wails="v3.1.0", npm_wails="3.1.0", wf_wails="v3.1.0",
-                      go_toolchain="1.27.4", wf_go="1.27.4", deck_layers="^9.4.1") -> Path:
+def make_fixture_repo(
+    tmp: Path,
+    *,
+    go_wails="v3.1.0",
+    npm_wails="3.1.0",
+    wf_wails="v3.1.0",
+    go_toolchain="1.27.4",
+    wf_go="1.27.4",
+    extra_deps: dict[str, str] | None = None,
+) -> Path:
     (tmp / "app" / "frontend").mkdir(parents=True)
     (tmp / ".github" / "workflows").mkdir(parents=True)
     (tmp / "app" / "go.mod").write_text(
@@ -28,17 +36,17 @@ def make_fixture_repo(tmp: Path, *, go_wails="v3.1.0", npm_wails="3.1.0", wf_wai
         f"require (\n\tgithub.com/wailsapp/wails/v3 {go_wails}\n)\n",
         encoding="utf-8",
     )
+    dependencies = {
+        "@wailsio/runtime": npm_wails,
+        "maplibre-gl": "^6.20.0",
+        "pmtiles": "^4.5.0",
+        "terra-draw": "^1.40.0",
+        "terra-draw-maplibre-gl-adapter": "^1.5.0",
+    }
+    if extra_deps:
+        dependencies.update(extra_deps)
     (tmp / "app" / "frontend" / "package.json").write_text(
-        json.dumps({
-            "dependencies": {
-                "@wailsio/runtime": npm_wails,
-                "@deck.gl/core": "^9.4.1",
-                "@deck.gl/layers": deck_layers,
-                "@deck.gl/mapbox": "^9.4.1",
-                "@luma.gl/core": "^9.4.2",
-                "@luma.gl/webgpu": "^9.4.2",
-            }
-        }),
+        json.dumps({"dependencies": dependencies}),
         encoding="utf-8",
     )
     (tmp / ".github" / "workflows" / "ci.yml").write_text(
@@ -109,31 +117,69 @@ class DepLockstepTests(unittest.TestCase):
             )
             self.assertEqual(MOD.check_lockstep(root), [])
 
-    def test_detects_deckgl_minor_drift(self):
-        with tempfile.TemporaryDirectory() as td:
-            root = make_fixture_repo(Path(td), deck_layers="^9.5.0")
-            errs = MOD.check_lockstep(root)
-            self.assertTrue(any("@deck.gl/* lockstep mismatch in package.json" in e for e in errs), errs)
-
-    def test_detects_deckgl_patch_drift(self):
-        with tempfile.TemporaryDirectory() as td:
-            root = make_fixture_repo(Path(td), deck_layers="^9.4.2")
-            errs = MOD.check_lockstep(root)
-            self.assertTrue(any("@deck.gl/* lockstep mismatch in package.json" in e for e in errs), errs)
-
-    def test_requires_deckgl_core_in_package_json(self):
+    def test_passes_without_deckgl_or_lumagl(self):
         with tempfile.TemporaryDirectory() as td:
             root = make_fixture_repo(Path(td))
-            pkg_path = root / "app" / "frontend" / "package.json"
-            pkg_path.write_text(
+            lock_path = root / "app" / "frontend" / "package-lock.json"
+            lock_path.write_text(
                 json.dumps({
-                    "dependencies": {
-                        "@wailsio/runtime": "3.1.0",
-                        "@deck.gl/layers": "^9.4.2",
-                        "@deck.gl/mapbox": "^9.4.2",
-                    }
+                    "lockfileVersion": 3,
+                    "packages": {
+                        "node_modules/maplibre-gl": {"version": "6.20.0"},
+                        "node_modules/terra-draw": {"version": "1.40.0"},
+                        "node_modules/terra-draw-maplibre-gl-adapter": {"version": "1.5.0"},
+                    },
                 }),
                 encoding="utf-8",
+            )
+            self.assertEqual(MOD.check_lockstep(root), [])
+
+    def test_detects_deckgl_minor_drift_when_present(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = make_fixture_repo(
+                Path(td),
+                extra_deps={
+                    "@deck.gl/core": "^9.4.1",
+                    "@deck.gl/layers": "^9.5.0",
+                    "@deck.gl/mapbox": "^9.4.1",
+                },
+            )
+            errs = MOD.check_lockstep(root)
+            self.assertTrue(any("@deck.gl/* lockstep mismatch in package.json" in e for e in errs), errs)
+
+    def test_detects_deckgl_patch_drift_when_present(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = make_fixture_repo(
+                Path(td),
+                extra_deps={
+                    "@deck.gl/core": "^9.4.1",
+                    "@deck.gl/layers": "^9.4.2",
+                    "@deck.gl/mapbox": "^9.4.1",
+                },
+            )
+            errs = MOD.check_lockstep(root)
+            self.assertTrue(any("@deck.gl/* lockstep mismatch in package.json" in e for e in errs), errs)
+
+    def test_detects_luma_drift_in_package_json_when_present(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = make_fixture_repo(
+                Path(td),
+                extra_deps={
+                    "@luma.gl/core": "^9.4.1",
+                    "@luma.gl/webgpu": "^9.4.2",
+                },
+            )
+            errs = MOD.check_lockstep(root)
+            self.assertTrue(any("@luma.gl/* lockstep mismatch in package.json" in e for e in errs), errs)
+
+    def test_requires_deckgl_core_when_deckgl_packages_present(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = make_fixture_repo(
+                Path(td),
+                extra_deps={
+                    "@deck.gl/layers": "^9.4.2",
+                    "@deck.gl/mapbox": "^9.4.2",
+                },
             )
             errs = MOD.check_lockstep(root)
             self.assertTrue(any("Missing required @deck.gl packages in package.json: @deck.gl/core" in e for e in errs), errs)
@@ -159,18 +205,25 @@ class DepLockstepTests(unittest.TestCase):
             self.assertTrue(any("@deck.gl/* lockstep mismatch in package-lock.json" in e for e in errs), errs)
             self.assertTrue(any("@luma.gl/* lockstep mismatch in package-lock.json" in e for e in errs), errs)
 
-    def test_pruned_direct_deckgl_without_unused_luma_passes(self):
+    def test_conditional_deckgl_in_lockstep_without_luma_passes(self):
         with tempfile.TemporaryDirectory() as td:
-            root = make_fixture_repo(Path(td))
-            pkg_path = root / "app" / "frontend" / "package.json"
-            pkg_path.write_text(
+            root = make_fixture_repo(
+                Path(td),
+                extra_deps={
+                    "@deck.gl/core": "^9.4.2",
+                    "@deck.gl/layers": "^9.4.2",
+                    "@deck.gl/mapbox": "^9.4.2",
+                },
+            )
+            lock_path = root / "app" / "frontend" / "package-lock.json"
+            lock_path.write_text(
                 json.dumps({
-                    "dependencies": {
-                        "@wailsio/runtime": "3.1.0",
-                        "@deck.gl/core": "^9.4.2",
-                        "@deck.gl/layers": "^9.4.2",
-                        "@deck.gl/mapbox": "^9.4.2",
-                    }
+                    "lockfileVersion": 3,
+                    "packages": {
+                        "node_modules/@deck.gl/core": {"version": "9.4.2"},
+                        "node_modules/@deck.gl/layers": {"version": "9.4.2"},
+                        "node_modules/@deck.gl/mapbox": {"version": "9.4.2"},
+                    },
                 }),
                 encoding="utf-8",
             )
