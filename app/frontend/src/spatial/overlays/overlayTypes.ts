@@ -1,4 +1,5 @@
 import { BEC_ZONE_NAMES, parseBECZoneFromBGC, type BGCFeatureInspectInfo } from '../geospatialBgcCatalog';
+import { BEC_ZONE_PALETTE } from '../geospatialWorkbench';
 
 export type { BGCFeatureInspectInfo };
 
@@ -117,31 +118,11 @@ export interface BecZoneLegendEntry {
   color: string;
 }
 
-// Official BC Ministry of Forests BEC v13 Zone thematic palette (16 zones)
-export const OVERLAY_BEC_ZONE_PALETTE: Readonly<Record<string, string>> = Object.freeze({
-  CDF: '#a3cc51',
-  CWH: '#20854e',
-  MH: '#5c4d99',
-  CMA: '#b8c4d0',
-  IMA: '#c9d4df',
-  BAFA: '#9eb0c2',
-  ESSF: '#7a5299',
-  ICH: '#2d9a8c',
-  SBS: '#3b82b6',
-  SBPS: '#6aaed6',
-  MS: '#9e7bb5',
-  IDF: '#d99b26',
-  PP: '#e07b39',
-  BG: '#c94a38',
-  BWBS: '#4a90a4',
-  SWB: '#6d8fa6',
-});
-
 export const OVERLAY_BEC_ZONE_ENTRIES: readonly BecZoneLegendEntry[] = Object.freeze(
-  Object.keys(OVERLAY_BEC_ZONE_PALETTE).map((code) => ({
+  Object.keys(BEC_ZONE_PALETTE).map((code) => ({
     code,
     name: BEC_ZONE_NAMES[code] ?? code,
-    color: OVERLAY_BEC_ZONE_PALETTE[code] ?? '#474543',
+    color: BEC_ZONE_PALETTE[code] ?? '#474543',
   }))
 );
 
@@ -159,10 +140,10 @@ export const DEFAULT_DRAW_INSTRUCTIONS: Readonly<Record<DrawToolMode, string>> =
 export function resolveBecZoneColor(zoneOrBgc: string | null | undefined): string {
   const raw = String(zoneOrBgc ?? '').trim();
   if (!raw) return '#003366';
-  const direct = OVERLAY_BEC_ZONE_PALETTE[raw.toUpperCase()];
+  const direct = BEC_ZONE_PALETTE[raw.toUpperCase()];
   if (direct) return direct;
   const parsed = parseBECZoneFromBGC(raw);
-  return (parsed.zone && OVERLAY_BEC_ZONE_PALETTE[parsed.zone]) || '#003366';
+  return (parsed.zone && BEC_ZONE_PALETTE[parsed.zone]) || '#003366';
 }
 
 export function formatLatLon(lat: number, lon: number, decimals = 4): string {
