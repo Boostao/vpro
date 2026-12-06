@@ -1,6 +1,7 @@
 package spatial
 
 import (
+	"container/list"
 	"context"
 	"database/sql"
 	"errors"
@@ -62,6 +63,12 @@ const (
 	// BGCTileCacheMaxEntries caps total rows in bgc-v13-26-cache.sqlite before oldest high-zoom tiles are evicted.
 	BGCTileCacheMaxEntries = 25000
 
+	// BGCTileHotCacheMaxEntries caps in-memory LRU tile entries sitting in front of SQLite.
+	BGCTileHotCacheMaxEntries = 1024
+
+	// BGCTileHotCacheMaxBytes caps total in-memory tile payload bytes in the LRU cache (32 MiB).
+	BGCTileHotCacheMaxBytes = 32 * 1024 * 1024
+
 	bgcTileCachePruneInterval = 64
 	bgcTileCacheUserAgent     = "VPro/2.0 (BC Ministry of Forests BEC Tile Cache)"
 	bgcTileCacheMaxRedirects  = 5
@@ -104,6 +111,233 @@ type bgcTileKey struct {
 	y int
 }
 
+type bgcTileMemEntry struct {
+	key      bgcTileKey
+	data     []byte
+	isEmpty  bool
+	cachedAt int64
+	size     int64
+}
+
+// bgcTileMemLRU is a bounded thread-safe in-memory LRU hot cache sitting in front of SQLite.
+// Entries are tagged with the BGCTileCache generation so Clear() or SQLite eviction atomically
+// invalidates all cached entries on the next access without requiring cross-file locking.
+type bgcTileMemLRU struct {
+	mu         sync.Mutex
+	maxEntries int
+	maxBytes   int64
+	gen        uint64
+	curBytes   int64
+	ll         *list.List
+	items      map[bgcTileKey]*list.Element
+	hits       atomic.Uint64
+	misses     atomic.Uint64
+}
+
+func newBGCTileMemLRU(maxEntries int, maxBytes int64) *bgcTileMemLRU {
+	return &bgcTileMemLRU{
+		maxEntries: maxEntries,
+		maxBytes:   maxBytes,
+		ll:         list.New(),
+		items:      make(map[bgcTileKey]*list.Element),
+	}
+}
+
+func (m *bgcTileMemLRU) resetLocked(gen uint64) {
+	m.gen = gen
+	m.curBytes = 0
+	m.ll.Init()
+	clear(m.items)
+}
+
+func (m *bgcTileMemLRU) removeElemLocked(elem *list.Element) {
+	entry := elem.Value.(*bgcTileMemEntry)
+	m.ll.Remove(elem)
+	delete(m.items, entry.key)
+	m.curBytes -= entry.size
+	if m.curBytes < 0 {
+		m.curBytes = 0
+	}
+}
+
+func (m *bgcTileMemLRU) invalidate(gen uint64) {
+	if m == nil {
+		return
+	}
+	m.mu.Lock()
+	m.resetLocked(gen)
+	m.mu.Unlock()
+}
+
+func (m *bgcTileMemLRU) clearAll() {
+	if m == nil {
+		return
+	}
+	m.mu.Lock()
+	m.curBytes = 0
+	m.ll.Init()
+	clear(m.items)
+	m.mu.Unlock()
+}
+
+func (m *bgcTileMemLRU) stats() (entries int, bytes int64, hits, misses uint64) {
+	if m == nil {
+		return 0, 0, 0, 0
+	}
+	m.mu.Lock()
+	entries = len(m.items)
+	bytes = m.curBytes
+	m.mu.Unlock()
+	return entries, bytes, m.hits.Load(), m.misses.Load()
+}
+
+func (m *bgcTileMemLRU) get(gen uint64, key bgcTileKey, now time.Time, maxCachedZoom int32) ([]byte, bool, bool) {
+	if m == nil || m.maxEntries <= 0 || m.maxBytes <= 0 {
+		return nil, false, false
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	if m.gen != gen {
+		m.resetLocked(gen)
+		m.misses.Add(1)
+		return nil, false, false
+	}
+	elem, ok := m.items[key]
+	if !ok {
+		m.misses.Add(1)
+		return nil, false, false
+	}
+	entry := elem.Value.(*bgcTileMemEntry)
+	if entry.isEmpty {
+		if entry.cachedAt <= 0 || now.Sub(time.Unix(entry.cachedAt, 0)) >= BGCTileEmptyTTL {
+			m.removeElemLocked(elem)
+			m.misses.Add(1)
+			return nil, false, false
+		}
+		m.ll.MoveToFront(elem)
+		m.hits.Add(1)
+		return nil, true, true
+	}
+	// If Clear() or eviction emptied all non-empty tiles after a concurrent SQLite read, drop stale LRU state.
+	if maxCachedZoom == 0 {
+		m.resetLocked(gen)
+		m.misses.Add(1)
+		return nil, false, false
+	}
+	m.ll.MoveToFront(elem)
+	m.hits.Add(1)
+	cp := make([]byte, len(entry.data))
+	copy(cp, entry.data)
+	return cp, false, true
+}
+
+func (m *bgcTileMemLRU) has(gen uint64, key bgcTileKey, now time.Time, maxCachedZoom int32) bool {
+	if m == nil || m.maxEntries <= 0 || m.maxBytes <= 0 {
+		return false
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	if m.gen != gen {
+		m.resetLocked(gen)
+		return false
+	}
+	elem, ok := m.items[key]
+	if !ok {
+		return false
+	}
+	entry := elem.Value.(*bgcTileMemEntry)
+	if entry.isEmpty {
+		if entry.cachedAt <= 0 || now.Sub(time.Unix(entry.cachedAt, 0)) >= BGCTileEmptyTTL {
+			m.removeElemLocked(elem)
+			return false
+		}
+		m.ll.MoveToFront(elem)
+		return true
+	}
+	if maxCachedZoom == 0 {
+		m.resetLocked(gen)
+		return false
+	}
+	m.ll.MoveToFront(elem)
+	return true
+}
+
+func (m *bgcTileMemLRU) putIfGen(expectedGen uint64, currentGen *atomic.Uint64, key bgcTileKey, data []byte, isEmpty bool, cachedAt int64) {
+	if m == nil || m.maxEntries <= 0 || m.maxBytes <= 0 {
+		return
+	}
+	var stored []byte
+	var size int64
+	if isEmpty || len(data) == 0 {
+		isEmpty = true
+	} else {
+		size = int64(len(data))
+		if size > m.maxBytes {
+			// Never store an entry larger than the entire byte ceiling, and evict any stale entry for key.
+			m.mu.Lock()
+			if currentGen == nil || currentGen.Load() == expectedGen {
+				if m.gen != expectedGen {
+					m.resetLocked(expectedGen)
+				}
+				if elem, exists := m.items[key]; exists {
+					m.removeElemLocked(elem)
+				}
+			}
+			m.mu.Unlock()
+			return
+		}
+		stored = make([]byte, len(data))
+		copy(stored, data)
+	}
+
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	if currentGen != nil {
+		latestGen := currentGen.Load()
+		if latestGen != expectedGen {
+			if m.gen != latestGen {
+				m.resetLocked(latestGen)
+			}
+			return
+		}
+	}
+	if m.gen != expectedGen {
+		m.resetLocked(expectedGen)
+	}
+
+	if elem, exists := m.items[key]; exists {
+		entry := elem.Value.(*bgcTileMemEntry)
+		m.curBytes += size - entry.size
+		entry.data = stored
+		entry.isEmpty = isEmpty
+		entry.cachedAt = cachedAt
+		entry.size = size
+		m.ll.MoveToFront(elem)
+	} else {
+		entry := &bgcTileMemEntry{
+			key:      key,
+			data:     stored,
+			isEmpty:  isEmpty,
+			cachedAt: cachedAt,
+			size:     size,
+		}
+		elem := m.ll.PushFront(entry)
+		m.items[key] = elem
+		m.curBytes += size
+	}
+
+	for len(m.items) > m.maxEntries || m.curBytes > m.maxBytes {
+		back := m.ll.Back()
+		if back == nil {
+			break
+		}
+		m.removeElemLocked(back)
+	}
+}
+
 type bgcInflightCall struct {
 	done        chan struct{}
 	waiters     int
@@ -126,9 +360,11 @@ type BGCTileCache struct {
 	dbMu             sync.RWMutex
 	db               *sql.DB
 	closed           bool
+	closedAtomic     atomic.Bool
 	generation       atomic.Uint64
 	maxCachedZoom    atomic.Int32 // -1 = unprobed, 0 = empty, 5..14 = highest non-empty cached zoom
 	writesSincePrune atomic.Int64
+	memLRU           *bgcTileMemLRU
 
 	inflightMu sync.Mutex
 	inflight   map[bgcTileKey]*bgcInflightCall
@@ -204,8 +440,8 @@ func validateBGCTileHTTPURL(raw string) (*url.URL, error) {
 func newBGCTileCacheHTTPClient() *http.Client {
 	transport := &http.Transport{
 		Proxy:               http.ProxyFromEnvironment,
-		MaxIdleConns:        16,
-		MaxIdleConnsPerHost: BGCTilePreCacheWorkers * 2,
+		MaxIdleConns:        32,
+		MaxIdleConnsPerHost: 16,
 		IdleConnTimeout:     60 * time.Second,
 		ForceAttemptHTTP2:   true,
 	}
@@ -253,6 +489,7 @@ func NewBGCTileCache(dataDir, upstreamURL string) (*BGCTileCache, error) {
 		httpClient:  newBGCTileCacheHTTPClient(),
 		nowFn:       time.Now,
 		maxEntries:  BGCTileCacheMaxEntries,
+		memLRU:      newBGCTileMemLRU(BGCTileHotCacheMaxEntries, BGCTileHotCacheMaxBytes),
 		inflight:    make(map[bgcTileKey]*bgcInflightCall),
 	}
 	c.maxCachedZoom.Store(-1)
@@ -339,6 +576,10 @@ func (c *BGCTileCache) Close() error {
 	c.dbMu.Lock()
 	defer c.dbMu.Unlock()
 	c.closed = true
+	c.closedAtomic.Store(true)
+	if c.memLRU != nil {
+		c.memLRU.clearAll()
+	}
 	if c.db == nil {
 		return nil
 	}

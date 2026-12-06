@@ -2,11 +2,16 @@ package spatial
 
 import (
 	"bytes"
+	"context"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
+	"time"
 )
 
 func TestBCGovMapProxy_RoutesAndValidation(t *testing.T) {
@@ -248,4 +253,266 @@ func TestBCGovMapProxy_RoutesAndValidation(t *testing.T) {
 			}
 		}
 	})
+}
+
+func TestBCGovMapProxy_LRUCacheSingleflightTTLEvictionAndIsolation(t *testing.T) {
+	pngBytes := []byte{0x89, 'P', 'N', 'G', 0x0d, 0x0a, 0x1a, 0x0a, 0x01, 0x02, 0x03, 0x04}
+	jpegBytes := []byte{0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 'J', 'F', 'I', 'F', 0x01, 0x02}
+	roadsBytes := []byte{0x89, 'P', 'N', 'G', 0x0d, 0x0a, 0x1a, 0x0a, 'R', 'O', 'A', 'D'}
+
+	var basemapHits atomic.Int32
+	var roadsHits atomic.Int32
+	var sfHits atomic.Int32
+	var notFoundHits atomic.Int32
+	var wmsHits atomic.Int32
+	var slowTileHits atomic.Int32
+
+	sfGate := make(chan struct{})
+	slowStarted := make(chan struct{}, 4)
+	slowGate := make(chan struct{})
+
+	mapsSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/arcgis/rest/services/province/web_mercator_cache/MapServer/tile/6/21/10":
+			basemapHits.Add(1)
+			w.Header().Set("Content-Type", "image/jpeg")
+			_, _ = w.Write(jpegBytes)
+		case "/arcgis/rest/services/province/roads_wm/MapServer/tile/8/85/40":
+			roadsHits.Add(1)
+			w.Header().Set("Content-Type", "image/png")
+			_, _ = w.Write(roadsBytes)
+		case "/arcgis/rest/services/province/web_mercator_cache/MapServer/tile/7/30/15":
+			sfHits.Add(1)
+			<-sfGate
+			w.Header().Set("Content-Type", "image/jpeg")
+			_, _ = w.Write(jpegBytes)
+		case "/arcgis/rest/services/province/web_mercator_cache/MapServer/tile/7/31/15":
+			n := slowTileHits.Add(1)
+			select {
+			case slowStarted <- struct{}{}:
+			default:
+			}
+			if n == 1 {
+				select {
+				case <-r.Context().Done():
+					return
+				case <-slowGate:
+				}
+			}
+			w.Header().Set("Content-Type", "image/jpeg")
+			_, _ = w.Write(jpegBytes)
+		case "/arcgis/rest/services/province/web_mercator_cache/MapServer/tile/6/0/0":
+			notFoundHits.Add(1)
+			http.NotFound(w, r)
+		default:
+			w.Header().Set("Content-Type", "image/png")
+			_, _ = w.Write(pngBytes)
+		}
+	}))
+	defer mapsSrv.Close()
+
+	openMapsSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		wmsHits.Add(1)
+		w.Header().Set("Content-Type", "image/png")
+		_, _ = w.Write(pngBytes)
+	}))
+	defer openMapsSrv.Close()
+
+	var clockMu sync.Mutex
+	curTime := time.Date(2026, 9, 1, 10, 0, 0, 0, time.UTC)
+	proxyCache := newBCGovProxyCache(bcGovProxyCacheMaxEntries, bcGovProxyCacheMaxBytes, bcGovProxyCacheTTL)
+	proxyCache.nowFn = func() time.Time {
+		clockMu.Lock()
+		defer clockMu.Unlock()
+		return curTime
+	}
+
+	proxyHandler := newBCGovMapProxyHandler(bcGovProxyConfig{
+		mapsBaseURL:     mapsSrv.URL,
+		openMapsBaseURL: openMapsSrv.URL,
+		client:          mapsSrv.Client(),
+		maxBodyBytes:    bcGovProxyMaxBodyBytes,
+		cache:           proxyCache,
+	})
+
+	// 1. Repeat requests for basemap/, roads/, wms/ows, and wms/imagex serve from LRU cache.
+	for i := 0; i < 3; i++ {
+		rec := httptest.NewRecorder()
+		proxyHandler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/maps/bc-proxy/basemap/6/21/10", nil))
+		if rec.Code != http.StatusOK || !bytes.Equal(rec.Body.Bytes(), jpegBytes) || rec.Header().Get("Content-Type") != "image/jpeg" {
+			t.Fatalf("basemap attempt %d failed: code=%d ct=%q", i, rec.Code, rec.Header().Get("Content-Type"))
+		}
+	}
+	if basemapHits.Load() != 1 {
+		t.Fatalf("expected 1 upstream basemap call across 3 requests, got %d", basemapHits.Load())
+	}
+
+	for i := 0; i < 3; i++ {
+		rec := httptest.NewRecorder()
+		proxyHandler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/maps/bc-proxy/roads/8/85/40", nil))
+		if rec.Code != http.StatusOK || !bytes.Equal(rec.Body.Bytes(), roadsBytes) {
+			t.Fatalf("roads attempt %d failed: code=%d", i, rec.Code)
+		}
+	}
+	if roadsHits.Load() != 1 {
+		t.Fatalf("expected 1 upstream roads call across 3 requests, got %d", roadsHits.Load())
+	}
+
+	// Normalized equivalent WMS query strings must hit the exact same cache key.
+	wmsReqA := "/maps/bc-proxy/wms/ows?layers=" + url.QueryEscape(BCGovWMSLayerParks) +
+		"&bbox=-13775786.98,6261721.35,-13149614.85,6887893.49&width=256&height=256&evil=ignore"
+	wmsReqB := "/maps/bc-proxy/wms/ows?bbox=-13775786.980000,6261721.350000,-13149614.850000,6887893.490000&layers=" +
+		url.QueryEscape(BCGovWMSLayerParks)
+	for idx, target := range []string{wmsReqA, wmsReqB} {
+		rec := httptest.NewRecorder()
+		proxyHandler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, target, nil))
+		if rec.Code != http.StatusOK || !bytes.Equal(rec.Body.Bytes(), pngBytes) {
+			t.Fatalf("wms/ows #%d failed: code=%d", idx, rec.Code)
+		}
+	}
+	if wmsHits.Load() != 1 {
+		t.Fatalf("expected 1 upstream WMS call across normalized equivalent queries, got %d", wmsHits.Load())
+	}
+
+	imagexTarget := "/maps/bc-proxy/wms/imagex?layers=" + url.QueryEscape(BCGovWMSLayerPaintedRelief) +
+		"&bbox=-13775786.98,6261721.35,-13149614.85,6887893.49"
+	for i := 0; i < 2; i++ {
+		rec := httptest.NewRecorder()
+		proxyHandler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, imagexTarget, nil))
+		if rec.Code != http.StatusOK || !bytes.Equal(rec.Body.Bytes(), pngBytes) {
+			t.Fatalf("wms/imagex #%d failed: code=%d", i, rec.Code)
+		}
+	}
+	if wmsHits.Load() != 2 {
+		t.Fatalf("expected 2 total upstream WMS calls (1 OWS + 1 ImageX), got %d", wmsHits.Load())
+	}
+
+	// 2. Non-200 responses (e.g., 404) are never cached.
+	for i := 0; i < 2; i++ {
+		rec := httptest.NewRecorder()
+		proxyHandler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/maps/bc-proxy/basemap/6/0/0", nil))
+		if rec.Code != http.StatusNotFound {
+			t.Fatalf("404 attempt %d = %d, want 404", i, rec.Code)
+		}
+	}
+	if notFoundHits.Load() != 2 {
+		t.Fatalf("expected 404 not to be cached (2 upstream calls), got %d", notFoundHits.Load())
+	}
+
+	// 3. Singleflight deduplication: 16 concurrent identical tile requests hit upstream strictly once.
+	const workers = 16
+	var wg sync.WaitGroup
+	errCh := make(chan error, workers)
+	for i := 0; i < workers; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			rec := httptest.NewRecorder()
+			proxyHandler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/maps/bc-proxy/basemap/7/30/15", nil))
+			if rec.Code != http.StatusOK || !bytes.Equal(rec.Body.Bytes(), jpegBytes) {
+				errCh <- fmt.Errorf("unexpected response code=%d len=%d", rec.Code, rec.Body.Len())
+			}
+		}()
+	}
+	time.Sleep(25 * time.Millisecond)
+	close(sfGate)
+	wg.Wait()
+	close(errCh)
+	for err := range errCh {
+		t.Fatalf("singleflight worker failed: %v", err)
+	}
+	if sfHits.Load() != 1 {
+		t.Fatalf("singleflight upstream hits = %d, want 1", sfHits.Load())
+	}
+
+	// 4. Singleflight waiter cancellation: cancelling 1 of 2 waiters lets the second succeed.
+	cancelCtx, cancel := context.WithCancel(context.Background())
+	var cancelWg sync.WaitGroup
+	cancelWg.Add(2)
+	recCanceled := httptest.NewRecorder()
+	recKept := httptest.NewRecorder()
+	go func() {
+		defer cancelWg.Done()
+		proxyHandler.ServeHTTP(recCanceled, httptest.NewRequest(http.MethodGet, "/maps/bc-proxy/basemap/7/31/15", nil).WithContext(cancelCtx))
+	}()
+	<-slowStarted
+	go func() {
+		defer cancelWg.Done()
+		proxyHandler.ServeHTTP(recKept, httptest.NewRequest(http.MethodGet, "/maps/bc-proxy/basemap/7/31/15", nil))
+	}()
+	time.Sleep(20 * time.Millisecond)
+	cancel()
+	time.Sleep(15 * time.Millisecond)
+	close(slowGate)
+	cancelWg.Wait()
+	if recKept.Code != http.StatusOK || !bytes.Equal(recKept.Body.Bytes(), jpegBytes) {
+		t.Fatalf("remaining singleflight waiter failed after peer canceled: code=%d", recKept.Code)
+	}
+	if slowTileHits.Load() != 1 {
+		t.Fatalf("expected 1 upstream fetch for shared slow tile, got %d", slowTileHits.Load())
+	}
+
+	// 5. TTL expiration (30 min): advancing clock past TTL causes re-fetch.
+	clockMu.Lock()
+	curTime = curTime.Add(bcGovProxyCacheTTL + time.Second)
+	clockMu.Unlock()
+	recExpired := httptest.NewRecorder()
+	proxyHandler.ServeHTTP(recExpired, httptest.NewRequest(http.MethodGet, "/maps/bc-proxy/basemap/6/21/10", nil))
+	if recExpired.Code != http.StatusOK || basemapHits.Load() != 2 {
+		t.Fatalf("expected re-fetch after 30m TTL expiry: code=%d hits=%d", recExpired.Code, basemapHits.Load())
+	}
+
+	// 6. Bounded LRU entry and byte eviction.
+	tinyCache := newBCGovProxyCache(2, 24, bcGovProxyCacheTTL)
+	tinyCache.put("k1", "image/png", bytes.Repeat([]byte{'1'}, 10))
+	tinyCache.put("k2", "image/png", bytes.Repeat([]byte{'2'}, 10))
+	// Touch k1 so k2 is LRU.
+	if _, _, hit := tinyCache.get("k1"); !hit {
+		t.Fatal("expected hit on k1")
+	}
+	tinyCache.put("k3", "image/png", bytes.Repeat([]byte{'3'}, 10))
+	if _, _, hit := tinyCache.get("k2"); hit {
+		t.Fatal("expected k2 evicted as LRU")
+	}
+	if entries, curBytes, _, _ := tinyCache.stats(); entries > 2 || curBytes > 24 {
+		t.Fatalf("tinyCache exceeded bounds: entries=%d bytes=%d", entries, curBytes)
+	}
+	// Oversized single entry (> maxBytes) must not exceed byte cap.
+	tinyCache.put("huge", "image/png", bytes.Repeat([]byte{'H'}, 30))
+	if _, _, hit := tinyCache.get("huge"); hit {
+		t.Fatal("expected entry larger than cache maxBytes not to be stored")
+	}
+
+	// 7. Per-handler cache isolation: separate handler on a different server never collides.
+	altBytes := []byte{0x89, 'P', 'N', 'G', 0x0d, 0x0a, 0x1a, 0x0a, 'A', 'L', 'T', '!'}
+	altSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "image/png")
+		_, _ = w.Write(altBytes)
+	}))
+	defer altSrv.Close()
+	altHandler := newBCGovMapProxyHandler(bcGovProxyConfig{
+		mapsBaseURL:     altSrv.URL,
+		openMapsBaseURL: altSrv.URL,
+		client:          altSrv.Client(),
+	})
+	recAlt := httptest.NewRecorder()
+	altHandler.ServeHTTP(recAlt, httptest.NewRequest(http.MethodGet, "/maps/bc-proxy/basemap/6/21/10", nil))
+	if recAlt.Code != http.StatusOK || !bytes.Equal(recAlt.Body.Bytes(), altBytes) {
+		t.Fatalf("isolated handler returned stale/collided payload: code=%d body=%q", recAlt.Code, recAlt.Body.Bytes())
+	}
+
+	// 8. Concurrent mixed-route race check.
+	var raceWg sync.WaitGroup
+	for g := 0; g < 8; g++ {
+		raceWg.Add(1)
+		go func(id int) {
+			defer raceWg.Done()
+			for i := 0; i < 15; i++ {
+				path := fmt.Sprintf("/maps/bc-proxy/basemap/8/%d/%d", (id+i)%10, i%5)
+				rec := httptest.NewRecorder()
+				proxyHandler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
+			}
+		}(g)
+	}
+	raceWg.Wait()
 }

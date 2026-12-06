@@ -229,6 +229,154 @@ func resolveBECMasterPlotLatLon(r rawBECMasterPlotRow) (lat, lon float64, ok boo
 	return lat, lon, true
 }
 
+const becMasterEdgeEpsilon = 1e-12
+
+type becMasterPolygonShape struct {
+	rings [1][][2]float64 // Single exterior ring wrapped for zero-alloc PointInPolygonRingsLonLat evaluation
+	bbox  [4]float64      // [minLon, minLat, maxLon, maxLat]
+}
+
+func normalizeBECMasterPolygonShapes(single [][2]float64, multi [][][2]float64) ([]becMasterPolygonShape, [4]float64, error) {
+	rawRings := make([][][2]float64, 0, len(multi)+1)
+	if len(single) > 0 {
+		rawRings = append(rawRings, single)
+	}
+	if len(multi) > 0 {
+		rawRings = append(rawRings, multi...)
+	}
+	if len(rawRings) == 0 {
+		return nil, [4]float64{}, errors.New("polygon filter requires at least one ring with at least 3 distinct [lon, lat] vertices")
+	}
+
+	unionBBox := [4]float64{math.Inf(1), math.Inf(1), math.Inf(-1), math.Inf(-1)}
+	shapes := make([]becMasterPolygonShape, 0, len(rawRings))
+	for idx, ring := range rawRings {
+		if len(ring) < 3 {
+			return nil, [4]float64{}, fmt.Errorf("polygon ring %d must contain at least 3 distinct [lon, lat] vertices", idx+1)
+		}
+		shapeBBox := [4]float64{math.Inf(1), math.Inf(1), math.Inf(-1), math.Inf(-1)}
+		pts := make([][2]float64, 0, len(ring))
+		for _, pt := range ring {
+			lon, lat := pt[0], pt[1]
+			if math.IsNaN(lon) || math.IsNaN(lat) || math.IsInf(lon, 0) || math.IsInf(lat, 0) {
+				return nil, [4]float64{}, fmt.Errorf("polygon ring %d coordinates must be finite numbers", idx+1)
+			}
+			if lon < -180.0 || lon > 180.0 || lat < -90.0 || lat > 90.0 {
+				return nil, [4]float64{}, fmt.Errorf("polygon ring %d vertex [%.5f, %.5f] is outside EPSG:4326 bounds", idx+1, lon, lat)
+			}
+			if lon == 0 {
+				lon = 0
+			}
+			if lat == 0 {
+				lat = 0
+			}
+			normPt := [2]float64{lon, lat}
+			if lon < shapeBBox[0] {
+				shapeBBox[0] = lon
+			}
+			if lat < shapeBBox[1] {
+				shapeBBox[1] = lat
+			}
+			if lon > shapeBBox[2] {
+				shapeBBox[2] = lon
+			}
+			if lat > shapeBBox[3] {
+				shapeBBox[3] = lat
+			}
+			if len(pts) > 0 && pts[len(pts)-1] == normPt {
+				continue
+			}
+			pts = append(pts, normPt)
+		}
+		if len(pts) >= 2 && pts[len(pts)-1] == pts[0] {
+			pts = pts[:len(pts)-1]
+		}
+		distinct := make(map[[2]float64]struct{}, len(pts))
+		for _, pt := range pts {
+			distinct[pt] = struct{}{}
+		}
+		if len(pts) < 3 || len(distinct) < 3 {
+			return nil, [4]float64{}, fmt.Errorf("polygon ring %d must contain at least 3 distinct [lon, lat] vertices", idx+1)
+		}
+		if shapeBBox[0] < unionBBox[0] {
+			unionBBox[0] = shapeBBox[0]
+		}
+		if shapeBBox[1] < unionBBox[1] {
+			unionBBox[1] = shapeBBox[1]
+		}
+		if shapeBBox[2] > unionBBox[2] {
+			unionBBox[2] = shapeBBox[2]
+		}
+		if shapeBBox[3] > unionBBox[3] {
+			unionBBox[3] = shapeBBox[3]
+		}
+		shapes = append(shapes, becMasterPolygonShape{
+			rings: [1][][2]float64{pts},
+			bbox:  shapeBBox,
+		})
+	}
+	return shapes, unionBBox, nil
+}
+
+func pointOnSegmentLonLat(px, py, x1, y1, x2, y2 float64) bool {
+	minX, maxX := x1, x2
+	if minX > maxX {
+		minX, maxX = maxX, minX
+	}
+	if px < minX-becMasterEdgeEpsilon || px > maxX+becMasterEdgeEpsilon {
+		return false
+	}
+	minY, maxY := y1, y2
+	if minY > maxY {
+		minY, maxY = maxY, minY
+	}
+	if py < minY-becMasterEdgeEpsilon || py > maxY+becMasterEdgeEpsilon {
+		return false
+	}
+	dx := x2 - x1
+	dy := y2 - y1
+	segLenSq := dx*dx + dy*dy
+	if segLenSq == 0 {
+		return math.Hypot(px-x1, py-y1) <= becMasterEdgeEpsilon
+	}
+	cross := math.Abs((px-x1)*dy - (py-y1)*dx)
+	return cross*cross <= becMasterEdgeEpsilon*becMasterEdgeEpsilon*segLenSq
+}
+
+func pointInBECMasterPolygonShape(lon, lat float64, shape *becMasterPolygonShape) bool {
+	if lon < shape.bbox[0]-becMasterEdgeEpsilon || lon > shape.bbox[2]+becMasterEdgeEpsilon ||
+		lat < shape.bbox[1]-becMasterEdgeEpsilon || lat > shape.bbox[3]+becMasterEdgeEpsilon {
+		return false
+	}
+	if PointInPolygonRingsLonLat(lon, lat, shape.rings[:]) {
+		return true
+	}
+	ring := shape.rings[0]
+	n := len(ring)
+	j := n - 1
+	for i := 0; i < n; i++ {
+		if pointOnSegmentLonLat(lon, lat, ring[j][0], ring[j][1], ring[i][0], ring[i][1]) {
+			return true
+		}
+		j = i
+	}
+	return false
+}
+
+// pointInAnyBECMasterPolygonShape evaluates exact OR UNION containment across separate drawn shapes.
+func pointInAnyBECMasterPolygonShape(lon, lat float64, shapes []becMasterPolygonShape, unionBBox [4]float64) bool {
+	if lon < unionBBox[0]-becMasterEdgeEpsilon || lon > unionBBox[2]+becMasterEdgeEpsilon ||
+		lat < unionBBox[1]-becMasterEdgeEpsilon || lat > unionBBox[3]+becMasterEdgeEpsilon {
+		return false
+	}
+	for i := range shapes {
+		if pointInBECMasterPolygonShape(lon, lat, &shapes[i]) {
+			return true
+		}
+	}
+	return false
+}
+
 // FilterBECMasterPlots executes MoF-Skeena-Research/BEC_plots_Shiny-parity filtering over the active context.
 func FilterBECMasterPlots(ctx context.Context, contexts *vprocore.ContextService, contextID string, req BECMasterFilterRequest) (*BECMasterFilterResult, error) {
 	if ctx == nil {
@@ -246,13 +394,24 @@ func FilterBECMasterPlots(ctx context.Context, contexts *vprocore.ContextService
 		mode = "all"
 	}
 	switch mode {
-	case "all", "region", "project", "bbox":
+	case "all", "region", "project", "bbox", "polygon":
 	default:
-		return nil, fmt.Errorf("unsupported BECMaster filter mode %q (supported: all, region, project, bbox)", req.Mode)
+		return nil, fmt.Errorf("unsupported BECMaster filter mode %q (supported: all, region, project, bbox, polygon)", req.Mode)
 	}
 
+	hasPolygonInput := len(req.Polygon) > 0 || len(req.Polygons) > 0
+	usePolygonFilter := mode == "polygon" || (mode == "bbox" && hasPolygonInput)
+
 	var bboxMinLat, bboxMaxLat, bboxMinLon, bboxMaxLon float64
-	if mode == "bbox" {
+	var polygonShapes []becMasterPolygonShape
+	var polygonUnionBBox [4]float64
+	if usePolygonFilter {
+		var polyErr error
+		polygonShapes, polygonUnionBBox, polyErr = normalizeBECMasterPolygonShapes(req.Polygon, req.Polygons)
+		if polyErr != nil {
+			return nil, polyErr
+		}
+	} else if mode == "bbox" {
 		if req.NWLat == nil || req.NWLon == nil || req.SELat == nil || req.SELon == nil {
 			return nil, errors.New("bbox filter mode requires nwLat, nwLon, seLat, and seLon")
 		}
@@ -376,9 +535,16 @@ func FilterBECMasterPlots(ctx context.Context, contexts *vprocore.ContextService
 						continue
 					}
 				}
-			case "bbox":
+			case "bbox", "polygon":
 				pLat, pLon, ok := ensureCoord()
-				if !ok || pLat < bboxMinLat || pLat > bboxMaxLat || pLon < bboxMinLon || pLon > bboxMaxLon {
+				if !ok {
+					continue
+				}
+				if usePolygonFilter {
+					if !pointInAnyBECMasterPolygonShape(pLon, pLat, polygonShapes, polygonUnionBBox) {
+						continue
+					}
+				} else if pLat < bboxMinLat || pLat > bboxMaxLat || pLon < bboxMinLon || pLon > bboxMaxLon {
 					continue
 				}
 			}
