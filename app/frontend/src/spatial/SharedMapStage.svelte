@@ -398,13 +398,6 @@
     data-testid={p.dataTestId ?? 'maplibre-geospatial-canvas'}
   ></div>
 
-  {#if stageWarning || p.alertOverlay}
-    <div class="vmo-stage-alert-slot">
-      {#if stageWarning}<div class="vmo-stage-warning" role="status">{stageWarning}</div>{/if}
-      {#if p.alertOverlay}{@render p.alertOverlay()}{/if}
-    </div>
-  {/if}
-
   <div class="vmo-stage-left-band">
     {#if p.leftOverlay}<div class="vmo-stage-left-slot">{@render p.leftOverlay()}</div>{/if}
     <div class="vmo-stage-top-left-stack">
@@ -435,6 +428,24 @@
         onFinishMode={() => setDrawMode('idle')}
         onApplySelection={p.onApplySelection ? () => p.onApplySelection?.(drawState) : undefined}
       />
+      {#if stageWarning || p.alertOverlay}
+        <div class="vmo-stage-alert-slot">
+          {#if stageWarning}
+            <div class="vmo-stage-warning" role="status">
+              <span class="vmo-stage-warning-text">{stageWarning}</span>
+              <button
+                type="button"
+                class="vmo-stage-warning-dismiss"
+                aria-label="Dismiss map notice"
+                onclick={() => (stageWarning = '')}
+              >
+                &times;
+              </button>
+            </div>
+          {/if}
+          {#if p.alertOverlay}{@render p.alertOverlay()}{/if}
+        </div>
+      {/if}
     </div>
   </div>
 

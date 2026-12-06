@@ -29,7 +29,6 @@
 .vmo-stage-canvas.is-drawing { cursor: crosshair; }
 .vmo-stage-left-band,
 .vmo-stage-right-band,
-.vmo-stage-alert-slot,
 .vmo-stage-bottom-slot {
   position: absolute;
   display: flex;
@@ -73,14 +72,14 @@
 .vmo-stage-top-left-stack { align-items: flex-start; }
 .vmo-stage-top-right-stack { align-items: flex-end; }
 .vmo-stage-alert-slot {
-  top: 12px;
-  left: 50%;
-  transform: translateX(-50%);
-  z-index: 22;
+  display: flex;
   flex-direction: column;
-  align-items: center;
-  max-width: min(520px, calc(100% - 32px));
+  align-items: flex-start;
+  gap: 6px;
+  max-width: min(340px, 100%);
+  pointer-events: none;
 }
+.vmo-stage-alert-slot:empty { display: none; }
 .vmo-stage-bottom-slot {
   bottom: 38px;
   right: 12px;
@@ -88,16 +87,16 @@
   align-items: flex-end;
   max-width: calc(100% - 24px);
 }
-:where(.vmo-stage-left-slot, .vmo-stage-right-slot) > *,
-.vmo-stage-top-left-stack > *,
+:where(.vmo-stage-left-slot, .vmo-stage-right-slot, .vmo-stage-top-left-stack) > *,
 .vmo-stage-top-right-stack > *,
 .vmo-stage-alert-slot > *,
 .vmo-stage-bottom-slot > * { pointer-events: auto; }
 
 .vmo-stage-warning {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 8px;
+  max-width: 100%;
   padding: 7px 10px;
   background: var(--vpro-warning-bg);
   border: 1px solid var(--vpro-warning-border);
@@ -109,6 +108,26 @@
   line-height: 1.35;
   box-shadow: var(--vpro-shadow-md, 0 6px 18px rgba(0, 34, 68, 0.12));
 }
+.vmo-stage-warning-text { flex: 1; min-width: 0; }
+.vmo-stage-warning-dismiss {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  margin: -2px -4px -2px 0;
+  padding: 0;
+  border: none;
+  border-radius: var(--vpro-radius-xs, 3px);
+  background: transparent;
+  color: var(--vpro-warning-ink);
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+.vmo-stage-warning-dismiss:hover { background: var(--vpro-gold-surface); }
 
 /* === Native MapLibre Plot Hover Popup === */
 .vmo-maplibre-hover-popup .maplibregl-popup-content {

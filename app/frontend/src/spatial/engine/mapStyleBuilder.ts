@@ -38,6 +38,7 @@ export const VPRO_FONT_REGULAR = 'VPro-Sans-Regular';
 export const VPRO_FONT_BOLD = 'VPro-Sans-Bold';
 export const BGC_OVERVIEW_HANDOFF_ZOOM = 5;
 export const BGC_OVERVIEW_FALLBACK_MAX_ZOOM = 22;
+const BGC_LABELS_MIN_ZOOM = 6;
 
 export const MAP_SOURCE_IDS = Object.freeze({
   graticule: 'vpro_offline_graticule',
@@ -308,7 +309,7 @@ function makeBgcSymbolLayer(params: {
       'text-letter-spacing': 0.03,
       'text-max-width': 8,
       'text-allow-overlap': false,
-      'text-padding': 6,
+      'text-padding': 12,
       'symbol-placement': 'point',
     },
     paint: {
@@ -552,10 +553,10 @@ export function buildUnifiedMapStyle(options: UnifiedMapStyleOptions): StyleSpec
         id: MAP_LAYER_IDS.bgcOverviewLabels,
         source: MAP_SOURCE_IDS.bgcOverview,
         sourceLayer: 'bgc',
-        visible: Boolean(visibility.bgcLabels),
+        visible: liveUnavailable && Boolean(visibility.bgcLabels),
         darkSurface,
-        minzoom: 3.5,
-        maxzoom: overviewMaxZoom,
+        minzoom: BGC_LABELS_MIN_ZOOM,
+        maxzoom: liveUnavailable ? BGC_OVERVIEW_FALLBACK_MAX_ZOOM : BGC_LABELS_MIN_ZOOM,
         includeZoneFallback: true,
       }),
       makeBgcSymbolLayer({
@@ -564,7 +565,7 @@ export function buildUnifiedMapStyle(options: UnifiedMapStyleOptions): StyleSpec
         sourceLayer: LIVE_BGC_VECTOR_LAYER,
         visible: !liveUnavailable && Boolean(visibility.bgcLabels),
         darkSurface,
-        minzoom: BGC_OVERVIEW_HANDOFF_ZOOM,
+        minzoom: BGC_LABELS_MIN_ZOOM,
         includeZoneFallback: false,
       })
     );
@@ -576,7 +577,7 @@ export function buildUnifiedMapStyle(options: UnifiedMapStyleOptions): StyleSpec
         sourceLayer: 'bgc',
         visible: Boolean(visibility.bgcLabels),
         darkSurface,
-        minzoom: 4,
+        minzoom: BGC_LABELS_MIN_ZOOM,
         includeZoneFallback: true,
       })
     );
@@ -702,12 +703,13 @@ export function syncOverlaysIncremental(
   const zonesFromLive = map.getLayer(MAP_LAYER_IDS.bgcZonesFill)?.source === MAP_SOURCE_IDS.bgcLive;
   const liveFillOn = zonesFromLive && liveUnavailable ? false : bgcFillOn;
   const liveLabelsOn = zonesFromLive && liveUnavailable ? false : bgcLabelsOn;
+  const overviewLabelsOn = zonesFromLive ? liveUnavailable && bgcLabelsOn : bgcLabelsOn;
 
   setLayerVisibilityIfPresent(map, MAP_LAYER_IDS.bgcOverviewFill, bgcFillOn);
   setLayerVisibilityIfPresent(map, MAP_LAYER_IDS.bgcOverviewOutline, bgcFillOn);
   setLayerVisibilityIfPresent(map, MAP_LAYER_IDS.bgcZonesFill, liveFillOn);
   setLayerVisibilityIfPresent(map, MAP_LAYER_IDS.bgcSubzoneOutline, liveFillOn);
-  setLayerVisibilityIfPresent(map, MAP_LAYER_IDS.bgcOverviewLabels, bgcLabelsOn);
+  setLayerVisibilityIfPresent(map, MAP_LAYER_IDS.bgcOverviewLabels, overviewLabelsOn);
   setLayerVisibilityIfPresent(map, MAP_LAYER_IDS.bgcUnitLabels, liveLabelsOn);
 
   setLayerVisibilityIfPresent(map, MAP_LAYER_IDS.forestRegionsFill, Boolean(visibility.forestRegions));
@@ -768,19 +770,20 @@ export function promoteOverviewBgcFallback(
   if (!map.getLayer(MAP_LAYER_IDS.bgcOverviewFill)) return false;
 
   const targetMaxZoom = enabled ? BGC_OVERVIEW_FALLBACK_MAX_ZOOM : BGC_OVERVIEW_HANDOFF_ZOOM;
+  const targetLabelMaxZoom = enabled ? BGC_OVERVIEW_FALLBACK_MAX_ZOOM : BGC_LABELS_MIN_ZOOM;
   map.setLayerZoomRange(MAP_LAYER_IDS.bgcOverviewFill, 0, targetMaxZoom);
   if (map.getLayer(MAP_LAYER_IDS.bgcOverviewOutline)) {
     map.setLayerZoomRange(MAP_LAYER_IDS.bgcOverviewOutline, 0, targetMaxZoom);
   }
   if (map.getLayer(MAP_LAYER_IDS.bgcOverviewLabels)) {
-    map.setLayerZoomRange(MAP_LAYER_IDS.bgcOverviewLabels, 3.5, targetMaxZoom);
+    map.setLayerZoomRange(MAP_LAYER_IDS.bgcOverviewLabels, BGC_LABELS_MIN_ZOOM, targetLabelMaxZoom);
   }
 
   const fillOn = visibility ? Boolean(visibility.bgcFill) : true;
   const labelsOn = visibility ? Boolean(visibility.bgcLabels) : true;
   setLayerVisibilityIfPresent(map, MAP_LAYER_IDS.bgcOverviewFill, fillOn);
   setLayerVisibilityIfPresent(map, MAP_LAYER_IDS.bgcOverviewOutline, fillOn);
-  setLayerVisibilityIfPresent(map, MAP_LAYER_IDS.bgcOverviewLabels, labelsOn);
+  setLayerVisibilityIfPresent(map, MAP_LAYER_IDS.bgcOverviewLabels, enabled ? labelsOn : false);
 
   if (map.getLayer(MAP_LAYER_IDS.bgcZonesFill)?.source === MAP_SOURCE_IDS.bgcLive) {
     setLayerVisibilityIfPresent(map, MAP_LAYER_IDS.bgcZonesFill, enabled ? false : fillOn);

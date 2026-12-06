@@ -421,10 +421,14 @@ test('mapStyleBuilder: 2-tier BGC stack (z3..z5 overview + z5+ live), offline gl
 
   assert.equal(overviewFill.maxzoom, 5);
   assert.equal(overviewOutline.maxzoom, 5);
-  assert.equal(overviewLabels.maxzoom, 5);
+  assert.equal(overviewLabels.minzoom, 6);
+  assert.equal(overviewLabels.maxzoom, 6);
+  assert.equal(overviewLabels.layout.visibility, 'none');
+  assert.equal(overviewLabels.layout['text-padding'], 12);
   assert.equal(liveFill.minzoom, 5);
   assert.equal(liveOutline.minzoom, 5);
-  assert.equal(liveLabels.minzoom, 5);
+  assert.equal(liveLabels.minzoom, 6);
+  assert.equal(liveLabels.layout['text-padding'], 12);
   assert.deepEqual(plain(liveLabels.layout['text-font']), ['VPro-Sans-Bold']);
 
   // Web 2-tier style uses /pmtiles/bc-overview.pmtiles + tileserver.thebeczone.ca (z5..z17)
@@ -537,19 +541,23 @@ test('mapStyleBuilder: zero-setStyle incremental basemap swap, lazy overlay togg
   assert.match(map.getSource('bc_openmaps_wms').tiles[0], /painted_relief/);
   assert.equal(map.getLayer('bc-gov-roads-layer').layout.visibility, 'none');
 
-  // 3. Offline BGC fallback dynamically promotes overview layers to maxzoom 22 and hides failing live layers
+  // 3. Offline BGC fallback dynamically promotes overview layers to maxzoom 22 (labels at z6+) and hides failing live layers
   const promoted = styleBuilder.promoteOverviewBgcFallback(map, true, { bgcFill: true, bgcLabels: true });
   assert.equal(promoted, true);
   assert.deepEqual(map.getZoomRange('bgc-overview-fill'), [0, 22]);
   assert.deepEqual(map.getZoomRange('bgc-overview-outline'), [0, 22]);
-  assert.deepEqual(map.getZoomRange('bgc-overview-labels'), [3.5, 22]);
+  assert.deepEqual(map.getZoomRange('bgc-overview-labels'), [6, 22]);
+  assert.equal(map.getLayer('bgc-overview-labels').layout.visibility, 'visible');
   assert.equal(map.getLayer('bgc-zones-fill').layout.visibility, 'none');
   assert.equal(map.getLayer('bgc-unit-labels').layout.visibility, 'none');
 
-  // Recovery restores z5 handoff
+  // Recovery restores z5 fill handoff and returns z6+ labels to live BGC
   styleBuilder.promoteOverviewBgcFallback(map, false, { bgcFill: true, bgcLabels: true });
   assert.deepEqual(map.getZoomRange('bgc-overview-fill'), [0, 5]);
+  assert.deepEqual(map.getZoomRange('bgc-overview-labels'), [6, 6]);
+  assert.equal(map.getLayer('bgc-overview-labels').layout.visibility, 'none');
   assert.equal(map.getLayer('bgc-zones-fill').layout.visibility, 'visible');
+  assert.equal(map.getLayer('bgc-unit-labels').layout.visibility, 'visible');
   assert.equal(map.getSetStyleCalls(), 0);
 });
 
