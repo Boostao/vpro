@@ -34,8 +34,8 @@ import { BEC_ZONE_PALETTE } from '../geospatialWorkbench';
 export { BEC_ZONE_PALETTE };
 
 export const OFFLINE_GLYPHS_URL = '/glyphs/{fontstack}/{range}.pbf';
-export const VPRO_FONT_REGULAR = 'VPro Sans Regular';
-export const VPRO_FONT_BOLD = 'VPro Sans Bold';
+export const VPRO_FONT_REGULAR = 'VPro-Sans-Regular';
+export const VPRO_FONT_BOLD = 'VPro-Sans-Bold';
 export const BGC_OVERVIEW_HANDOFF_ZOOM = 5;
 export const BGC_OVERVIEW_FALLBACK_MAX_ZOOM = 22;
 

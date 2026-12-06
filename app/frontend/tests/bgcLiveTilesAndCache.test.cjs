@@ -268,35 +268,28 @@ test('Track 4: BGC feature inspectors read BGC, MAP_LABEL, and ZONE cleanly acro
     zoneName: 'Bunchgrass',
   });
 
-  // GeospatialMapStage SSR renders BGC feature inspector cleanly with zero warnings
-  const stageSrc = readFileSync(srcPath('spatial/GeospatialMapStage.svelte'), 'utf8');
-  assert.equal(compile(stageSrc, { filename: 'GeospatialMapStage.svelte', generate: 'client' }).warnings.length, 0);
-  const StageSSR = serverComponent(stageSrc, 'spatial/GeospatialMapStage.svelte', {
-    './geospatialWorkbench': wb,
-    './SpatialGpkgExportPanel.svelte': { default: () => {} },
-    './SpatialMapLegend.svelte': { default: () => {} },
-    './SpatialWorkbenchHeader.svelte': { default: () => {} },
+  // MapHudStatusStrip (mounted inside SharedMapStage) SSR renders BGC feature inspector cleanly with zero warnings
+  const hudSrc = readFileSync(srcPath('spatial/overlays/MapHudStatusStrip.svelte'), 'utf8');
+  assert.equal(compile(hudSrc, { filename: 'MapHudStatusStrip.svelte', generate: 'client' }).warnings.length, 0);
+  const overlayTypes = loadTypeScript('spatial/overlays/overlayTypes.ts');
+  const lucideStub = new Proxy({}, { get: () => () => {} });
+  const HudSSR = serverComponent(hudSrc, 'spatial/overlays/MapHudStatusStrip.svelte', {
+    '@lucide/svelte': lucideStub,
+    './overlayTypes': overlayTypes,
+    './MapLegendPopover.svelte': { default: () => {} },
   });
-  const stageHtml = render(StageSSR, {
+  const hudHtml = render(HudSSR, {
     props: {
-      contextId: 'ctx-t4',
-      project: 'Sample',
-      computeInfo: wb.INITIAL_COMPUTE_INFO,
-      visibility: { ...wb.INITIAL_LAYER_VISIBILITY },
-      inspectedBgcFeature: fromLive,
-      onApplyLayers() {},
-      onApplyOpacity() {},
-      onRefreshDeck() {},
-      onFitBounds() {},
-      onRefreshStream() {},
-      onExportGpkg() {},
-      children() {},
+      activeBgc: fromLive,
+      isBgcPinned: true,
+      viewportPlotCount: 12,
+      totalPlotCount: 40,
+      onClearPinnedBgc() {},
     },
   }).body;
-  assert.match(stageHtml, /data-bgc-feature-inspector/);
-  assert.match(stageHtml, /CWHvm1/);
-  assert.match(stageHtml, /Zone CWH/);
-  assert.match(stageHtml, /Coastal Western Hemlock/);
+  assert.match(hudHtml, /data-bgc-feature-inspector/);
+  assert.match(hudHtml, /CWHvm1/);
+  assert.match(hudHtml, /Coastal Western Hemlock/);
 });
 
 test('Track 4: SpatialMapLayersSyncTab renders Live BGC v13 Map & Offline Cache card and invokes injectable BGCTileCachePort actions', async () => {

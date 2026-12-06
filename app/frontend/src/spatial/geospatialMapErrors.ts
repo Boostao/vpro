@@ -103,10 +103,12 @@ export function classifyBasemapError(event: unknown, basemapId: MapBasemapId, on
     sourceId === 'vpro_basemap_base' ||
     sourceId === 'vpro_basemap_reference' ||
     lowerUrl.includes('server.arcgisonline.com') ||
+    lowerUrl.includes('basemaps.cartocdn.com') ||
     lowerUrl.includes('tile.openstreetmap.org') ||
     lowerUrl.includes('googleapis.com') ||
     lowerUrl.includes('/maps/bc-proxy/basemap') ||
     lowerMsg.includes('server.arcgisonline.com') ||
+    lowerMsg.includes('basemaps.cartocdn.com') ||
     lowerMsg.includes('tile.openstreetmap.org') ||
     lowerMsg.includes('googleapis.com') ||
     lowerMsg.includes('/maps/bc-proxy/basemap')

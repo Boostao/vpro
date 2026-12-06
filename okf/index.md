@@ -2,14 +2,14 @@
 okf_version: "0.3"
 title: "VPro 2.0 — Operational Knowledge Framework"
 description: "Master knowledge manifest, Past/Present/Future trajectory, document index, and starter prompt for Boostao/vpro."
-verified_at: "2026-12-05"
+verified_at: "2026-12-06"
 ---
 
 # VPro 2.0 — Operational Knowledge Framework (`okf`)
 
 **System:** VPro (*VENUS — Vegetation and Environment NexUS — Professional*) — B.C. Ministry of Forests BEC Program (Will H. MacKenzie, Contract `RE26OCF433`)  
 **Lineage:** Russell Klassen (`VENUSPro 97` → `VPro 64`, `1997–2023`) → BooSTAO IT Consultancy Ltd. (`Boostao/vpro`, `2026`)  
-**Baseline (`2026-12-05`):** Desktop `app/` (`v2.1.0-preview`, `12` Wails services) · `vpro-web` (`/api/auth/*`) + `vpro-sync` (`/api/cloud/v1/*`) / `vpro-snapshot` · R SDK `r/` (`92` exports, `64` files)
+**Baseline (`2026-12-06`):** Desktop `app/` (`v2.1.0-preview`, `12` Wails services) · `vpro-web` (`/api/auth/*`) + `vpro-sync` (`/api/cloud/v1/*`) / `vpro-snapshot` · R SDK `r/` (`92` exports, `64` files)
 
 ## 1. Executive Summary
 
@@ -71,7 +71,7 @@ Agent contracts: [`AGENTS.md`](../AGENTS.md) · [`app/AGENTS.md`](../app/AGENTS.
 | `03.5` | [Automations](./03_future_architecture/intelligent_automation_and_abstractions.md) | `Auto-1`..`Auto-7` (`PMTiles`, `LMH25` rules, Diagnostics, 3-way merge, `LumpSpec`, R sidecar). |
 | `03.6` | [Docs, Help & Portal](./03_future_architecture/documentation_help_and_release_portal.md) | `docs-src/` offline `F1` help, tours, BC Gov portal (`site/`), signing roadmap. |
 | `04.1` | [Citations Index](./04_evidence_and_sources/citations_index.md) | Mapping to contracts, 106 emails, manuals, `vuser.ca`, and source lines. |
-| `04.2` | [Decisions & Gaps](./04_evidence_and_sources/decisions_and_gaps.md) | ADR register (`D-01`–`D-18`) & open client/cloud governance sign-offs. |
+| `04.2` | [Decisions & Gaps](./04_evidence_and_sources/decisions_and_gaps.md) | ADR register (`D-01`–`D-19`) & open client/cloud governance sign-offs. |
 | `05.1` | [Desktop Engineering](./05_engineering_and_agents/desktop_app_engineering.md) | Go 4-layer DAG, 12 services, CGO `libmdb`, COM, Svelte 5, `cloudsync`. |
 | `05.2` | [R SDK Engineering](./05_engineering_and_agents/r_sdk_engineering.md) | Zero-Shiny boundary, WAL guards, oracle calibration, Cloud `BECMaster`, `R CMD check`. |
 | `05.3` | [Web Read-Only Runbook](./05_engineering_and_agents/web_readonly_deployment.md) | `vpro-web` / `vpro-snapshot` DigitalOcean, Caddy, Docker, `RedBlueList` runbook. |

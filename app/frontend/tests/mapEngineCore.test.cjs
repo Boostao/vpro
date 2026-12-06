@@ -403,7 +403,7 @@ test('mapStyleBuilder: 2-tier BGC stack (z3..z5 overview + z5+ live), offline gl
   assert.equal(liveFill.minzoom, 5);
   assert.equal(liveOutline.minzoom, 5);
   assert.equal(liveLabels.minzoom, 5);
-  assert.deepEqual(plain(liveLabels.layout['text-font']), ['VPro Sans Bold']);
+  assert.deepEqual(plain(liveLabels.layout['text-font']), ['VPro-Sans-Bold']);
 
   // Web 2-tier style uses /pmtiles/bc-overview.pmtiles + tileserver.thebeczone.ca (z5..z17)
   const webStyle = styleBuilder.buildUnifiedMapStyle({
