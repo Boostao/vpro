@@ -74,7 +74,7 @@ export interface MapLayerOpacity {
 
 export const DEFAULT_MAP_BASEMAP: MapBasemapId = 'esri-hybrid';
 
-export const DEFAULT_OFFLINE_BASEMAP: MapBasemapId = 'offline-neutral';
+const DEFAULT_OFFLINE_BASEMAP: MapBasemapId = 'offline-neutral';
 
 export const GOOGLE_HYBRID_STORAGE_KEY = 'vpro.map.googleHybridConfig';
 
@@ -84,10 +84,10 @@ export const ESRI_IMAGERY_TILE_URL =
 export const ESRI_BOUNDARIES_LABELS_TILE_URL =
   'https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}';
 
-export const ESRI_TOPO_TILE_URL =
+const ESRI_TOPO_TILE_URL =
   'https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}';
 
-export const BC_GOV_TOPO_TILE_URL = '/maps/bc-proxy/basemap/{z}/{y}/{x}';
+const BC_GOV_TOPO_TILE_URL = '/maps/bc-proxy/basemap/{z}/{y}/{x}';
 
 export const BC_GOV_ROADS_TILE_URL = '/maps/bc-proxy/roads/{z}/{y}/{x}';
 
@@ -97,15 +97,15 @@ export const BC_GOV_ROADS_ATTRIBUTION = 'Government of British Columbia, DataBC 
 
 const CARTO_SUBDOMAINS = ['a', 'b', 'c', 'd'] as const;
 
-export const CARTO_VOYAGER_TILES: readonly string[] = Object.freeze(
+const CARTO_VOYAGER_TILES: readonly string[] = Object.freeze(
   CARTO_SUBDOMAINS.map((s) => `https://${s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}@2x.png`)
 );
 
-export const CARTO_POSITRON_TILES: readonly string[] = Object.freeze(
+const CARTO_POSITRON_TILES: readonly string[] = Object.freeze(
   CARTO_SUBDOMAINS.map((s) => `https://${s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}@2x.png`)
 );
 
-export const CARTO_DARK_TILES: readonly string[] = Object.freeze(
+const CARTO_DARK_TILES: readonly string[] = Object.freeze(
   CARTO_SUBDOMAINS.map((s) => `https://${s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}@2x.png`)
 );
 
@@ -141,8 +141,8 @@ export const MAP_BASEMAP_OPTIONS: readonly MapBasemapOption[] = [
     referenceTiles: [ESRI_BOUNDARIES_LABELS_TILE_URL],
     tileSize: 256,
     maxZoom: 18,
-    swatchBg: '#1d3b2f',
-    swatchAccent: '#fcba19',
+    swatchBg: '#1E5128',
+    swatchAccent: '#FCBA19',
   },
   {
     id: 'bc-gov-topo',
@@ -155,8 +155,8 @@ export const MAP_BASEMAP_OPTIONS: readonly MapBasemapOption[] = [
     baseTiles: [BC_GOV_TOPO_TILE_URL],
     tileSize: 256,
     maxZoom: 17,
-    swatchBg: '#dbe7d6',
-    swatchAccent: '#1e5128',
+    swatchBg: '#F2F2F2',
+    swatchAccent: '#1E5128',
   },
   {
     id: 'esri-topo',
@@ -169,8 +169,8 @@ export const MAP_BASEMAP_OPTIONS: readonly MapBasemapOption[] = [
     baseTiles: [ESRI_TOPO_TILE_URL],
     tileSize: 256,
     maxZoom: 18,
-    swatchBg: '#e4eadc',
-    swatchAccent: '#4a7c59',
+    swatchBg: '#D8D8D8',
+    swatchAccent: '#2E8540',
   },
   {
     id: 'carto-voyager',
@@ -183,8 +183,8 @@ export const MAP_BASEMAP_OPTIONS: readonly MapBasemapOption[] = [
     baseTiles: [...CARTO_VOYAGER_TILES],
     tileSize: 256,
     maxZoom: 19,
-    swatchBg: '#f3efe6',
-    swatchAccent: '#e07b39',
+    swatchBg: '#FFFFFF',
+    swatchAccent: '#1A5A96',
   },
   {
     id: 'carto-positron',
@@ -197,8 +197,8 @@ export const MAP_BASEMAP_OPTIONS: readonly MapBasemapOption[] = [
     baseTiles: [...CARTO_POSITRON_TILES],
     tileSize: 256,
     maxZoom: 19,
-    swatchBg: '#eef1f4',
-    swatchAccent: '#64748b',
+    swatchBg: '#F2F2F2',
+    swatchAccent: '#474543',
   },
   {
     id: 'carto-dark',
@@ -211,8 +211,8 @@ export const MAP_BASEMAP_OPTIONS: readonly MapBasemapOption[] = [
     baseTiles: [...CARTO_DARK_TILES],
     tileSize: 256,
     maxZoom: 19,
-    swatchBg: '#1b2430',
-    swatchAccent: '#6aaed6',
+    swatchBg: '#002244',
+    swatchAccent: '#1A5A96',
   },
   {
     id: 'satellite',
@@ -225,8 +225,8 @@ export const MAP_BASEMAP_OPTIONS: readonly MapBasemapOption[] = [
     baseTiles: [ESRI_IMAGERY_TILE_URL],
     tileSize: 256,
     maxZoom: 18,
-    swatchBg: '#162c22',
-    swatchAccent: '#2e8540',
+    swatchBg: '#1E5128',
+    swatchAccent: '#2E8540',
   },
   {
     id: 'offline-neutral',
@@ -236,7 +236,7 @@ export const MAP_BASEMAP_OPTIONS: readonly MapBasemapOption[] = [
     online: false,
     darkTheme: false,
     attribution: '',
-    swatchBg: '#f2f2f2',
+    swatchBg: '#F2F2F2',
     swatchAccent: '#003366',
   },
   {
@@ -252,8 +252,8 @@ export const MAP_BASEMAP_OPTIONS: readonly MapBasemapOption[] = [
     referenceTiles: [ESRI_BOUNDARIES_LABELS_TILE_URL],
     tileSize: 256,
     maxZoom: 19,
-    swatchBg: '#223d32',
-    swatchAccent: '#1a5a96',
+    swatchBg: '#003366',
+    swatchAccent: '#FCBA19',
   },
 ];
 

@@ -338,6 +338,12 @@ test('mapPrefs: safely persists vpro.map.prefs.v1, migrates legacy basemaps, and
   assert.equal(reloaded.visibility.bgcLabels, false);
   assert.deepEqual(plain(reloaded.opacity), { bgc: 0.65, admin: 1, wms: 0, roads: 0.9 });
 
+  // When offline, saved online basemaps fall back safely to offline-neutral while keeping other prefs
+  const offlineReloaded = prefs.loadMapPrefs({ storage, isOnline: false });
+  assert.equal(offlineReloaded.basemap, 'offline-neutral');
+  assert.equal(offlineReloaded.clusterPlots, true);
+  assert.equal(offlineReloaded.colorBy, 'zone');
+
   // Legacy basemap IDs migrate cleanly
   mem.set(
     prefs.MAP_PREFS_STORAGE_KEY,

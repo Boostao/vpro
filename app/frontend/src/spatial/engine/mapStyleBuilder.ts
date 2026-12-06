@@ -29,6 +29,9 @@ import {
   DESKTOP_BGC_TILE_URL,
   LIVE_BGC_VECTOR_LAYER,
 } from '../geospatialBgcCatalog';
+import { BEC_ZONE_PALETTE } from '../geospatialWorkbench';
+
+export { BEC_ZONE_PALETTE };
 
 export const OFFLINE_GLYPHS_URL = '/glyphs/{fontstack}/{range}.pbf';
 export const VPRO_FONT_REGULAR = 'VPro Sans Regular';
@@ -65,26 +68,6 @@ export const MAP_LAYER_IDS = Object.freeze({
   nrDistrictsOutline: 'nr-districts-outline',
   wms: 'bc-openmaps-wms-layer',
   bcGovRoads: 'bc-gov-roads-layer',
-});
-
-// Official BC Ministry of Forests BEC v13 Zone thematic palette
-export const BEC_ZONE_PALETTE: Readonly<Record<string, string>> = Object.freeze({
-  CDF: '#a3cc51',
-  CWH: '#20854e',
-  MH: '#5c4d99',
-  CMA: '#b8c4d0',
-  IMA: '#c9d4df',
-  BAFA: '#9eb0c2',
-  ESSF: '#7a5299',
-  ICH: '#2d9a8c',
-  SBS: '#3b82b6',
-  SBPS: '#6aaed6',
-  MS: '#9e7bb5',
-  IDF: '#d99b26',
-  PP: '#e07b39',
-  BG: '#c94a38',
-  BWBS: '#4a90a4',
-  SWB: '#6d8fa6',
 });
 
 export interface UnifiedMapStyleOptions {

@@ -23,27 +23,27 @@ export const PLOT_LAYER_IDS = Object.freeze({
 export const DEFAULT_CLUSTER_MAX_ZOOM = 10;
 export const DEFAULT_CLUSTER_RADIUS = 44;
 
-// High-contrast colorblind-friendly categorical palette for Site Unit coloring
+// High-contrast categorical palette for Site Unit coloring derived from BC Gov + BEC cartographic colors
 export const SITE_UNIT_PALETTE: readonly string[] = Object.freeze([
-  '#0072B2',
-  '#E69F00',
-  '#009E73',
-  '#D55E00',
-  '#CC79A7',
-  '#56B4E9',
-  '#882255',
-  '#44AA99',
-  '#332288',
-  '#999933',
-  '#117733',
-  '#AA4499',
-  '#DDCC77',
-  '#6699CC',
-  '#88CCEE',
-  '#661100',
+  '#003366',
+  BEC_ZONE_PALETTE.IDF,
+  BEC_ZONE_PALETTE.ICH,
+  BEC_ZONE_PALETTE.BG,
+  BEC_ZONE_PALETTE.ESSF,
+  BEC_ZONE_PALETTE.SBS,
+  BEC_ZONE_PALETTE.PP,
+  BEC_ZONE_PALETTE.CDF,
+  '#1A5A96',
+  BEC_ZONE_PALETTE.MH,
+  BEC_ZONE_PALETTE.CWH,
+  '#D8292F',
+  BEC_ZONE_PALETTE.MS,
+  BEC_ZONE_PALETTE.BWBS,
+  '#FCBA19',
+  BEC_ZONE_PALETTE.SBPS,
 ]);
 
-export const UNASSIGNED_SITE_UNIT_COLOR = '#64748B';
+export const UNASSIGNED_SITE_UNIT_COLOR = '#474543';
 
 export interface MapPlotPoint {
   plotNumber: string;
@@ -150,7 +150,7 @@ export function buildPlotCircleColorExpression(mode: PlotColorMode): ExpressionS
     ['any', ['boolean', ['get', 'divergenceFlagged'], false], ['boolean', ['get', 'bgcMismatch'], false]],
     '#D8292F',
     ['boolean', ['get', 'dimmed'], false],
-    '#64748B',
+    '#474543',
     '#2E8540',
   ] as unknown as ExpressionSpecification;
 }

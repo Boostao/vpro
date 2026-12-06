@@ -4,6 +4,7 @@ import {
   INITIAL_LAYER_OPACITY,
   INITIAL_LAYER_VISIBILITY,
   clampLayerOpacity,
+  getMapBasemapOption,
   normalizeMapBasemapId,
   resolveInitialBasemap,
   type BCOpenMapsWMSLayerId,
@@ -126,8 +127,9 @@ export function loadMapPrefs(options?: {
     if (!raw) return defaults;
     const parsed = JSON.parse(raw) as unknown;
     const sanitized = sanitizeMapPrefs(parsed, defaults);
-    // If the device is explicitly offline and the saved basemap requires internet, start on offline-neutral
-    // only when the caller passed isOnline === false and requested offline safety; otherwise preserve preference.
+    if (options?.isOnline === false && getMapBasemapOption(sanitized.basemap).online) {
+      return { ...sanitized, basemap: 'offline-neutral' };
+    }
     return sanitized;
   } catch {
     return defaults;
