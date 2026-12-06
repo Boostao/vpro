@@ -1,23 +1,27 @@
 export interface MapLayerVisibility {
   bgcFill: boolean;
   bgcLabels: boolean;
+  bcGovRoads: boolean;
+  forestRegions: boolean;
   ecosections: boolean;
   nrDistricts: boolean;
-  forestRegions?: boolean;
   hillshade3D: boolean;
   bcOpenMapsWMS: boolean;
   discrepancyVectors: boolean;
 }
 
 export type MapBasemapId =
-  | 'offline-neutral'
   | 'esri-hybrid'
-  | 'google-hybrid'
-  | 'osm-standard'
   | 'bc-gov-topo'
+  | 'esri-topo'
+  | 'carto-voyager'
+  | 'carto-positron'
+  | 'carto-dark'
   | 'satellite'
-  | 'positron-light'
-  | 'positron-dark';
+  | 'offline-neutral'
+  | 'google-hybrid';
+
+export type LegacyMapBasemapId = 'osm-standard' | 'positron-light' | 'positron-dark' | 'osm';
 
 export type BCOpenMapsWMSLayerId = 'bc-parks' | 'bc-painted-relief' | 'bc-ortho-10m' | 'bc-hillshade-bw';
 
@@ -32,7 +36,10 @@ export interface MapBasemapOption {
   attribution: string;
   baseTiles?: string[];
   referenceTiles?: string[];
+  tileSize?: number;
   maxZoom?: number;
+  swatchBg: string;
+  swatchAccent: string;
 }
 
 export interface GoogleHybridConfig {
@@ -62,9 +69,12 @@ export interface MapLayerOpacity {
   bgc: number;
   admin: number;
   wms: number;
+  roads: number;
 }
 
-export const DEFAULT_MAP_BASEMAP: MapBasemapId = 'offline-neutral';
+export const DEFAULT_MAP_BASEMAP: MapBasemapId = 'esri-hybrid';
+
+export const DEFAULT_OFFLINE_BASEMAP: MapBasemapId = 'offline-neutral';
 
 export const GOOGLE_HYBRID_STORAGE_KEY = 'vpro.map.googleHybridConfig';
 
@@ -74,26 +84,51 @@ export const ESRI_IMAGERY_TILE_URL =
 export const ESRI_BOUNDARIES_LABELS_TILE_URL =
   'https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}';
 
+export const ESRI_TOPO_TILE_URL =
+  'https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}';
+
+export const BC_GOV_TOPO_TILE_URL = '/maps/bc-proxy/basemap/{z}/{y}/{x}';
+
+export const BC_GOV_ROADS_TILE_URL = '/maps/bc-proxy/roads/{z}/{y}/{x}';
+
+export const BC_GOV_ROADS_MAX_ZOOM = 23;
+
+export const BC_GOV_ROADS_ATTRIBUTION = 'Government of British Columbia, DataBC (Roads & FSRs)';
+
+const CARTO_SUBDOMAINS = ['a', 'b', 'c', 'd'] as const;
+
+export const CARTO_VOYAGER_TILES: readonly string[] = Object.freeze(
+  CARTO_SUBDOMAINS.map((s) => `https://${s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}@2x.png`)
+);
+
+export const CARTO_POSITRON_TILES: readonly string[] = Object.freeze(
+  CARTO_SUBDOMAINS.map((s) => `https://${s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}@2x.png`)
+);
+
+export const CARTO_DARK_TILES: readonly string[] = Object.freeze(
+  CARTO_SUBDOMAINS.map((s) => `https://${s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}@2x.png`)
+);
+
 const ESRI_IMAGERY_ATTRIBUTION = 'Esri, Maxar, Earthstar Geographics, GIS User Community';
+const ESRI_TOPO_ATTRIBUTION = 'Esri, HERE, Garmin, Intermap, USGS, METI/NASA, NRCan';
+const CARTO_ATTRIBUTION = 'CARTO, (c) OpenStreetMap contributors';
+
+const LEGACY_BASEMAP_ALIASES: Readonly<Record<string, MapBasemapId>> = Object.freeze({
+  'osm-standard': 'carto-voyager',
+  osm: 'carto-voyager',
+  'positron-light': 'carto-positron',
+  'positron-dark': 'carto-dark',
+});
 
 export const QUICK_BASEMAP_IDS: readonly MapBasemapId[] = [
   'esri-hybrid',
-  'google-hybrid',
-  'osm-standard',
   'bc-gov-topo',
+  'esri-topo',
+  'carto-voyager',
   'offline-neutral',
 ];
 
 export const MAP_BASEMAP_OPTIONS: readonly MapBasemapOption[] = [
-  {
-    id: 'offline-neutral',
-    label: 'Offline Neutral',
-    shortLabel: 'Offline',
-    description: 'Works without internet using built-in BGC and boundary layers.',
-    online: false,
-    darkTheme: false,
-    attribution: '',
-  },
   {
     id: 'esri-hybrid',
     label: 'Satellite Hybrid (Imagery + Labels)',
@@ -104,31 +139,10 @@ export const MAP_BASEMAP_OPTIONS: readonly MapBasemapOption[] = [
     attribution: ESRI_IMAGERY_ATTRIBUTION,
     baseTiles: [ESRI_IMAGERY_TILE_URL],
     referenceTiles: [ESRI_BOUNDARIES_LABELS_TILE_URL],
+    tileSize: 256,
     maxZoom: 18,
-  },
-  {
-    id: 'google-hybrid',
-    label: 'Google Hybrid',
-    shortLabel: 'Google Hybrid',
-    description: 'Uses your Google Maps tile URL or API key; falls back to Satellite Hybrid when unconfigured.',
-    online: true,
-    darkTheme: true,
-    requiresConfig: true,
-    attribution: ESRI_IMAGERY_ATTRIBUTION,
-    baseTiles: [ESRI_IMAGERY_TILE_URL],
-    referenceTiles: [ESRI_BOUNDARIES_LABELS_TILE_URL],
-    maxZoom: 19,
-  },
-  {
-    id: 'osm-standard',
-    label: 'OpenStreetMap',
-    shortLabel: 'OpenStreetMap',
-    description: 'Community street, road, trail, and place-name base map.',
-    online: true,
-    darkTheme: false,
-    attribution: '(c) OpenStreetMap contributors',
-    baseTiles: ['https://tile.openstreetmap.org/{z}/{x}/{y}.png'],
-    maxZoom: 19,
+    swatchBg: '#1d3b2f',
+    swatchAccent: '#fcba19',
   },
   {
     id: 'bc-gov-topo',
@@ -138,8 +152,67 @@ export const MAP_BASEMAP_OPTIONS: readonly MapBasemapOption[] = [
     online: true,
     darkTheme: false,
     attribution: 'Government of British Columbia, DataBC',
-    baseTiles: ['/maps/bc-proxy/basemap/{z}/{y}/{x}'],
+    baseTiles: [BC_GOV_TOPO_TILE_URL],
+    tileSize: 256,
     maxZoom: 17,
+    swatchBg: '#dbe7d6',
+    swatchAccent: '#1e5128',
+  },
+  {
+    id: 'esri-topo',
+    label: 'Esri World Topo',
+    shortLabel: 'Esri Topo',
+    description: 'Shaded topographic map with terrain relief, hydrography, and roads.',
+    online: true,
+    darkTheme: false,
+    attribution: ESRI_TOPO_ATTRIBUTION,
+    baseTiles: [ESRI_TOPO_TILE_URL],
+    tileSize: 256,
+    maxZoom: 18,
+    swatchBg: '#e4eadc',
+    swatchAccent: '#4a7c59',
+  },
+  {
+    id: 'carto-voyager',
+    label: 'Streets (Voyager)',
+    shortLabel: 'Streets',
+    description: 'Fast high-resolution street, highway, and place-name map.',
+    online: true,
+    darkTheme: false,
+    attribution: CARTO_ATTRIBUTION,
+    baseTiles: [...CARTO_VOYAGER_TILES],
+    tileSize: 256,
+    maxZoom: 19,
+    swatchBg: '#f3efe6',
+    swatchAccent: '#e07b39',
+  },
+  {
+    id: 'carto-positron',
+    label: 'Light Canvas (Positron)',
+    shortLabel: 'Light',
+    description: 'Clean light canvas that keeps BGC zone colours prominent.',
+    online: true,
+    darkTheme: false,
+    attribution: CARTO_ATTRIBUTION,
+    baseTiles: [...CARTO_POSITRON_TILES],
+    tileSize: 256,
+    maxZoom: 19,
+    swatchBg: '#eef1f4',
+    swatchAccent: '#64748b',
+  },
+  {
+    id: 'carto-dark',
+    label: 'Dark Canvas (Dark Matter)',
+    shortLabel: 'Dark',
+    description: 'Low-glare dark canvas for high-contrast plot and vector review.',
+    online: true,
+    darkTheme: true,
+    attribution: CARTO_ATTRIBUTION,
+    baseTiles: [...CARTO_DARK_TILES],
+    tileSize: 256,
+    maxZoom: 19,
+    swatchBg: '#1b2430',
+    swatchAccent: '#6aaed6',
   },
   {
     id: 'satellite',
@@ -150,41 +223,41 @@ export const MAP_BASEMAP_OPTIONS: readonly MapBasemapOption[] = [
     darkTheme: true,
     attribution: ESRI_IMAGERY_ATTRIBUTION,
     baseTiles: [ESRI_IMAGERY_TILE_URL],
+    tileSize: 256,
     maxZoom: 18,
+    swatchBg: '#162c22',
+    swatchAccent: '#2e8540',
   },
   {
-    id: 'positron-light',
-    label: 'Light Gray (Positron-style)',
-    shortLabel: 'Light Gray',
-    description: 'Subtle light canvas that keeps BGC zone colours prominent.',
-    online: true,
+    id: 'offline-neutral',
+    label: 'Offline Neutral',
+    shortLabel: 'Offline',
+    description: 'Works without internet using built-in BGC and boundary layers.',
+    online: false,
     darkTheme: false,
-    attribution: 'Esri, HERE, Garmin, (c) OpenStreetMap contributors, GIS user community',
-    baseTiles: [
-      'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}',
-    ],
-    referenceTiles: [
-      'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Reference/MapServer/tile/{z}/{y}/{x}',
-    ],
-    maxZoom: 16,
+    attribution: '',
+    swatchBg: '#f2f2f2',
+    swatchAccent: '#003366',
   },
   {
-    id: 'positron-dark',
-    label: 'Dark Gray (Positron Dark-style)',
-    shortLabel: 'Dark Gray',
-    description: 'Low-glare dark canvas for high-contrast plot and vector review.',
+    id: 'google-hybrid',
+    label: 'Google Hybrid',
+    shortLabel: 'Google Hybrid',
+    description: 'Uses your custom Google, ArcGIS, or MapTiler tile URL and API key; falls back to Satellite Hybrid.',
     online: true,
     darkTheme: true,
-    attribution: 'Esri, HERE, Garmin, (c) OpenStreetMap contributors, GIS user community',
-    baseTiles: [
-      'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}',
-    ],
-    referenceTiles: [
-      'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}',
-    ],
-    maxZoom: 16,
+    requiresConfig: true,
+    attribution: ESRI_IMAGERY_ATTRIBUTION,
+    baseTiles: [ESRI_IMAGERY_TILE_URL],
+    referenceTiles: [ESRI_BOUNDARIES_LABELS_TILE_URL],
+    tileSize: 256,
+    maxZoom: 19,
+    swatchBg: '#223d32',
+    swatchAccent: '#1a5a96',
   },
 ];
+
+const VALID_BASEMAP_IDS = new Set<string>(MAP_BASEMAP_OPTIONS.map((opt) => opt.id));
 
 export const BC_FOREST_REGIONS: ReadonlyArray<{ code: string; name: string; color: string }> = [
   { code: 'RCB', name: 'Cariboo-Chilcotin', color: '#FCBA19' },
@@ -196,6 +269,26 @@ export const BC_FOREST_REGIONS: ReadonlyArray<{ code: string; name: string; colo
   { code: 'RTO', name: 'Thompson-Okanagan', color: '#474543' },
   { code: 'RWC', name: 'West Coast', color: '#002244' },
 ];
+
+export function normalizeMapBasemapId(
+  id?: MapBasemapId | LegacyMapBasemapId | string | null,
+  fallback: MapBasemapId = DEFAULT_MAP_BASEMAP
+): MapBasemapId {
+  const trimmed = typeof id === 'string' ? id.trim() : '';
+  if (!trimmed) return fallback;
+  if (VALID_BASEMAP_IDS.has(trimmed)) {
+    return trimmed as MapBasemapId;
+  }
+  const aliased = LEGACY_BASEMAP_ALIASES[trimmed];
+  if (aliased) return aliased;
+  return fallback;
+}
+
+export function resolveInitialBasemap(isOnline?: boolean): MapBasemapId {
+  const online =
+    typeof isOnline === 'boolean' ? isOnline : typeof navigator !== 'undefined' ? navigator.onLine !== false : true;
+  return online ? DEFAULT_MAP_BASEMAP : DEFAULT_OFFLINE_BASEMAP;
+}
 
 export function validateCustomTileTemplate(rawTemplate: string): { valid: boolean; error: string | null } {
   const trimmed = rawTemplate.trim();
@@ -210,6 +303,7 @@ export function validateCustomTileTemplate(rawTemplate: string): { valid: boolea
     };
   }
   const probeUrl = trimmed
+    .replaceAll('{s}', 'a')
     .replaceAll('{z}', '5')
     .replaceAll('{x}', '8')
     .replaceAll('{y}', '10')
@@ -253,11 +347,11 @@ export function resolveGoogleHybridBasemap(config?: GoogleHybridConfig | null): 
   const template = (config?.tileUrlTemplate ?? '').trim();
   const apiKey = (config?.apiKey ?? '').trim();
   const fallbackNote =
-    'No Google Maps tile URL is configured yet, so Google Hybrid is showing Satellite Hybrid (Imagery + Labels). Add a Google Maps tile URL template (and optional API key) in Map & Sync to switch to Google Hybrid tiles.';
+    'No custom tile URL is configured yet, so Google Hybrid is showing Satellite Hybrid (Imagery + Labels). Add a custom Google, ArcGIS, or MapTiler tile URL template (and optional API key) in Map settings to switch.';
 
   if (!template) {
     const keyOnlyNote = apiKey
-      ? 'An API key is saved, but Google Map Tiles also needs a tile URL template with {z}, {x}, and {y} (including your session token or proxy endpoint). Showing Satellite Hybrid (Imagery + Labels) until a tile URL template is added.'
+      ? 'An API key is saved, but custom tiles also need a tile URL template with {z}, {x}, and {y}. Showing Satellite Hybrid (Imagery + Labels) until a tile URL template is added.'
       : fallbackNote;
     return {
       configured: false,
@@ -295,7 +389,7 @@ export function resolveGoogleHybridBasemap(config?: GoogleHybridConfig | null): 
       attribution: ESRI_IMAGERY_ATTRIBUTION,
       maxZoom: 18,
       statusNote:
-        'Your Google Hybrid tile URL expects an API key ({key}). Enter your Google Maps API key to activate it; showing Satellite Hybrid (Imagery + Labels) until then.',
+        'Your custom tile URL expects an API key ({key}). Enter your API key to activate it; showing Satellite Hybrid (Imagery + Labels) until then.',
       validationError: 'API key is required for the {key} placeholder in your tile URL template.',
     };
   }
@@ -304,16 +398,30 @@ export function resolveGoogleHybridBasemap(config?: GoogleHybridConfig | null): 
   if (needsKey) {
     const encodedKey = encodeURIComponent(apiKey);
     resolvedUrl = resolvedUrl.replaceAll('{key}', encodedKey).replaceAll('{apiKey}', encodedKey);
-  } else if (apiKey && !/[?&]key=/i.test(resolvedUrl)) {
+  } else if (apiKey && !/[?&](?:key|token)=/i.test(resolvedUrl)) {
     resolvedUrl = `${resolvedUrl}${resolvedUrl.includes('?') ? '&' : '?'}key=${encodeURIComponent(apiKey)}`;
   }
 
+  const baseTiles = resolvedUrl.includes('{s}')
+    ? CARTO_SUBDOMAINS.map((s) => resolvedUrl.replaceAll('{s}', s))
+    : [resolvedUrl];
+
   const isGoogleHost = /google(?:apis)?\.com/i.test(resolvedUrl);
+  const isMapTilerHost = /maptiler\.com/i.test(resolvedUrl);
+  const isArcGisHost = /arcgis(?:online)?\.com/i.test(resolvedUrl);
+  const attribution = isGoogleHost
+    ? 'Google Maps'
+    : isMapTilerHost
+      ? 'MapTiler, (c) OpenStreetMap contributors'
+      : isArcGisHost
+        ? 'Esri, ArcGIS'
+        : 'Custom Hybrid Tile Service';
+
   return {
     configured: true,
     fallbackActive: false,
-    baseTiles: [resolvedUrl],
-    attribution: isGoogleHost ? 'Google Maps' : 'Custom Hybrid Tile Service',
+    baseTiles,
+    attribution,
     maxZoom: 19,
     statusNote: isGoogleHost
       ? 'Using your configured Google Hybrid tile service.'
@@ -405,32 +513,35 @@ export const BC_OPENMAPS_WMS_OPTIONS: readonly BCOpenMapsWMSOption[] = [
 ];
 
 export const INITIAL_LAYER_OPACITY: MapLayerOpacity = {
-  bgc: 0.5,
+  bgc: 0.45,
   admin: 0.85,
   wms: 0.72,
+  roads: 0.85,
 };
 
 export const INITIAL_LAYER_VISIBILITY: MapLayerVisibility = {
   bgcFill: true,
   bgcLabels: true,
+  bcGovRoads: false,
+  forestRegions: false,
   ecosections: false,
   nrDistricts: false,
-  forestRegions: false,
   hillshade3D: false,
   bcOpenMapsWMS: false,
   discrepancyVectors: true,
 };
 
-export function getMapBasemapOption(id?: MapBasemapId | null): MapBasemapOption {
-  return MAP_BASEMAP_OPTIONS.find((opt) => opt.id === id) ?? MAP_BASEMAP_OPTIONS[0];
+export function getMapBasemapOption(id?: MapBasemapId | LegacyMapBasemapId | string | null): MapBasemapOption {
+  const canonicalId = normalizeMapBasemapId(id, DEFAULT_MAP_BASEMAP);
+  return MAP_BASEMAP_OPTIONS.find((opt) => opt.id === canonicalId) ?? MAP_BASEMAP_OPTIONS[0];
 }
 
-export function getBCOpenMapsWMSOption(id?: BCOpenMapsWMSLayerId | null): BCOpenMapsWMSOption {
+export function getBCOpenMapsWMSOption(id?: BCOpenMapsWMSLayerId | string | null): BCOpenMapsWMSOption {
   return BC_OPENMAPS_WMS_OPTIONS.find((opt) => opt.id === id) ?? BC_OPENMAPS_WMS_OPTIONS[0];
 }
 
 export function resolveActiveBasemap(
-  basemap?: MapBasemapId | null,
+  basemap?: MapBasemapId | LegacyMapBasemapId | string | null,
   googleHybrid?: GoogleHybridConfig | null
 ): MapBasemapOption & { googleHybridResolution?: ResolvedGoogleHybridBasemap } {
   const baseOpt = getMapBasemapOption(basemap);
@@ -478,7 +589,10 @@ export function applyMapLayerOpacity(
   const admin = clampLayerOpacity(opacity?.admin, INITIAL_LAYER_OPACITY.admin);
   const forestRegionFill = computeForestRegionFillOpacity(admin);
   const wms = clampLayerOpacity(opacity?.wms, INITIAL_LAYER_OPACITY.wms);
+  const roads = clampLayerOpacity(opacity?.roads, INITIAL_LAYER_OPACITY.roads);
   const updates: Array<[string, string, number]> = [
+    ['bgc-overview-fill', 'fill-opacity', bgc],
+    ['bgc-overview-outline', 'line-opacity', bgcOutline],
     ['bgc-zones-fill', 'fill-opacity', bgc],
     ['bgc-subzone-outline', 'line-opacity', bgcOutline],
     ['ecosections-outline', 'line-opacity', admin],
@@ -486,6 +600,7 @@ export function applyMapLayerOpacity(
     ['forest-regions-fill', 'fill-opacity', forestRegionFill],
     ['forest-regions-outline', 'line-opacity', admin],
     ['bc-openmaps-wms-layer', 'raster-opacity', wms],
+    ['bc-gov-roads-layer', 'raster-opacity', roads],
   ];
   const applied: string[] = [];
   for (const [layerId, prop, val] of updates) {
