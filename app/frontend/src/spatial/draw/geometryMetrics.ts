@@ -149,9 +149,7 @@ export function computeRingAreaKm2(ring: ReadonlyArray<LonLat> | null | undefine
 }
 
 /** Summed spherical area across multiple polygon rings in square kilometers (`km²`). */
-export function computeMultiPolygonAreaKm2(
-  rings: ReadonlyArray<ReadonlyArray<LonLat>> | null | undefined,
-): number {
+export function computeMultiPolygonAreaKm2(rings: ReadonlyArray<ReadonlyArray<LonLat>> | null | undefined): number {
   if (!Array.isArray(rings) || rings.length === 0) return 0;
   let total = 0;
   for (const ring of rings) total += computeRingAreaKm2(ring);
@@ -214,7 +212,7 @@ export function formatDistance(meters: number | null | undefined): string {
  */
 export function extractRectangleBBox(
   ring: ReadonlyArray<LonLat> | null | undefined,
-  toleranceDeg = 1e-5,
+  toleranceDeg = 1e-5
 ): RectangleBBox | null {
   const open = stripClosingVertex(ring);
   if (open.length !== 4) return null;
@@ -294,7 +292,7 @@ export function pointInPolygonRing(lon: number, lat: number, ring: ReadonlyArray
 
 /** Pre-normalizes polygon rings and attaches per-ring bounding boxes for fast bulk queries. */
 export function preparePolygonRings(
-  polygons: ReadonlyArray<ReadonlyArray<LonLat>> | null | undefined,
+  polygons: ReadonlyArray<ReadonlyArray<LonLat>> | null | undefined
 ): PreparedPolygonRing[] {
   if (!Array.isArray(polygons) || polygons.length === 0) return [];
   const prepared: PreparedPolygonRing[] = [];
@@ -326,7 +324,7 @@ function pointMatchesUnion(
   lon: number,
   lat: number,
   union: RingBounds,
-  prepared: readonly PreparedPolygonRing[],
+  prepared: readonly PreparedPolygonRing[]
 ): boolean {
   if (
     !Number.isFinite(lon) ||
@@ -359,7 +357,7 @@ function pointMatchesUnion(
  */
 export function matchPointsInPolygons<T extends PointWithCoords>(
   points: readonly T[],
-  polygons: ReadonlyArray<ReadonlyArray<LonLat>> | null | undefined,
+  polygons: ReadonlyArray<ReadonlyArray<LonLat>> | null | undefined
 ): PointMatchResult<T> {
   const prepared = preparePolygonRings(polygons);
   if (!Array.isArray(points) || points.length === 0 || prepared.length === 0) {
@@ -381,7 +379,7 @@ export function matchPointsInPolygons<T extends PointWithCoords>(
 /** Counts how many points fall inside ANY polygon ring using OR-union semantics. */
 export function countPointsInPolygons(
   points: readonly PointWithCoords[],
-  polygons: ReadonlyArray<ReadonlyArray<LonLat>> | null | undefined,
+  polygons: ReadonlyArray<ReadonlyArray<LonLat>> | null | undefined
 ): number {
   const prepared = preparePolygonRings(polygons);
   if (!Array.isArray(points) || points.length === 0 || prepared.length === 0) return 0;
