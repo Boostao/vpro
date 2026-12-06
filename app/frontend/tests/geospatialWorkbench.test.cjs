@@ -515,7 +515,7 @@ test('GeospatialWorkbench removes inline error/warning banners while routing sta
   assert.match(entries[1].message, /offline/i);
 });
 
-test('buildMapLibreGeospatialStyle generates upgraded basemaps (CARTO @2x, Esri Topo, BC Gov Topo, Hybrid), legacy aliases, and proxied BC Gov WMS overlays', () => {
+test('buildMapLibreGeospatialStyle generates upgraded zero-key Esri basemaps, BC Gov Topo, legacy aliases, and proxied BC Gov WMS overlays', () => {
   const baseVis = {
     ...wb.INITIAL_LAYER_VISIBILITY,
     ecosections: true,
@@ -530,15 +530,24 @@ test('buildMapLibreGeospatialStyle generates upgraded basemaps (CARTO @2x, Esri 
   assert.ok(offlineStyle.sources.vpro_offline_graticule);
   assert.equal(offlineStyle.layers.find((l) => l.id === 'vpro-ocean-background').paint['background-color'], '#F2F2F2');
 
-  // 2. CARTO Positron Light (@2x retina) + legacy 'positron-light' alias
+  // 2. Light Gray Canvas + Reference labels (legacy 'positron-light' alias preserved)
   const lightStyle = wb.buildMapLibreGeospatialStyle(null, baseVis, { basemap: 'positron-light' });
-  assert.equal(lightStyle.sources.vpro_basemap_base.tiles.length, 4);
-  assert.match(lightStyle.sources.vpro_basemap_base.tiles[0], /cartocdn\.com\/light_all\/\{z\}\/\{x\}\/\{y\}@2x\.png/);
-  assert.match(lightStyle.sources.vpro_basemap_base.attribution, /OpenStreetMap contributors/);
+  assert.deepEqual(plain(lightStyle.sources.vpro_basemap_base.tiles), [
+    'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}',
+  ]);
+  assert.deepEqual(plain(lightStyle.sources.vpro_basemap_reference.tiles), [
+    'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Reference/MapServer/tile/{z}/{y}/{x}',
+  ]);
+  assert.match(lightStyle.sources.vpro_basemap_base.attribution, /Esri/);
 
-  // 3. CARTO Dark Matter (@2x retina) + legacy 'positron-dark' alias with high-contrast dark outlines
+  // 3. Dark Gray Canvas + Reference labels (legacy 'positron-dark' alias preserved) with high-contrast dark outlines
   const darkStyle = wb.buildMapLibreGeospatialStyle(null, baseVis, { basemap: 'positron-dark' });
-  assert.match(darkStyle.sources.vpro_basemap_base.tiles[0], /cartocdn\.com\/dark_all\/\{z\}\/\{x\}\/\{y\}@2x\.png/);
+  assert.deepEqual(plain(darkStyle.sources.vpro_basemap_base.tiles), [
+    'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}',
+  ]);
+  assert.deepEqual(plain(darkStyle.sources.vpro_basemap_reference.tiles), [
+    'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}',
+  ]);
   assert.equal(darkStyle.layers.find((l) => l.id === 'vpro-ocean-background').paint['background-color'], '#002244');
   assert.equal(darkStyle.layers.find((l) => l.id === 'bgc-subzone-outline').paint['line-color'], '#D8D8D8');
   assert.equal(darkStyle.layers.find((l) => l.id === 'ecosections-outline').paint['line-color'], '#FFFFFF');
@@ -657,7 +666,7 @@ test('classifyBasemapError and classifyWMSMapError handle offline and proxied ti
   assert.match(wb.classifyBasemapError({}, 'bc-gov-topo', false), /BC Gov Topographic.*unavailable while offline/i);
   assert.match(
     wb.classifyBasemapError({ sourceId: 'vpro_basemap_base', error: new Error('Failed to fetch') }, 'carto-positron', true),
-    /Light Canvas \(Positron\) basemap tiles could not be loaded/i
+    /Light Gray Canvas basemap tiles could not be loaded/i
   );
   assert.match(
     wb.classifyBasemapError({ error: { url: '/maps/bc-proxy/basemap/6/21/10' } }, 'bc-gov-topo', true),
@@ -747,7 +756,7 @@ test('GeospatialSidebarDrawer, SpatialAOILassoTab, and SpatialGpkgExportPanel re
   assert.match(aoiOpenHtml, /data-aoi-mode="circle"/);
   assert.match(aoiOpenHtml, /Capture Map View/);
   assert.match(aoiOpenHtml, /2 shapes \(union\)/);
-  assert.match(aoiOpenHtml, /12\.6 km²/);
+  assert.match(aoiOpenHtml, /12\.60 km²/);
   assert.match(aoiOpenHtml, /Assign 3 AOI Plots to \*_SU/);
 
   // 3. Expanded Export sheet renders GeoPackage export form inside the floating tool sheet

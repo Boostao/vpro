@@ -164,23 +164,29 @@ export const BC_DEFAULT_BOUNDS: [[number, number], [number, number]] = [
 ];
 
 export function computePointsBounds(points: readonly BECMasterMapPoint[]): [[number, number], [number, number]] | null {
+  const bcPts: BECMasterMapPoint[] = [];
+  const naPts: BECMasterMapPoint[] = [];
+
+  for (const pt of points) {
+    if (!Number.isFinite(pt.lon) || !Number.isFinite(pt.lat)) continue;
+    if (pt.lat >= 47 && pt.lat <= 61 && pt.lon >= -140 && pt.lon <= -113) bcPts.push(pt);
+    if (pt.lat >= 40 && pt.lat <= 85 && pt.lon >= -170 && pt.lon <= -100) naPts.push(pt);
+  }
+
+  const target = bcPts.length > 0 ? bcPts : naPts;
+  if (target.length === 0) return null;
+
   let minLon = Infinity;
   let maxLon = -Infinity;
   let minLat = Infinity;
   let maxLat = -Infinity;
-  let valid = 0;
-
-  for (const pt of points) {
-    if (!Number.isFinite(pt.lon) || !Number.isFinite(pt.lat)) continue;
-    if (pt.lat < 40 || pt.lat > 75 || pt.lon < -160 || pt.lon > -100) continue;
+  for (const pt of target) {
     if (pt.lon < minLon) minLon = pt.lon;
     if (pt.lon > maxLon) maxLon = pt.lon;
     if (pt.lat < minLat) minLat = pt.lat;
     if (pt.lat > maxLat) maxLat = pt.lat;
-    valid += 1;
   }
 
-  if (valid === 0) return null;
   if (Math.abs(maxLon - minLon) < 0.01 && Math.abs(maxLat - minLat) < 0.01) {
     return [
       [minLon - 0.15, minLat - 0.1],

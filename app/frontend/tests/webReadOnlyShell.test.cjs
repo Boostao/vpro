@@ -968,7 +968,10 @@ test('read-only component guards exclude Audit Trail, Promote-to-SU, GIS stamps,
   // 4. Geospatial: Filter Plots by Polygon instead of Save AOI to SU; no Apply GIS_BGC Stamps
   const SpatialAOILassoTab = compileSvelteServer(
     'spatial/SpatialAOILassoTab.svelte',
-    { '../web/runtimeMode': { IS_WEB_READONLY: true } },
+    {
+      '../web/runtimeMode': { IS_WEB_READONLY: true },
+      './overlays/overlayTypes': { formatMetricArea: () => null },
+    },
     { __VPRO_WEB_READONLY__: true }
   );
   const aoiHtml = render(SpatialAOILassoTab, {

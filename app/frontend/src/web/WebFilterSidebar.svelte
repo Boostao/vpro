@@ -129,8 +129,11 @@
   .web-filter-sidebar {
     display: flex;
     flex-direction: column;
+    height: 100%;
     max-height: 100%;
+    min-height: 0;
     flex-shrink: 0;
+    pointer-events: none;
     font-family: var(--vpro-font-sans);
     color: var(--vpro-ink);
   }
@@ -141,6 +144,7 @@
   }
 
   .web-filter-pill {
+    pointer-events: auto;
     display: inline-flex;
     align-items: center;
     gap: 6px;
@@ -176,9 +180,11 @@
   }
 
   .web-filter-card {
+    pointer-events: auto;
     width: 332px;
     max-width: min(332px, calc(100vw - 24px));
     max-height: 100%;
+    min-height: 0;
     display: flex;
     flex-direction: column;
     background: var(--vpro-surface);

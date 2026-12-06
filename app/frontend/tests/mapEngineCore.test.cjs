@@ -155,7 +155,7 @@ function createMockMapLibreHost(initialStyle) {
   return host;
 }
 
-test('geospatialBasemaps: upgraded zero-key lineup, CARTO @2x tiles, BC Roads, and legacy ID compatibility', () => {
+test('geospatialBasemaps: upgraded zero-key Esri lineup (zero CARTO watermark), BC Roads, and legacy ID compatibility', () => {
   const ids = basemaps.MAP_BASEMAP_OPTIONS.map((o) => o.id);
   assert.deepEqual(plain(ids), [
     'esri-hybrid',
@@ -178,17 +178,39 @@ test('geospatialBasemaps: upgraded zero-key lineup, CARTO @2x tiles, BC Roads, a
   assert.equal(basemaps.getMapBasemapOption('positron-light').id, 'carto-positron');
   assert.equal(basemaps.getMapBasemapOption('positron-dark').id, 'carto-dark');
 
-  // CARTO @2x tiles expand {s} to a/b/c/d with tileSize 256 and maxZoom 19
+  // Zero-key Esri World Street Map, Light Gray Canvas, and Dark Gray Canvas (zero watermark)
   const voyager = basemaps.getMapBasemapOption('carto-voyager');
-  assert.equal(voyager.baseTiles.length, 4);
-  assert.equal(voyager.baseTiles[0], 'https://a.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}@2x.png');
-  assert.equal(voyager.baseTiles[3], 'https://d.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}@2x.png');
+  assert.deepEqual(plain(voyager.baseTiles), [
+    'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',
+  ]);
   assert.equal(voyager.tileSize, 256);
-  assert.equal(voyager.maxZoom, 19);
+  assert.equal(voyager.maxZoom, 18);
+
+  const light = basemaps.getMapBasemapOption('carto-positron');
+  assert.equal(light.darkTheme, false);
+  assert.deepEqual(plain(light.baseTiles), [
+    'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}',
+  ]);
+  assert.deepEqual(plain(light.referenceTiles), [
+    'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Reference/MapServer/tile/{z}/{y}/{x}',
+  ]);
+  assert.equal(light.maxZoom, 16);
 
   const dark = basemaps.getMapBasemapOption('carto-dark');
   assert.equal(dark.darkTheme, true);
-  assert.equal(dark.baseTiles[1], 'https://b.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}@2x.png');
+  assert.deepEqual(plain(dark.baseTiles), [
+    'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}',
+  ]);
+  assert.deepEqual(plain(dark.referenceTiles), [
+    'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}',
+  ]);
+  assert.equal(dark.maxZoom, 16);
+
+  for (const opt of basemaps.MAP_BASEMAP_OPTIONS) {
+    for (const url of [...(opt.baseTiles ?? []), ...(opt.referenceTiles ?? [])]) {
+      assert.doesNotMatch(url, /cartocdn\.com/i, `Basemap ${opt.id} must not use watermarked CARTO tiles`);
+    }
+  }
 
   const esriTopo = basemaps.getMapBasemapOption('esri-topo');
   assert.equal(
@@ -464,7 +486,9 @@ test('mapStyleBuilder: zero-setStyle incremental basemap swap, lazy overlay togg
   styleBuilder.swapBasemapIncremental(map, 'carto-voyager');
   assert.equal(map.getSetStyleCalls(), 0);
   assert.equal(map.getSource('vpro_basemap_reference'), undefined);
-  assert.equal(map.getSource('vpro_basemap_base').tiles.length, 4);
+  assert.deepEqual(plain(map.getSource('vpro_basemap_base').tiles), [
+    'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',
+  ]);
   const orderVoyager = map.getLayerOrder();
   const gratIdx = orderVoyager.indexOf('vpro-offline-graticule-lines');
   const baseIdx = orderVoyager.indexOf('vpro-basemap-base-layer');
@@ -670,6 +694,33 @@ test('mapEngine: single-shot bounds, parallel requests, PMTiles eviction, Resize
   });
 
   engineMod.resetSharedPMTilesProtocolForTests();
+
+  // BC regional extent preference ignores Nunavut outlier when BC plots exist, but preserves pure Arctic datasets
+  assert.deepEqual(
+    plain(
+      engineMod.computePlotExtentBounds([
+        { lat: 49.28, lon: -123.12 },
+        { lat: 53.91, lon: -122.75 },
+        { lat: 68.5, lon: -105.0 },
+      ])
+    ),
+    [
+      [-123.12, 49.28],
+      [-122.75, 53.91],
+    ]
+  );
+  assert.deepEqual(
+    plain(
+      engineMod.computePlotExtentBounds([
+        { lat: 68.4, lon: -105.2 },
+        { lat: 69.1, lon: -104.8 },
+      ])
+    ),
+    [
+      [-105.2, 68.4],
+      [-104.8, 69.1],
+    ]
+  );
 
   const cursorEvents = [];
   const bgcHovers = [];

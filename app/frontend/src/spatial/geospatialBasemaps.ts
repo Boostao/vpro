@@ -87,6 +87,21 @@ export const ESRI_BOUNDARIES_LABELS_TILE_URL =
 const ESRI_TOPO_TILE_URL =
   'https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}';
 
+const ESRI_STREETS_TILE_URL =
+  'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}';
+
+const ESRI_LIGHT_GRAY_BASE_TILE_URL =
+  'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}';
+
+const ESRI_LIGHT_GRAY_REF_TILE_URL =
+  'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Reference/MapServer/tile/{z}/{y}/{x}';
+
+const ESRI_DARK_GRAY_BASE_TILE_URL =
+  'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}';
+
+const ESRI_DARK_GRAY_REF_TILE_URL =
+  'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}';
+
 const BC_GOV_TOPO_TILE_URL = '/maps/bc-proxy/basemap/{z}/{y}/{x}';
 
 export const BC_GOV_ROADS_TILE_URL = '/maps/bc-proxy/roads/{z}/{y}/{x}';
@@ -95,23 +110,11 @@ export const BC_GOV_ROADS_MAX_ZOOM = 23;
 
 export const BC_GOV_ROADS_ATTRIBUTION = 'Government of British Columbia, DataBC (Roads & FSRs)';
 
-const CARTO_SUBDOMAINS = ['a', 'b', 'c', 'd'] as const;
-
-const CARTO_VOYAGER_TILES: readonly string[] = Object.freeze(
-  CARTO_SUBDOMAINS.map((s) => `https://${s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}@2x.png`)
-);
-
-const CARTO_POSITRON_TILES: readonly string[] = Object.freeze(
-  CARTO_SUBDOMAINS.map((s) => `https://${s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}@2x.png`)
-);
-
-const CARTO_DARK_TILES: readonly string[] = Object.freeze(
-  CARTO_SUBDOMAINS.map((s) => `https://${s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}@2x.png`)
-);
+const TILE_SUBDOMAINS = ['a', 'b', 'c', 'd'] as const;
 
 const ESRI_IMAGERY_ATTRIBUTION = 'Esri, Maxar, Earthstar Geographics, GIS User Community';
 const ESRI_TOPO_ATTRIBUTION = 'Esri, HERE, Garmin, Intermap, USGS, METI/NASA, NRCan';
-const CARTO_ATTRIBUTION = 'CARTO, (c) OpenStreetMap contributors';
+const ESRI_CANVAS_ATTRIBUTION = 'Esri, HERE, Garmin, OpenStreetMap contributors, GIS User Community';
 
 const LEGACY_BASEMAP_ALIASES: Readonly<Record<string, MapBasemapId>> = Object.freeze({
   'osm-standard': 'carto-voyager',
@@ -174,43 +177,45 @@ export const MAP_BASEMAP_OPTIONS: readonly MapBasemapOption[] = [
   },
   {
     id: 'carto-voyager',
-    label: 'Streets (Voyager)',
+    label: 'World Streets',
     shortLabel: 'Streets',
-    description: 'Fast high-resolution street, highway, and place-name map.',
+    description: 'High-resolution street, highway, and place-name map.',
     online: true,
     darkTheme: false,
-    attribution: CARTO_ATTRIBUTION,
-    baseTiles: [...CARTO_VOYAGER_TILES],
+    attribution: ESRI_TOPO_ATTRIBUTION,
+    baseTiles: [ESRI_STREETS_TILE_URL],
     tileSize: 256,
-    maxZoom: 19,
+    maxZoom: 18,
     swatchBg: '#FFFFFF',
     swatchAccent: '#1A5A96',
   },
   {
     id: 'carto-positron',
-    label: 'Light Canvas (Positron)',
+    label: 'Light Gray Canvas',
     shortLabel: 'Light',
-    description: 'Clean light canvas that keeps BGC zone colours prominent.',
+    description: 'Clean light canvas with place labels that keeps BGC zone colours prominent.',
     online: true,
     darkTheme: false,
-    attribution: CARTO_ATTRIBUTION,
-    baseTiles: [...CARTO_POSITRON_TILES],
+    attribution: ESRI_CANVAS_ATTRIBUTION,
+    baseTiles: [ESRI_LIGHT_GRAY_BASE_TILE_URL],
+    referenceTiles: [ESRI_LIGHT_GRAY_REF_TILE_URL],
     tileSize: 256,
-    maxZoom: 19,
+    maxZoom: 16,
     swatchBg: '#F2F2F2',
     swatchAccent: '#474543',
   },
   {
     id: 'carto-dark',
-    label: 'Dark Canvas (Dark Matter)',
+    label: 'Dark Gray Canvas',
     shortLabel: 'Dark',
-    description: 'Low-glare dark canvas for high-contrast plot and vector review.',
+    description: 'Low-glare dark canvas with place labels for high-contrast plot and vector review.',
     online: true,
     darkTheme: true,
-    attribution: CARTO_ATTRIBUTION,
-    baseTiles: [...CARTO_DARK_TILES],
+    attribution: ESRI_CANVAS_ATTRIBUTION,
+    baseTiles: [ESRI_DARK_GRAY_BASE_TILE_URL],
+    referenceTiles: [ESRI_DARK_GRAY_REF_TILE_URL],
     tileSize: 256,
-    maxZoom: 19,
+    maxZoom: 16,
     swatchBg: '#002244',
     swatchAccent: '#1A5A96',
   },
@@ -403,7 +408,7 @@ export function resolveGoogleHybridBasemap(config?: GoogleHybridConfig | null): 
   }
 
   const baseTiles = resolvedUrl.includes('{s}')
-    ? CARTO_SUBDOMAINS.map((s) => resolvedUrl.replaceAll('{s}', s))
+    ? TILE_SUBDOMAINS.map((s) => resolvedUrl.replaceAll('{s}', s))
     : [resolvedUrl];
 
   const isGoogleHost = /google(?:apis)?\.com/i.test(resolvedUrl);

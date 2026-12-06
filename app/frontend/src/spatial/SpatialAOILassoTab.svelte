@@ -4,6 +4,7 @@
   import { IS_WEB_READONLY } from '../web/runtimeMode';
   import type { DrawToolMode } from './draw/drawKit';
   import type { SpatialAOICommitInput } from './geospatialWorkbench';
+  import { formatMetricArea } from './overlays/overlayTypes';
 
   let {
     project = '',
@@ -49,12 +50,8 @@
   let aoiIncludeUnassigned = $state(false);
   let aoiActivate = $state(true);
 
-  const displayAreaKm2 = $derived(aoiPreview?.approxAreaKm2 ?? aoiAreaKm2);
-  const formattedArea = $derived.by(() => {
-    if (displayAreaKm2 == null || !Number.isFinite(displayAreaKm2) || displayAreaKm2 <= 0) return null;
-    if (displayAreaKm2 < 1) return `${(displayAreaKm2 * 100).toFixed(1)} ha`;
-    return `${displayAreaKm2.toFixed(1)} km²`;
-  });
+  const displayAreaKm2 = $derived(aoiAreaKm2 ?? aoiPreview?.approxAreaKm2 ?? null);
+  const formattedArea = $derived(formatMetricArea(displayAreaKm2));
 </script>
 
 <div class="wb-panel-body" data-spatial-aoi-panel>

@@ -14,7 +14,7 @@ const wb = loadTypeScript('spatial/geospatialWorkbench.ts');
 const iconsProxy = new Proxy({}, { get: () => () => {} });
 const plain = (value) => JSON.parse(JSON.stringify(value));
 
-test('Track 2D: upgraded basemap lineup (Esri Hybrid, BC Gov Topo, Esri Topo, CARTO @2x, Satellite, Offline Neutral, Google Hybrid) builds valid styles and safe fallbacks', () => {
+test('Track 2D: upgraded zero-key basemap lineup (Esri Hybrid, BC Gov Topo, Esri Topo, Streets, Light/Dark Canvas, Satellite, Offline Neutral, Google Hybrid) builds valid styles and safe fallbacks', () => {
   const ids = wb.MAP_BASEMAP_OPTIONS.map((opt) => opt.id);
   for (const requiredId of [
     'esri-hybrid',
@@ -31,7 +31,7 @@ test('Track 2D: upgraded basemap lineup (Esri Hybrid, BC Gov Topo, Esri Topo, CA
   }
   assert.equal(wb.getMapBasemapOption('esri-hybrid').label, 'Satellite Hybrid (Imagery + Labels)');
   assert.equal(wb.getMapBasemapOption('google-hybrid').label, 'Google Hybrid');
-  assert.equal(wb.getMapBasemapOption('carto-voyager').label, 'Streets (Voyager)');
+  assert.equal(wb.getMapBasemapOption('carto-voyager').label, 'World Streets');
   assert.equal(wb.getMapBasemapOption('osm-standard').id, 'carto-voyager');
   assert.equal(wb.getMapBasemapOption('positron-light').id, 'carto-positron');
   assert.equal(wb.getMapBasemapOption('positron-dark').id, 'carto-dark');
@@ -58,12 +58,13 @@ test('Track 2D: upgraded basemap lineup (Esri Hybrid, BC Gov Topo, Esri Topo, CA
   const refIdx = esriHybrid.layers.findIndex((l) => l.id === 'vpro-basemap-reference-layer');
   assert.ok(baseIdx > 0 && baseIdx < bgcIdx && bgcIdx < refIdx, 'Hybrid reference labels must render above BGC polygons');
 
-  // 2. CARTO Voyager (@2x) replaces sluggish OSM raster and uses light surface
+  // 2. World Streets (carto-voyager ID preserved) uses zero-key Esri World_Street_Map and light surface
   const voyagerStyle = wb.buildMapLibreGeospatialStyle(null, vis, { basemap: 'carto-voyager' });
-  assert.equal(voyagerStyle.sources.vpro_basemap_base.tiles.length, 4);
-  assert.match(voyagerStyle.sources.vpro_basemap_base.tiles[0], /cartocdn\.com\/rastertiles\/voyager\/\{z\}\/\{x\}\/\{y\}@2x\.png/);
+  assert.deepEqual(plain(voyagerStyle.sources.vpro_basemap_base.tiles), [
+    'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',
+  ]);
   assert.equal(voyagerStyle.sources.vpro_basemap_reference, undefined);
-  assert.match(voyagerStyle.sources.vpro_basemap_base.attribution, /OpenStreetMap contributors/);
+  assert.match(voyagerStyle.sources.vpro_basemap_base.attribution, /Esri/);
   assert.equal(voyagerStyle.layers.find((l) => l.id === 'vpro-ocean-background').paint['background-color'], '#F2F2F2');
 
   // 3. Google Hybrid without key/URL falls back seamlessly to Esri Satellite Hybrid with an honest plain-language note
@@ -131,11 +132,11 @@ test('Track 2D: upgraded basemap lineup (Esri Hybrid, BC Gov Topo, Esri Topo, CA
 
   assert.match(
     wb.classifyBasemapError(
-      { sourceId: 'vpro_basemap_base', error: { url: 'https://a.basemaps.cartocdn.com/rastertiles/voyager/7/19/41@2x.png' } },
+      { sourceId: 'vpro_basemap_base', error: { url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/7/41/19' } },
       'carto-voyager',
       true
     ),
-    /Streets \(Voyager\) basemap tiles could not be loaded/i
+    /World Streets basemap tiles could not be loaded/i
   );
   assert.match(
     wb.classifyBasemapError({ error: { url: 'https://tile.googleapis.com/v1/2dtiles/7/19/41' } }, 'google-hybrid', true),

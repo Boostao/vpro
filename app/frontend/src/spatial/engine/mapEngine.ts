@@ -216,28 +216,40 @@ export function resetSharedPMTilesProtocolForTests(): void {
 }
 
 /**
- * Computes a clean bounding box from plot points (filtering out invalid or out-of-region outliers).
+ * Computes a clean bounding box from plot points, preferring BC regional plots (47..61°N, -140..-113°W)
+ * so rare out-of-province/Arctic outliers do not drag initial camera framing away from BC, while falling
+ * back to broader North America (40..85°N, -170..-100°W) for non-BC / Arctic CHARS datasets.
  */
 export function computePlotExtentBounds(
   plots: readonly Pick<MapPlotPoint, 'lat' | 'lon'>[]
 ): [[number, number], [number, number]] | null {
+  const bcPts: Array<Pick<MapPlotPoint, 'lat' | 'lon'>> = [];
+  const naPts: Array<Pick<MapPlotPoint, 'lat' | 'lon'>> = [];
+
+  for (const pt of plots) {
+    if (!Number.isFinite(pt.lon) || !Number.isFinite(pt.lat)) continue;
+    if (pt.lat >= 47 && pt.lat <= 61 && pt.lon >= -140 && pt.lon <= -113) {
+      bcPts.push(pt);
+    }
+    if (pt.lat >= 40 && pt.lat <= 85 && pt.lon >= -170 && pt.lon <= -100) {
+      naPts.push(pt);
+    }
+  }
+
+  const target = bcPts.length > 0 ? bcPts : naPts;
+  if (target.length === 0) return null;
+
   let minLon = Infinity;
   let maxLon = -Infinity;
   let minLat = Infinity;
   let maxLat = -Infinity;
-  let count = 0;
-
-  for (const pt of plots) {
-    if (!Number.isFinite(pt.lon) || !Number.isFinite(pt.lat)) continue;
-    if (pt.lat < 40 || pt.lat > 85 || pt.lon < -170 || pt.lon > -100) continue;
+  for (const pt of target) {
     if (pt.lon < minLon) minLon = pt.lon;
     if (pt.lon > maxLon) maxLon = pt.lon;
     if (pt.lat < minLat) minLat = pt.lat;
     if (pt.lat > maxLat) maxLat = pt.lat;
-    count += 1;
   }
 
-  if (count === 0) return null;
   if (Math.abs(maxLon - minLon) < 0.008 && Math.abs(maxLat - minLat) < 0.008) {
     return [
       [minLon - 0.12, minLat - 0.08],

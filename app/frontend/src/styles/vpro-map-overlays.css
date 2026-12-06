@@ -57,7 +57,9 @@
 .vmo-stage-right-slot {
   display: flex;
   flex-direction: column;
+  height: 100%;
   max-height: 100%;
+  min-height: 0;
   pointer-events: none;
 }
 .vmo-stage-top-left-stack,
@@ -86,8 +88,7 @@
   align-items: flex-end;
   max-width: calc(100% - 24px);
 }
-.vmo-stage-left-slot > *,
-.vmo-stage-right-slot > *,
+:where(.vmo-stage-left-slot, .vmo-stage-right-slot) > *,
 .vmo-stage-top-left-stack > *,
 .vmo-stage-top-right-stack > *,
 .vmo-stage-alert-slot > *,
@@ -676,6 +677,9 @@
 }
 
 /* === Responsive Breakpoints (Tablet & Mobile Field Viewports) === */
+@media (max-width: 1180px) {
+  .vmo-stage-bottom-slot { bottom: 56px; }
+}
 @media (max-width: 960px) {
   .vmo-hud-bgc-name,
   .vmo-hud-utm,
@@ -687,7 +691,7 @@
   .vmo-stage-top-right,
   .vmo-stage-right-band { top: 8px; right: 8px; }
   .vmo-stage-bottom-left { bottom: 8px; left: 8px; max-width: calc(100% - 16px); }
-  .vmo-stage-bottom-slot { bottom: 34px; right: 8px; max-width: calc(100% - 16px); }
+  .vmo-stage-bottom-slot { bottom: 50px; right: 8px; max-width: calc(100% - 16px); }
   .vmo-search-field-wrap { width: min(240px, calc(100vw - 84px)); }
   .vmo-layers-trigger-label,
   .vmo-hud-coords,

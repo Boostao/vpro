@@ -406,6 +406,8 @@ export function computeMapFitBounds(
   const n = payload.geoArrow?.count ?? 0;
 
   if (n > 0 && Array.isArray(lons) && Array.isArray(lats) && lons.length >= n && lats.length >= n) {
+    const bcLons: number[] = [];
+    const bcLats: number[] = [];
     const regionalLons: number[] = [];
     const regionalLats: number[] = [];
     const allLons: number[] = [];
@@ -416,13 +418,17 @@ export function computeMapFitBounds(
       if (!Number.isFinite(lon) || !Number.isFinite(lat)) continue;
       allLons.push(lon);
       allLats.push(lat);
+      if (lat >= 47.0 && lat <= 61.0 && lon >= -140.0 && lon <= -113.0) {
+        bcLons.push(lon);
+        bcLats.push(lat);
+      }
       if (lat >= 45.0 && lat <= 85.0 && lon >= -170.0 && lon <= -100.0) {
         regionalLons.push(lon);
         regionalLats.push(lat);
       }
     }
-    const useLons = regionalLons.length > 0 ? regionalLons : allLons;
-    const useLats = regionalLats.length > 0 ? regionalLats : allLats;
+    const useLons = bcLons.length > 0 ? bcLons : regionalLons.length > 0 ? regionalLons : allLons;
+    const useLats = bcLats.length > 0 ? bcLats : regionalLats.length > 0 ? regionalLats : allLats;
     if (useLons.length > 0) {
       const [westLon, eastLon] = computeShortestLongitudeArc(useLons);
       let minLat = Infinity;
