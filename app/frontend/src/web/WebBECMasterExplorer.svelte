@@ -10,6 +10,7 @@
   import { formatError } from '../shared/readRequests';
   import { projectState, webMeta } from '../shared/state';
   import type { AuthSessionSummary } from '../shell/AuthSignInModal.svelte';
+  import type { DrawControllerState, DrawToolMode } from '../spatial/draw/drawKit';
   import { getDefaultWebAuthClient, type WebAuthClient } from './webAuthClient';
   import WebDownloadCard from './WebDownloadCard.svelte';
   import WebExplorerTopBar from './WebExplorerTopBar.svelte';
@@ -28,10 +29,12 @@
     type BECMasterBoundingBox,
     type BECMasterFilterOptions,
     type BECMasterFilterState,
+    type BECMasterLonLat,
     type BECMasterMapPoint,
     type WebExplorerTabId,
   } from './webBECMasterFilter';
   import {
+    applyDrawStateToWebFilter,
     buildWebContextSelection,
     formatWebAuthRoleShortLabel,
     isWebCustodianSession,
@@ -78,8 +81,11 @@
   let filterOptions = $state<BECMasterFilterOptions | null>(null);
   let filter = $state<BECMasterFilterState>(createEmptyBECMasterFilterState());
   let appliedFilter = $state<BECMasterFilterState>(createEmptyBECMasterFilterState());
-  let sidebarCollapsed = $state(false);
-  let drawBBoxMode = $state(false);
+  let sidebarCollapsed = $state(typeof window !== 'undefined' ? window.innerWidth < 1200 : false);
+  let activeDrawMode = $state<DrawToolMode>('idle');
+  let drawAreaKm2 = $state<number | null>(null);
+  let drawMatchedCount = $state(0);
+  let prevSelectionShapeCount = 0;
 
   let allPoints = $state.raw<BECMasterMapPoint[]>([]);
   let matchedPoints = $state.raw<BECMasterMapPoint[]>([]);
@@ -94,7 +100,16 @@
   let applyingFilter = $state(false);
   let pageError = $state('');
 
-  let mapCanvasRef = $state<{ fitToPoints?: (pts?: readonly BECMasterMapPoint[]) => void } | undefined>(undefined);
+  let mapCanvasRef = $state<
+    | {
+        fitToPoints?: (pts?: readonly BECMasterMapPoint[]) => void;
+        setDrawMode?: (mode: DrawToolMode) => void;
+        loadRectangleBBox?: (bbox: BECMasterBoundingBox) => void;
+        loadPolygons?: (rings: ReadonlyArray<ReadonlyArray<BECMasterLonLat>>) => void;
+        clearDrawShapes?: () => void;
+      }
+    | undefined
+  >(undefined);
   let initDone = false;
   let loadSeq = 0;
   let filterAbort: AbortController | null = null;
@@ -119,7 +134,6 @@
   const noopBusy = (_busy: boolean) => {};
 
   const isFiltered = $derived(hasActiveFilterSelections(appliedFilter));
-  const activeBBox = $derived(filter.mode === 'bbox' ? parseBoundingBoxFromState(filter) : null);
   const pmtilesBaseUrl = $derived(resolveWebPMTilesBaseUrl(meta));
   const externalLinks = $derived(meta?.externalLinks ?? [...DEFAULT_EXTERNAL_LINKS]);
   const rAvailable = $derived(meta?.rAvailable !== false);
@@ -144,6 +158,13 @@
   const showContextSelectors = $derived(
     availableProjects.length > 1 || availableSUs.length > 0 || availableHierarchies.length > 0
   );
+  const reportCtx = $derived({
+    contextId: ctxState?.contextId ?? '',
+    project: ctxState?.activeProject ?? '',
+    projectPath: ctxState?.projectPath ?? '',
+    su: ctxState?.activeSU ?? 'None',
+    suPath: ctxState?.suPath ?? '',
+  });
 
   function syncUrlNow() {
     if (!initDone || typeof window === 'undefined') return;
@@ -193,6 +214,9 @@
       matchedPlotNumbers = snap.matchedPlotNumbers;
       matchedCount = snap.matchedCount;
       appliedFilter = snap.appliedFilter;
+      if (hasActiveFilterSelections(snap.appliedFilter) && snap.matchedPoints.length > 0) {
+        mapCanvasRef?.fitToPoints?.(snap.matchedPoints);
+      }
     } catch (cause) {
       if (controller.signal.aborted || seq !== loadSeq) return;
       pageError = `Could not load BECMaster plots: ${formatError(cause)}`;
@@ -213,7 +237,8 @@
 
     applyingFilter = true;
     pageError = '';
-    drawBBoxMode = false;
+    activeDrawMode = 'idle';
+    mapCanvasRef?.setDrawMode?.('idle');
     const snapshotFilter = structuredClone($state.snapshot(filter));
     try {
       const req = buildFilterRequestFromState(snapshotFilter);
@@ -237,8 +262,17 @@
     }
   }
 
+  function resetSpatialDrawUi() {
+    activeDrawMode = 'idle';
+    drawAreaKm2 = null;
+    drawMatchedCount = 0;
+    prevSelectionShapeCount = 0;
+    mapCanvasRef?.setDrawMode?.('idle');
+    mapCanvasRef?.clearDrawShapes?.();
+  }
+
   async function clearAllFilters() {
-    drawBBoxMode = false;
+    resetSpatialDrawUi();
     filter = createEmptyBECMasterFilterState();
     appliedFilter = createEmptyBECMasterFilterState();
     const ctxId = ctxState?.contextId?.trim() ?? '';
@@ -246,20 +280,42 @@
     await applyCurrentFilter();
   }
 
-  function handleBBoxChange(nextBox: BECMasterBoundingBox) {
-    filter = {
-      ...filter,
-      mode: 'bbox',
-      nwLat: String(nextBox.nwLat),
-      nwLon: String(nextBox.nwLon),
-      seLat: String(nextBox.seLat),
-      seLon: String(nextBox.seLon),
-    };
+  function handleDrawStateChange(next: DrawControllerState, meta: { programmatic: boolean }) {
+    activeDrawMode = next.mode;
+    drawAreaKm2 = next.areaKm2;
+    drawMatchedCount = next.matchedPlotCount;
+    if (!meta.programmatic) {
+      filter = applyDrawStateToWebFilter(filter, next, prevSelectionShapeCount);
+    }
+    prevSelectionShapeCount = next.selectionShapeCount;
   }
 
-  function handleStartDrawBBoxFromMap() {
-    if (filter.mode !== 'bbox') {
-      filter = { ...filter, mode: 'bbox' };
+  function handleApplySpatialSelection(state: DrawControllerState) {
+    filter = applyDrawStateToWebFilter(filter, state, prevSelectionShapeCount);
+    prevSelectionShapeCount = state.selectionShapeCount;
+    activeDrawMode = 'idle';
+    mapCanvasRef?.setDrawMode?.('idle');
+    void applyCurrentFilter();
+  }
+
+  function handleStartDrawTool(mode: DrawToolMode) {
+    activeDrawMode = mode;
+    mapCanvasRef?.setDrawMode?.(mode);
+  }
+
+  function handleClearSpatialShapes() {
+    drawAreaKm2 = null;
+    drawMatchedCount = 0;
+    prevSelectionShapeCount = 0;
+    mapCanvasRef?.clearDrawShapes?.();
+  }
+
+  function handleManualBBoxInputChange(nextBox: BECMasterBoundingBox | null) {
+    if (nextBox) {
+      mapCanvasRef?.loadRectangleBBox?.(nextBox);
+      prevSelectionShapeCount = 1;
+    } else {
+      handleClearSpatialShapes();
     }
   }
 
@@ -270,6 +326,7 @@
     switchingContext = true;
     pageError = '';
     activePlotNumber = null;
+    resetSpatialDrawUi();
     const seq = ++loadSeq;
     try {
       const nextState = await ContextService.SwitchContext(ctxState.contextId, selection);
@@ -307,6 +364,16 @@
         if (urlState.tab) activeTab = urlState.tab;
         if (urlState.filter) {
           filter = { ...createEmptyBECMasterFilterState(), ...urlState.filter };
+          if (filter.mode === 'bbox') {
+            const initBox = parseBoundingBoxFromState(filter);
+            if (initBox) {
+              mapCanvasRef?.loadRectangleBBox?.(initBox);
+              prevSelectionShapeCount = 1;
+            }
+          } else if (filter.mode === 'polygon' && filter.polygons.length > 0) {
+            mapCanvasRef?.loadPolygons?.(filter.polygons);
+            prevSelectionShapeCount = filter.polygons.length;
+          }
         }
 
         const [loadedMeta, initialState] = await Promise.all([
@@ -410,41 +477,46 @@
   <main class="web-main">
     {#if activeTab === 'map'}
       <div class="web-map-workspace" data-web-map-workspace>
-        <WebFilterSidebar
-          options={filterOptions}
-          bind:filter
-          bind:collapsed={sidebarCollapsed}
-          bind:drawBBoxMode
-          {loadingOptions}
-          applying={applyingFilter || switchingContext}
-          onApply={() => void applyCurrentFilter()}
-          onClear={() => void clearAllFilters()}
-        />
+        <WebMapCanvas
+          bind:this={mapCanvasRef}
+          {allPoints}
+          {matchedPoints}
+          {isFiltered}
+          activePlotNumber={activePlotNumber ?? ''}
+          {pmtilesBaseUrl}
+          {manifest}
+          onSelectPlot={handleOpenPlot}
+          onDrawStateChange={handleDrawStateChange}
+          onApplySpatialSelection={handleApplySpatialSelection}
+        >
+          {#snippet leftOverlay()}
+            <WebFilterSidebar
+              options={filterOptions}
+              bind:filter
+              bind:collapsed={sidebarCollapsed}
+              {activeDrawMode}
+              {drawAreaKm2}
+              {drawMatchedCount}
+              {loadingOptions}
+              applying={applyingFilter || switchingContext}
+              onApply={() => void applyCurrentFilter()}
+              onClear={() => void clearAllFilters()}
+              onStartDrawTool={handleStartDrawTool}
+              onClearSpatialShapes={handleClearSpatialShapes}
+              onBBoxInputChange={handleManualBBoxInputChange}
+            />
+          {/snippet}
 
-        <div class="web-map-right-col">
-          <WebMapCanvas
-            bind:this={mapCanvasRef}
-            {allPoints}
-            {matchedPoints}
-            {isFiltered}
-            activePlotNumber={activePlotNumber ?? ''}
-            bbox={activeBBox}
-            bind:drawBBoxMode
-            {pmtilesBaseUrl}
-            {manifest}
-            onSelectPlot={handleOpenPlot}
-            onBBoxChange={handleBBoxChange}
-            onStartDrawBBox={handleStartDrawBBoxFromMap}
-          />
-
-          <WebDownloadCard
-            contextId={ctxState?.contextId ?? ''}
-            {matchedCount}
-            {totalPlots}
-            plotNumbers={matchedPlotNumbers}
-            {meta}
-          />
-        </div>
+          {#snippet bottomOverlay()}
+            <WebDownloadCard
+              contextId={ctxState?.contextId ?? ''}
+              {matchedCount}
+              {totalPlots}
+              plotNumbers={matchedPlotNumbers}
+              {meta}
+            />
+          {/snippet}
+        </WebMapCanvas>
       </div>
     {:else if activeTab === 'datasheet'}
       <div class="web-deferred-pane" data-web-datasheet-view>
@@ -499,11 +571,7 @@
                   <p role="status" class="web-deferred-status">Loading Summary Vegetation Report...</p>
                 {:then { default: SummaryVegetationReport }}
                   <SummaryVegetationReport
-                    contextId={ctxState.contextId ?? ''}
-                    project={ctxState.activeProject}
-                    projectPath={ctxState.projectPath ?? ''}
-                    su={ctxState.activeSU}
-                    suPath={ctxState.suPath ?? ''}
+                    {...reportCtx}
                     hierarchy={ctxState.activeHierarchy ?? 'None'}
                     onBusyChange={noopBusy}
                   />
@@ -517,11 +585,7 @@
                   <p role="status" class="web-deferred-status">Loading Long Vegetation Report...</p>
                 {:then { default: LongVegetationReport }}
                   <LongVegetationReport
-                    contextId={ctxState.contextId ?? ''}
-                    project={ctxState.activeProject}
-                    projectPath={ctxState.projectPath ?? ''}
-                    su={ctxState.activeSU}
-                    suPath={ctxState.suPath ?? ''}
+                    {...reportCtx}
                     hierarchy={ctxState.activeHierarchy ?? 'None'}
                     onBusyChange={noopBusy}
                   />
@@ -534,14 +598,7 @@
                 {#await import('../reports/LifeformSummary.svelte')}
                   <p role="status" class="web-deferred-status">Loading Lifeform &amp; Species Attributes...</p>
                 {:then { default: LifeformSummary }}
-                  <LifeformSummary
-                    contextId={ctxState.contextId ?? ''}
-                    project={ctxState.activeProject}
-                    projectPath={ctxState.projectPath ?? ''}
-                    su={ctxState.activeSU}
-                    suPath={ctxState.suPath ?? ''}
-                    onBusyChange={noopBusy}
-                  />
+                  <LifeformSummary {...reportCtx} onBusyChange={noopBusy} />
                 {:catch loadError}
                   <p role="alert" class="web-deferred-error">
                     Lifeform &amp; Species Attributes could not load: {formatError(loadError)}
@@ -551,14 +608,7 @@
                 {#await import('../reports/SiteUnitSummary.svelte')}
                   <p role="status" class="web-deferred-status">Loading Site Unit Summary...</p>
                 {:then { default: SiteUnitSummary }}
-                  <SiteUnitSummary
-                    contextId={ctxState.contextId ?? ''}
-                    project={ctxState.activeProject}
-                    projectPath={ctxState.projectPath ?? ''}
-                    su={ctxState.activeSU}
-                    suPath={ctxState.suPath ?? ''}
-                    onBusyChange={noopBusy}
-                  />
+                  <SiteUnitSummary {...reportCtx} onBusyChange={noopBusy} />
                 {:catch loadError}
                   <p role="alert" class="web-deferred-error">
                     Site Unit Summary could not load: {formatError(loadError)}
@@ -568,14 +618,7 @@
                 {#await import('../reports/LongEnvironmentReport.svelte')}
                   <p role="status" class="web-deferred-status">Loading Long Environment Report...</p>
                 {:then { default: LongEnvironmentReport }}
-                  <LongEnvironmentReport
-                    contextId={ctxState.contextId ?? ''}
-                    project={ctxState.activeProject}
-                    projectPath={ctxState.projectPath ?? ''}
-                    su={ctxState.activeSU}
-                    suPath={ctxState.suPath ?? ''}
-                    onBusyChange={noopBusy}
-                  />
+                  <LongEnvironmentReport {...reportCtx} onBusyChange={noopBusy} />
                 {:catch loadError}
                   <p role="alert" class="web-deferred-error">
                     Long Environment Report could not load: {formatError(loadError)}
@@ -746,23 +789,23 @@
   .web-explorer-root {
     min-height: 100vh;
     height: 100vh;
+    height: 100dvh;
     display: flex;
     flex-direction: column;
-    background: var(--vpro-canvas, #f2f4f6);
-    color: var(--vpro-ink, #313132);
-    font-family: var(--vpro-font-sans, sans-serif);
+    background: var(--vpro-canvas);
+    color: var(--vpro-ink);
+    font-family: var(--vpro-font-sans);
     overflow: hidden;
   }
-
   .web-error-strip {
     padding: 8px 16px;
-    background: var(--vpro-error-bg, #fbeaea);
-    border-bottom: 1px solid var(--vpro-error-border, #e59ba0);
-    color: var(--vpro-error-ink, #a61b20);
+    background: var(--vpro-error-bg);
+    border-bottom: 1px solid var(--vpro-error-border);
+    color: var(--vpro-error-ink);
     font-size: 12.5px;
     font-weight: 600;
+    flex-shrink: 0;
   }
-
   .web-main {
     flex: 1;
     min-height: 0;
@@ -770,104 +813,70 @@
     flex-direction: column;
     overflow: hidden;
   }
-
   .web-map-workspace {
+    position: relative;
     flex: 1;
+    width: 100%;
+    height: 100%;
     min-height: 0;
-    display: flex;
     overflow: hidden;
   }
-
-  .web-map-right-col {
-    flex: 1;
-    min-width: 0;
-    min-height: 0;
-    padding: 12px;
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-    overflow-y: auto;
-  }
-
   .web-deferred-pane {
     flex: 1;
     min-height: 0;
     display: flex;
     flex-direction: column;
     overflow: hidden;
-    background: var(--vpro-surface, #ffffff);
+    background: var(--vpro-surface);
   }
-
   .web-subtab-bar {
     display: flex;
     flex-wrap: wrap;
     gap: 6px;
     padding: 8px 14px;
-    background: var(--vpro-surface-subtle, #f8fafb);
-    border-bottom: 1px solid var(--vpro-border, #d1d5db);
+    background: var(--vpro-surface-subtle);
+    border-bottom: 1px solid var(--vpro-border);
     flex-shrink: 0;
   }
-
   .web-subtab-btn {
     display: inline-flex;
     align-items: center;
     gap: 5px;
     padding: 5px 10px;
-    border-radius: 4px;
-    border: 1px solid var(--vpro-border, #d1d5db);
-    background: #ffffff;
-    color: var(--vpro-ink, #313132);
+    border-radius: var(--vpro-radius-sm);
+    border: 1px solid var(--vpro-border);
+    background: var(--vpro-surface);
+    color: var(--vpro-ink);
     font-size: 12px;
     font-weight: 600;
     cursor: pointer;
   }
-
   .web-subtab-btn:hover {
-    border-color: var(--vpro-navy, #003366);
+    border-color: var(--vpro-navy);
   }
-
   .web-subtab-btn.active {
-    background: var(--vpro-navy, #003366);
-    border-color: var(--vpro-navy, #003366);
-    color: #ffffff;
+    background: var(--vpro-navy);
+    border-color: var(--vpro-navy);
+    color: var(--vpro-surface);
   }
-
   .web-subtab-content {
     flex: 1;
     min-height: 0;
     overflow: auto;
   }
-
   .web-deferred-status {
     margin: 0;
     padding: 18px 16px;
     font-size: 13px;
-    color: var(--vpro-ink-secondary, #4b5563);
+    color: var(--vpro-ink-secondary);
   }
-
   .web-deferred-error {
     margin: 14px 16px;
     padding: 10px 12px;
-    border-radius: 4px;
-    background: var(--vpro-error-bg, #fbeaea);
-    border: 1px solid var(--vpro-error-border, #e59ba0);
-    color: var(--vpro-error-ink, #a61b20);
+    border-radius: var(--vpro-radius-sm);
+    background: var(--vpro-error-bg);
+    border: 1px solid var(--vpro-error-border);
+    color: var(--vpro-error-ink);
     font-size: 13px;
-  }
-
-  @media (max-width: 960px) {
-    .web-explorer-root {
-      height: auto;
-      overflow: auto;
-    }
-
-    .web-main,
-    .web-map-workspace {
-      overflow: visible;
-    }
-
-    .web-map-workspace {
-      flex-direction: column;
-    }
   }
 </style>

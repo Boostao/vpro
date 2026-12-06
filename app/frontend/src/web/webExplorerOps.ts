@@ -1,12 +1,14 @@
 import type { PMTilesManifest, ProjectState } from '../../bindings/github.com/boostao/vpro/app';
 import type { ContextSelection } from '../../bindings/github.com/boostao/vpro/app/internal/vprocore/models';
 import type { AuthSessionSummary } from '../shell/AuthSignInModal.svelte';
+import type { DrawControllerState } from '../spatial/draw/drawKit';
 import {
   buildFilterRequestFromState,
   createEmptyBECMasterFilterState,
   fetchBECMasterFilterOptions,
   filterBECMasterPlots,
   hasActiveFilterSelections,
+  sanitizePolygonRings,
   type BECMasterFilterOptions,
   type BECMasterFilterState,
   type BECMasterMapPoint,
@@ -144,4 +146,53 @@ export async function loadWebDatasetFilterSnapshot(opts: {
     matchedCount: allRes.matchedCount ?? matchedPlotNumbers.length,
     appliedFilter: createEmptyBECMasterFilterState(),
   };
+}
+
+function roundWebCoordString(val: number): string {
+  return String(Math.round(val * 100000) / 100000);
+}
+
+/**
+ * Maps live Terra Draw selection geometry into the Web BECMaster filter state:
+ * - 1 axis-aligned rectangle -> mode 'bbox' with rounded NW/SE inputs
+ * - polygon, circle, freehand lasso, or multiple shapes -> mode 'polygon' with OR-union rings
+ * - clearing the last selection shape -> resets only spatial coordinates/rings
+ * - non-selection tools (pin, distance ruler) -> leaves existing filter state untouched
+ */
+export function applyDrawStateToWebFilter(
+  current: BECMasterFilterState,
+  next: DrawControllerState,
+  prevSelectionShapeCount: number
+): BECMasterFilterState {
+  if (next.selectionShapeCount === 1 && next.isRectangleOnly && next.rectangleBBox) {
+    return {
+      ...current,
+      mode: 'bbox',
+      nwLat: roundWebCoordString(next.rectangleBBox.nwLat),
+      nwLon: roundWebCoordString(next.rectangleBBox.nwLon),
+      seLat: roundWebCoordString(next.rectangleBBox.seLat),
+      seLon: roundWebCoordString(next.rectangleBBox.seLon),
+      polygons: [],
+    };
+  }
+  if (next.selectionShapeCount > 0 && next.selectionPolygons.length > 0) {
+    return {
+      ...current,
+      mode: 'polygon',
+      polygons: sanitizePolygonRings(next.selectionPolygons),
+      nwLat: '',
+      nwLon: '',
+      seLat: '',
+      seLon: '',
+    };
+  }
+  if (prevSelectionShapeCount > 0 && next.selectionShapeCount === 0) {
+    if (current.mode === 'polygon') {
+      return { ...current, polygons: [] };
+    }
+    if (current.mode === 'bbox') {
+      return { ...current, nwLat: '', nwLon: '', seLat: '', seLon: '' };
+    }
+  }
+  return current;
 }

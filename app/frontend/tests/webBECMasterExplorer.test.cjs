@@ -62,6 +62,9 @@ function runTsModule(relPath, deps = {}, globals = {}, cache = new Map()) {
       if (specifier === 'svelte/store') {
         return { writable };
       }
+      if (specifier === '@wailsio/runtime') {
+        return { Call: { ByName: () => Promise.resolve(null) }, Events: { On: () => () => {} } };
+      }
       if (specifier.startsWith('./') || specifier.startsWith('../')) {
         const candidate = path.resolve(fromDir, specifier);
         for (const resolved of [candidate, `${candidate}.ts`]) {
@@ -142,6 +145,9 @@ function loadServerComponent(relPath, deps = {}, globals = {}) {
       }
       if (specifier === '@lucide/svelte') {
         return iconStub;
+      }
+      if (specifier === '@wailsio/runtime') {
+        return { Call: { ByName: () => Promise.resolve(null) }, Events: { On: () => () => {} } };
       }
       if (specifier.startsWith('svelte')) {
         return require(specifier);
@@ -502,7 +508,7 @@ test('all Track 2E Svelte components compile cleanly with zero warnings and rend
     ],
   };
 
-  // 1. WebFilterSidebar renders Region, Project+Publications, Bounding Box, Attributes, Quality, Apply & Clear
+  // 1. WebFilterSidebar renders floating drawer + collapsed pill, Region, Project+Publications, Map Area (bbox & polygon), Attributes, Quality, Apply & Clear
   const FilterSidebar = loadServerComponent('web/WebFilterSidebar.svelte', {
     './webBECMasterFilter': filterMod,
   });
@@ -515,7 +521,11 @@ test('all Track 2E Svelte components compile cleanly with zero warnings and rend
     },
   }).body;
   assert.match(bboxHtml, /Select &amp; Filter Plots/);
-  assert.match(bboxHtml, /Draw Bounding Box on Map/);
+  assert.match(bboxHtml, /Map Area/);
+  assert.match(bboxHtml, /data-web-draw-tool="rectangle"/);
+  assert.match(bboxHtml, /data-web-draw-tool="polygon"/);
+  assert.match(bboxHtml, /data-web-draw-tool="circle"/);
+  assert.match(bboxHtml, /data-web-draw-tool="freehand"/);
   assert.match(bboxHtml, /Northwest Corner/);
   assert.match(bboxHtml, /Southeast Corner/);
   assert.match(bboxHtml, /Plots used in published classification only/);
@@ -525,6 +535,53 @@ test('all Track 2E Svelte components compile cleanly with zero warnings and rend
   assert.match(bboxHtml, /Location Accuracy/);
   assert.match(bboxHtml, /Apply/);
   assert.match(bboxHtml, /Clear Selections/);
+
+  const multiPolyHtml = render(FilterSidebar, {
+    props: {
+      options: sampleOptions,
+      filter: {
+        ...filterMod.createEmptyBECMasterFilterState(),
+        mode: 'polygon',
+        polygons: [
+          [
+            [-128.5, 54.4],
+            [-128.0, 54.4],
+            [-128.25, 54.7],
+            [-128.5, 54.4],
+          ],
+          [
+            [-127.4, 54.1],
+            [-127.1, 54.1],
+            [-127.25, 54.3],
+            [-127.4, 54.1],
+          ],
+        ],
+      },
+      drawMatchedCount: 18,
+      onApply: () => {},
+      onClear: () => {},
+    },
+  }).body;
+  assert.match(multiPolyHtml, /data-mode-panel="polygon"/);
+  assert.match(multiPolyHtml, /data-spatial-shapes-summary/);
+  assert.match(multiPolyHtml, /2 shapes/);
+  assert.match(multiPolyHtml, /km²/);
+  assert.match(multiPolyHtml, /18 plots/);
+
+  const collapsedSidebarHtml = render(FilterSidebar, {
+    props: {
+      options: sampleOptions,
+      filter: { ...filterMod.createEmptyBECMasterFilterState(), zones: ['CWH'], minYear: '2000' },
+      collapsed: true,
+      onApply: () => {},
+      onClear: () => {},
+    },
+  }).body;
+  assert.match(collapsedSidebarHtml, /data-filter-collapse-btn/);
+  assert.match(collapsedSidebarHtml, /aria-expanded="false"/);
+  assert.match(collapsedSidebarHtml, /Filters/);
+  assert.match(collapsedSidebarHtml, /data-active-filter-count[^>]*>2</);
+  assert.doesNotMatch(collapsedSidebarHtml, /Clear Selections/);
 
   const projectHtmlWithPubs = render(FilterSidebar, {
     props: {
@@ -547,7 +604,7 @@ test('all Track 2E Svelte components compile cleanly with zero warnings and rend
   }).body;
   assert.doesNotMatch(projectHtmlNoPubs, /data-publications-filter/);
 
-  // 2. WebDownloadCard renders live count, all 6 formats, OGL-BC link, and citation
+  // 2. WebDownloadCard renders compact floating dock (6 formats, count, Licence toggle) + upward OGL-BC Licence & Citation popover
   const DownloadCard = loadServerComponent('web/WebDownloadCard.svelte', {
     './webBECMasterFilter': filterMod,
     './webMeta': webMetaMod,
@@ -558,7 +615,7 @@ test('all Track 2E Svelte components compile cleanly with zero warnings and rend
     redacted: true,
     totalPlotCount: 71567,
   });
-  const dlHtml = render(DownloadCard, {
+  const dlClosedHtml = render(DownloadCard, {
     props: {
       contextId: 'ctx-1',
       matchedCount: 120,
@@ -567,7 +624,8 @@ test('all Track 2E Svelte components compile cleanly with zero warnings and rend
       meta: sampleMeta,
     },
   }).body;
-  assert.match(dlHtml, /Number of plots selected:\s*<strong>120<\/strong>\s*of 71,567/);
+  assert.match(dlClosedHtml, /data-web-download-card/);
+  assert.match(dlClosedHtml, /data-web-selected-count[^>]*>\s*<strong>120<\/strong>\s*of 71,567 plots selected/);
   for (const label of [
     'VPro64 SQLite (.db)',
     'CSVs (.zip)',
@@ -576,15 +634,41 @@ test('all Track 2E Svelte components compile cleanly with zero warnings and rend
     'TurboVeg 3 (.zip)',
     'Google Earth (.kml)',
   ]) {
-    assert.ok(dlHtml.includes(label), `Download card missing format: ${label}`);
+    assert.ok(dlClosedHtml.includes(label), `Download dock missing format: ${label}`);
   }
-  assert.match(dlHtml, /Open Government Licence – British Columbia/);
-  assert.match(dlHtml, /target="_blank"/);
-  assert.match(dlHtml, /rel="noopener noreferrer"/);
-  assert.match(dlHtml, /BECMaster Biogeoclimatic Ecosystem Classification Plot Database/);
+  assert.match(dlClosedHtml, /data-web-download-format/);
+  assert.match(dlClosedHtml, /data-web-download-btn/);
+  assert.match(dlClosedHtml, /data-web-licence-toggle/);
+  assert.match(dlClosedHtml, /Licence &amp; Citation/);
+  assert.doesNotMatch(dlClosedHtml, /data-web-licence-block/);
 
-  // 3. WebBECMasterExplorer renders topbar, tabs, external BEC links, and lazy-loads secondary views
+  const dlOpenPopoverHtml = render(DownloadCard, {
+    props: {
+      contextId: 'ctx-1',
+      matchedCount: 120,
+      totalPlots: 71567,
+      plotNumbers: ['00337'],
+      meta: sampleMeta,
+      initialLicenceOpen: true,
+    },
+  }).body;
+  assert.match(dlOpenPopoverHtml, /data-web-licence-block/);
+  assert.match(dlOpenPopoverHtml, /data-web-licence-link/);
+  assert.match(dlOpenPopoverHtml, /Open Government Licence – British Columbia/);
+  assert.match(dlOpenPopoverHtml, /target="_blank"/);
+  assert.match(dlOpenPopoverHtml, /rel="noopener noreferrer"/);
+  assert.match(dlOpenPopoverHtml, /data-web-citation-text/);
+  assert.match(dlOpenPopoverHtml, /BECMaster Biogeoclimatic Ecosystem Classification Plot Database/);
+  assert.match(dlOpenPopoverHtml, /data-copy-citation-btn/);
+
+  // 3. WebBECMasterExplorer renders topbar, tabs, external BEC links, floating Filter + Download overlays via WebMapCanvas, and lazy-loads secondary views
   const webAuthMod = runTsModule('web/webAuthClient.ts', {}, { __VPRO_WEB_READONLY__: true });
+  const mapCanvasSnippetStub = ($$renderer, props) => {
+    $$renderer.push('<div data-stub-fullbleed-map>');
+    props.leftOverlay?.($$renderer);
+    props.bottomOverlay?.($$renderer);
+    $$renderer.push('</div>');
+  };
   const Explorer = loadServerComponent('web/WebBECMasterExplorer.svelte', {
     '../../bindings/github.com/boostao/vpro/app': { ContextService: {}, SpatialService: {} },
     '../shared/ModalDialogTrap.svelte': () => '',
@@ -593,7 +677,7 @@ test('all Track 2E Svelte components compile cleanly with zero warnings and rend
     './webAuthClient': webAuthMod,
     './WebDownloadCard.svelte': DownloadCard,
     './WebFilterSidebar.svelte': FilterSidebar,
-    './WebMapCanvas.svelte': () => '',
+    './WebMapCanvas.svelte': mapCanvasSnippetStub,
     './WebPlotCardDrawer.svelte': () => '',
     './webBECMasterFilter': filterMod,
     './webMeta': webMetaMod,
@@ -608,6 +692,10 @@ test('all Track 2E Svelte components compile cleanly with zero warnings and rend
   assert.match(explorerHtml, /https:\/\/www\.for\.gov\.bc\.ca\/hre\/becweb\//);
   assert.match(explorerHtml, /byBEC/);
   assert.match(explorerHtml, /https:\/\/thebeczone\.ca\/shiny\/bybecmap\//);
+  assert.match(explorerHtml, /data-stub-fullbleed-map/);
+  assert.match(explorerHtml, /data-web-filter-sidebar/);
+  assert.match(explorerHtml, /data-web-download-card/);
+  assert.doesNotMatch(explorerHtml, /web-map-right-col/);
   assert.doesNotMatch(explorerHtml, /data-web-auth-controls/);
 
   // When authEnabled is true, renders Sign In button when signed out and Custodian Users & Roles drawer when signed in
@@ -695,5 +783,219 @@ test('main.ts isolates WebBECMasterExplorer behind IS_WEB_READONLY dynamic impor
     const src = readSrc(rel);
     assert.equal(emojiRe.test(src), false, `${rel} must contain zero emojis`);
     assert.doesNotMatch(src, /VITE_|import\.meta\.env/, `${rel} must not contain legacy VITE_* env flags`);
+  }
+});
+
+test('exact polygon, circle, and multi-shape union filters serialize cleanly, round-trip URL state with 1200-char cap, and sync Terra Draw states accurately', () => {
+  const { filterMod } = loadExplorerModules();
+  const opsMod = runTsModule('web/webExplorerOps.ts', { './webBECMasterFilter': filterMod });
+
+  const polyA = [
+    [-128.543219, 54.412349],
+    [-128.012341, 54.412349],
+    [-128.25, 54.789123],
+    [-128.543219, 54.412349],
+  ];
+  const polyB = [
+    [-127.4, 54.1],
+    [-127.1, 54.1],
+    [-127.25, 54.35],
+    [-127.4, 54.1],
+  ];
+
+  const polyState = {
+    ...filterMod.createEmptyBECMasterFilterState(),
+    mode: 'polygon',
+    polygons: [polyA, polyB],
+    zones: ['CWH'],
+  };
+  assert.equal(filterMod.countActiveFilters(polyState), 2);
+  assert.equal(filterMod.hasActiveFilterSelections(polyState), true);
+
+  const req = filterMod.buildFilterRequestFromState(polyState);
+  assert.equal(req.mode, 'polygon');
+  assert.equal(req.polygon, undefined);
+  assert.equal(req.polygons.length, 2);
+  assert.equal(req.polygons[0].length, 4);
+  assert.deepEqual([...req.zones], ['CWH']);
+
+  // Empty/degenerate polygon does not count as active
+  const emptyPolyState = {
+    ...filterMod.createEmptyBECMasterFilterState(),
+    mode: 'polygon',
+    polygons: [[[-128, 54], [-128, 54]]],
+  };
+  assert.equal(filterMod.countActiveFilters(emptyPolyState), 0);
+  assert.equal(filterMod.buildFilterRequestFromState(emptyPolyState).polygons, undefined);
+
+  // URL serialization rounds to 5 decimals and round-trips multi-shape union cleanly
+  const query = filterMod.formatExplorerUrlQuery({ tab: 'map', filter: polyState });
+  assert.match(query, /mode=polygon/);
+  assert.match(query, /polys=/);
+  const parsed = filterMod.parseExplorerUrlState(query);
+  assert.equal(parsed.filter.mode, 'polygon');
+  assert.equal(parsed.filter.polygons.length, 2);
+  assert.deepEqual([...parsed.filter.polygons[0][0]], [-128.54322, 54.41235]);
+  assert.deepEqual([...parsed.filter.polygons[0][3]], [-128.54322, 54.41235]);
+  assert.deepEqual([...parsed.filter.zones], ['CWH']);
+
+  // Huge freehand polygon (> 1200 chars) skips URL polygon encoding so URL never overflows
+  const hugeFreehandRing = [];
+  for (let i = 0; i < 90; i++) {
+    const theta = (i / 90) * Math.PI * 2;
+    hugeFreehandRing.push([-125.12345 + Math.cos(theta) * 0.5, 53.12345 + Math.sin(theta) * 0.3]);
+  }
+  hugeFreehandRing.push(hugeFreehandRing[0]);
+  const hugeQuery = filterMod.formatExplorerUrlQuery({
+    filter: {
+      ...filterMod.createEmptyBECMasterFilterState(),
+      mode: 'polygon',
+      polygons: [hugeFreehandRing],
+      zones: ['ICH'],
+    },
+  });
+  assert.doesNotMatch(hugeQuery, /polys=/);
+  assert.doesNotMatch(hugeQuery, /mode=polygon/);
+  assert.match(hugeQuery, /zones=ICH/);
+  assert.ok(hugeQuery.length < 200);
+
+  // applyDrawStateToWebFilter: 1 rectangle -> bbox, multi-shape/polygon -> polygon, clear -> resets spatial, pin/ruler -> untouched
+  const baseRegion = { ...filterMod.createEmptyBECMasterFilterState(), mode: 'region', regions: ['RSK'] };
+  const pinOnlyDraw = {
+    mode: 'point',
+    shapeCount: 1,
+    selectionShapeCount: 0,
+    selectedId: null,
+    areaKm2: null,
+    distanceMeters: null,
+    radiusMeters: null,
+    matchedPlotCount: 0,
+    instruction: '',
+    canUndo: false,
+    canRedo: false,
+    isRectangleOnly: false,
+    selectionPolygons: [],
+    rectangleBBox: null,
+    pins: [{ id: 'p1', lon: -128.5, lat: 54.5 }],
+    measurement: { distanceMeters: null, areaKm2: null },
+  };
+  assert.equal(opsMod.applyDrawStateToWebFilter(baseRegion, pinOnlyDraw, 0), baseRegion);
+
+  const singleRectDraw = {
+    ...pinOnlyDraw,
+    mode: 'rectangle',
+    selectionShapeCount: 1,
+    isRectangleOnly: true,
+    rectangleBBox: { nwLat: 55.123456, nwLon: -128.987654, seLat: 53.5, seLon: -125.25 },
+    selectionPolygons: [polyA],
+  };
+  const syncedBBox = opsMod.applyDrawStateToWebFilter(baseRegion, singleRectDraw, 0);
+  assert.equal(syncedBBox.mode, 'bbox');
+  assert.equal(syncedBBox.nwLat, '55.12346');
+  assert.equal(syncedBBox.nwLon, '-128.98765');
+  assert.equal(syncedBBox.seLat, '53.5');
+  assert.equal(syncedBBox.seLon, '-125.25');
+  assert.equal(syncedBBox.polygons.length, 0);
+
+  const multiShapeDraw = {
+    ...pinOnlyDraw,
+    mode: 'polygon',
+    selectionShapeCount: 2,
+    isRectangleOnly: false,
+    rectangleBBox: null,
+    selectionPolygons: [polyA, polyB],
+  };
+  const syncedMulti = opsMod.applyDrawStateToWebFilter(syncedBBox, multiShapeDraw, 1);
+  assert.equal(syncedMulti.mode, 'polygon');
+  assert.equal(syncedMulti.polygons.length, 2);
+  assert.equal(syncedMulti.nwLat, '');
+
+  const clearedDraw = { ...pinOnlyDraw, mode: 'idle', shapeCount: 0, selectionShapeCount: 0 };
+  const afterClear = opsMod.applyDrawStateToWebFilter(syncedMulti, clearedDraw, 2);
+  assert.equal(afterClear.mode, 'polygon');
+  assert.equal(afterClear.polygons.length, 0);
+});
+
+test('WebMapCanvas wraps SharedMapStage full-bleed with zero-reupload memoization and strict BC Gov VPro CSS tokens', () => {
+  const capturedProps = [];
+  const SharedStageStub = ($$renderer, props) => {
+    capturedProps.push(props);
+    $$renderer.push('<div data-stub-shared-stage>');
+    props.leftOverlay?.($$renderer);
+    props.bottomOverlay?.($$renderer);
+    $$renderer.push('</div>');
+  };
+  const WebMapCanvasComp = loadServerComponent('web/WebMapCanvas.svelte', {
+    '../spatial/SharedMapStage.svelte': { __esModule: true, default: SharedStageStub },
+  });
+
+  // 1. Empty startup defers initial fit so map jumps once after plots load
+  const emptyHtml = render(WebMapCanvasComp, {
+    props: {
+      allPoints: [],
+      matchedPoints: [],
+      isFiltered: false,
+      onSelectPlot: () => {},
+    },
+  }).body;
+  assert.match(emptyHtml, /data-web-map-canvas/);
+  assert.match(emptyHtml, /data-stub-shared-stage/);
+  assert.equal(capturedProps.length, 1);
+  assert.equal(capturedProps[0].isWebMode, true);
+  assert.equal(capturedProps[0].showAdminBoundaries, false);
+  assert.equal(capturedProps[0].showWmsOverlay, false);
+  assert.equal(capturedProps[0].showDiscrepancyVectors, false);
+  assert.equal(capturedProps[0].show3DTilt, false);
+  assert.equal(capturedProps[0].deferInitialFit, true);
+  assert.equal(capturedProps[0].matchedPlotNumbers, null);
+
+  // 2. Loaded + filtered maps BECMasterMapPoint -> MapPlotPoint and builds matchedPlotNumbers Set
+  const loadedHtml = render(WebMapCanvasComp, {
+    props: {
+      allPoints: [
+        { plotNumber: '00337', lat: 54.5, lon: -128.6, zone: 'CWH', subZone: 'ws1', siteSeries: '01', projectId: 'P1', region: 'RSK' },
+        { plotNumber: '00412', lat: 54.6, lon: -128.4, zone: 'ICH', subZone: 'mc1', siteSeries: '04', projectId: 'P1', region: 'RSK' },
+      ],
+      matchedPoints: [
+        { plotNumber: '00337', lat: 54.5, lon: -128.6, zone: 'CWH', subZone: 'ws1', siteSeries: '01', projectId: 'P1', region: 'RSK' },
+      ],
+      isFiltered: true,
+      activePlotNumber: '00337',
+      onSelectPlot: () => {},
+    },
+  }).body;
+  assert.match(loadedHtml, /data-stub-shared-stage/);
+  assert.equal(capturedProps.length, 2);
+  assert.equal(capturedProps[1].deferInitialFit, false);
+  assert.equal(capturedProps[1].plots.length, 2);
+  assert.equal(capturedProps[1].plots[0].fieldBgc, 'CWHws1');
+  assert.equal(capturedProps[1].plots[0].siteUnit, '01');
+  assert.equal(capturedProps[1].matchedPlotNumbers.has('00337'), true);
+  assert.equal(capturedProps[1].matchedPlotNumbers.has('00412'), false);
+
+  // 3. Full-bleed architecture, zero-reupload & BC Gov token / line-limit hygiene across refactored web files
+  const mapCanvasSrc = readSrc('web/WebMapCanvas.svelte');
+  assert.match(mapCanvasSrc, /import SharedMapStage from '\.\.\/spatial\/SharedMapStage\.svelte'/);
+  assert.match(mapCanvasSrc, /\$derived<MapPlotPoint\[]>\(allPoints\.map\(toMapPlotPoint\)\)/);
+  assert.doesNotMatch(mapCanvasSrc, /map\.setStyle|buildPlotsGeoJSON|web-map-toolbar|web-map-legend/);
+
+  const explorerSrc = readSrc('web/WebBECMasterExplorer.svelte');
+  assert.doesNotMatch(explorerSrc, /web-map-right-col/);
+  assert.match(explorerSrc, /window\.innerWidth < 1200/);
+  assert.match(explorerSrc, /\{#snippet leftOverlay\(\)\}/);
+  assert.match(explorerSrc, /\{#snippet bottomOverlay\(\)\}/);
+
+  for (const rel of [
+    'web/WebBECMasterExplorer.svelte',
+    'web/WebMapCanvas.svelte',
+    'web/WebFilterSidebar.svelte',
+    'web/WebFilterSelectModeSection.svelte',
+    'web/WebDownloadCard.svelte',
+  ]) {
+    const src = readSrc(rel);
+    const lineCount = src.split('\n').length;
+    assert.ok(lineCount < 900, `${rel} must stay under 900 lines (got ${lineCount})`);
+    const styleBlock = src.match(/<style>([\s\S]*?)<\/style>/)?.[1] ?? '';
+    assert.doesNotMatch(styleBlock, /#[0-9a-fA-F]{3,8}\b/, `${rel} <style> must use var(--vpro-*) with zero raw hexes`);
   }
 });

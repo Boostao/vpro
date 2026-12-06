@@ -1,55 +1,19 @@
 import type { ExpressionSpecification, LayerSpecification, SourceSpecification, StyleSpecification } from 'maplibre-gl';
 import type { PMTilesManifest } from '../../bindings/github.com/boostao/vpro/app';
+import {
+  BC_BGC_TILE_BOUNDS,
+  DEFAULT_LIVE_BGC_TILE_URL,
+  LIVE_BGC_VECTOR_LAYER,
+  extractBGCFeatureInfo,
+} from '../spatial/geospatialBgcCatalog';
+import { buildBECZoneMatchExpression, resolvePMTilesArchiveUrl } from '../spatial/engine/mapStyleBuilder';
 import type { BECMasterBoundingBox, BECMasterMapPoint } from './webBECMasterTypes';
 
-// Official BC Ministry of Forests BEC v13 Zone thematic palette
-const WEB_BEC_ZONE_PALETTE: Readonly<Record<string, string>> = Object.freeze({
-  CDF: '#a3cc51',
-  CWH: '#20854e',
-  MH: '#5c4d99',
-  CMA: '#b8c4d0',
-  IMA: '#c9d4df',
-  BAFA: '#9eb0c2',
-  ESSF: '#7a5299',
-  ICH: '#2d9a8c',
-  SBS: '#3b82b6',
-  SBPS: '#6aaed6',
-  MS: '#9e7bb5',
-  IDF: '#d99b26',
-  PP: '#e07b39',
-  BG: '#c94a38',
-  BWBS: '#4a90a4',
-  SWB: '#6d8fa6',
-});
+export const WEB_LIVE_BGC_TILE_URL = DEFAULT_LIVE_BGC_TILE_URL;
 
-const WEB_BEC_ZONE_NAMES: Readonly<Record<string, string>> = Object.freeze({
-  BAFA: 'Boreal Altai Fescue Alpine',
-  BG: 'Bunchgrass',
-  BWBS: 'Boreal White and Black Spruce',
-  CDF: 'Coastal Douglas-fir',
-  CMA: 'Coastal Mountain-heather Alpine',
-  CWH: 'Coastal Western Hemlock',
-  ESSF: 'Engelmann Spruce - Subalpine Fir',
-  ICH: 'Interior Cedar - Hemlock',
-  IDF: 'Interior Douglas-fir',
-  IMA: 'Interior Mountain-heather Alpine',
-  MH: 'Mountain Hemlock',
-  MS: 'Montane Spruce',
-  PP: 'Ponderosa Pine',
-  SBPS: 'Sub-Boreal Pine - Spruce',
-  SBS: 'Sub-Boreal Spruce',
-  SWB: 'Spruce - Willow - Birch',
-});
+export const WEB_LIVE_BGC_VECTOR_LAYER = LIVE_BGC_VECTOR_LAYER;
 
-const WEB_BEC_ZONES_4 = ['BAFA', 'BWBS', 'ESSF', 'SBPS'] as const;
-const WEB_BEC_ZONES_3 = ['CDF', 'CMA', 'CWH', 'ICH', 'IDF', 'IMA', 'SBS', 'SWB'] as const;
-const WEB_BEC_ZONES_2 = ['BG', 'MH', 'MS', 'PP'] as const;
-
-export const WEB_LIVE_BGC_TILE_URL = 'https://tileserver.thebeczone.ca/data/BC_BGC_v13_26/{z}/{x}/{y}.pbf';
-
-export const WEB_LIVE_BGC_VECTOR_LAYER = 'BC_BGC_v13_26';
-
-export const WEB_BC_TILE_BOUNDS: [number, number, number, number] = [-139.061302, 48.296809, -114.054151, 60.001928];
+export const WEB_BC_TILE_BOUNDS: [number, number, number, number] = [...BC_BGC_TILE_BOUNDS];
 
 export interface WebBGCFeatureSummary {
   bgcUnit: string;
@@ -58,69 +22,17 @@ export interface WebBGCFeatureSummary {
   zoneName: string;
 }
 
-function parseWebBECZoneFromBGC(raw: string): { zone: string; subZone: string; bgcUnit: string } {
-  const compact = raw.replace(/\s+/g, '');
-  if (!compact) return { zone: '', subZone: '', bgcUnit: '' };
-  const upper = compact.toUpperCase();
-  for (const prefix of WEB_BEC_ZONES_4) {
-    if (upper.startsWith(prefix)) {
-      const subZone = compact.slice(4);
-      return { zone: prefix, subZone, bgcUnit: `${prefix}${subZone}` };
-    }
-  }
-  for (const prefix of WEB_BEC_ZONES_3) {
-    if (upper.startsWith(prefix)) {
-      const subZone = compact.slice(3);
-      return { zone: prefix, subZone, bgcUnit: `${prefix}${subZone}` };
-    }
-  }
-  for (const prefix of WEB_BEC_ZONES_2) {
-    if (upper.startsWith(prefix)) {
-      const subZone = compact.slice(2);
-      return { zone: prefix, subZone, bgcUnit: `${prefix}${subZone}` };
-    }
-  }
-  return { zone: '', subZone: '', bgcUnit: compact };
-}
-
 export function extractWebBGCFeatureSummary(
   props: Record<string, unknown> | null | undefined
 ): WebBGCFeatureSummary | null {
-  if (!props || typeof props !== 'object') return null;
-  const readStr = (key: string): string => {
-    const val = props[key];
-    return typeof val === 'string' ? val.trim() : val != null ? String(val).trim() : '';
+  const info = extractBGCFeatureInfo(props);
+  if (!info) return null;
+  return {
+    bgcUnit: info.bgcUnit,
+    zone: info.zone,
+    subZone: info.subZone,
+    zoneName: info.zoneName,
   };
-  const rawBgc = readStr('BGC');
-  const rawMapLabel = readStr('MAP_LABEL');
-  const rawBgcLabel = readStr('BGC_LABEL');
-  const rawZone = readStr('ZONE').toUpperCase();
-  const rawSubZone = `${readStr('SUBZONE')}${readStr('VARIANT')}${readStr('PHASE')}`;
-  const rawZoneName = readStr('ZONE_NAME');
-  const sourceCode = rawBgc || rawMapLabel || rawBgcLabel || (rawZone ? `${rawZone}${rawSubZone}` : '');
-  if (!sourceCode && !rawZone) return null;
-  const parsed = parseWebBECZoneFromBGC(sourceCode);
-  const zone = rawZone || parsed.zone;
-  const subZone = rawSubZone || parsed.subZone;
-  const bgcUnit = rawBgc || rawMapLabel || parsed.bgcUnit || (zone ? `${zone}${subZone}` : '');
-  const zoneName = rawZoneName || (zone ? (WEB_BEC_ZONE_NAMES[zone] ?? '') : '');
-  return { bgcUnit, zone, subZone, zoneName };
-}
-
-function resolveWebPMTilesArchiveUrl(archiveName: string, pmtilesBaseUrl?: string): string {
-  const cleanArchive = archiveName.replace(/^\/+/, '');
-  const trimmedBase = (pmtilesBaseUrl ?? '').trim().replace(/\/+$/, '');
-  if (!trimmedBase) {
-    return `pmtiles:///pmtiles/${cleanArchive}`;
-  }
-  if (/^pmtiles:\/\//i.test(trimmedBase)) {
-    return `${trimmedBase}/${cleanArchive}`;
-  }
-  if (/^https?:\/\//i.test(trimmedBase)) {
-    return `pmtiles://${trimmedBase}/${cleanArchive}`;
-  }
-  const rooted = trimmedBase.startsWith('/') ? trimmedBase : `/${trimmedBase}`;
-  return `pmtiles://${rooted}/${cleanArchive}`;
 }
 
 export type WebMapBasemapId = 'esri-hybrid' | 'satellite' | 'bc-gov-topo' | 'osm' | 'offline-neutral';
@@ -192,31 +104,7 @@ function getWebMapBasemap(id?: WebMapBasemapId | null): WebMapBasemapOption {
 }
 
 export function buildBECZoneFillMatch(): ExpressionSpecification {
-  const stops: string[] = [];
-  for (const [zone, hex] of Object.entries(WEB_BEC_ZONE_PALETTE)) {
-    stops.push(zone, hex);
-  }
-  const zoneProp = ['to-string', ['coalesce', ['get', 'ZONE'], '']];
-  const bgcProp = ['to-string', ['coalesce', ['get', 'BGC'], '']];
-  const derivedZone = [
-    'case',
-    ['!=', zoneProp, ''],
-    zoneProp,
-    [
-      'match',
-      ['slice', bgcProp, 0, 4],
-      [...WEB_BEC_ZONES_4],
-      ['slice', bgcProp, 0, 4],
-      [
-        'match',
-        ['slice', bgcProp, 0, 3],
-        [...WEB_BEC_ZONES_3],
-        ['slice', bgcProp, 0, 3],
-        ['match', ['slice', bgcProp, 0, 2], [...WEB_BEC_ZONES_2], ['slice', bgcProp, 0, 2], ''],
-      ],
-    ],
-  ];
-  return ['match', derivedZone, ...stops, '#64748b'] as unknown as ExpressionSpecification;
+  return buildBECZoneMatchExpression('#64748b');
 }
 
 export function buildPlotsGeoJSON(points: readonly BECMasterMapPoint[]): GeoJSON.FeatureCollection<GeoJSON.Point> {
@@ -354,7 +242,7 @@ export function buildWebExplorerMapStyle(opts: {
     bgcSourceLayer = 'bgc';
     sources.bc_bgc_pmtiles = {
       type: 'vector',
-      url: resolveWebPMTilesArchiveUrl('bc-bgc-v13.pmtiles', opts.pmtilesBaseUrl),
+      url: resolvePMTilesArchiveUrl('bc-bgc-v13.pmtiles', opts.pmtilesBaseUrl, undefined, true),
       minzoom: 3,
       maxzoom: bgcMaxZoom,
       attribution: 'BC Ministry of Forests BEC v13',
@@ -375,7 +263,7 @@ export function buildWebExplorerMapStyle(opts: {
       id: 'web-map-bg',
       type: 'background',
       paint: {
-        'background-color': baseOpt.darkTheme ? '#0f2338' : '#edf1f5',
+        'background-color': baseOpt.darkTheme ? '#002244' : '#F2F2F2',
       },
     },
   ];
@@ -409,7 +297,7 @@ export function buildWebExplorerMapStyle(opts: {
         'source-layer': bgcSourceLayer,
         layout: { visibility: opts.showBgcOverlay ? 'visible' : 'none' },
         paint: {
-          'line-color': baseOpt.darkTheme ? '#e2e8f0' : '#003366',
+          'line-color': baseOpt.darkTheme ? '#D8D8D8' : '#003366',
           'line-width': ['interpolate', ['linear'], ['zoom'], 4, 0.4, 9, 1.15],
           'line-opacity': Math.min(0.85, bgcOpacity + 0.25),
         },

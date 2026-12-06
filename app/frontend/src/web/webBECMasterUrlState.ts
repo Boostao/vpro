@@ -2,11 +2,14 @@ import type {
   BECMasterBoundingBox,
   BECMasterFilterRequest,
   BECMasterFilterState,
+  BECMasterLonLat,
   WebExplorerTabId,
   WebExplorerUrlState,
 } from './webBECMasterTypes';
 
 const VALID_EXPLORER_TABS: ReadonlySet<WebExplorerTabId> = new Set(['map', 'datasheet', 'reports', 'analysis']);
+const MAX_URL_POLYGON_CHARS = 1200;
+const COORD_EPS = 1e-12;
 
 export function createEmptyBECMasterFilterState(): BECMasterFilterState {
   return {
@@ -18,6 +21,7 @@ export function createEmptyBECMasterFilterState(): BECMasterFilterState {
     nwLon: '',
     seLat: '',
     seLon: '',
+    polygons: [],
     zones: [],
     subzones: [],
     minYear: '',
@@ -83,6 +87,77 @@ export function parseBoundingBoxFromState(
   return normalizeBoundingBox([nwLon, nwLat], [seLon, seLat]);
 }
 
+function sameLonLat(a: BECMasterLonLat, b: BECMasterLonLat): boolean {
+  return Math.abs(a[0] - b[0]) <= COORD_EPS && Math.abs(a[1] - b[1]) <= COORD_EPS;
+}
+
+export function sanitizePolygonRings(
+  polygons: ReadonlyArray<ReadonlyArray<BECMasterLonLat>> | null | undefined
+): BECMasterLonLat[][] {
+  if (!Array.isArray(polygons) || polygons.length === 0) return [];
+  const cleaned: BECMasterLonLat[][] = [];
+  for (const ring of polygons) {
+    if (!Array.isArray(ring) || ring.length < 3) continue;
+    const open: BECMasterLonLat[] = [];
+    for (const pt of ring) {
+      if (!Array.isArray(pt) || pt.length < 2) continue;
+      const lon = Number(pt[0]);
+      const lat = Number(pt[1]);
+      if (!Number.isFinite(lon) || !Number.isFinite(lat)) continue;
+      if (lon < -180 || lon > 180 || lat < -90 || lat > 90) continue;
+      const norm: BECMasterLonLat = [lon === 0 ? 0 : lon, lat === 0 ? 0 : lat];
+      if (open.length === 0 || !sameLonLat(open[open.length - 1], norm)) {
+        open.push(norm);
+      }
+    }
+    while (open.length > 1 && sameLonLat(open[0], open[open.length - 1])) {
+      open.pop();
+    }
+    const distinct = new Set(open.map(([lon, lat]) => `${lon},${lat}`));
+    if (open.length < 3 || distinct.size < 3) continue;
+    cleaned.push([...open, [open[0][0], open[0][1]]]);
+  }
+  return cleaned;
+}
+
+function encodePolygonsForUrl(
+  polygons: ReadonlyArray<ReadonlyArray<BECMasterLonLat>> | null | undefined
+): string | null {
+  const cleaned = sanitizePolygonRings(polygons);
+  if (cleaned.length === 0) return null;
+  const serialized = cleaned
+    .map((ring) =>
+      ring
+        .slice(0, -1)
+        .map(([lon, lat]) => `${roundCoord(lon)},${roundCoord(lat)}`)
+        .join(';')
+    )
+    .join('|');
+  if (!serialized || serialized.length > MAX_URL_POLYGON_CHARS) return null;
+  return serialized;
+}
+
+function decodePolygonsFromUrl(raw: string | null | undefined): BECMasterLonLat[][] {
+  if (!raw || !raw.trim()) return [];
+  const rings: BECMasterLonLat[][] = [];
+  for (const rawRing of raw.split('|')) {
+    const trimmedRing = rawRing.trim();
+    if (!trimmedRing) continue;
+    const coords: BECMasterLonLat[] = [];
+    for (const pair of trimmedRing.split(';')) {
+      const parts = pair.split(',');
+      if (parts.length !== 2) continue;
+      const lon = Number(parts[0].trim());
+      const lat = Number(parts[1].trim());
+      if (Number.isFinite(lon) && Number.isFinite(lat)) {
+        coords.push([roundCoord(lon), roundCoord(lat)]);
+      }
+    }
+    if (coords.length >= 3) rings.push(coords);
+  }
+  return sanitizePolygonRings(rings);
+}
+
 export function buildFilterRequestFromState(state: BECMasterFilterState): BECMasterFilterRequest {
   const req: BECMasterFilterRequest = {
     mode: state.mode,
@@ -100,6 +175,11 @@ export function buildFilterRequestFromState(state: BECMasterFilterState): BECMas
       req.nwLon = bbox.nwLon;
       req.seLat = bbox.seLat;
       req.seLon = bbox.seLon;
+    }
+  } else if (state.mode === 'polygon') {
+    const validPolygons = sanitizePolygonRings(state.polygons);
+    if (validPolygons.length > 0) {
+      req.polygons = validPolygons;
     }
   }
 
@@ -154,6 +234,7 @@ export function countActiveFilters(state: BECMasterFilterState): number {
   if (state.mode === 'region' && state.regions.length > 0) count += 1;
   if (state.mode === 'project' && (state.projectIds.length > 0 || state.publicationIds.length > 0)) count += 1;
   if (state.mode === 'bbox' && parseBoundingBoxFromState(state) !== null) count += 1;
+  if (state.mode === 'polygon' && sanitizePolygonRings(state.polygons).length > 0) count += 1;
   if (state.zones.length > 0) count += 1;
   if (state.subzones.length > 0) count += 1;
   if (parseYearInt(state.minYear) !== undefined || parseYearInt(state.maxYear) !== undefined) count += 1;
@@ -203,7 +284,13 @@ export function parseExplorerUrlState(search: string): WebExplorerUrlState {
 
   const filter: Partial<BECMasterFilterState> = {};
   const rawMode = pick('mode');
-  if (rawMode === 'all' || rawMode === 'region' || rawMode === 'project' || rawMode === 'bbox') {
+  if (
+    rawMode === 'all' ||
+    rawMode === 'region' ||
+    rawMode === 'project' ||
+    rawMode === 'bbox' ||
+    rawMode === 'polygon'
+  ) {
     filter.mode = rawMode;
   }
 
@@ -232,6 +319,14 @@ export function parseExplorerUrlState(search: string): WebExplorerUrlState {
       filter.seLat = String(norm.seLat);
       filter.seLon = String(norm.seLon);
       if (!filter.mode) filter.mode = 'bbox';
+    }
+  }
+  const rawPolys = pick('polys') ?? pick('poly');
+  if (rawPolys) {
+    const decoded = decodePolygonsFromUrl(rawPolys);
+    if (decoded.length > 0) {
+      filter.polygons = decoded;
+      if (!filter.mode) filter.mode = 'polygon';
     }
   }
 
@@ -279,7 +374,15 @@ export function formatExplorerUrlQuery(state: WebExplorerUrlState): string {
 
   const f = state.filter;
   if (f) {
-    if (f.mode && f.mode !== 'all') params.set('mode', f.mode);
+    if (f.mode === 'polygon') {
+      const encodedPolys = encodePolygonsForUrl(f.polygons);
+      if (encodedPolys) {
+        params.set('mode', 'polygon');
+        params.set('polys', encodedPolys);
+      }
+    } else if (f.mode && f.mode !== 'all') {
+      params.set('mode', f.mode);
+    }
     if (f.mode === 'region' && f.regions && f.regions.length > 0) {
       params.set('regions', f.regions.join(','));
     }
