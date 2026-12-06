@@ -66,12 +66,16 @@
     "id": "geospatial-and-r-sidecar",
     "slug": "geospatial-and-r-sidecar",
     "category": "Spatial QA & R / Quarto Analytics",
-    "title": "Live BGC v13 Map, Offline Field Caching & R Analytics",
-    "summary": "Interactive 3D Map with live BC BGC v13 boundaries, offline field caching, hybrid basemaps, lasso Site Unit selection, climr aSMR grids, and Quarto BEC guides.",
+    "title": "Full-Bleed BGC v13 Map, Field Tools & R Analytics",
+    "summary": "Full-bleed BC BGC v13 map with a floating Layers & Basemaps menu, BC Roads & FSRs, Draw & Measure toolbar, plot clustering and overlap picker, right-edge Map Tools rail, offline field caching, climr aSMR grids, and Quarto BEC guides.",
     "sections": [
       {
-        "heading": "Live BGC v13 Map, Hybrid Basemaps & Offline Field Caching",
-        "body": "Open Map to browse up-to-date BC BGC v13 zones live as you pan and zoom, inspect BGC polygons on hover or click, toggle BC Forest Regions, Ecosections, and NR Districts, and switch between Offline Neutral, Satellite Hybrid, Google Hybrid, OpenStreetMap, and BC Gov Topographic basemaps. In Layers & Sync, pre-cache the provincial BC Overview or your current fieldwork area for offline map viewing and automatic BGC lookup in the field, flag swapped coordinates or BGC boundary mismatches, and select plots directly into Site Units with a lasso tool."
+        "heading": "Full-Bleed BGC v13 Map, Layers & Basemaps Menu, and BC Roads & FSRs",
+        "body": "Open Map for a full-bleed view of continuous BC BGC v13 zones at every zoom level, with hover and click BGC readouts and optional on-map unit labels. Open the floating Layers & Basemaps menu in the top-right corner to switch smoothly among Satellite Hybrid, BC Gov Topographic, World Topo, World Streets, Light or Dark Gray Canvas, Satellite Imagery, Offline Neutral, and custom Google Hybrid basemaps. From the same menu, toggle DataBC BC Roads & FSRs (roads and Forest Service Roads), BC Forest Regions, Ecosections, Natural Resource Districts, BC OpenMaps reference overlays, UTM discrepancy vectors, and 3D terrain tilt with opacity sliders, or cluster nearby plots and colour them by Status, BEC Zone, or Site Unit. Use the top-left search bar to jump to any PlotNumber, Site Unit, or pasted Lat/Lon or NAD83 UTM coordinate, and click stacked markers to choose the exact plot from the Overlapping Plots picker."
+      },
+      {
+        "heading": "Draw & Measure Toolbar and Right-Edge Map Tools Rail",
+        "body": "Use the floating Draw & Measure toolbar in the top-left corner to draw rectangles, polygons, freehand lassos, or radius circles (including multiple shapes with undo and vertex editing), measure ground distances, or drop pins with Lat/Lon, NAD83 UTM, and BGC v13 readouts ready to copy. Along the right edge, open the Map Tools rail whenever you need a side sheet without crowding the map: Plot Inspector to review a plot and open it in FS882, AOI Selection -> Site Unit to assign plots inside your drawn shapes directly to an active or new Site Unit, Coordinate & BGC Stamp to flag swapped coordinates or BGC boundary mismatches and stamp verified values, Offline Sync & Settings to save the provincial BC Overview or your current fieldwork area for offline viewing and automatic BGC lookup, and Export GeoPackage (.gpkg)."
       },
       {
         "heading": "R Companion Tools (climr, Clustering & Quarto)",
