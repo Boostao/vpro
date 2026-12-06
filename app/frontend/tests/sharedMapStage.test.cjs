@@ -373,4 +373,146 @@ test('SharedMapStage.svelte: SSR renders full-bleed stage and exposes all 15 imp
       `SharedMapStage.svelte must export imperative method ${methodName}`
     );
   }
+
+  // Regression guard: plots $effect must untrack viewport.bounds so pan/zoom frames never re-upload GeoJSON
+  assert.match(
+    stageSource,
+    /countPlotsInViewportBounds\(\s*plots,\s*untrack\(\(\)\s*=>\s*viewport\.bounds\)\s*\)/,
+    'SharedMapStage plots $effect must untrack viewport.bounds'
+  );
+  assert.match(
+    stageSource,
+    /if\s*\(!p\.deferInitialFit\)\s*runtime\.tryDeferredAutoFit\(\)/,
+    'SharedMapStage must re-trigger deferred one-shot auto-fit when deferInitialFit clears'
+  );
+});
+
+test('SharedMapStageRuntime: syncPlots skips identical array refs and tryDeferredAutoFit fires once on defer flip', () => {
+  let setPlotsCalls = 0;
+  let setPointsCalls = 0;
+  let fitToPlotsCalls = 0;
+  let deferInitialFit = true;
+  let currentPlots = SAMPLE_PLOTS;
+  let loadedCb = null;
+
+  const fakeEngine = {
+    map: {
+      addControl() {},
+      on() {},
+      once() {},
+      project: ([lon, lat]) => ({ x: lon, y: lat }),
+    },
+    plots: { ensureMounted() {}, getPlotByNumber: () => undefined },
+    isLoaded: () => true,
+    setPlots: () => {
+      setPlotsCalls += 1;
+    },
+    setActivePlot() {},
+    setMatchedPlotIds() {},
+    setUtmVectors() {},
+    fitToPlots: () => {
+      fitToPlotsCalls += 1;
+    },
+    getViewport: () => ({ zoom: 5, bearing: 0, pitch: 0, center: [-124, 54], bounds: [-139, 48, -114, 60] }),
+    queryPlotsAtPoint: () => [],
+    queryBgcAtPoint: () => null,
+    destroy() {},
+  };
+
+  const fakeDraw = {
+    getState: () => helpers.createEmptyDrawState(),
+    setPoints: () => {
+      setPointsCalls += 1;
+    },
+    destroy() {},
+  };
+
+  const testRuntimeMod = loadTypeScript('spatial/sharedMapStageRuntime.ts', {
+    'maplibre-gl': mockMaplibre,
+    './draw/drawKit': { ...drawKit, createMapDrawController: () => fakeDraw },
+    './engine/engineKit': {
+      ...engineKit,
+      createMapEngine: (opts) => {
+        loadedCb = opts.onLoad;
+        return fakeEngine;
+      },
+    },
+    './sharedMapStageHelpers': helpers,
+  });
+
+  const rt = testRuntimeMod.createSharedMapStageRuntime({
+    getPlots: () => currentPlots,
+    getActivePlotNumber: () => '',
+    getMatchedIds: () => ({ ids: null, dimUnmatched: false }),
+    getUtmVectors: () => ({ segments: [], visible: false }),
+    getIsWebMode: () => false,
+    getDeferInitialFit: () => deferInitialFit,
+    getBgcReloadContext: () => ({
+      visibility: engineKit.createDefaultMapPrefs().visibility,
+      basemap: 'esri-hybrid',
+      wmsLayer: 'bc-parks',
+      opacity: engineKit.createDefaultMapPrefs().opacity,
+    }),
+    getEnrichPin: () => undefined,
+    getWarmDesktopBgcCache: () => undefined,
+    getState: () => ({
+      isOffline: false,
+      liveBgcFallbackActive: false,
+      drawState: helpers.createEmptyDrawState(),
+      activePin: null,
+      overlapCount: 0,
+      zoom: 5,
+    }),
+    onDrawState() {},
+    onViewport() {},
+    onCursor() {},
+    onBgcHover() {},
+    onBgcClick() {},
+    onPlotSingleClick() {},
+    onPlotOverlapClick() {},
+    onPinChange() {},
+    onClearOverlap() {},
+    onRefreshAnchors() {},
+    onLiveBgcFallback() {},
+    onInitError(msg) {
+      throw new Error(msg);
+    },
+    onReady() {},
+  });
+
+  rt.mount({
+    canvasEl: {},
+    basemap: 'esri-hybrid',
+    visibility: engineKit.createDefaultMapPrefs().visibility,
+    opacity: engineKit.createDefaultMapPrefs().opacity,
+    wmsLayer: 'bc-parks',
+    isWebMode: false,
+    showAdminBoundaries: true,
+    showDiscrepancyVectors: true,
+    clusterPlots: false,
+    colorBy: 'status',
+    deferInitialFit: true,
+  });
+  loadedCb(fakeEngine);
+
+  // Identical array reference must NOT re-upload plots or re-scan draw points
+  rt.syncPlots(currentPlots);
+  rt.syncPlots(currentPlots);
+  assert.equal(setPlotsCalls, 0);
+  assert.equal(setPointsCalls, 0);
+  assert.equal(fitToPlotsCalls, 0, 'deferInitialFit=true suppresses auto-fit');
+
+  // Flipping deferInitialFit -> false triggers one-shot deferred auto-fit even without plot ref change
+  deferInitialFit = false;
+  rt.tryDeferredAutoFit();
+  rt.tryDeferredAutoFit();
+  assert.equal(fitToPlotsCalls, 1, 'deferred auto-fit fires strictly once');
+
+  // New array reference uploads cleanly once
+  currentPlots = [...SAMPLE_PLOTS];
+  rt.syncPlots(currentPlots);
+  rt.syncPlots(currentPlots);
+  assert.equal(setPlotsCalls, 1);
+  assert.equal(setPointsCalls, 1);
+  rt.destroy();
 });

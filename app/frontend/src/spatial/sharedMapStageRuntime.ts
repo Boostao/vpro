@@ -72,6 +72,7 @@ class SharedMapStageRuntime {
   private pinEnrichGen = 0;
   private lastBgcCacheVersion = '';
   private lastManifestFullRes = false;
+  private lastSyncedPlots: readonly eng.MapPlotPoint[] | null = null;
   private pendingRect: { bbox: draw.RectangleBBox; replaceSelection?: boolean } | null = null;
   private pendingRing: {
     ring: ReadonlyArray<draw.LonLat>;
@@ -86,6 +87,7 @@ class SharedMapStageRuntime {
     this.lastBgcCacheVersion = cfg.bgcCacheVersion ?? '';
     this.lastManifestFullRes = stage.hasFullResBgcManifest(cfg.manifest);
     const plots = this.host.getPlots();
+    this.lastSyncedPlots = plots;
     this.hasAutoFitted = Boolean(cfg.initialBounds || cfg.initialCenter || (!cfg.deferInitialFit && plots.length > 0));
 
     try {
@@ -197,10 +199,7 @@ class SharedMapStageRuntime {
       }
     });
 
-    if (!this.host.getDeferInitialFit() && !this.hasAutoFitted && plots.length > 0) {
-      this.hasAutoFitted = true;
-      loaded.fitToPlots(plots);
-    }
+    this.tryDeferredAutoFit();
     this.host.onViewport(loaded.getViewport(), true);
     this.host.onReady();
 
@@ -275,9 +274,16 @@ class SharedMapStageRuntime {
   }
   syncPlots(plots: readonly eng.MapPlotPoint[]): void {
     if (!this.engine) return;
-    this.engine.setPlots(plots);
-    this.drawCtrl?.setPoints(plots);
-    if (!this.host.getDeferInitialFit() && !this.hasAutoFitted && this.engine.isLoaded() && plots.length > 0) {
+    if (plots !== this.lastSyncedPlots) {
+      this.lastSyncedPlots = plots;
+      this.engine.setPlots(plots);
+      this.drawCtrl?.setPoints(plots);
+    }
+    this.tryDeferredAutoFit();
+  }
+  tryDeferredAutoFit(): void {
+    const plots = this.host.getPlots();
+    if (!this.host.getDeferInitialFit() && !this.hasAutoFitted && this.engine?.isLoaded() && plots.length > 0) {
       this.hasAutoFitted = true;
       this.engine.fitToPlots(plots);
     }
@@ -446,6 +452,7 @@ class SharedMapStageRuntime {
     this.drawCtrl = null;
     this.engine?.destroy();
     this.engine = null;
+    this.lastSyncedPlots = null;
   }
 }
 

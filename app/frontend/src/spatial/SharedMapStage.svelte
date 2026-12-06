@@ -310,7 +310,13 @@
 
   $effect(() => {
     runtime.syncPlots(plots);
-    viewportPlotCount = stage.countPlotsInViewportBounds(plots, viewport.bounds);
+    viewportPlotCount = stage.countPlotsInViewportBounds(
+      plots,
+      untrack(() => viewport.bounds)
+    );
+  });
+  $effect(() => {
+    if (!p.deferInitialFit) runtime.tryDeferredAutoFit();
   });
   $effect(() => {
     runtime.syncMatched(
