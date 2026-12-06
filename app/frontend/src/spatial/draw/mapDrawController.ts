@@ -411,6 +411,15 @@ export class MapDrawController {
     return added?.valid && added.id !== undefined ? String(added.id) : null;
   }
 
+  addPin(lon: number, lat: number): DroppedDrawPin | null {
+    if (this.destroyed || !Number.isFinite(lon) || !Number.isFinite(lat)) return null;
+    const [added] = this.draw.addFeatures([
+      { type: 'Feature', geometry: { type: 'Point', coordinates: [lon, lat] }, properties: { mode: 'point' } },
+    ]);
+    this.refreshAndEmit();
+    return added?.valid && added.id !== undefined ? { id: String(added.id), lon, lat } : null;
+  }
+
   deleteSelected(): boolean {
     if (this.destroyed || this.selectedId === null) return false;
     const id = this.selectedId;
