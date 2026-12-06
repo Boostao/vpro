@@ -2,8 +2,6 @@ import type { ExpressionSpecification, LayerSpecification, SourceSpecification, 
 import type { PMTilesManifest } from '../../bindings/github.com/boostao/vpro/app';
 import {
   BC_FOREST_REGIONS,
-  DEFAULT_BC_WMS_LAYER,
-  DEFAULT_MAP_BASEMAP,
   INITIAL_LAYER_OPACITY,
   clampLayerOpacity,
   computeBgcOutlineOpacity,
@@ -25,7 +23,6 @@ import {
   DESKTOP_BGC_TILE_URL,
   LIVE_BGC_VECTOR_LAYER,
 } from './geospatialBgcCatalog';
-import { classifyBasemapError, classifyPMTilesMapError, classifyWMSMapError } from './geospatialMapErrors';
 
 export {
   buildWGSLSpatialFilterShader,
@@ -94,8 +91,9 @@ export {
   INITIAL_COMPUTE_INFO,
   buildDefaultGeoPackageExportPath,
   computeMapFitBounds,
+  computePayloadInitialView,
   computeViewportAOIRectangle,
-  computeViewportFilterBounds,
+  computeViewportBBox,
   extractDistinctZones,
   fetchAOIPolygonPreview,
   filterCoordinateDiagnosticRows,
@@ -106,11 +104,11 @@ export {
   isAbsoluteFilesystemPath,
   materializeWorkbenchPlots,
   resolveGeoPackageDestinationPath,
-  syncMapAOIOverlay,
+  toMapPlotPoints,
+  toMapUtmVectors,
 } from './geospatialPlotsAndAoi';
 export type {
   DiscrepancyVectorSegment,
-  MapAOIHost,
   MapViewportHost,
   SpatialAOICommitInput,
   SpatialGpkgExportInput,
@@ -130,15 +128,7 @@ export {
   summarizePMTilesManifestWarnings,
 } from './geospatialMapErrors';
 
-export {
-  bindWindowConnectivityListeners,
-  createGeospatialMapInstance,
-  disposeGeospatialMap,
-  ensureMapLibrePMTilesProtocol,
-  getActiveGeospatialMapBounds,
-  invalidatePMTilesProtocolCache,
-  makeWorkbenchDeckLayers,
-} from './geospatialMapRuntime';
+export { getActiveGeospatialMapBounds, registerActiveGeospatialBoundsGetter } from './geospatialMapRuntime';
 
 // Official BC Ministry of Forests BEC v13 Zone thematic palette
 export const BEC_ZONE_PALETTE: Record<string, string> = {
@@ -534,110 +524,4 @@ export function buildMapLibreGeospatialStyle(
     sources,
     layers,
   };
-}
-
-function handleGeospatialMapError(opts: {
-  evt: unknown;
-  bcOpenMapsWMS: boolean;
-  wmsOfflineWarning: string;
-  pmtilesArchiveWarning: string;
-  pmtilesGraticuleFallback: boolean;
-  basemap: MapBasemapId;
-  wmsLayer: BCOpenMapsWMSLayerId;
-  opacity: MapLayerOpacity;
-  basemapOfflineWarning: string;
-  googleHybrid?: GoogleHybridConfig | null;
-  project: string;
-  manifest: PMTilesManifest | null | undefined;
-  visibility: MapLayerVisibility;
-  setWmsWarn: (warn: string) => void;
-  setBasemapWarn: (warn: string) => void;
-  setPmWarn: (warn: string) => void;
-  enableGraticuleFallback: (style: StyleSpecification) => void;
-  warnToast: (title: string, msg: string) => void;
-}): void {
-  const online = typeof navigator !== 'undefined' ? navigator.onLine : undefined;
-  const basemapWarn = classifyBasemapError(opts.evt, opts.basemap, online);
-  if (basemapWarn) {
-    if (basemapWarn !== opts.basemapOfflineWarning) opts.warnToast('Online basemap unavailable', basemapWarn);
-    opts.setBasemapWarn(basemapWarn);
-    return;
-  }
-  const wmsWarn = classifyWMSMapError(opts.evt, opts.bcOpenMapsWMS, online);
-  if (wmsWarn) {
-    if (wmsWarn !== opts.wmsOfflineWarning) opts.warnToast('BC OpenMaps WMS unavailable', wmsWarn);
-    opts.setWmsWarn(wmsWarn);
-    return;
-  }
-  const pmWarn = classifyPMTilesMapError(opts.evt);
-  if (!pmWarn) return;
-  if (pmWarn !== opts.pmtilesArchiveWarning) opts.warnToast('Local map archive unreadable', pmWarn);
-  opts.setPmWarn(pmWarn);
-  if (!opts.pmtilesGraticuleFallback) {
-    opts.enableGraticuleFallback(
-      buildMapLibreGeospatialStyle(opts.manifest, opts.visibility, {
-        forceGraticuleFallback: true,
-        basemap: opts.basemap,
-        wmsLayer: opts.wmsLayer,
-        opacity: opts.opacity,
-        googleHybrid: opts.googleHybrid,
-      })
-    );
-  }
-}
-
-export function routeGeospatialMapError(
-  evt: unknown,
-  state: [
-    boolean,
-    string,
-    string,
-    boolean,
-    MapBasemapId?,
-    BCOpenMapsWMSLayerId?,
-    MapLayerOpacity?,
-    string?,
-    (GoogleHybridConfig | null)?,
-  ],
-  manifest: PMTilesManifest | null | undefined,
-  visibility: MapLayerVisibility,
-  apply: (
-    wmsWarn: string | null,
-    pmWarn: string | null,
-    fallbackStyle: StyleSpecification | null,
-    basemapWarn?: string | null
-  ) => void,
-  warnToast: (title: string, msg: string) => void
-): void {
-  const [
-    bcOpenMapsWMS,
-    wmsOfflineWarning,
-    pmtilesArchiveWarning,
-    pmtilesGraticuleFallback,
-    basemap = DEFAULT_MAP_BASEMAP,
-    wmsLayer = DEFAULT_BC_WMS_LAYER,
-    opacity = INITIAL_LAYER_OPACITY,
-    basemapOfflineWarning = '',
-    googleHybrid = null,
-  ] = state;
-  handleGeospatialMapError({
-    evt,
-    bcOpenMapsWMS,
-    wmsOfflineWarning,
-    pmtilesArchiveWarning,
-    pmtilesGraticuleFallback,
-    basemap,
-    wmsLayer,
-    opacity,
-    basemapOfflineWarning,
-    googleHybrid,
-    project: '',
-    manifest,
-    visibility,
-    setWmsWarn: (w) => apply(w, null, null, null),
-    setBasemapWarn: (b) => apply(null, null, null, b),
-    setPmWarn: (w) => apply(null, w, null, null),
-    enableGraticuleFallback: (s) => apply(null, null, s, null),
-    warnToast,
-  });
 }

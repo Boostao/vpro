@@ -4,9 +4,10 @@ const path = require('node:path');
 const { test } = require('node:test');
 const { compile } = require('svelte/compiler');
 const { render } = require('svelte/server');
-const { componentFunctions, loadTypeScript, serverComponent, srcPath } = require('./svelteTestHelpers.cjs');
+const { componentFunctions, loadReactiveRuneModule, loadTypeScript, serverComponent, srcPath } = require('./svelteTestHelpers.cjs');
 
 const wb = loadTypeScript('geospatialWorkbench.ts');
+const iconsProxy = new Proxy({}, { get: () => () => {} });
 const plain = (value) => JSON.parse(JSON.stringify(value));
 
 test('detectSpatialComputeBackend handles missing navigator.gpu, null adapter, device errors, and real WebGPU adapter', async () => {
@@ -62,12 +63,12 @@ test('detectSpatialComputeBackend handles missing navigator.gpu, null adapter, d
   assert.match(compiledShaderCode, /atomicAdd\(&densityBins\[binIdx\], 1u\)/);
 });
 
-test('executeSpatialFilterKernel produces deterministic BBOX indices and density bins on CPU fallback and simulated WebGPU', async () => {
+test('executeSpatialFilterKernel produces deterministic BBOX indices and density bins on CPU fallback', async () => {
   const coords = new Float32Array([
-    -122.7497, 53.9171, // 0: Prince George (inside)
-    -123.3656, 48.4284, // 1: Victoria (outside lat)
-    -127.1743, 54.7804, // 2: Smithers (inside)
-    -115.7666, 49.5097, // 3: Cranbrook (outside lon/lat)
+    -122.7497, 53.9171,
+    -123.3656, 48.4284,
+    -127.1743, 54.7804,
+    -115.7666, 49.5097,
   ]);
   const bounds = [-128.0, 53.0, -121.0, 55.5];
 
@@ -112,16 +113,22 @@ test('decodeFlatGeobufPoints decodes Go-generated OGC FlatGeobuf v3 wire fixture
   );
 });
 
-test('pointInPolygonRing, materializeWorkbenchPlots, and buildMapLibreGeospatialStyle preserve offline PMTiles contracts', () => {
-  const ring = [
+test('pointInPolygonRing, materializeWorkbenchPlots, SharedMapStage adapters, and multi-shape AOI OR-union work accurately', async () => {
+  const ringA = [
     [-124.0, 53.0],
     [-121.0, 53.0],
     [-121.0, 55.0],
     [-124.0, 55.0],
   ];
-  assert.equal(wb.pointInPolygonRing(-122.7497, 53.9171, ring), true);
-  assert.equal(wb.pointInPolygonRing(-123.3656, 48.4284, ring), false);
-  assert.equal(wb.pointInPolygonRing(-122.7497, 53.9171, [...ring, ring[0]]), true);
+  const ringB = [
+    [-124.0, 48.0],
+    [-122.5, 48.0],
+    [-122.5, 49.0],
+    [-124.0, 49.0],
+  ];
+  assert.equal(wb.pointInPolygonRing(-122.7497, 53.9171, ringA), true);
+  assert.equal(wb.pointInPolygonRing(-123.3656, 48.4284, ringA), false);
+  assert.equal(wb.pointInPolygonRing(-122.7497, 53.9171, [...ringA, ringA[0]]), true);
 
   const mat = wb.materializeWorkbenchPlots({
     count: 2,
@@ -153,6 +160,53 @@ test('pointInPolygonRing, materializeWorkbenchPlots, and buildMapLibreGeospatial
   assert.equal(mat.discrepancyVectors.length, 1);
   assert.equal(mat.discrepancyVectors[0].plotNumber, '00337');
 
+  const stagePlots = wb.toMapPlotPoints(mat.points);
+  assert.equal(stagePlots.length, 2);
+  assert.equal(stagePlots[0].plotNumber, '00337');
+  assert.equal(stagePlots[0].gisBgc, 'SBSmk1');
+  const stageVectors = wb.toMapUtmVectors(mat.discrepancyVectors);
+  assert.equal(stageVectors.length, 1);
+  assert.equal(stageVectors[0].flagged, true);
+
+  const bbox = wb.computeViewportBBox({
+    getWest: () => -126,
+    getSouth: () => 50,
+    getEast: () => -120,
+    getNorth: () => 56,
+  });
+  assert.ok(bbox.nwLon > -126 && bbox.seLon < -120 && bbox.nwLat < 56 && bbox.seLat > 50);
+
+  // Multi-shape OR-union deduplicates overlapping matches across shapes
+  const rpcCalls = [];
+  const unionOut = await wb.fetchAOIPolygonPreview('ctx-multi', [ringA, ringB], mat.points, '', async (cid, req) => {
+    rpcCalls.push({ cid, count: req.polygon.length });
+    const matches = mat.points.filter((pt) => wb.pointInPolygonRing(pt.lon, pt.lat, req.polygon));
+    return {
+      contextId: cid,
+      project: 'Sample',
+      su: 'None',
+      totalEvaluated: 2,
+      matchedCount: matches.length,
+      plotNumbers: matches.map((m) => m.plotNumber),
+      plots: matches.map((m) => ({
+        plotNumber: m.plotNumber,
+        lon: m.lon,
+        lat: m.lat,
+        fieldBgc: m.fieldBgc,
+        gisBgc: m.gisBgc,
+        siteUnit: m.siteUnit,
+      })),
+      boundingBox: [-124, 48, -121, 55],
+      approxAreaKm2: 120,
+    };
+  });
+  assert.equal(rpcCalls.length, 2);
+  assert.equal(unionOut.cause, null);
+  assert.equal(unionOut.res.matchedCount, 2);
+  assert.deepEqual(plain(unionOut.res.plotNumbers), ['00337', '108050']);
+  assert.ok(unionOut.res.approxAreaKm2 > 1000);
+  assert.equal(unionOut.suggested, 'SBSmk1/01');
+
   const styleOffline = wb.buildMapLibreGeospatialStyle(
     {
       schemaVersion: 1,
@@ -172,64 +226,116 @@ test('pointInPolygonRing, materializeWorkbenchPlots, and buildMapLibreGeospatial
       ordered: [],
     },
     {
-      bgcFill: true,
-      bgcLabels: true,
+      ...wb.INITIAL_LAYER_VISIBILITY,
       ecosections: true,
       nrDistricts: false,
-      hillshade3D: false,
       bcOpenMapsWMS: false,
-      discrepancyVectors: true,
     }
   );
   assert.equal(styleOffline.sources.bc_bgc_pmtiles.url, 'pmtiles:///maps/bc-bgc-v13.pmtiles');
   assert.equal(styleOffline.sources.bc_bgc_pmtiles.maxzoom, 10);
   assert.equal(styleOffline.sources.bc_openmaps_wms, undefined);
-
-  const styleWMS = wb.buildMapLibreGeospatialStyle(null, {
-    bgcFill: true,
-    bgcLabels: true,
-    ecosections: false,
-    nrDistricts: true,
-    hillshade3D: true,
-    bcOpenMapsWMS: true,
-    discrepancyVectors: true,
-  });
-  assert.ok(styleWMS.sources.bc_openmaps_wms);
 });
 
-test('GeospatialWorkbench, Navigation, and App compile cleanly with BC Gov styling and zero emojis', () => {
-  const wbSource = readFileSync(srcPath('GeospatialWorkbench.svelte'), 'utf8');
+test('Full-bleed Desktop Shell (.content--fullbleed + auto-collapse Work Space) and GeospatialWorkbench compile cleanly with zero @deck.gl and zero emojis', async () => {
+  const wbSource = readFileSync(srcPath('spatial/GeospatialWorkbench.svelte'), 'utf8');
+  const drawerSource = readFileSync(srcPath('spatial/GeospatialSidebarDrawer.svelte'), 'utf8');
+  const routerSource = readFileSync(srcPath('shell/ShellWorkspaceRouter.svelte'), 'utf8');
+  const workspaceCss = readFileSync(srcPath('styles/vpro-workspace.css'), 'utf8');
   const navSource = readFileSync(srcPath('Navigation.svelte'), 'utf8');
   const appSource = readFileSync(srcPath('App.svelte'), 'utf8');
 
   for (const [name, src] of [
     ['GeospatialWorkbench.svelte', wbSource],
+    ['GeospatialSidebarDrawer.svelte', drawerSource],
+    ['ShellWorkspaceRouter.svelte', routerSource],
     ['Navigation.svelte', navSource],
     ['App.svelte', appSource],
   ]) {
     const compiled = compile(src, { filename: name, generate: 'client' });
-    assert.equal(compiled.warnings.length, 0, `${name} emitted compiler warnings`);
+    assert.equal(compiled.warnings.length, 0, `${name} emitted compiler warnings: ${JSON.stringify(compiled.warnings)}`);
   }
 
-  // Zero emojis in new/modified Wave 3 files
+  // Zero emojis, zero legacy @deck.gl, zero setStyle in Desktop GeospatialWorkbench
   const emojiRegex = /[\p{Extended_Pictographic}]/u;
   assert.equal(emojiRegex.test(wbSource), false, 'GeospatialWorkbench.svelte must contain zero emojis');
+  assert.equal(emojiRegex.test(drawerSource), false, 'GeospatialSidebarDrawer.svelte must contain zero emojis');
   assert.equal(
     emojiRegex.test(readFileSync(srcPath('geospatialWorkbench.ts'), 'utf8')),
     false,
     'geospatialWorkbench.ts must contain zero emojis'
   );
-
-  // Zero new VITE_* or VPRO_* env flags in GeospatialWorkbench
+  assert.doesNotMatch(wbSource, /@deck\.gl\//);
+  assert.doesNotMatch(wbSource, /\.setStyle\(/);
   assert.doesNotMatch(wbSource, /VITE_|VPRO_/);
+  assert.match(wbSource, /<SharedMapStage\b/);
+  assert.match(wbSource, /vpro-navy/i);
+  assert.match(wbSource, /vpro-gold/i);
 
-  // BC Gov Design System palette (#003366 / #FCBA19 via semantic vpro-* tokens)
-  assert.match(wbSource, /#003366|vpro-navy/i);
-  assert.match(wbSource, /#fcba19|vpro-gold/i);
+  // Full-bleed desktop shell contract
+  assert.match(routerSource, /class:content--fullbleed=\{view === 'geospatial-map'\}/);
+  assert.match(workspaceCss, /\.content\.content--fullbleed\s*\{[\s\S]*padding:\s*0;[\s\S]*overflow:\s*hidden;/);
 
-  // Explicit bundled MapLibre worker URL configured for WebView2 http://wails.localhost/
-  assert.match(wbSource, /maplibre-gl\/dist\/maplibre-gl-worker\.mjs\?worker&url/);
-  assert.match(wbSource, /setWorkerUrl\(/);
+  // Auto-collapse Work Space sidebar when navigating into geospatial-map (while remaining toggleable)
+  const runtime = await import('svelte/internal/client');
+  const uiMod = loadReactiveRuneModule('shell/shellUiController.svelte.ts', {
+    './commandPalette': { buildCommandPaletteCatalog: () => [] },
+    './helpSystem': { defaultHelpPort: {}, resolveContextualHelpTarget: () => '' },
+    './reactiveSession.svelte': { onContextDisposed: () => {} },
+  });
+  const viewSig = runtime.state('plots');
+  let ui;
+  const dispose = runtime.effect_root(() => {
+    ui = uiMod.createShellUiController({
+      read: () => ({
+        state: null,
+        startupFailure: null,
+        view: runtime.get(viewSig),
+        editorEntryForm: 'fs882',
+        editorPlotNumber: undefined,
+        editor: undefined,
+        closeState: undefined,
+        selected: null,
+        page: null,
+        offset: 0,
+        pageSize: 25,
+        profileNavigation: null,
+        busy: false,
+        editorBusy: false,
+        companionPanelBusy: false,
+        transitionWorking: false,
+        operationBusy: false,
+        workbenchDirty: false,
+      }),
+      patch() {},
+      plotReads: { track: (p) => p, cancelAll() {} },
+      stateReads: { track: (p) => p, cancelAll() {} },
+      bumpPlotRequest() {},
+      requestTransition: async () => {},
+      navigate() {},
+      openProjectMetadata: async () => {},
+      switchContext: async () => {},
+      reloadPlotsAndHierarchyAfterReset: async () => {},
+      reloadCurrentOffsetPlots: async () => {},
+    });
+  });
+  try {
+    runtime.flush();
+    ui.contextExpanded = true;
+    runtime.flush();
+    assert.equal(ui.contextExpanded, true);
+
+    runtime.set(viewSig, 'geospatial-map');
+    runtime.flush();
+    assert.equal(ui.contextExpanded, false, 'Entering geospatial-map must auto-collapse Work Space sidebar');
+
+    // User can still re-expand Work Space with 1 click while staying on geospatial-map
+    ui.contextExpanded = true;
+    runtime.flush();
+    assert.equal(ui.contextExpanded, true);
+  } finally {
+    dispose();
+  }
 
   // Lazy route in ShellDeferredViews.svelte and Spatial entry in Navigation.svelte
   const { readShellComposite } = require('./svelteTestHelpers.cjs');
@@ -237,131 +343,122 @@ test('GeospatialWorkbench, Navigation, and App compile cleanly with BC Gov styli
   assert.match(navSource, /data-nav-top="Map"/);
   assert.match(navSource, /navigate\('geospatial-map'\)/);
 
-  // SSR render smoke check of GeospatialWorkbench.svelte
-  const SSRWorkbench = serverComponent(wbSource, 'GeospatialWorkbench.svelte', {
-    'maplibre-gl': {
-      default: { setWorkerUrl() {} },
-      Map: class {},
-      NavigationControl: class {},
-      ScaleControl: class {},
-      addProtocol() {},
-      setWorkerUrl() {},
-    },
-    'maplibre-gl/dist/maplibre-gl.css': {},
-    'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url': { default: '/assets/maplibre-gl-worker.js' },
-    pmtiles: { Protocol: class { tile = () => {}; } },
-    '@deck.gl/mapbox': { MapboxOverlay: class {} },
-    '@deck.gl/layers': { LineLayer: class {}, ScatterplotLayer: class {} },
-    '../bindings/github.com/boostao/vpro/app': { SpatialService: {}, ImportExportService: {} },
+  // SSR render smoke check of GeospatialWorkbench.svelte (starts collapsed showing right icon rail)
+  const StubStage = serverComponent(
+    `<script lang="ts">let { rightOverlay, alertOverlay } = $props();</script><div data-stub-shared-stage>{#if alertOverlay}{@render alertOverlay()}{/if}{#if rightOverlay}{@render rightOverlay()}{/if}</div>`,
+    'StubSharedMapStage.svelte',
+    {}
+  );
+  const DrawerSSR = serverComponent(drawerSource, 'GeospatialSidebarDrawer.svelte', {
+    '@lucide/svelte': iconsProxy,
+    '../../bindings/github.com/boostao/vpro/app': { SpatialService: {} },
     './geospatialWorkbench': wb,
+    './sharedMapStageHelpers': { createEmptyDrawState: () => ({ mode: 'idle', selectionShapeCount: 0, matchedPlotCount: 0, selectionPolygons: [], pins: [], areaKm2: null }) },
+    '../web/runtimeMode': { IS_WEB_READONLY: false },
+  });
+  const SSRWorkbench = serverComponent(wbSource, 'GeospatialWorkbench.svelte', {
+    '../../bindings/github.com/boostao/vpro/app': { SpatialService: {}, ImportExportService: {} },
+    './geospatialWorkbench': wb,
+    './SharedMapStage.svelte': { default: StubStage },
+    './GeospatialSidebarDrawer.svelte': { default: DrawerSSR },
+    './sharedMapStageHelpers': { createEmptyDrawState: () => ({ mode: 'idle', selectionShapeCount: 0, matchedPlotCount: 0, selectionPolygons: [], pins: [], areaKm2: null }) },
+    '../web/runtimeMode': { IS_WEB_READONLY: false },
   });
   const html = render(SSRWorkbench, {
     props: { contextId: 'ctx-wave3', project: 'Sample', su: 'None' },
   }).body;
-  assert.match(html, /3D BGC v13 Map, Coordinate Check/);
+  assert.match(html, /data-tour="geospatial-workbench-root"/);
+  assert.match(html, /data-stub-shared-stage/);
+  assert.match(html, /data-geospatial-icon-rail/);
+  assert.doesNotMatch(html, /data-geospatial-tool-sheet/, 'Right tool sheet must start collapsed by default');
   assert.match(html, /Plot Inspector/);
-  assert.match(html, /Lasso \/ AOI/);
+  assert.match(html, /AOI (?:->|-&gt;) SU/);
   assert.match(html, /Coordinate &amp; BGC Stamp/);
+  assert.match(html, /Offline Sync &amp; Settings/);
+  assert.match(html, /Export \.gpkg/);
 });
 
-test('GeospatialWorkbench imports bundled maplibre-gl-worker.mjs?worker&url and configures worker URL before instantiating Map', async () => {
-  const vm = require('node:vm');
-  const ts = require('typescript');
-  const client = await import('svelte/internal/client');
-  const wbSource = readFileSync(srcPath('GeospatialWorkbench.svelte'), 'utf8');
-
-  assert.match(
-    wbSource,
-    /import maplibreWorkerUrl from ['"]maplibre-gl\/dist\/maplibre-gl-worker\.mjs\?worker&url['"];/
+test('GeospatialWorkbench wires pin enrichment, silent Desktop z5..z6 BGC warm, plot click auto-open, and Apply AOI auto-open', async () => {
+  const preCacheCalls = [];
+  let cacheStatus = { tileCount: 0 };
+  const host = componentFunctions(
+    'spatial/GeospatialWorkbench.svelte',
+    ['enrichDroppedPin', 'warmDesktopBgcCache', 'handleSelectMapPlot', 'handleApplyDrawSelection'],
+    {
+      IS_WEB_READONLY: false,
+      alive: true,
+      drawerOpen: false,
+      activePanel: 'inspector',
+      drawState: null,
+      aoiPolygons: [],
+      plotPoints: [{ plotNumber: '00337', lat: 53.9171, lon: -122.7497, fieldBgc: 'ICHvk2', gisBgc: 'SBSmk1' }],
+      navigator: { onLine: true },
+      inspectedArgs: null,
+      inspectPlotPin(pt, fly, openSheet) {
+        host.inspectedArgs = { plotNumber: pt.plotNumber, fly, openSheet };
+        if (openSheet) {
+          host.activePanel = 'inspector';
+          host.drawerOpen = true;
+        }
+      },
+      SpatialService: {
+        async SuggestSpatialAttributes(lat, lon) {
+          assert.equal(lat, 53.9171);
+          assert.equal(lon, -122.7497);
+          return {
+            gisBgc: 'SBSmk1',
+            zoneName: 'Sub-Boreal Spruce',
+            ecosection: 'NAB',
+            fsRegionDistrict: 'RNO.DPG',
+            ntsMapSheet: '093G097',
+          };
+        },
+        async GetBGCTileCacheStatus() {
+          return cacheStatus;
+        },
+        async PreCacheBGCArea(minLon, minLat, maxLon, maxLat, maxZoom) {
+          preCacheCalls.push([minLon, minLat, maxLon, maxLat, maxZoom]);
+          return { downloaded: 20 };
+        },
+      },
+    }
   );
-  assert.match(wbSource, /setWorkerUrl\(maplibreWorkerUrl\)/);
 
-  let script = wbSource.match(/<script lang="ts">([\s\S]*?)<\/script>/)[1];
-  script = script.replace('onOpenPlot?: (plotNumber: string) => void;', 'onOpenPlot?: (plotNumber: string) => void; inspect?: (v: any) => void;');
-  script = script.replace('onOpenPlot,', 'onOpenPlot, inspect,');
-  script += `\n$effect(() => inspect?.({
-    mountCanvas(el) { mapContainer = el; initializeMapCanvas(); },
-  }));`;
-
-  const compiled = compile(`<script lang="ts">${script}</script>`, {
-    filename: 'GeospatialWorkbench.svelte',
-    generate: 'client',
-  });
-  assert.equal(compiled.warnings.length, 0);
-
-  const callOrder = [];
-  const modObj = { exports: {} };
-  const transpiled = ts.transpileModule(compiled.js.code, {
-    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, esModuleInterop: true },
-  }).outputText;
-
-  const maplibreMock = {
-    setWorkerUrl(url) {
-      callOrder.push(`setWorkerUrl:${url}`);
-    },
-    addProtocol() {
-      callOrder.push('addProtocol');
-    },
-    Map: class {
-      constructor() {
-        callOrder.push('new Map');
-      }
-      addControl() {}
-      on() {}
-      remove() {}
-    },
-    NavigationControl: class {},
-    ScaleControl: class {},
-  };
-  maplibreMock.default = maplibreMock;
-
-  vm.runInNewContext(transpiled, {
-    module: modObj,
-    exports: modObj.exports,
-    structuredClone,
-    require(name) {
-      if (name === 'svelte') {
-        return {
-          onMount: () => {},
-          onDestroy: () => {},
-        };
-      }
-      if (name === 'svelte/internal/client') return client;
-      if (name === 'svelte/internal/init-operations') return {};
-      if (name.startsWith('svelte/')) return require(name);
-      if (name === 'maplibre-gl') return maplibreMock;
-      if (name === 'maplibre-gl/dist/maplibre-gl.css') return {};
-      if (name === 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url') {
-        return { __esModule: true, default: '/assets/maplibre-gl-worker-bundled.mjs' };
-      }
-      if (name === 'pmtiles') return { Protocol: class { tile = () => {}; } };
-      if (name === '@deck.gl/mapbox') return { MapboxOverlay: class { setProps() {} } };
-      if (name === '@deck.gl/layers') return { LineLayer: class {}, ScatterplotLayer: class {} };
-      if (name.includes('bindings/github.com/boostao/vpro/app')) return { SpatialService: {}, ImportExportService: {} };
-      if (name === './geospatialWorkbench') return wb;
-      throw new Error(`Unexpected module ${name}`);
-    },
+  // 1. Pin enrichment returns Ecosection, NR District, and BCGS 1:20k sheet
+  const enriched = await host.actions.enrichDroppedPin(53.9171, -122.7497);
+  assert.deepEqual(plain(enriched), {
+    bgcUnit: 'SBSmk1',
+    zoneName: 'Sub-Boreal Spruce',
+    ecosection: 'NAB',
+    district: 'RNO.DPG',
+    ntsSheet: '093G097',
   });
 
-  let api;
-  const dispose = client.effect_root(() => {
-    modObj.exports.default(null, {
-      contextId: 'ctx-worker',
-      project: 'Sample',
-      su: 'None',
-      inspect: v => { api = v; },
-    });
-  });
-  try {
-    client.flush();
-    api.mountCanvas({});
-    const workerIdx = callOrder.indexOf('setWorkerUrl:/assets/maplibre-gl-worker-bundled.mjs');
-    const mapIdx = callOrder.indexOf('new Map');
-    assert.ok(workerIdx >= 0, 'setWorkerUrl must be called with bundled worker URL');
-    assert.ok(mapIdx > workerIdx, 'setWorkerUrl must execute before new Map(...)');
-  } finally {
-    dispose();
-  }
+  // 2. Silent Desktop BGC warm runs when cache is empty & online
+  await host.actions.warmDesktopBgcCache();
+  assert.deepEqual(preCacheCalls, [[-139.06, 48.3, -114.05, 60.0, 6]]);
+
+  // Does not re-run when cache already populated
+  cacheStatus = { tileCount: 42 };
+  await host.actions.warmDesktopBgcCache();
+  assert.equal(preCacheCalls.length, 1);
+
+  // 3. Clicking a plot opens right sheet on inspector
+  host.actions.handleSelectMapPlot({ plotNumber: '00337', lat: 53.9171, lon: -122.7497 });
+  assert.equal(host.drawerOpen, true);
+  assert.equal(host.activePanel, 'inspector');
+
+  // 4. Applying draw selection opens right sheet directly on AOI tab
+  host.drawerOpen = false;
+  const poly = [
+    [-123, 53],
+    [-122, 53],
+    [-122, 54],
+  ];
+  host.actions.handleApplyDrawSelection({ mode: 'idle', selectionPolygons: [poly] });
+  assert.equal(host.drawerOpen, true);
+  assert.equal(host.activePanel, 'aoi');
+  assert.equal(host.aoiPolygons.length, 1);
 });
 
 test('classifyWMSMapError surfaces offline WMS warnings without blocking offline PMTiles', () => {
@@ -382,9 +479,9 @@ test('classifyWMSMapError surfaces offline WMS warnings without blocking offline
   assert.equal(wb.classifyWMSMapError({ sourceId: 'bc_bgc_pmtiles', error: new Error(' unrelated ') }, true, true), null);
 });
 
-test('GeospatialWorkbench removes inline error/warning banners while routing wmsOfflineWarning and mapRenderWarning to background notifications', () => {
-  const wbSource = readFileSync(srcPath('GeospatialWorkbench.svelte'), 'utf8');
-  const lassoSource = readFileSync(srcPath('SpatialAOILassoTab.svelte'), 'utf8');
+test('GeospatialWorkbench removes inline error/warning banners while routing stage warnings and errors to background notifications', () => {
+  const wbSource = readFileSync(srcPath('spatial/GeospatialWorkbench.svelte'), 'utf8');
+  const lassoSource = readFileSync(srcPath('spatial/SpatialAOILassoTab.svelte'), 'utf8');
   assert.doesNotMatch(wbSource, /\{#if errorMsg\}<div/);
   assert.doesNotMatch(wbSource, /\{#if mapRenderWarning\}<div/);
   assert.doesNotMatch(wbSource, /\{#if wmsOfflineWarning\}<div/);
@@ -397,45 +494,33 @@ test('GeospatialWorkbench removes inline error/warning banners while routing wms
     'svelte/store': require('svelte/store'),
   });
   const notifications = createNotificationController({ schedule: () => 0, cancelSchedule: () => {} });
-  const host = componentFunctions('GeospatialWorkbench.svelte', ['applyLayerVisibilities', 'initializeMapCanvas'], {
+  const host = componentFunctions('GeospatialWorkbench.svelte', ['handleStageWarning', 'handleStageError'], {
     project: 'Sample',
-    alive: true,
-    visibility: { bcOpenMapsWMS: true },
     wmsOfflineWarning: '',
     mapRenderWarning: '',
-    mapInstance: null,
-    mapContainer: {},
-    payload: null,
-    navigator: { onLine: false },
-    classifyWMSMapError: wb.classifyWMSMapError,
-    ensurePMTilesProtocol() {},
-    setWorkerUrl() {},
-    maplibreWorkerUrl: '/worker.js',
-    $state: { snapshot: v => v },
-    buildMapLibreGeospatialStyle() { throw new Error('WebGL unavailable'); },
     notifications,
   });
 
-  host.actions.applyLayerVisibilities();
-  host.actions.initializeMapCanvas();
+  host.actions.handleStageWarning('BC OpenMaps WMS imagery is unreachable while offline.');
+  host.actions.handleStageError('WebGL unavailable');
 
   const entries = notifications.getSnapshot().entries;
   assert.equal(entries.length, 2);
-  assert.ok(entries.every(item => item.severity === 'warning' && item.category === 'background' && item.source === '3D Map' && item.contextTag === 'Sample'));
+  assert.ok(
+    entries.every(
+      (item) => item.severity === 'warning' && item.category === 'background' && item.source === '3D Map' && item.contextTag === 'Sample'
+    )
+  );
   assert.match(entries[0].message, /WebGL unavailable/);
   assert.match(entries[1].message, /offline/i);
-  assert.match(wbSource, /const handleBrowserOffline = \(\) => \{[\s\S]*?notifications\.warning\(/);
 });
 
-test('buildMapLibreGeospatialStyle generates verified basemaps, proxied BC Gov WMS overlays, and persisted opacities', () => {
+test('buildMapLibreGeospatialStyle generates upgraded basemaps (CARTO @2x, Esri Topo, BC Gov Topo, Hybrid), legacy aliases, and proxied BC Gov WMS overlays', () => {
   const baseVis = {
-    bgcFill: true,
-    bgcLabels: true,
+    ...wb.INITIAL_LAYER_VISIBILITY,
     ecosections: true,
     nrDistricts: true,
-    hillshade3D: false,
     bcOpenMapsWMS: false,
-    discrepancyVectors: true,
   };
 
   // 1. Offline Neutral makes zero external tile requests
@@ -443,28 +528,17 @@ test('buildMapLibreGeospatialStyle generates verified basemaps, proxied BC Gov W
   assert.equal(offlineStyle.sources.vpro_basemap_base, undefined);
   assert.equal(offlineStyle.sources.vpro_basemap_reference, undefined);
   assert.ok(offlineStyle.sources.vpro_offline_graticule);
-  const bgLayer = offlineStyle.layers.find((l) => l.id === 'vpro-ocean-background');
-  assert.equal(bgLayer.paint['background-color'], '#F2F2F2');
+  assert.equal(offlineStyle.layers.find((l) => l.id === 'vpro-ocean-background').paint['background-color'], '#F2F2F2');
 
-  // 2. Positron Light uses Esri World Light Gray Base + Reference labels on top
+  // 2. CARTO Positron Light (@2x retina) + legacy 'positron-light' alias
   const lightStyle = wb.buildMapLibreGeospatialStyle(null, baseVis, { basemap: 'positron-light' });
-  assert.deepEqual(plain(lightStyle.sources.vpro_basemap_base.tiles), [
-    'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}',
-  ]);
-  assert.deepEqual(plain(lightStyle.sources.vpro_basemap_reference.tiles), [
-    'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Reference/MapServer/tile/{z}/{y}/{x}',
-  ]);
+  assert.equal(lightStyle.sources.vpro_basemap_base.tiles.length, 4);
+  assert.match(lightStyle.sources.vpro_basemap_base.tiles[0], /cartocdn\.com\/light_all\/\{z\}\/\{x\}\/\{y\}@2x\.png/);
   assert.match(lightStyle.sources.vpro_basemap_base.attribution, /OpenStreetMap contributors/);
-  const baseLayerIdx = lightStyle.layers.findIndex((l) => l.id === 'vpro-basemap-base-layer');
-  const bgcFillIdx = lightStyle.layers.findIndex((l) => l.id === 'bgc-zones-fill');
-  const refLayerIdx = lightStyle.layers.findIndex((l) => l.id === 'vpro-basemap-reference-layer');
-  assert.ok(baseLayerIdx > 0 && baseLayerIdx < bgcFillIdx && bgcFillIdx < refLayerIdx);
 
-  // 3. Positron Dark uses Esri World Dark Gray Base + Reference labels with high-contrast dark outlines
+  // 3. CARTO Dark Matter (@2x retina) + legacy 'positron-dark' alias with high-contrast dark outlines
   const darkStyle = wb.buildMapLibreGeospatialStyle(null, baseVis, { basemap: 'positron-dark' });
-  assert.deepEqual(plain(darkStyle.sources.vpro_basemap_base.tiles), [
-    'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}',
-  ]);
+  assert.match(darkStyle.sources.vpro_basemap_base.tiles[0], /cartocdn\.com\/dark_all\/\{z\}\/\{x\}\/\{y\}@2x\.png/);
   assert.equal(darkStyle.layers.find((l) => l.id === 'vpro-ocean-background').paint['background-color'], '#002244');
   assert.equal(darkStyle.layers.find((l) => l.id === 'bgc-subzone-outline').paint['line-color'], '#D8D8D8');
   assert.equal(darkStyle.layers.find((l) => l.id === 'ecosections-outline').paint['line-color'], '#FFFFFF');
@@ -481,7 +555,7 @@ test('buildMapLibreGeospatialStyle generates verified basemaps, proxied BC Gov W
     'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
   ]);
 
-  // 6. Proxied BC OpenMaps WMS overlays replace broken DRA layer and respect custom opacity
+  // 6. Proxied BC OpenMaps WMS overlays respect custom opacity
   const wmsParks = wb.buildMapLibreGeospatialStyle(
     null,
     { ...baseVis, bcOpenMapsWMS: true },
@@ -491,26 +565,23 @@ test('buildMapLibreGeospatialStyle generates verified basemaps, proxied BC Gov W
     wmsParks.sources.bc_openmaps_wms.tiles[0],
     '/maps/bc-proxy/wms/ows?layers=pub%3AWHSE_TANTALIS.TA_PARK_ECORES_PA_SVW&bbox={bbox-epsg-3857}&width=256&height=256'
   );
-  assert.doesNotMatch(wmsParks.sources.bc_openmaps_wms.tiles[0], /DRA_DGTL_ROAD_ATLAS_MPAR_SP/);
   assert.equal(wmsParks.layers.find((l) => l.id === 'bgc-zones-fill').paint['fill-opacity'], 0.35);
   assert.equal(wmsParks.layers.find((l) => l.id === 'ecosections-outline').paint['line-opacity'], 0.6);
   assert.equal(wmsParks.layers.find((l) => l.id === 'nr-districts-outline').paint['line-opacity'], 0.6);
   assert.equal(wmsParks.layers.find((l) => l.id === 'bc-openmaps-wms-layer').paint['raster-opacity'], 0.88);
-
-  const wmsRelief = wb.buildMapLibreGeospatialStyle(
-    null,
-    { ...baseVis, bcOpenMapsWMS: true },
-    { wmsLayer: 'bc-painted-relief' }
-  );
-  assert.equal(
-    wmsRelief.sources.bc_openmaps_wms.tiles[0],
-    '/maps/bc-proxy/wms/imagex?layers=hillshade_bc_bc_xc50m_bcalb_painted_relief&bbox={bbox-epsg-3857}&width=256&height=256'
-  );
 });
 
-test('applyMapLayerOpacity updates existing layer paint properties smoothly without setStyle', () => {
+test('applyMapLayerOpacity updates 2-tier BGC, admin, roads, and WMS paint properties smoothly without setStyle', () => {
   const calls = [];
-  const presentLayers = new Set(['bgc-zones-fill', 'bgc-subzone-outline', 'ecosections-outline', 'bc-openmaps-wms-layer']);
+  const presentLayers = new Set([
+    'bgc-overview-fill',
+    'bgc-overview-outline',
+    'bgc-zones-fill',
+    'bgc-subzone-outline',
+    'ecosections-outline',
+    'bc-openmaps-wms-layer',
+    'bc-gov-roads-layer',
+  ]);
   let setStyleCalls = 0;
   const mockMap = {
     getLayer: (id) => (presentLayers.has(id) ? { id } : undefined),
@@ -520,84 +591,73 @@ test('applyMapLayerOpacity updates existing layer paint properties smoothly with
     },
   };
 
-  const applied = wb.applyMapLayerOpacity(mockMap, { bgc: 0.25, admin: 1.4, wms: -0.2 });
+  const applied = wb.applyMapLayerOpacity(mockMap, { bgc: 0.25, admin: 1.4, wms: -0.2, roads: 0.75 });
   assert.equal(setStyleCalls, 0);
-  assert.deepEqual(plain(applied), ['bgc-zones-fill', 'bgc-subzone-outline', 'ecosections-outline', 'bc-openmaps-wms-layer']);
+  assert.deepEqual(plain(applied), [
+    'bgc-overview-fill',
+    'bgc-overview-outline',
+    'bgc-zones-fill',
+    'bgc-subzone-outline',
+    'ecosections-outline',
+    'bc-openmaps-wms-layer',
+    'bc-gov-roads-layer',
+  ]);
   assert.deepEqual(calls, [
+    ['bgc-overview-fill', 'fill-opacity', 0.25],
+    ['bgc-overview-outline', 'line-opacity', 0.29],
     ['bgc-zones-fill', 'fill-opacity', 0.25],
     ['bgc-subzone-outline', 'line-opacity', 0.29],
     ['ecosections-outline', 'line-opacity', 1],
     ['bc-openmaps-wms-layer', 'raster-opacity', 0],
-  ]);
-
-  // Zero BGC opacity also fades subzone outline to 0
-  calls.length = 0;
-  wb.applyMapLayerOpacity(mockMap, { bgc: 0, admin: 0.5, wms: 0.5 });
-  assert.deepEqual(calls.slice(0, 2), [
-    ['bgc-zones-fill', 'fill-opacity', 0],
-    ['bgc-subzone-outline', 'line-opacity', 0],
+    ['bc-gov-roads-layer', 'raster-opacity', 0.75],
   ]);
 });
 
-test('GeospatialWorkbench applyLayerOpacity never calls setStyle and online basemaps warn gracefully when offline', () => {
-  const { createNotificationController } = loadTypeScript('shell/notificationService.svelte.ts', {
-    'svelte/store': require('svelte/store'),
-  });
-  const notifications = createNotificationController({ schedule: () => 0, cancelSchedule: () => {} });
+test('GeospatialWorkbench basemap and overlay tab actions delegate to SharedMapStage zero-setStyle methods', () => {
+  const basemapCalls = [];
+  const visCalls = [];
+  const host = componentFunctions(
+    'spatial/GeospatialWorkbench.svelte',
+    ['applyBasemapFromTab', 'applyVisibilityFromTab', 'saveGoogleHybridSettings'],
+    {
+      basemap: 'esri-hybrid',
+      visibility: { ...wb.INITIAL_LAYER_VISIBILITY },
+      wmsLayer: 'bc-parks',
+      googleHybridConfig: { tileUrlTemplate: '', apiKey: '' },
+      geoOps: { saveGoogleHybridConfig() {} },
+      $state: { snapshot: (v) => v },
+      stageRef: {
+        setBasemap(id, cfg) {
+          basemapCalls.push({ id, cfg });
+        },
+        setVisibility(vis, opts) {
+          visCalls.push({ vis, opts });
+        },
+      },
+    }
+  );
 
-  const paintCalls = [];
-  let setStyleCalls = 0;
-  const mockMap = {
-    getLayer: (id) => ({ id }),
-    setPaintProperty: (id, prop, val) => paintCalls.push([id, prop, val]),
-    setStyle: () => {
-      setStyleCalls++;
-    },
-    easeTo() {},
-    once() {},
-  };
+  host.actions.applyBasemapFromTab('bc-gov-topo');
+  assert.equal(host.basemap, 'bc-gov-topo');
+  assert.equal(basemapCalls.length, 1);
+  assert.equal(basemapCalls[0].id, 'bc-gov-topo');
 
-  const host = componentFunctions('GeospatialWorkbench.svelte', ['applyLayerOpacity', 'applyLayerVisibilities'], {
-    project: 'Sample',
-    alive: true,
-    visibility: { ...wb.INITIAL_LAYER_VISIBILITY, bcOpenMapsWMS: false },
-    basemap: 'positron-light',
-    wmsLayer: 'bc-parks',
-    layerOpacity: { bgc: 0.4, admin: 0.7, wms: 0.8 },
-    wmsOfflineWarning: '',
-    basemapOfflineWarning: '',
-    pmtilesGraticuleFallback: false,
-    mapInstance: mockMap,
-    payload: null,
-    navigator: { onLine: false },
-    classifyWMSMapError: wb.classifyWMSMapError,
-    buildMapLibreGeospatialStyle: wb.buildMapLibreGeospatialStyle,
-    syncAOIOverlay() {},
-    geoOps: wb,
-    $state: { snapshot: (v) => v },
-    notifications,
-  });
+  host.actions.applyVisibilityFromTab({ ...wb.INITIAL_LAYER_VISIBILITY, bcGovRoads: true });
+  assert.equal(visCalls.length, 1);
+  assert.equal(visCalls[0].vis.bcGovRoads, true);
 
-  // Slider drag only calls setPaintProperty, never setStyle
-  host.actions.applyLayerOpacity();
-  assert.equal(setStyleCalls, 0);
-  assert.equal(paintCalls.length, 7);
-  assert.deepEqual(paintCalls[0], ['bgc-zones-fill', 'fill-opacity', 0.4]);
-
-  // Switching to online basemap while offline triggers a non-blocking warning and still rebuilds style cleanly
-  host.actions.applyLayerVisibilities();
-  assert.equal(setStyleCalls, 1);
-  assert.match(host.basemapOfflineWarning, /Light Gray \(Positron-style\).*offline/i);
-  assert.equal(notifications.getSnapshot().entries.length, 1);
-  assert.equal(notifications.getSnapshot().entries[0].title, 'Online basemap offline');
+  host.basemap = 'google-hybrid';
+  host.actions.saveGoogleHybridSettings({ tileUrlTemplate: 'https://tiles.example.ca/{z}/{x}/{y}.png', apiKey: 'k1' });
+  assert.equal(basemapCalls.length, 2);
+  assert.equal(basemapCalls[1].id, 'google-hybrid');
 });
 
 test('classifyBasemapError and classifyWMSMapError handle offline and proxied tile failures independently', () => {
   assert.equal(wb.classifyBasemapError({ sourceId: 'vpro_basemap_base' }, 'offline-neutral', false), null);
   assert.match(wb.classifyBasemapError({}, 'bc-gov-topo', false), /BC Gov Topographic.*unavailable while offline/i);
   assert.match(
-    wb.classifyBasemapError({ sourceId: 'vpro_basemap_base', error: new Error('Failed to fetch') }, 'positron-light', true),
-    /Light Gray \(Positron-style\) basemap tiles could not be loaded/i
+    wb.classifyBasemapError({ sourceId: 'vpro_basemap_base', error: new Error('Failed to fetch') }, 'carto-positron', true),
+    /Light Canvas \(Positron\) basemap tiles could not be loaded/i
   );
   assert.match(
     wb.classifyBasemapError({ error: { url: '/maps/bc-proxy/basemap/6/21/10' } }, 'bc-gov-topo', true),
@@ -613,70 +673,103 @@ test('classifyBasemapError and classifyWMSMapError handle offline and proxied ti
   );
 });
 
-test('SpatialWorkbenchHeader and SpatialMapLegend render accessible basemap, WMS overlay, opacity sliders, and attribution', () => {
-  const headerSrc = readFileSync(srcPath('spatial/SpatialWorkbenchHeader.svelte'), 'utf8');
-  const legendSrc = readFileSync(srcPath('spatial/SpatialMapLegend.svelte'), 'utf8');
-  const stageSrc = readFileSync(srcPath('spatial/GeospatialMapStage.svelte'), 'utf8');
+test('GeospatialSidebarDrawer, SpatialAOILassoTab, and SpatialGpkgExportPanel render floating right tool sheet, icon rail badges, and Terra Draw AOI flow', () => {
+  const drawerSrc = readFileSync(srcPath('spatial/GeospatialSidebarDrawer.svelte'), 'utf8');
+  const aoiSrc = readFileSync(srcPath('spatial/SpatialAOILassoTab.svelte'), 'utf8');
+  const gpkgSrc = readFileSync(srcPath('spatial/SpatialGpkgExportPanel.svelte'), 'utf8');
 
   for (const [name, src] of [
-    ['SpatialWorkbenchHeader.svelte', headerSrc],
-    ['SpatialMapLegend.svelte', legendSrc],
-    ['GeospatialMapStage.svelte', stageSrc],
+    ['GeospatialSidebarDrawer.svelte', drawerSrc],
+    ['SpatialAOILassoTab.svelte', aoiSrc],
+    ['SpatialGpkgExportPanel.svelte', gpkgSrc],
   ]) {
     const compiled = compile(src, { filename: name, generate: 'client' });
     assert.equal(compiled.warnings.length, 0, `${name} emitted compiler warnings`);
     assert.equal(/[\p{Extended_Pictographic}]/u.test(src), false, `${name} must contain zero emojis`);
   }
 
-  const HeaderSSR = serverComponent(headerSrc, 'SpatialWorkbenchHeader.svelte', {
+  const DrawerSSR = serverComponent(drawerSrc, 'GeospatialSidebarDrawer.svelte', {
+    '@lucide/svelte': iconsProxy,
+    '../../bindings/github.com/boostao/vpro/app': { SpatialService: {} },
     './geospatialWorkbench': wb,
+    './sharedMapStageHelpers': { createEmptyDrawState: () => ({ mode: 'idle', selectionShapeCount: 0, matchedPlotCount: 0, selectionPolygons: [], pins: [], areaKm2: null }) },
+    '../web/runtimeMode': { IS_WEB_READONLY: false },
   });
-  const headerHtml = render(HeaderSSR, {
+
+  // 1. Collapsed rail displays live AOI and QA badges without opening the tool sheet
+  const collapsedHtml = render(DrawerSSR, {
     props: {
-      contextId: 'ctx-map-ui',
+      contextId: 'ctx-rail',
       project: 'Sample',
-      computeInfo: wb.INITIAL_COMPUTE_INFO,
-      visibility: { ...wb.INITIAL_LAYER_VISIBILITY, bcOpenMapsWMS: true },
-      basemap: 'positron-dark',
-      wmsLayer: 'bc-painted-relief',
-      layerOpacity: { bgc: 0.45, admin: 0.8, wms: 0.65 },
-      onApplyLayers() {},
-      onApplyOpacity() {},
-      onRefreshDeck() {},
-      onFitBounds() {},
-      onRefreshStream() {},
-      onToggleGpkgPanel() {},
+      su: 'None',
+      drawerOpen: false,
+      activePanel: 'aoi',
+      qaIssueCount: 7,
+      drawState: { mode: 'polygon', selectionShapeCount: 2, matchedPlotCount: 14, selectionPolygons: [], pins: [], areaKm2: 18.4 },
+      onInspectPlot() {},
+      getViewportBounds: () => null,
+      onRunMutation: async () => {},
+      onPushError() {},
+      onCommittedAOI: async () => {},
+      onLoadBatchAuditQA() {},
+      onApplyStamp() {},
     },
   }).body;
+  assert.match(collapsedHtml, /data-geospatial-icon-rail/);
+  assert.doesNotMatch(collapsedHtml, /data-geospatial-tool-sheet/);
+  assert.match(collapsedHtml, /data-rail-aoi-badge[^>]*>\s*14\s*</);
+  assert.match(collapsedHtml, /data-rail-qa-badge[^>]*>\s*7\s*</);
 
-  assert.match(headerHtml, /id="wb-basemap-select"/);
-  assert.match(headerHtml, /Offline Neutral/);
-  assert.match(headerHtml, /Light Gray \(Positron-style\)/);
-  assert.match(headerHtml, /Dark Gray \(Positron Dark-style\)/);
-  assert.match(headerHtml, /BC Gov Topographic/);
-  assert.match(headerHtml, /Satellite Imagery/);
-  assert.match(headerHtml, /id="wb-wms-layer-select"/);
-  assert.match(headerHtml, /BC Parks &amp; Protected Areas/);
-  assert.match(headerHtml, /BC 50m Painted Relief/);
-  assert.match(headerHtml, /id="wb-opacity-bgc"[^>]*type="range"[^>]*aria-valuetext="45%"/);
-  assert.match(headerHtml, /id="wb-opacity-admin"[^>]*type="range"[^>]*aria-valuetext="80%"/);
-  assert.match(headerHtml, /id="wb-opacity-wms"[^>]*type="range"[^>]*aria-valuetext="65%"/);
-  assert.match(headerHtml, /45%/);
-  assert.match(headerHtml, /80%/);
-  assert.match(headerHtml, /65%/);
-
-  const LegendSSR = serverComponent(legendSrc, 'SpatialMapLegend.svelte', {
-    './geospatialWorkbench': wb,
-  });
-  const legendHtml = render(LegendSSR, {
+  // 2. Expanded AOI sheet displays Terra Draw quick tools, multi-shape union readout, and SU commit form
+  const aoiOpenHtml = render(DrawerSSR, {
     props: {
-      aoiMatchedCount: 3,
-      viewportMatchedCount: 12,
-      basemap: 'bc-gov-topo',
-      bcOpenMapsWMS: true,
-      wmsLayer: 'bc-parks',
+      contextId: 'ctx-rail',
+      project: 'Sample',
+      su: 'None',
+      drawerOpen: true,
+      activePanel: 'aoi',
+      drawState: { mode: 'rectangle', selectionShapeCount: 2, matchedPlotCount: 3, selectionPolygons: [], pins: [], areaKm2: 12.6 },
+      aoiPreview: { matchedCount: 3, totalEvaluated: 10, approxAreaKm2: 12.6, plotNumbers: ['00337', '00338', '00339'] },
+      onInspectPlot() {},
+      getViewportBounds: () => null,
+      onRunMutation: async () => {},
+      onPushError() {},
+      onCommittedAOI: async () => {},
+      onLoadBatchAuditQA() {},
+      onApplyStamp() {},
     },
   }).body;
-  assert.match(legendHtml, /Government of British Columbia, DataBC/);
-  assert.match(legendHtml, /BC Parks &amp; Protected Areas/);
+  assert.match(aoiOpenHtml, /data-geospatial-tool-sheet/);
+  assert.match(aoiOpenHtml, /data-tool-sheet-close/);
+  assert.match(aoiOpenHtml, /data-aoi-mode="polygon"/);
+  assert.match(aoiOpenHtml, /data-aoi-mode="rectangle"/);
+  assert.match(aoiOpenHtml, /data-aoi-mode="freehand"/);
+  assert.match(aoiOpenHtml, /data-aoi-mode="circle"/);
+  assert.match(aoiOpenHtml, /Capture Map View/);
+  assert.match(aoiOpenHtml, /2 shapes \(union\)/);
+  assert.match(aoiOpenHtml, /12\.6 km²/);
+  assert.match(aoiOpenHtml, /Assign 3 AOI Plots to \*_SU/);
+
+  // 3. Expanded Export sheet renders GeoPackage export form inside the floating tool sheet
+  const exportOpenHtml = render(DrawerSSR, {
+    props: {
+      contextId: 'ctx-rail',
+      project: 'Sample',
+      su: 'None',
+      drawerOpen: true,
+      activePanel: 'export',
+      gpkgDestPath: '/tmp/Sample_plots.gpkg',
+      onInspectPlot() {},
+      getViewportBounds: () => null,
+      onRunMutation: async () => {},
+      onPushError() {},
+      onCommittedAOI: async () => {},
+      onLoadBatchAuditQA() {},
+      onApplyStamp() {},
+      onExportGpkg() {},
+    },
+  }).body;
+  assert.match(exportOpenHtml, /data-gpkg-export-panel/);
+  assert.match(exportOpenHtml, /EPSG:3005 \(BC Albers\)/);
+  assert.match(exportOpenHtml, /Export GeoPackage \(\.gpkg\)/);
 });

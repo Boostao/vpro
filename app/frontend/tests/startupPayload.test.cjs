@@ -189,15 +189,19 @@ test('actual preview build halves initial transitive JS without removing entry l
     assert.ok([...all].some(id => id.endsWith(suffix)), `Required deferred source disappeared: ${filename}`);
     assert.ok(![...eager].some(id => id.endsWith(suffix)), `Deferred source still loads at startup: ${filename}`);
   }
-  for (const vendorSegment of ['/node_modules/maplibre-gl/', '/node_modules/pmtiles/', '/node_modules/@deck.gl/', '/node_modules/@luma.gl/']) {
+  for (const vendorSegment of ['/node_modules/maplibre-gl/', '/node_modules/pmtiles/', '/node_modules/terra-draw/', '/node_modules/terra-draw-maplibre-gl-adapter/']) {
     assert.ok([...all].some(id => id.includes(vendorSegment)), `Expected vendor dependency missing from build: ${vendorSegment}`);
     assert.ok(![...eager].some(id => id.includes(vendorSegment)), `Vendor dependency leaked into startup payload: ${vendorSegment}`);
   }
-  for (const vendorChunkPrefix of ['assets/vendor-maplibre-', 'assets/vendor-deckgl-']) {
+  for (const removedVendor of ['/node_modules/@deck.gl/', '/node_modules/@luma.gl/']) {
+    assert.ok(![...all].some(id => id.includes(removedVendor)), `Removed dependency leaked back into build: ${removedVendor}`);
+  }
+  for (const vendorChunkPrefix of ['assets/vendor-maplibre-', 'assets/vendor-terradraw-']) {
     const matching = [...chunks.keys()].filter(name => name.startsWith(vendorChunkPrefix));
     assert.equal(matching.length, 1, `Expected dedicated chunk for ${vendorChunkPrefix}`);
     assert.ok(!initial.has(matching[0]), `Dedicated vendor chunk ${matching[0]} must not be in initial startup graph`);
   }
+  assert.equal([...chunks.keys()].filter(name => name.startsWith('assets/vendor-deckgl-')).length, 0, 'Legacy vendor-deckgl chunk must stay removed');
   const findChunkWithModule = suffix => {
     for (const [name, chunk] of chunks.entries()) {
       if (chunk.moduleIds.some(id => id.replaceAll('\\', '/').endsWith(suffix))) return name;

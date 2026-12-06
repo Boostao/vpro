@@ -11,35 +11,38 @@ const {
 } = require('./svelteTestHelpers.cjs');
 
 const wb = loadTypeScript('spatial/geospatialWorkbench.ts');
+const iconsProxy = new Proxy({}, { get: () => () => {} });
 const plain = (value) => JSON.parse(JSON.stringify(value));
 
-test('Track 2D: common hybrid basemaps (Esri Hybrid, Google Hybrid, OpenStreetMap, BC Gov Topo, Offline Neutral) build valid styles and safe fallbacks', () => {
+test('Track 2D: upgraded basemap lineup (Esri Hybrid, BC Gov Topo, Esri Topo, CARTO @2x, Satellite, Offline Neutral, Google Hybrid) builds valid styles and safe fallbacks', () => {
   const ids = wb.MAP_BASEMAP_OPTIONS.map((opt) => opt.id);
   for (const requiredId of [
-    'offline-neutral',
     'esri-hybrid',
-    'google-hybrid',
-    'osm-standard',
     'bc-gov-topo',
+    'esri-topo',
+    'carto-voyager',
+    'carto-positron',
+    'carto-dark',
     'satellite',
-    'positron-light',
-    'positron-dark',
+    'offline-neutral',
+    'google-hybrid',
   ]) {
     assert.ok(ids.includes(requiredId), `Missing basemap option ${requiredId}`);
   }
   assert.equal(wb.getMapBasemapOption('esri-hybrid').label, 'Satellite Hybrid (Imagery + Labels)');
   assert.equal(wb.getMapBasemapOption('google-hybrid').label, 'Google Hybrid');
-  assert.equal(wb.getMapBasemapOption('osm-standard').label, 'OpenStreetMap');
+  assert.equal(wb.getMapBasemapOption('carto-voyager').label, 'Streets (Voyager)');
+  assert.equal(wb.getMapBasemapOption('osm-standard').id, 'carto-voyager');
+  assert.equal(wb.getMapBasemapOption('positron-light').id, 'carto-positron');
+  assert.equal(wb.getMapBasemapOption('positron-dark').id, 'carto-dark');
 
   const vis = {
-    bgcFill: true,
-    bgcLabels: true,
+    ...wb.INITIAL_LAYER_VISIBILITY,
     ecosections: false,
     nrDistricts: false,
     forestRegions: false,
     hillshade3D: false,
     bcOpenMapsWMS: false,
-    discrepancyVectors: true,
   };
 
   // 1. Esri Satellite Hybrid renders World Imagery base + Reference Boundaries & Places overlay above BGC zones
@@ -55,14 +58,13 @@ test('Track 2D: common hybrid basemaps (Esri Hybrid, Google Hybrid, OpenStreetMa
   const refIdx = esriHybrid.layers.findIndex((l) => l.id === 'vpro-basemap-reference-layer');
   assert.ok(baseIdx > 0 && baseIdx < bgcIdx && bgcIdx < refIdx, 'Hybrid reference labels must render above BGC polygons');
 
-  // 2. OpenStreetMap uses standard OSM raster tiles and light surface
-  const osmStyle = wb.buildMapLibreGeospatialStyle(null, vis, { basemap: 'osm-standard' });
-  assert.deepEqual(plain(osmStyle.sources.vpro_basemap_base.tiles), [
-    'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-  ]);
-  assert.equal(osmStyle.sources.vpro_basemap_reference, undefined);
-  assert.match(osmStyle.sources.vpro_basemap_base.attribution, /OpenStreetMap contributors/);
-  assert.equal(osmStyle.layers.find((l) => l.id === 'vpro-ocean-background').paint['background-color'], '#F2F2F2');
+  // 2. CARTO Voyager (@2x) replaces sluggish OSM raster and uses light surface
+  const voyagerStyle = wb.buildMapLibreGeospatialStyle(null, vis, { basemap: 'carto-voyager' });
+  assert.equal(voyagerStyle.sources.vpro_basemap_base.tiles.length, 4);
+  assert.match(voyagerStyle.sources.vpro_basemap_base.tiles[0], /cartocdn\.com\/rastertiles\/voyager\/\{z\}\/\{x\}\/\{y\}@2x\.png/);
+  assert.equal(voyagerStyle.sources.vpro_basemap_reference, undefined);
+  assert.match(voyagerStyle.sources.vpro_basemap_base.attribution, /OpenStreetMap contributors/);
+  assert.equal(voyagerStyle.layers.find((l) => l.id === 'vpro-ocean-background').paint['background-color'], '#F2F2F2');
 
   // 3. Google Hybrid without key/URL falls back seamlessly to Esri Satellite Hybrid with an honest plain-language note
   const unconfiguredGoogle = wb.resolveGoogleHybridBasemap(null);
@@ -71,7 +73,7 @@ test('Track 2D: common hybrid basemaps (Esri Hybrid, Google Hybrid, OpenStreetMa
   assert.deepEqual(plain(unconfiguredGoogle.baseTiles), [wb.ESRI_IMAGERY_TILE_URL]);
   assert.deepEqual(plain(unconfiguredGoogle.referenceTiles), [wb.ESRI_BOUNDARIES_LABELS_TILE_URL]);
   assert.match(unconfiguredGoogle.statusNote, /Satellite Hybrid \(Imagery \+ Labels\)/);
-  assert.match(unconfiguredGoogle.statusNote, /Google Maps tile URL/i);
+  assert.match(unconfiguredGoogle.statusNote, /tile URL template/i);
 
   const googleFallbackStyle = wb.buildMapLibreGeospatialStyle(null, vis, { basemap: 'google-hybrid' });
   assert.deepEqual(plain(googleFallbackStyle.sources.vpro_basemap_base.tiles), [wb.ESRI_IMAGERY_TILE_URL]);
@@ -109,7 +111,7 @@ test('Track 2D: common hybrid basemaps (Esri Hybrid, Google Hybrid, OpenStreetMa
   assert.equal(wb.validateCustomTileTemplate('https://tile.googleapis.com/v1/2dtiles/missing').valid, false);
   assert.equal(wb.validateCustomTileTemplate('http://127.0.0.1:8080/tiles/{z}/{x}/{y}.png').valid, true);
 
-  // 6. Storage round-trip and error classification for OpenStreetMap & Google Maps hosts
+  // 6. Storage round-trip and error classification for CARTO & Google Maps hosts
   const mem = new Map();
   const fakeStorage = {
     getItem: (k) => (mem.has(k) ? mem.get(k) : null),
@@ -128,8 +130,12 @@ test('Track 2D: common hybrid basemaps (Esri Hybrid, Google Hybrid, OpenStreetMa
   assert.equal(mem.has(wb.GOOGLE_HYBRID_STORAGE_KEY), false);
 
   assert.match(
-    wb.classifyBasemapError({ error: { url: 'https://tile.openstreetmap.org/7/19/41.png' } }, 'osm-standard', true),
-    /OpenStreetMap basemap tiles could not be loaded/i
+    wb.classifyBasemapError(
+      { sourceId: 'vpro_basemap_base', error: { url: 'https://a.basemaps.cartocdn.com/rastertiles/voyager/7/19/41@2x.png' } },
+      'carto-voyager',
+      true
+    ),
+    /Streets \(Voyager\) basemap tiles could not be loaded/i
   );
   assert.match(
     wb.classifyBasemapError({ error: { url: 'https://tile.googleapis.com/v1/2dtiles/7/19/41' } }, 'google-hybrid', true),
@@ -184,13 +190,12 @@ test('Track 2D: BC Forest Regions overlay renders all 8 regions from admin PMTil
   ]);
 });
 
-test('Track 2D: SpatialWorkbenchHeader, SpatialMapLayersSyncTab, and GeospatialSidebarDrawer compile cleanly and enforce desktop vs IS_WEB_READONLY visibility', () => {
+test('Track 2D: SpatialMapLayersSyncTab and GeospatialSidebarDrawer compile cleanly and enforce desktop vs IS_WEB_READONLY visibility', () => {
   const files = [
     'spatial/SpatialMapLayersSyncTab.svelte',
-    'spatial/SpatialWorkbenchHeader.svelte',
     'spatial/GeospatialSidebarDrawer.svelte',
-    'spatial/GeospatialMapStage.svelte',
-    'spatial/SpatialMapLegend.svelte',
+    'spatial/SpatialAOILassoTab.svelte',
+    'spatial/SpatialGpkgExportPanel.svelte',
     'spatial/GeospatialWorkbench.svelte',
   ];
   const emojiRegex = /[\p{Extended_Pictographic}]/u;
@@ -202,46 +207,6 @@ test('Track 2D: SpatialWorkbenchHeader, SpatialMapLayersSyncTab, and GeospatialS
     assert.doesNotMatch(src, /VITE_|import\.meta\.env/, `${rel} must not contain legacy VITE_* env flags`);
   }
 
-  // 1. Header renders 1-click quick basemap pills, BC Forest Regions toggle, and Google Hybrid fallback note
-  const HeaderSSR = serverComponent(
-    readFileSync(srcPath('spatial/SpatialWorkbenchHeader.svelte'), 'utf8'),
-    'spatial/SpatialWorkbenchHeader.svelte',
-    {
-      './geospatialWorkbench': wb,
-      '../web/runtimeMode': { IS_WEB_READONLY: false },
-    }
-  );
-  const headerHtml = render(HeaderSSR, {
-    props: {
-      contextId: 'ctx-2d',
-      project: 'Sample',
-      computeInfo: wb.INITIAL_COMPUTE_INFO,
-      visibility: { ...wb.INITIAL_LAYER_VISIBILITY, forestRegions: true },
-      basemap: 'google-hybrid',
-      googleHybridConfig: { tileUrlTemplate: '', apiKey: '' },
-      onApplyLayers() {},
-      onApplyOpacity() {},
-      onRefreshDeck() {},
-      onFitBounds() {},
-      onRefreshStream() {},
-      onToggleGpkgPanel() {},
-      onOpenLayersSyncTab() {},
-    },
-  }).body;
-  assert.match(headerHtml, /data-quick-basemap-bar/);
-  assert.match(headerHtml, /data-quick-basemap="esri-hybrid"/);
-  assert.match(headerHtml, /data-quick-basemap="google-hybrid"/);
-  assert.match(headerHtml, /data-quick-basemap="osm-standard"/);
-  assert.match(headerHtml, /data-quick-basemap="bc-gov-topo"/);
-  assert.match(headerHtml, /data-quick-basemap="offline-neutral"/);
-  assert.match(headerHtml, /Satellite Hybrid \(Imagery \+ Labels\)/);
-  assert.match(headerHtml, /Google Hybrid/);
-  assert.match(headerHtml, /OpenStreetMap/);
-  assert.match(headerHtml, /BC Forest Regions/);
-  assert.match(headerHtml, /data-toolbar-google-fallback/);
-  assert.match(headerHtml, /Configure in Map &amp; Sync/);
-
-  // 2. Desktop mode Map & Sync tab shows all 8 basemaps, Forest Regions legend, and BGC Base Map Sync section
   const desktopSyncStatus = {
     archiveName: 'bc-bgc-v13.pmtiles',
     targetPath: '/home/user/.local/share/vpro/maps/bc-bgc-v13.pmtiles',
@@ -255,6 +220,8 @@ test('Track 2D: SpatialWorkbenchHeader, SpatialMapLayersSyncTab, and GeospatialS
     modTime: '2026-01-01T00:00:00Z',
     defaultSourceUrl: 'https://maps.example.gov.bc.ca/bc-bgc-v13.pmtiles',
   };
+
+  // 1. Desktop mode Map & Sync tab shows upgraded basemaps, BC Roads & FSRs, Forest Regions legend, and BGC Base Map Sync section
   const DesktopTabSSR = serverComponent(
     readFileSync(srcPath('spatial/SpatialMapLayersSyncTab.svelte'), 'utf8'),
     'spatial/SpatialMapLayersSyncTab.svelte',
@@ -291,7 +258,10 @@ test('Track 2D: SpatialWorkbenchHeader, SpatialMapLayersSyncTab, and GeospatialS
   }).body;
   assert.match(desktopTabHtml, /data-basemap-option="esri-hybrid"/);
   assert.match(desktopTabHtml, /data-basemap-option="google-hybrid"/);
-  assert.match(desktopTabHtml, /data-basemap-option="osm-standard"/);
+  assert.match(desktopTabHtml, /data-basemap-option="carto-voyager"/);
+  assert.match(desktopTabHtml, /data-basemap-option="esri-topo"/);
+  assert.match(desktopTabHtml, /BC Roads &amp; FSRs/);
+  assert.match(desktopTabHtml, /BGC Unit Labels/);
   assert.match(desktopTabHtml, /data-google-hybrid-note/);
   assert.match(desktopTabHtml, /id="wb-google-tile-url"/);
   assert.match(desktopTabHtml, /data-forest-regions-legend/);
@@ -307,7 +277,7 @@ test('Track 2D: SpatialWorkbenchHeader, SpatialMapLayersSyncTab, and GeospatialS
   assert.match(desktopTabHtml, /Map updated and reloaded live/);
   assert.match(desktopTabHtml, /52\.00 MB/);
 
-  // 3. Web read-only mode hides BGC Base Map Sync & Google config write inputs while keeping basemaps & overlays
+  // 2. Web read-only mode hides BGC Base Map Sync & Google config write inputs while keeping basemaps & overlays
   const WebTabSSR = serverComponent(
     readFileSync(srcPath('spatial/SpatialMapLayersSyncTab.svelte'), 'utf8'),
     'spatial/SpatialMapLayersSyncTab.svelte',
@@ -336,7 +306,9 @@ test('Track 2D: SpatialWorkbenchHeader, SpatialMapLayersSyncTab, and GeospatialS
     readFileSync(srcPath('spatial/GeospatialSidebarDrawer.svelte'), 'utf8'),
     'spatial/GeospatialSidebarDrawer.svelte',
     {
+      '@lucide/svelte': iconsProxy,
       './geospatialWorkbench': wb,
+      './sharedMapStageHelpers': { createEmptyDrawState: () => ({ mode: 'idle', selectionShapeCount: 0, matchedPlotCount: 0, selectionPolygons: [], pins: [], areaKm2: null }) },
       '../web/runtimeMode': { IS_WEB_READONLY: true },
       '../../bindings/github.com/boostao/vpro/app': { SpatialService: {} },
     }
@@ -346,10 +318,10 @@ test('Track 2D: SpatialWorkbenchHeader, SpatialMapLayersSyncTab, and GeospatialS
       contextId: 'ctx-web',
       project: 'BECMaster',
       su: 'None',
+      drawerOpen: true,
       activePanel: 'layers',
       onInspectPlot() {},
       getViewportBounds: () => null,
-      onSyncAOIOverlay() {},
       onRunMutation: async () => {},
       onPushError() {},
       onCommittedAOI: async () => {},
@@ -361,37 +333,14 @@ test('Track 2D: SpatialWorkbenchHeader, SpatialMapLayersSyncTab, and GeospatialS
   assert.doesNotMatch(webDrawerHtml, /BGC Base Map Sync/);
 });
 
-test('Track 2D: GeospatialWorkbench loads BGC sync status and hot-reloads MapLibre BGC PMTiles layer immediately on SyncLatestBGCMap', async () => {
+test('Track 2D: GeospatialWorkbench loads BGC sync status and hot-reloads SharedMapStage BGC layer live via evictPMTilesCache + reloadBgcLayer (zero setStyle)', async () => {
   const { createNotificationController } = loadTypeScript('shell/notificationService.svelte.ts', {
     'svelte/store': require('svelte/store'),
   });
   const notifications = createNotificationController({ schedule: () => 0, cancelSchedule: () => {} });
 
-  // Register a mock PMTiles protocol instance so we can verify cache eviction on sync
-  const cachedTiles = new Map([
-    ['/maps/bc-bgc-v13.pmtiles', { mock: 'stale-bgc-reader' }],
-    ['/maps/bc-admin-ecosections-districts.pmtiles', { mock: 'admin-reader' }],
-  ]);
-  const freshWb = loadTypeScript('spatial/geospatialWorkbench.ts');
-  freshWb.ensureMapLibrePMTilesProtocol(
-    () => {},
-    '/worker.js',
-    () => {},
-    class MockProtocol {
-      tiles = cachedTiles;
-      tile = () => {};
-    }
-  );
-
-  const appliedStyles = [];
-  const mockMap = {
-    setStyle(style) {
-      appliedStyles.push(style);
-    },
-    easeTo() {},
-    once() {},
-  };
-
+  const evicted = [];
+  const reloadedVersions = [];
   let syncRpcArgs = null;
   const syncedResult = {
     archiveName: 'bc-bgc-v13.pmtiles',
@@ -421,7 +370,7 @@ test('Track 2D: GeospatialWorkbench loads BGC sync status and hot-reloads MapLib
 
   const host = componentFunctions(
     'spatial/GeospatialWorkbench.svelte',
-    ['loadBgcMapSyncStatus', 'syncLatestBgcMap', 'applyLayerVisibilities'],
+    ['loadBgcMapSyncStatus', 'syncLatestBgcMap'],
     {
       IS_WEB_READONLY: false,
       project: 'Sample',
@@ -431,10 +380,7 @@ test('Track 2D: GeospatialWorkbench loads BGC sync status and hot-reloads MapLib
       gpkgExporting: false,
       errorMsg: '',
       statusMsg: '',
-      wmsOfflineWarning: '',
-      basemapOfflineWarning: '',
       pmtilesArchiveWarning: 'old warning',
-      pmtilesGraticuleFallback: true,
       syncStatusGeneration: 0,
       bgcSyncStatus: null,
       bgcSyncLoading: false,
@@ -444,12 +390,15 @@ test('Track 2D: GeospatialWorkbench loads BGC sync status and hot-reloads MapLib
       bgcSyncError: '',
       bgcLastSyncResult: null,
       bgcTileRevision: '',
-      visibility: { ...freshWb.INITIAL_LAYER_VISIBILITY },
-      basemap: 'esri-hybrid',
-      wmsLayer: 'bc-parks',
-      layerOpacity: { ...freshWb.INITIAL_LAYER_OPACITY },
-      googleHybridConfig: { tileUrlTemplate: '', apiKey: '' },
-      mapInstance: mockMap,
+      stageRef: {
+        evictPMTilesCache(name) {
+          evicted.push(name);
+          return 1;
+        },
+        reloadBgcLayer(ver) {
+          reloadedVersions.push(ver);
+        },
+      },
       payload: {
         manifest: {
           schemaVersion: 1,
@@ -469,15 +418,10 @@ test('Track 2D: GeospatialWorkbench loads BGC sync status and hot-reloads MapLib
           ordered: [],
         },
       },
-      navigator: { onLine: true },
-      geoOps: freshWb,
-      buildMapLibreGeospatialStyle: freshWb.buildMapLibreGeospatialStyle,
-      classifyWMSMapError: freshWb.classifyWMSMapError,
-      summarizePMTilesManifestWarnings: freshWb.summarizePMTilesManifestWarnings,
-      syncAOIOverlay() {},
+      geoOps: wb,
+      summarizePMTilesManifestWarnings: wb.summarizePMTilesManifestWarnings,
       setBusyState() {},
       formatError: (e) => (e instanceof Error ? e.message : String(e)),
-      $state: { snapshot: (v) => v },
       notifications,
       SpatialService: {
         async GetBGCMapSyncStatus() {
@@ -526,7 +470,7 @@ test('Track 2D: GeospatialWorkbench loads BGC sync status and hot-reloads MapLib
   assert.equal(host.bgcSyncStatus.activeSource, 'embedded-overview');
   assert.equal(host.bgcSyncUrl, 'https://maps.example.gov.bc.ca/bc-bgc-v13.pmtiles');
 
-  // 2. Sync calls SpatialService.SyncLatestBGCMap, evicts stale PMTiles cache, updates manifest, and hot-reloads MapLibre style
+  // 2. Sync calls SpatialService.SyncLatestBGCMap, evicts stale PMTiles cache, updates manifest, and live-reloads BGC layer
   await host.actions.syncLatestBgcMap(
     'https://maps.example.gov.bc.ca/bc-bgc-v13.pmtiles',
     'deadbeef1234567890abcdef1234567890abcdef1234567890abcdef12345678'
@@ -535,18 +479,12 @@ test('Track 2D: GeospatialWorkbench loads BGC sync status and hot-reloads MapLib
     'https://maps.example.gov.bc.ca/bc-bgc-v13.pmtiles',
     'deadbeef1234567890abcdef1234567890abcdef1234567890abcdef12345678',
   ]);
-  assert.equal(cachedTiles.has('/maps/bc-bgc-v13.pmtiles'), false, 'Stale BGC PMTiles cache entry must be evicted');
-  assert.equal(cachedTiles.has('/maps/bc-admin-ecosections-districts.pmtiles'), true, 'Admin PMTiles cache stays warm');
+  assert.deepEqual(evicted, ['bc-bgc-v13.pmtiles']);
+  assert.deepEqual(reloadedVersions, ['deadbeef1234']);
   assert.equal(host.bgcSyncStatus.activeSource, 'dataDir');
   assert.equal(host.bgcSyncStatus.fullResolution, true);
-  assert.equal(host.pmtilesGraticuleFallback, false);
   assert.equal(host.pmtilesArchiveWarning, '');
-  assert.equal(appliedStyles.length, 1, 'MapLibre setStyle must fire immediately to hot-reload synced BGC tiles');
-  assert.equal(
-    appliedStyles[0].sources.bc_bgc_pmtiles.url,
-    'pmtiles:///maps/bc-bgc-v13.pmtiles?v=deadbeef1234'
-  );
-  assert.equal(appliedStyles[0].sources.bc_bgc_pmtiles.maxzoom, 10);
+  assert.equal(host.payload.manifest.archives['bc-bgc-v13.pmtiles'].maxZoom, 10);
   assert.match(host.statusMsg, /reloaded the map live/i);
   assert.equal(notifications.getSnapshot().entries[0].severity, 'success');
   assert.equal(notifications.getSnapshot().entries[0].title, 'BGC base map updated');

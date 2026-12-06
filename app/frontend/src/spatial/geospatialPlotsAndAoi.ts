@@ -1,5 +1,7 @@
-import type { LayerSpecification, SourceSpecification } from 'maplibre-gl';
-import type { SpatialWorkbenchPayload } from '../../bindings/github.com/boostao/vpro/app';
+import type { SpatialAOISelectionResult, SpatialWorkbenchPayload } from '../../bindings/github.com/boostao/vpro/app';
+import { computeMultiPolygonAreaKm2, type RectangleBBox } from './draw/geometryMetrics';
+import type { MapPlotPoint, MapUTMVectorSegment } from './engine/plotLayers';
+import type { MapBoundsLike } from './geospatialBgcCatalog';
 import type { SpatialComputeBackendInfo } from './spatialCompute';
 import { pointInPolygonRing } from './spatialFlatGeobuf';
 
@@ -162,43 +164,57 @@ export function extractDistinctZones(plotPoints: WorkbenchPlotPoint[]): string[]
   return [...set].sort();
 }
 
-type AOIGeoJSONFeature = {
-  type: 'Feature';
-  properties: Record<string, never>;
-  geometry:
-    | { type: 'Polygon'; coordinates: Array<Array<[number, number]>> }
-    | { type: 'LineString'; coordinates: Array<[number, number]> }
-    | { type: 'Point'; coordinates: [number, number] };
-};
+export function toMapPlotPoints(points: readonly WorkbenchPlotPoint[]): MapPlotPoint[] {
+  return points.map((pt) => ({
+    plotNumber: pt.plotNumber,
+    lat: pt.lat,
+    lon: pt.lon,
+    zone: pt.zone,
+    subZone: pt.subZone,
+    fieldBgc: pt.fieldBgc,
+    gisBgc: pt.gisBgc,
+    siteUnit: pt.siteUnit,
+    bgcMismatch: pt.bgcMismatch,
+    divergenceFlagged: pt.divergenceFlagged,
+    divergenceMeters: pt.divergenceMeters,
+    hasUtm: pt.hasUtm,
+    elevation: pt.elevation,
+    slope: pt.slope,
+    aspect: pt.aspect,
+    ecosection: pt.ecosection,
+    fsRegionDistrict: pt.fsRegionDistrict,
+  }));
+}
 
-function buildAOIGeoJSONFeatureCollection(aoiVertices: Array<[number, number]>) {
-  const features: AOIGeoJSONFeature[] = [];
-  if (aoiVertices.length >= 3) {
-    const closed = [...aoiVertices, aoiVertices[0]];
-    features.push({
-      type: 'Feature',
-      properties: {},
-      geometry: { type: 'Polygon', coordinates: [closed] },
-    });
-  } else if (aoiVertices.length === 2) {
-    features.push({
-      type: 'Feature',
-      properties: {},
-      geometry: { type: 'LineString', coordinates: aoiVertices },
-    });
-  }
-  for (const v of aoiVertices) {
-    features.push({
-      type: 'Feature',
-      properties: {},
-      geometry: { type: 'Point', coordinates: v },
-    });
-  }
-  return { type: 'FeatureCollection' as const, features };
+export function toMapUtmVectors(segments: readonly DiscrepancyVectorSegment[]): MapUTMVectorSegment[] {
+  return segments.map((seg) => ({
+    plotNumber: seg.plotNumber,
+    sourcePosition: seg.sourcePosition,
+    targetPosition: seg.targetPosition,
+    divergenceMeters: seg.divergenceMeters,
+    flagged: seg.flagged,
+  }));
+}
+
+export function computeViewportBBox(
+  mapBounds: MapBoundsLike | null,
+  payloadBBox?: readonly number[] | null
+): RectangleBBox {
+  const ring = computeViewportAOIRectangle(mapBounds, payloadBBox);
+  const minLon = ring[0][0];
+  const minLat = ring[0][1];
+  const maxLon = ring[2][0];
+  const maxLat = ring[2][1];
+  return {
+    nwLat: maxLat,
+    nwLon: minLon,
+    seLat: minLat,
+    seLon: maxLon,
+  };
 }
 
 export function computeViewportAOIRectangle(
-  mapBounds: { getWest(): number; getSouth(): number; getEast(): number; getNorth(): number } | null,
+  mapBounds: MapBoundsLike | null,
   payloadBBox?: readonly number[] | null
 ): Array<[number, number]> {
   let minLon = -124.5;
@@ -351,53 +367,6 @@ export function filterSpatialQARows<
   );
 }
 
-export interface MapAOIHost {
-  getSource(id: string): object | undefined;
-  isStyleLoaded(): boolean | void;
-  addSource(id: string, source: SourceSpecification): unknown;
-  addLayer(layer: LayerSpecification): unknown;
-}
-
-export function syncMapAOIOverlay(
-  mapInstance: MapAOIHost | null | undefined,
-  aoiVertices: Array<[number, number]>
-): void {
-  if (!mapInstance) return;
-  const fc = buildAOIGeoJSONFeatureCollection(aoiVertices);
-  const src = mapInstance.getSource('vpro-aoi-overlay') as { setData?: (data: unknown) => void } | undefined;
-  if (src) {
-    src.setData?.(fc);
-    return;
-  }
-  if (!mapInstance.isStyleLoaded()) return;
-  mapInstance.addSource('vpro-aoi-overlay', { type: 'geojson', data: fc });
-  mapInstance.addLayer({
-    id: 'vpro-aoi-fill',
-    type: 'fill',
-    source: 'vpro-aoi-overlay',
-    filter: ['==', '$type', 'Polygon'],
-    paint: { 'fill-color': '#FCBA19', 'fill-opacity': 0.22 },
-  });
-  mapInstance.addLayer({
-    id: 'vpro-aoi-stroke',
-    type: 'line',
-    source: 'vpro-aoi-overlay',
-    paint: { 'line-color': '#FCBA19', 'line-width': 2.5 },
-  });
-  mapInstance.addLayer({
-    id: 'vpro-aoi-vertices',
-    type: 'circle',
-    source: 'vpro-aoi-overlay',
-    filter: ['==', '$type', 'Point'],
-    paint: {
-      'circle-radius': 5,
-      'circle-color': '#003366',
-      'circle-stroke-color': '#FCBA19',
-      'circle-stroke-width': 2,
-    },
-  });
-}
-
 const DEFAULT_BC_BOUNDS: [[number, number], [number, number]] = [
   [-139.06, 48.2],
   [-114.05, 60.0],
@@ -539,6 +508,21 @@ export function fitMapToPayloadBounds(
   mapInstance.fitBounds(target.bounds, { padding: 48, maxZoom: 10, duration: 500 });
 }
 
+export function computePayloadInitialView(payload: SpatialWorkbenchPayload | null): {
+  initialBounds: [[number, number], [number, number]] | null;
+  initialCenter: [number, number] | null;
+  initialZoom: number | undefined;
+} {
+  const target = computeMapFitBounds(payload);
+  if (!target) {
+    return { initialBounds: null, initialCenter: null, initialZoom: undefined };
+  }
+  if (target.kind === 'jump') {
+    return { initialBounds: null, initialCenter: target.center, initialZoom: target.zoom };
+  }
+  return { initialBounds: target.bounds, initialCenter: null, initialZoom: undefined };
+}
+
 export function filterCoordinateDiagnosticRows<
   TRow extends {
     plotNumber: string;
@@ -557,37 +541,84 @@ export function filterCoordinateDiagnosticRows<
   );
 }
 
-export function computeViewportFilterBounds(
-  mapInstance: {
-    getBounds(): { getWest(): number; getSouth(): number; getEast(): number; getNorth(): number };
-  } | null,
-  boundingBox: readonly number[] | null | undefined
-): [number, number, number, number] {
-  if (mapInstance) {
-    const b = mapInstance.getBounds();
-    return [b.getWest(), b.getSouth(), b.getEast(), b.getNorth()];
+function mergeMultiPolygonAOIResults(
+  results: readonly SpatialAOISelectionResult[],
+  polygons: ReadonlyArray<ReadonlyArray<[number, number]>>
+): SpatialAOISelectionResult {
+  const base = results[0];
+  const seen = new Set<string>();
+  const plotNumbers: string[] = [];
+  const plots: NonNullable<SpatialAOISelectionResult['plots']> = [];
+  let minLon = Infinity;
+  let minLat = Infinity;
+  let maxLon = -Infinity;
+  let maxLat = -Infinity;
+
+  for (const res of results) {
+    if (Array.isArray(res.boundingBox) && res.boundingBox.length >= 4) {
+      if (res.boundingBox[0] < minLon) minLon = res.boundingBox[0];
+      if (res.boundingBox[1] < minLat) minLat = res.boundingBox[1];
+      if (res.boundingBox[2] > maxLon) maxLon = res.boundingBox[2];
+      if (res.boundingBox[3] > maxLat) maxLat = res.boundingBox[3];
+    }
+    const rowByNum = new Map((res.plots ?? []).map((item) => [item.plotNumber, item]));
+    for (const num of res.plotNumbers ?? []) {
+      if (seen.has(num)) continue;
+      seen.add(num);
+      plotNumbers.push(num);
+      const full = rowByNum.get(num);
+      if (full) plots.push(full);
+    }
   }
-  if (boundingBox && boundingBox.length >= 4) {
-    return [boundingBox[0], boundingBox[1], boundingBox[2], boundingBox[3]];
-  }
-  return [-140, 47, -113, 61];
+
+  const approxAreaKm2 = computeMultiPolygonAreaKm2(polygons);
+  return {
+    ...base,
+    matchedCount: plotNumbers.length,
+    plotNumbers,
+    plots,
+    boundingBox: Number.isFinite(minLon) ? [minLon, minLat, maxLon, maxLat] : base.boundingBox,
+    approxAreaKm2: approxAreaKm2 > 0 ? approxAreaKm2 : results.reduce((sum, r) => sum + (r.approxAreaKm2 || 0), 0),
+  };
 }
 
-export async function fetchAOIPolygonPreview<TResult>(
+export async function fetchAOIPolygonPreview(
   contextId: string,
-  ringSnapshot: Array<[number, number]>,
+  polygons: ReadonlyArray<ReadonlyArray<[number, number]>>,
   plotPoints: readonly WorkbenchPlotPoint[],
   zoneFilter: string,
   selectRpc: (
     ctxId: string,
     req: { polygon: Array<[number, number]>; rings: number[][][]; zone: string }
-  ) => Promise<TResult>
-): Promise<{ res?: TResult; suggested: string; cause: unknown }> {
-  const localMatches = plotPoints.filter((p) => pointInPolygonRing(p.lon, p.lat, ringSnapshot));
+  ) => Promise<SpatialAOISelectionResult | null>
+): Promise<{ res?: SpatialAOISelectionResult; suggested: string; cause: unknown }> {
+  const validRings = polygons.filter((ring) => ring.length >= 3);
+  if (validRings.length === 0) {
+    return { suggested: '', cause: null };
+  }
+  const localMatches = plotPoints.filter((p) => validRings.some((ring) => pointInPolygonRing(p.lon, p.lat, ring)));
   const suggested = localMatches[0]?.gisBgc ? `${localMatches[0].gisBgc}/01` : '';
+  const zone = zoneFilter.trim();
   try {
-    const res = await selectRpc(contextId, { polygon: ringSnapshot, rings: [], zone: zoneFilter.trim() });
-    return { res, suggested, cause: null };
+    if (validRings.length === 1) {
+      const ring = validRings[0].map((pt) => [pt[0], pt[1]] as [number, number]);
+      const res = await selectRpc(contextId, { polygon: ring, rings: [], zone });
+      return { res: res ?? undefined, suggested, cause: null };
+    }
+    const rawResults = await Promise.all(
+      validRings.map((ring) =>
+        selectRpc(contextId, {
+          polygon: ring.map((pt) => [pt[0], pt[1]] as [number, number]),
+          rings: [],
+          zone,
+        })
+      )
+    );
+    const nonNull = rawResults.filter((item): item is SpatialAOISelectionResult => Boolean(item));
+    if (nonNull.length === 0) {
+      return { suggested, cause: null };
+    }
+    return { res: mergeMultiPolygonAOIResults(nonNull, validRings), suggested, cause: null };
   } catch (cause) {
     return { suggested: '', cause };
   }

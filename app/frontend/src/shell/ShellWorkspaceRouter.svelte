@@ -147,7 +147,7 @@
   });
 </script>
 
-<main class="content">
+<main class="content" class:content--fullbleed={view === 'geospatial-map'}>
   <WorkspaceStatusBanners region="banners" startupFailed={true} diagnostics={$projectState?.diagnostics ?? []} />
   {#if startupFailure}
     {#await import('./StartupRecoveryPanel.svelte') then { default: StartupRecoveryPanel }}
