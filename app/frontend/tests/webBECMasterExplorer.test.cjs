@@ -759,10 +759,10 @@ test('all Track 2E Svelte components compile cleanly with zero warnings and rend
   assert.doesNotMatch(drawerSrc, /ListAuditEntries|ListAuditReadEntries|UpdatePlot|SaveVegRecord/);
 });
 
-test('main.ts isolates WebBECMasterExplorer behind IS_WEB_READONLY dynamic import and all Track 2E files contain zero emojis or VITE_* flags', () => {
+test('main.ts isolates WebBECMasterExplorer behind compile-time __VPRO_WEB_READONLY__ dynamic import and all Track 2E files contain zero emojis or VITE_* flags', () => {
   const mainSrc = readSrc('main.ts');
   const webMetaSrc = readSrc('web/webMeta.ts');
-  assert.match(mainSrc, /if\s*\(IS_WEB_READONLY\)/);
+  assert.match(mainSrc, /typeof __VPRO_WEB_READONLY__ !== 'undefined' && __VPRO_WEB_READONLY__ === true/);
   assert.match(mainSrc, /mountWeb\(/);
   assert.match(webMetaSrc, /import\('\.\/WebBECMasterExplorer\.svelte'\)/);
   assert.match(mainSrc, /mount\(App,\s*\{\s*target:/);

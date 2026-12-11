@@ -12,6 +12,7 @@ import {
 import {
   defaultHelpPort,
   resolveContextualHelpTarget,
+  type AboutInfo,
   type HelpDrawerTab,
   type HelpMenuAction,
   type WhatsNewStatus,
@@ -32,9 +33,71 @@ import {
 } from './shellCommandDispatch';
 import { createShellPlotCatalog } from './shellPlotCatalog.svelte';
 import { buildShellCommandCatalogInput, type DiagnosticsDraftContext } from './shellPlotOps';
-import type { ProjectAdminTabId, ShellControllerBridge, ShellReactiveSnapshot, ShellStatePatch } from './shellUiTypes';
+import type {
+  NavHistoryEntry,
+  ProjectAdminTabId,
+  ShellControllerBridge,
+  ShellReactiveSnapshot,
+  ShellStatePatch,
+} from './shellUiTypes';
 
-export type { ShellControllerBridge, ShellReactiveSnapshot, ShellStatePatch };
+export type ShellHelpAction = HelpMenuAction | 'settings' | 'feedback';
+
+export type { NavHistoryEntry, ShellControllerBridge, ShellReactiveSnapshot, ShellStatePatch };
+
+const MAX_NAV_HISTORY = 50;
+
+const SHELL_VIEW_LABELS: Readonly<Record<string, string>> = {
+  home: 'Workspace Home',
+  plots: 'Plots',
+  fs882: 'FS882 Classic Form',
+  datasheet: 'Universal Datasheet Grid',
+  'classification-explorer': 'SU / Hierarchy',
+  hierarchy: 'Hierarchy Table',
+  'geospatial-map': 'Map',
+  'diagnostic-synthesis': 'BEC Diagnostic Synthesis',
+  'r-sidecar': 'R Climate & Clustering',
+  'quarto-unit-report': 'Quarto Unit Report',
+  'project-admin': 'Project Management',
+  'lump-editor': 'Combine Species',
+  'interchange-hub': 'Interchange Hub',
+  'summary-vegetation': 'Summary Vegetation',
+  'long-vegetation': 'Long Vegetation',
+  'lifeform-summary': 'Lifeform & Species Attributes',
+  'long-environment': 'Long Environment',
+  'summary-environment': 'Summary Environment',
+  'subzone-matrix': 'Subzone Matrix',
+  'table-csv': 'Project Table CSV Archive',
+  'user-log': 'User Log',
+  'plot-locations': 'Plot Locations',
+  'google-earth-review': 'Google Earth KML',
+  'picture-manager': 'Plot Pictures',
+  'plot-label-preview': 'Plot Label PDF',
+};
+
+export function describeNavHistoryEntry(entry: NavHistoryEntry | undefined): string {
+  if (!entry) return '';
+  if (entry.view === 'fs882') {
+    const base =
+      entry.editorEntryForm === 'sivi'
+        ? 'SIVI'
+        : entry.editorEntryForm === 'fs882-twopage'
+          ? 'FS882 (2-Page)'
+          : 'FS882';
+    return entry.editorPlotNumber ? `${base} (Plot ${entry.editorPlotNumber})` : base;
+  }
+  return SHELL_VIEW_LABELS[entry.view] ?? entry.view;
+}
+
+function sameNavHistoryEntry(a: NavHistoryEntry | undefined, b: NavHistoryEntry | undefined): boolean {
+  if (!a || !b) return false;
+  return (
+    a.view === b.view &&
+    (a.editorEntryForm ?? '') === (b.editorEntryForm ?? '') &&
+    (a.editorPlotNumber ?? '') === (b.editorPlotNumber ?? '') &&
+    (a.projectAdminTab ?? '') === (b.projectAdminTab ?? '')
+  );
+}
 
 export async function lookupScopedPlotOp(params: {
   number: string;
@@ -89,9 +152,11 @@ export function createShellUiController(bridge: ShellControllerBridge) {
   let aboutModalOpen = $state(false);
   let authSignInOpen = $state(false);
   let userSetupOpen = $state(false);
+  let userSettingsOpen = $state(false);
+  let feedbackModalOpen = $state(false);
   let resetSampleConfirmOpen = $state(false);
   let whatsNewStatus = $state.raw<WhatsNewStatus | null>(null);
-  let whatsNewPromptDismissed = $state(false);
+  let aboutInfo = $state.raw<AboutInfo | null>(null);
   let contextExpanded = $state(false);
   let isNarrowViewport = $state(false);
   let commandPaletteOpen = $state(false);
@@ -104,6 +169,9 @@ export function createShellUiController(bridge: ShellControllerBridge) {
   let projectAdminTabNonce = $state(0);
   let pictureManagerPlot = $state('');
   let plotLabelNumber = $state('');
+  let mapFocusPlotNumber = $state<string | null>(null);
+  let backStack = $state.raw<NavHistoryEntry[]>([]);
+  let forwardStack = $state.raw<NavHistoryEntry[]>([]);
   let diagnosticsDraft = $state.raw<DiagnosticsDraftContext | null>(null);
   let standaloneMetadataEditor = $state<
     { hasUnsavedChanges?: () => boolean; getCloseState: () => EditorCloseState; undo: () => void } | undefined
@@ -138,38 +206,11 @@ export function createShellUiController(bridge: ShellControllerBridge) {
       (snap.view === 'fs882' ? snap.editorPlotNumber : snap.selected?.plotNumber) ?? snap.selected?.plotNumber ?? ''
     );
   });
-  const currentContextPlotIndex = $derived(
-    currentContextPlotNumber
-      ? catalog.allAvailablePlots.findIndex((p) => p.plotNumber === currentContextPlotNumber)
-      : -1
-  );
-  const canStepPrevPlot = $derived(
-    catalog.allAvailablePlots.length > 0 && !bridge.read().operationBusy && currentContextPlotIndex > 0
-  );
-  const canStepNextPlot = $derived(
-    catalog.allAvailablePlots.length > 0 &&
-      !bridge.read().operationBusy &&
-      (currentContextPlotIndex === -1
-        ? catalog.allAvailablePlots.length > 0
-        : currentContextPlotIndex < catalog.allAvailablePlots.length - 1)
-  );
-  const sessionStatusKind = $derived.by<'busy' | 'dirty' | 'ready'>(() => {
-    const snap = bridge.read();
-    if (snap.busy || snap.editorBusy || snap.companionPanelBusy || snap.transitionWorking) return 'busy';
-    if ((snap.closeState?.unsaved ?? false) || snap.workbenchDirty) return 'dirty';
-    return 'ready';
-  });
-  const sessionStatusLabel = $derived(
-    sessionStatusKind === 'busy' ? 'Busy' : sessionStatusKind === 'dirty' ? 'Unsaved Draft' : 'Ready'
-  );
-  const metadataAvailable = $derived.by(() => {
-    const snap = bridge.read();
-    if (!snap.state?.contextId) return false;
-    if (snap.view !== 'fs882') return true;
-    return Boolean(
-      snap.editor?.canOpenProjectMetadata() || (!snap.editorPlotNumber && snap.editorEntryForm === 'fs882-twopage')
-    );
-  });
+  const canGoBack = $derived(backStack.length > 0);
+  const canGoForward = $derived(forwardStack.length > 0);
+  const backTargetLabel = $derived(describeNavHistoryEntry(backStack[backStack.length - 1]));
+  const forwardTargetLabel = $derived(describeNavHistoryEntry(forwardStack[forwardStack.length - 1]));
+  const metadataAvailable = $derived(Boolean(bridge.read().state?.contextId));
   const newSiviAvailable = $derived.by(() => {
     const snap = bridge.read();
     return Boolean(
@@ -202,13 +243,165 @@ export function createShellUiController(bridge: ShellControllerBridge) {
   });
 
   let previousShellView: string | null = null;
+  let contextExpandedBeforeMap: boolean | null = null;
   $effect(() => {
     const currentView = bridge.read().view;
     if (currentView === 'geospatial-map' && previousShellView !== 'geospatial-map') {
+      contextExpandedBeforeMap = contextExpanded;
       contextExpanded = false;
+    } else if (
+      previousShellView === 'geospatial-map' &&
+      currentView !== 'geospatial-map' &&
+      contextExpandedBeforeMap !== null
+    ) {
+      if (!isNarrowViewport && contextExpandedBeforeMap) {
+        contextExpanded = true;
+      }
+      contextExpandedBeforeMap = null;
     }
     previousShellView = currentView;
   });
+
+  function captureCurrentNavEntry(): NavHistoryEntry {
+    const snap = bridge.read();
+    return {
+      view: snap.view,
+      ...(snap.view === 'fs882'
+        ? { editorEntryForm: snap.editorEntryForm, editorPlotNumber: snap.editorPlotNumber }
+        : {}),
+      ...(snap.view === 'geospatial-map' ? { mapFocusPlotNumber } : {}),
+      ...(snap.view === 'project-admin' ? { projectAdminTab } : {}),
+    };
+  }
+
+  function recordNavHistory(fromEntry?: NavHistoryEntry) {
+    const entry = fromEntry ?? captureCurrentNavEntry();
+    const top = backStack[backStack.length - 1];
+    if (!sameNavHistoryEntry(top, entry)) {
+      const next = [...backStack, entry];
+      backStack = next.length > MAX_NAV_HISTORY ? next.slice(next.length - MAX_NAV_HISTORY) : next;
+    }
+    if (forwardStack.length > 0) forwardStack = [];
+  }
+
+  function clearNavHistory() {
+    backStack = [];
+    forwardStack = [];
+    mapFocusPlotNumber = null;
+  }
+
+  function applyNavEntry(entry: NavHistoryEntry) {
+    const snap = bridge.read();
+    const patch: ShellStatePatch = {
+      view: entry.view,
+      standaloneMetadataPlot: '',
+      explicitNewPlot: false,
+      error: '',
+    };
+    if (entry.view === 'fs882') {
+      diagnosticsDraft = null;
+      const targetPlot =
+        entry.editorPlotNumber ??
+        snap.selected?.plotNumber ??
+        catalog.allAvailablePlots[0]?.plotNumber ??
+        snap.page?.plots?.[0]?.plotNumber;
+      patch.editorPlotNumber = targetPlot;
+      patch.hasEditorPlotNumber = true;
+      patch.editorEntryForm = entry.editorEntryForm ?? 'fs882';
+      if (targetPlot) {
+        const found =
+          catalog.allAvailablePlots.find((p) => p.plotNumber === targetPlot) ??
+          snap.page?.plots?.find((p) => p.plotNumber === targetPlot);
+        if (found) patch.selected = found;
+      }
+    } else if (entry.view === 'geospatial-map') {
+      mapFocusPlotNumber = entry.mapFocusPlotNumber ?? null;
+    } else if (entry.view === 'project-admin' && entry.projectAdminTab) {
+      projectAdminTab = entry.projectAdminTab;
+      projectAdminTabNonce++;
+    }
+    bridge.patch(patch);
+  }
+
+  async function goBack() {
+    if (backStack.length === 0) return;
+    await bridge.requestTransition(async () => {
+      if (backStack.length === 0) return;
+      const target = backStack[backStack.length - 1];
+      const current = captureCurrentNavEntry();
+      backStack = backStack.slice(0, -1);
+      const nextForward = [...forwardStack, current];
+      forwardStack =
+        nextForward.length > MAX_NAV_HISTORY ? nextForward.slice(nextForward.length - MAX_NAV_HISTORY) : nextForward;
+      applyNavEntry(target);
+    });
+  }
+
+  async function goForward() {
+    if (forwardStack.length === 0) return;
+    await bridge.requestTransition(async () => {
+      if (forwardStack.length === 0) return;
+      const target = forwardStack[forwardStack.length - 1];
+      const current = captureCurrentNavEntry();
+      forwardStack = forwardStack.slice(0, -1);
+      const nextBack = [...backStack, current];
+      backStack = nextBack.length > MAX_NAV_HISTORY ? nextBack.slice(nextBack.length - MAX_NAV_HISTORY) : nextBack;
+      applyNavEntry(target);
+    });
+  }
+
+  async function openPlotOnMap(plotNumber: string) {
+    const trimmed = plotNumber.trim();
+    await bridge.requestTransition(async () => {
+      const current = captureCurrentNavEntry();
+      if (current.view !== 'geospatial-map' || current.mapFocusPlotNumber !== (trimmed || null)) {
+        recordNavHistory(current);
+      }
+      mapFocusPlotNumber = trimmed || null;
+      bridge.patch({
+        view: 'geospatial-map',
+        standaloneMetadataPlot: '',
+        error: '',
+      });
+    });
+  }
+
+  async function openPlotInFS882(plotNumber: string, entryForm: 'fs882' | 'sivi' | 'fs882-twopage' = 'fs882') {
+    await bridge.requestTransition(async () => {
+      const current = captureCurrentNavEntry();
+      if (
+        current.view !== 'fs882' ||
+        current.editorPlotNumber !== plotNumber ||
+        current.editorEntryForm !== entryForm
+      ) {
+        recordNavHistory(current);
+      }
+      const found =
+        catalog.allAvailablePlots.find((p) => p.plotNumber === plotNumber) ??
+        bridge.read().page?.plots?.find((p) => p.plotNumber === plotNumber) ??
+        null;
+      diagnosticsDraft = null;
+      bridge.patch({
+        view: 'fs882',
+        editorPlotNumber: plotNumber,
+        hasEditorPlotNumber: true,
+        editorEntryForm: entryForm,
+        explicitNewPlot: false,
+        standaloneMetadataPlot: '',
+        ...(found ? { selected: found } : {}),
+        error: '',
+      });
+    });
+  }
+
+  async function ensureAboutInfoLoaded() {
+    if (aboutInfo || typeof defaultHelpPort?.getAboutInfo !== 'function') return;
+    try {
+      aboutInfo = await defaultHelpPort.getAboutInfo();
+    } catch {
+      // Non-fatal; FeedbackModal gracefully uses StartupState fallback stamps.
+    }
+  }
 
   async function resolveNavigation(proposal: ProjectPlotProfileFilterRequest, contextId: string) {
     const response = await bridge.plotReads.track(
@@ -356,6 +549,7 @@ export function createShellUiController(bridge: ShellControllerBridge) {
   }
 
   function toggleContextSidebar() {
+    contextExpandedBeforeMap = null;
     contextExpanded = !contextExpanded;
     persistContextExpandedPreference(contextExpanded);
   }
@@ -368,14 +562,23 @@ export function createShellUiController(bridge: ShellControllerBridge) {
     helpDrawerOpen = true;
   }
 
-  function handleHelpMenuAction(action: HelpMenuAction) {
+  function openFeedbackModal() {
+    feedbackModalOpen = true;
+    void ensureAboutInfoLoaded();
+  }
+
+  function handleHelpMenuAction(action: ShellHelpAction) {
     if (action === 'guide') openContextualHelp(undefined, 'inspector');
     else if (action === 'tours') {
       tourInitialId = null;
       tourOpen = true;
     } else if (action === 'shortcuts') shortcutsModalOpen = true;
     else if (action === 'whats-new') whatsNewModalOpen = true;
-    else if (action === 'reset-sample') {
+    else if (action === 'settings') {
+      if (!IS_WEB_READONLY) userSettingsOpen = true;
+    } else if (action === 'feedback') {
+      openFeedbackModal();
+    } else if (action === 'reset-sample') {
       if (!IS_WEB_READONLY) resetSampleConfirmOpen = true;
     } else if (action === 'about') aboutModalOpen = true;
   }
@@ -395,19 +598,6 @@ export function createShellUiController(bridge: ShellControllerBridge) {
     });
   }
 
-  function stepContextPlot(delta: -1 | 1) {
-    const targetIdx = currentContextPlotIndex === -1 ? (delta > 0 ? 0 : -1) : currentContextPlotIndex + delta;
-    const target = catalog.allAvailablePlots[targetIdx];
-    if (!target) return;
-    if (bridge.read().view === 'fs882') {
-      void bridge.requestTransition(async () => {
-        bridge.patch({ selected: target, editorPlotNumber: target.plotNumber, hasEditorPlotNumber: true, error: '' });
-      });
-      return;
-    }
-    bridge.patch({ selected: target });
-  }
-
   function handleCommandPaletteSelect(action: CommandPaletteAction) {
     dispatchShellCommandPaletteAction({
       action,
@@ -420,12 +610,18 @@ export function createShellUiController(bridge: ShellControllerBridge) {
       openAuthSignInModal: () => {
         authSignInOpen = true;
       },
+      openUserSettingsModal: () => {
+        if (!IS_WEB_READONLY) userSettingsOpen = true;
+      },
+      openFeedbackModal,
+      recordNavHistory,
       openContextualHelp,
       handleHelpMenuAction,
     });
   }
 
   function installViewportAndWhatsNew(): () => void {
+    void ensureAboutInfoLoaded();
     return installShellViewportAndWhatsNew({
       getIsNarrowViewport: () => isNarrowViewport,
       setIsNarrowViewport: (v) => {
@@ -450,7 +646,9 @@ export function createShellUiController(bridge: ShellControllerBridge) {
       tourOpen ||
       resetSampleConfirmOpen ||
       authSignInOpen ||
-      userSetupOpen
+      userSetupOpen ||
+      userSettingsOpen ||
+      feedbackModalOpen
     );
   }
 
@@ -509,6 +707,19 @@ export function createShellUiController(bridge: ShellControllerBridge) {
     set userSetupOpen(v: boolean) {
       userSetupOpen = v;
     },
+    get userSettingsOpen() {
+      return userSettingsOpen;
+    },
+    set userSettingsOpen(v: boolean) {
+      userSettingsOpen = v;
+    },
+    get feedbackModalOpen() {
+      return feedbackModalOpen;
+    },
+    set feedbackModalOpen(v: boolean) {
+      feedbackModalOpen = v;
+      if (v) void ensureAboutInfoLoaded();
+    },
     get resetSampleConfirmOpen() {
       return resetSampleConfirmOpen;
     },
@@ -521,11 +732,8 @@ export function createShellUiController(bridge: ShellControllerBridge) {
     set whatsNewStatus(v: WhatsNewStatus | null) {
       whatsNewStatus = v;
     },
-    get whatsNewPromptDismissed() {
-      return whatsNewPromptDismissed;
-    },
-    set whatsNewPromptDismissed(v: boolean) {
-      whatsNewPromptDismissed = v;
+    get aboutInfo() {
+      return aboutInfo;
     },
     get contextExpanded() {
       return contextExpanded;
@@ -587,6 +795,24 @@ export function createShellUiController(bridge: ShellControllerBridge) {
     set plotLabelNumber(v: string) {
       plotLabelNumber = v;
     },
+    get mapFocusPlotNumber() {
+      return mapFocusPlotNumber;
+    },
+    set mapFocusPlotNumber(v: string | null) {
+      mapFocusPlotNumber = v;
+    },
+    get canGoBack() {
+      return canGoBack;
+    },
+    get canGoForward() {
+      return canGoForward;
+    },
+    get backTargetLabel() {
+      return backTargetLabel;
+    },
+    get forwardTargetLabel() {
+      return forwardTargetLabel;
+    },
     get diagnosticsDraft() {
       return diagnosticsDraft;
     },
@@ -632,9 +858,6 @@ export function createShellUiController(bridge: ShellControllerBridge) {
     get allAvailablePlots() {
       return catalog.allAvailablePlots;
     },
-    get canUndoSelectedPlot() {
-      return catalog.canUndoSelectedPlot;
-    },
     get canUndoEditorPlot() {
       return catalog.canUndoEditorPlot;
     },
@@ -656,21 +879,6 @@ export function createShellUiController(bridge: ShellControllerBridge) {
     get currentContextPlotNumber() {
       return currentContextPlotNumber;
     },
-    get currentContextPlotIndex() {
-      return currentContextPlotIndex;
-    },
-    get canStepPrevPlot() {
-      return canStepPrevPlot;
-    },
-    get canStepNextPlot() {
-      return canStepNextPlot;
-    },
-    get sessionStatusKind() {
-      return sessionStatusKind;
-    },
-    get sessionStatusLabel() {
-      return sessionStatusLabel;
-    },
     get metadataAvailable() {
       return metadataAvailable;
     },
@@ -690,12 +898,18 @@ export function createShellUiController(bridge: ShellControllerBridge) {
     openFoundPlot,
     toggleContextSidebar,
     openContextualHelp,
+    openFeedbackModal,
     handleHelpMenuAction,
     acknowledgeUnreadWhatsNew,
     confirmResetWorkspaceToSample,
     copyPlotToNewNumber: catalog.copyPlotToNewNumber,
     removePlotFromProject: catalog.removePlotFromProject,
-    stepContextPlot,
+    recordNavHistory,
+    clearNavHistory,
+    goBack,
+    goForward,
+    openPlotOnMap,
+    openPlotInFS882,
     handleCommandPaletteSelect,
     installViewportAndWhatsNew,
     hasBlockingModalOpen,

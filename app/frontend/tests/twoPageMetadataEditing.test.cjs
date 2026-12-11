@@ -326,26 +326,30 @@ test('in-place metadata preserves its owner while ordinary navigation still requ
   assert.match(blurred.error, /availability changed/);
 });
 
-test('actual Forms dispatch requires the explicit freshly retained metadata capability', async () => {
+test('actual Forms dispatch opens project-level standalone metadata when clean and prompts on unsaved editor drafts', async () => {
   const { closeDisposition } = loadTypeScript('closeLifecycle.ts');
-  for (const retained of [false, true]) for (const late of [false, true]) {
-    let opened = 0, current = true;
+  for (const unsaved of [false, true]) {
     const editor = {
-      getCloseState: () => ({ unsaved: true, busy: false, canSave: false }),
-      canOpenProjectMetadata: () => current, canOpenMetadataInPlace: () => retained && current,
-      openProjectMetadata: () => opened++,
+      getCloseState: () => ({ unsaved, busy: false, canSave: false }),
+      canOpenProjectMetadata: () => false,
+      canOpenMetadataInPlace: () => false,
+      openProjectMetadata: () => assert.fail('Shell metadata opens project-level host directly'),
     };
     const host = componentFunctions('App.svelte', ['requestTransition', 'openProjectMetadata'], {
-      document: { activeElement: null }, HTMLElement: class {}, tick: async () => { if (late) current = false; },
-      closeDisposition, view: 'fs882', editor, busy: false, editorBusy: retained,
+      document: { activeElement: null }, HTMLElement: class {}, tick: async () => {},
+      closeDisposition, view: 'fs882', editor, editorPlotNumber: '00337', selected: { plotNumber: '00337' },
+      standaloneMetadataPlot: '', busy: false, editorBusy: false,
       transitionWorking: false, archivePublicationBusy: false, vegetationPublicationBusy: false,
       lifeformPublicationBusy: false, summaryPublicationBusy: false, pendingTransition: null,
       closeRequest: null, $projectState: { contextId: owner.contextId }, error: '', transitionError: '',
     });
     await host.actions.openProjectMetadata();
-    assert.equal(opened, retained && !late ? 1 : 0);
-    if (!retained) assert.equal(typeof host.pendingTransition.run, 'function');
-    else assert.equal(host.pendingTransition, null);
-    if (retained && late) assert.match(host.error, /availability changed/);
+    if (unsaved) {
+      assert.equal(host.standaloneMetadataPlot, '');
+      assert.equal(typeof host.pendingTransition.run, 'function');
+    } else {
+      assert.equal(host.standaloneMetadataPlot, '00337');
+      assert.equal(host.pendingTransition, null);
+    }
   }
 });

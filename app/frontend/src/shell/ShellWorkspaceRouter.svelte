@@ -1,9 +1,10 @@
 <script lang="ts">
-  import type {
-    ContextService,
-    HierarchyNode,
-    PlotPage,
-    StartupState,
+  import {
+    LifecycleService,
+    type ContextService,
+    type HierarchyNode,
+    type PlotPage,
+    type StartupState,
   } from '../../bindings/github.com/boostao/vpro/app';
   import type { PlotSummary } from '../../bindings/github.com/boostao/vpro/app/internal/vprocore/models';
   import type { ProfileNavigation } from '../classification/projectPlotProfileReview';
@@ -49,6 +50,7 @@
     busy = $bindable(false),
     error = $bindable(''),
     editorPlotNumber = $bindable<string | undefined>(undefined),
+    explicitNewPlot = $bindable(false),
     editorEntryForm = $bindable<'fs882' | 'sivi' | 'fs882-twopage'>('fs882'),
     profileNavigation = $bindable<ProfileNavigation | null>(null),
     selected = $bindable<PlotSummary | null>(null),
@@ -95,6 +97,7 @@
     busy: boolean;
     error: string;
     editorPlotNumber: string | undefined;
+    explicitNewPlot?: boolean;
     editorEntryForm: 'fs882' | 'sivi' | 'fs882-twopage';
     profileNavigation: ProfileNavigation | null;
     selected: PlotSummary | null;
@@ -148,7 +151,7 @@
 </script>
 
 <main class="content" class:content--fullbleed={view === 'geospatial-map'}>
-  <WorkspaceStatusBanners region="banners" startupFailed={true} diagnostics={$projectState?.diagnostics ?? []} />
+  <WorkspaceStatusBanners region="banners" diagnostics={$projectState?.diagnostics ?? []} />
   {#if startupFailure}
     {#await import('./StartupRecoveryPanel.svelte') then { default: StartupRecoveryPanel }}
       <StartupRecoveryPanel
@@ -168,6 +171,7 @@
       bind:error
       bind:view
       bind:editorPlotNumber
+      bind:explicitNewPlot
       bind:editorEntryForm
       bind:selected
       bind:standaloneMetadataPlot
@@ -225,6 +229,8 @@
       copyPlotToNewNumber={ui.copyPlotToNewNumber}
       removePlotFromProject={ui.removePlotFromProject}
       refreshCatalogAfterWrite={ui.refreshCatalogAfterWrite}
+      onGoToMap={(plotNumber) => void ui.openPlotOnMap(plotNumber)}
+      onRecordHistory={() => ui.recordNavHistory()}
     />
   {:else if view === 'home'}
     <HomeWorkspaceHub
@@ -248,21 +254,15 @@
       projectAdminTabNonce={ui.projectAdminTabNonce}
       plotLabelNumber={ui.plotLabelNumber}
       pictureManagerPlot={ui.pictureManagerPlot}
+      mapFocusPlotNumber={ui.mapFocusPlotNumber}
       {stateReads}
       {refresh}
-      onOpenPlot={(plotNumber) => {
-        void requestTransition(async () => {
-          editorPlotNumber = plotNumber;
-          editorEntryForm = 'fs882';
-          view = 'fs882';
-          error = '';
-        });
-      }}
+      onOpenPlot={(plotNumber) => void ui.openPlotInFS882(plotNumber)}
+      onOpenKmlFile={IS_WEB_READONLY ? undefined : (path) => LifecycleService.OpenFileInDefaultApp(path)}
     />
   {:else}
     {#await import('./PlotsBrowserPanel.svelte') then { default: PlotsBrowserPanel }}
       <PlotsBrowserPanel
-        region="main"
         {view}
         {busy}
         {error}
@@ -275,15 +275,9 @@
         onrefresh={refresh}
         onloadpage={loadPlots}
         onopenexplorer={() => navigate('classification-explorer')}
-        onselectplot={() => {
-          if (selected?.plotNumber) {
-            void requestTransition(async () => {
-              editorPlotNumber = selected?.plotNumber;
-              editorEntryForm = 'fs882';
-              view = 'fs882';
-              error = '';
-            });
-          }
+        onselectplot={(plot) => {
+          const target = plot?.plotNumber ?? selected?.plotNumber;
+          if (target) void ui.openPlotInFS882(target);
         }}
       />
     {/await}

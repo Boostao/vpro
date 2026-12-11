@@ -110,7 +110,8 @@ test('Responsive CSS defines readable controls and container-aware wide-to-singl
   assert.match(css, /min-height: 40px/);
   assert.match(css, /BC Sans|IBM Plex Sans/);
   assert.match(css, /border-top:\s*3px solid (?:#bd9b48|#003366|#FCBA19|var\(--bcgov-gold\)|var\(--vpro-)/i);
-  assert.match(read('ShellChromeHeader.svelte'), /aria-expanded=\{ui\.contextExpanded\}\s+aria-controls="project-context"/);
+  assert.match(read('ShellChromeHeader.svelte'), /workspaceExpanded=\{ui\.contextExpanded\}/);
+  assert.match(read('Navigation.svelte'), /aria-expanded=\{workspaceExpanded\}\s+aria-controls="project-context"/);
   for (const file of ['SourcePage', 'SourceChild', 'SoilCodeFields', 'GeologyCodeFields']) {
     const source = read(`${file}.svelte`);
     assert.equal(compile(source, { filename: `${file}.svelte`, generate: 'client' }).warnings.length, 0);

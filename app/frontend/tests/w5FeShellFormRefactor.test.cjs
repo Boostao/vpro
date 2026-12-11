@@ -915,6 +915,7 @@ test('ENG-FE-007 & UX-ENV-008: formatError strips RuntimeError prefixes, transla
     sidebarError: '',
     sidebarNotice: '',
     extractAttachCandidates: sidebarOps.extractAttachCandidates,
+    extractStandaloneMensurationCandidates: sidebarOps.extractStandaloneMensurationCandidates,
     requiresAccessConversion: sidebarOps.requiresAccessConversion,
     isCancelledAccessErrorOp: sidebarOps.isCancelledAccessErrorOp,
     formatSidebarErrorOp: sidebarOps.formatSidebarErrorOp,

@@ -92,8 +92,11 @@ export function dispatchShellCommandPaletteAction(opts: {
   newSiviAvailable: boolean;
   openNewSiviModal: () => void;
   openAuthSignInModal: () => void;
+  openUserSettingsModal?: () => void;
+  openFeedbackModal?: () => void;
+  recordNavHistory?: () => void;
   openContextualHelp: (topicOverride?: string, tabOverride?: HelpDrawerTab) => void;
-  handleHelpMenuAction: (action: HelpMenuAction) => void;
+  handleHelpMenuAction: (action: HelpMenuAction | 'settings' | 'feedback') => void;
 }): void {
   const {
     action,
@@ -102,18 +105,24 @@ export function dispatchShellCommandPaletteAction(opts: {
     newSiviAvailable,
     openNewSiviModal,
     openAuthSignInModal,
+    openUserSettingsModal,
+    openFeedbackModal,
+    recordNavHistory,
     openContextualHelp,
     handleHelpMenuAction,
   } = opts;
   if (action.kind === 'open-plot-fs882' || action.kind === 'open-plot-twopage' || action.kind === 'open-plot-sivi') {
     void bridge.requestTransition(async () => {
+      recordNavHistory?.();
       const found = allAvailablePlots.find((p) => p.plotNumber === action.plotNumber) ?? null;
       const patch: ShellStatePatch = {
         editorPlotNumber: action.plotNumber,
         hasEditorPlotNumber: true,
+        explicitNewPlot: false,
         editorEntryForm:
           action.kind === 'open-plot-twopage' ? 'fs882-twopage' : action.kind === 'open-plot-sivi' ? 'sivi' : 'fs882',
         view: 'fs882',
+        standaloneMetadataPlot: '',
         error: '',
       };
       if (found) patch.selected = found;
@@ -125,18 +134,14 @@ export function dispatchShellCommandPaletteAction(opts: {
       void bridge.requestTransition(async (contextId) => {
         const current = bridge.read().state;
         if (current)
-          await bridge.switchContext(
-            contextId,
-            {
-              project: targetProj.name,
-              projectPath: targetProj.path ?? '',
-              su: 'None',
-              suPath: '',
-              hierarchy: current.activeHierarchy ?? 'None',
-              hierarchyPath: current.hierarchyPath ?? '',
-            },
-            'plots'
-          );
+          await bridge.switchContext(contextId, {
+            project: targetProj.name,
+            projectPath: targetProj.path ?? '',
+            su: 'None',
+            suPath: '',
+            hierarchy: current.activeHierarchy ?? 'None',
+            hierarchyPath: current.hierarchyPath ?? '',
+          });
       });
     }
   } else if (action.kind === 'switch-su') {
@@ -144,23 +149,25 @@ export function dispatchShellCommandPaletteAction(opts: {
       const current = bridge.read().state;
       const chosen = action.suIndex >= 0 ? current?.sus?.[action.suIndex] : undefined;
       if (current)
-        await bridge.switchContext(
-          contextId,
-          {
-            project: current.activeProject,
-            projectPath: current.projectPath ?? '',
-            su: chosen?.name ?? 'None',
-            suPath: chosen?.path ?? '',
-            hierarchy: current.activeHierarchy ?? 'None',
-            hierarchyPath: current.hierarchyPath ?? '',
-          },
-          'plots'
-        );
+        await bridge.switchContext(contextId, {
+          project: current.activeProject,
+          projectPath: current.projectPath ?? '',
+          su: chosen?.name ?? 'None',
+          suPath: chosen?.path ?? '',
+          hierarchy: current.activeHierarchy ?? 'None',
+          hierarchyPath: current.hierarchyPath ?? '',
+        });
     });
   } else if (action.kind === 'navigate-view') bridge.navigate(action.view as ShellViewId | 'fs882-twopage');
   else if (action.kind === 'new-sivi' && newSiviAvailable) openNewSiviModal();
   else if (action.kind === 'open-metadata') void bridge.openProjectMetadata();
   else if (action.kind === 'open-auth-signin' && !IS_WEB_READONLY) openAuthSignInModal();
-  else if (action.kind === 'help-topic') openContextualHelp(action.topicId, action.tab ?? 'inspector');
+  else if (action.kind === 'open-settings' && !IS_WEB_READONLY) {
+    if (openUserSettingsModal) openUserSettingsModal();
+    else handleHelpMenuAction('settings');
+  } else if (action.kind === 'open-feedback') {
+    if (openFeedbackModal) openFeedbackModal();
+    else handleHelpMenuAction('feedback');
+  } else if (action.kind === 'help-topic') openContextualHelp(action.topicId, action.tab ?? 'inspector');
   else if (action.kind === 'help-action') handleHelpMenuAction(action.action);
 }

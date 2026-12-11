@@ -88,9 +88,10 @@ test('CommandPalette fuzzy search ranks exact leading-zero plot numbers first an
   });
 
   const exactPlot = cmdMod.searchCommandPalette(catalog, '00337');
-  assert.ok(exactPlot.length >= 3);
+  assert.equal(exactPlot.length, 1);
   assert.equal(exactPlot[0].action.kind, 'open-plot-fs882');
   assert.equal(exactPlot[0].action.plotNumber, '00337');
+  assert.equal(exactPlot.some((item) => item.badge === '2-Page'), false);
 
   const rsmrHits = cmdMod.searchCommandPalette(catalog, 'rsmr');
   assert.ok(rsmrHits.some((item) => item.category === 'help' && item.title.includes('rSMR')));

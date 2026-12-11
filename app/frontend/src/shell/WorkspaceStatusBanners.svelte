@@ -1,6 +1,4 @@
 <script lang="ts">
-  import type { WhatsNewStatus } from '../help/helpSystem';
-
   let {
     region = 'banners',
     buildMode = '',
@@ -8,15 +6,8 @@
     shortBuildCommit = '',
     releaseChannel = 'stable',
     startupFailed = false,
-    whatsNewStatus = null,
-    whatsNewPromptDismissed = false,
-    resetSampleNotice = '',
     diagnostics = [],
     onopenabout = () => {},
-    onopenwhatsnew = () => {},
-    onacknowledgewhatsnew = () => {},
-    ondismisswhatsnew = () => {},
-    ondismissresetnotice = () => {},
   }: {
     region?: 'badge' | 'banners';
     buildMode?: string;
@@ -24,15 +15,8 @@
     shortBuildCommit?: string;
     releaseChannel?: string;
     startupFailed?: boolean;
-    whatsNewStatus?: WhatsNewStatus | null;
-    whatsNewPromptDismissed?: boolean;
-    resetSampleNotice?: string;
     diagnostics?: Array<{ file: string; message: string }>;
     onopenabout?: () => void;
-    onopenwhatsnew?: () => void;
-    onacknowledgewhatsnew?: () => void;
-    ondismisswhatsnew?: () => void;
-    ondismissresetnotice?: () => void;
   } = $props();
 </script>
 
@@ -74,50 +58,11 @@
       EXPERIMENTAL CHANNEL
     </button>
   {/if}
-{:else}
-  {#if !startupFailed && whatsNewStatus?.hasUnread && !whatsNewPromptDismissed}
-    <section
-      aria-label="Unread release notes"
-      data-whats-new-banner
-      class="mb-4 flex flex-wrap items-center justify-between gap-2 rounded border border-vpro-navy border-l-[4px] border-l-vpro-gold bg-white px-3.5 py-2.5 text-xs text-vpro-ink"
-    >
-      <div>
-        <strong class="font-semibold text-vpro-navy">What's New in VPro v{whatsNewStatus.latestVersion}:</strong>
-        <span>
-          {whatsNewStatus.unreadCount} unread release update{whatsNewStatus.unreadCount === 1 ? '' : 's'} available.
-        </span>
-      </div>
-      <div class="flex flex-wrap items-center gap-2">
-        <button
-          type="button"
-          class="rounded bg-vpro-navy px-2.5 py-1 text-xs font-semibold text-white hover:bg-vpro-navy-dark"
-          onclick={onopenwhatsnew}
-        >
-          Read Release Notes
-        </button>
-        <button
-          type="button"
-          class="rounded border border-vpro-navy bg-white px-2.5 py-1 text-xs font-semibold text-vpro-navy hover:bg-vpro-surface-subtle"
-          onclick={onacknowledgewhatsnew}
-        >
-          Mark as Read
-        </button>
-        <button
-          type="button"
-          class="rounded border border-vpro-border bg-white px-2 py-1 text-xs text-vpro-ink-secondary hover:bg-vpro-surface-subtle"
-          onclick={ondismisswhatsnew}
-        >
-          Dismiss
-        </button>
-      </div>
-    </section>
-  {/if}
-  {#if diagnostics.length > 0}
-    <div class="project-warning" role="status">
-      <strong>Some project files could not be opened.</strong>
-      {#each diagnostics as diagnostic (diagnostic.file)}
-        <div>{diagnostic.file}: {diagnostic.message}</div>
-      {/each}
-    </div>
-  {/if}
+{:else if diagnostics.length > 0}
+  <div class="project-warning" role="status">
+    <strong>Some project files could not be opened.</strong>
+    {#each diagnostics as diagnostic (diagnostic.file)}
+      <div>{diagnostic.file}: {diagnostic.message}</div>
+    {/each}
+  </div>
 {/if}

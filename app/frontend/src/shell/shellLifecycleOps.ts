@@ -23,6 +23,8 @@ import { formatError, type ReadRequests } from '../shared/readRequests';
 import { get } from 'svelte/store';
 import { projectState, webMeta, webShellRuntime } from '../shared/state';
 import { IS_WEB_READONLY } from '../web/runtimeMode';
+
+declare const __VPRO_WEB_READONLY__: boolean | undefined;
 import { closeDisposition, type CloseDecision, type EditorCloseState } from './closeLifecycle';
 import { notifications } from './notificationService.svelte';
 import {
@@ -40,8 +42,10 @@ export interface ShellRuntimeSnap {
   busy: boolean;
   editorEntryForm: 'fs882' | 'sivi' | 'fs882-twopage';
   editorPlotNumber: string | undefined;
+  explicitNewPlot?: boolean;
   editor: FS882EditorHandle | undefined;
   selected: PlotSummary | null;
+  page?: PlotPage | null;
   profileNavigation: ProfileNavigation | null;
   standaloneMetadataPlot: string;
   startupFailure: StartupState | null;
@@ -72,6 +76,7 @@ export interface ShellRuntimeSnap {
   resetMainCaches: () => void;
   loadPlots: (offset: number) => Promise<void>;
   loadHierarchy: () => Promise<void>;
+  navigate?: (next: ShellViewId | 'fs882-twopage') => Promise<void> | void;
   requestTransition: (run: (contextId: string) => Promise<void>, ownedAction?: () => boolean) => Promise<void>;
   patch: (next: ShellStatePatch) => void;
 }
@@ -131,10 +136,12 @@ export function mountShellWindowLifecycle(
   let stopCloseEvents = () => {};
   let stopOpenSignIn = () => {};
   if (webReadOnly) {
-    void import('../web/webMeta').then((mod) => {
-      void mod.loadWebMeta();
-      void mod.bootstrapWebShellRuntime();
-    });
+    if (typeof __VPRO_WEB_READONLY__ !== 'undefined' && __VPRO_WEB_READONLY__ === true) {
+      void import('../web/webMeta').then((mod) => {
+        void mod.loadWebMeta();
+        void mod.bootstrapWebShellRuntime();
+      });
+    }
   } else {
     if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
       const handleOpenSignIn = () => {
@@ -182,7 +189,7 @@ export async function runHandleCloseRequestOp(getRt: () => ShellRuntimeSnap, req
     await s0.tick();
     const s = getRt();
     const dirty = s.operationGuard.hasDirtyWorkbench();
-    const closeState = s.view === 'fs882' ? (s.editor?.getCloseState() ?? null) : null;
+    const closeState = s.view === 'fs882' && !s.standaloneMetadataPlot ? (s.editor?.getCloseState() ?? null) : null;
     const disposition = evalDisposition(s, closeState, s.operationGuard.isBusy({ ignoreCloseDialog: true }));
     if (disposition === 'busy') {
       await s.lifecycleService.CancelClose(requestId);
@@ -215,7 +222,7 @@ export async function runRespondToCloseOp(getRt: () => ShellRuntimeSnap, decisio
       return;
     }
     const s = getRt();
-    const closeState = s.view === 'fs882' ? (s.editor?.getCloseState() ?? null) : null;
+    const closeState = s.view === 'fs882' && !s.standaloneMetadataPlot ? (s.editor?.getCloseState() ?? null) : null;
     if (evalDisposition(s, closeState, s.operationGuard.isBusy({ ignoreCloseDialog: true })) === 'busy') {
       s.patch({ closeError: CLOSE_HOLD_NOTICE });
       return;
@@ -251,7 +258,7 @@ export async function runRequestTransitionOp(
     s.patch({ error: 'Save or discard unsaved workbench edits before changing context or view.' });
     return;
   }
-  const state = s.view === 'fs882' ? (s.editor?.getCloseState() ?? null) : null;
+  const state = s.view === 'fs882' && !s.standaloneMetadataPlot ? (s.editor?.getCloseState() ?? null) : null;
   if (
     evalDisposition(
       s,
@@ -333,6 +340,7 @@ export function runNavigateOp(
   }
   return s0.requestTransition(async () => {
     const s = getRt();
+    s.ui?.recordNavHistory?.();
     const selPlot = s.selected?.plotNumber;
     if (next === 'project-admin' && s.ui) {
       s.ui.projectAdminTab = 'lifecycle';
@@ -340,12 +348,23 @@ export function runNavigateOp(
     }
     if (next === 'fs882-twopage' || next === 'fs882') {
       if (s.ui) s.ui.diagnosticsDraft = null;
+      const fallbackFirst = (s.allAvailablePlots ?? [])[0] ?? s.page?.plots?.[0] ?? null;
+      const resolvedPlot =
+        (s.view === 'fs882' ? s.editorPlotNumber : undefined) ?? selPlot ?? fallbackFirst?.plotNumber;
+      const resolvedSummary =
+        s.selected && s.selected.plotNumber === resolvedPlot
+          ? s.selected
+          : ((s.allAvailablePlots ?? []).find((p) => p.plotNumber === resolvedPlot) ??
+            s.page?.plots?.find((p) => p.plotNumber === resolvedPlot) ??
+            null);
       s.patch({
         error: '',
         standaloneMetadataPlot: '',
+        explicitNewPlot: false,
         view: 'fs882',
-        editorPlotNumber: (s.view === 'fs882' ? s.editorPlotNumber : undefined) ?? selPlot,
+        editorPlotNumber: resolvedPlot,
         hasEditorPlotNumber: true,
+        ...(resolvedSummary ? { selected: resolvedSummary } : {}),
         editorEntryForm: next === 'fs882-twopage' ? 'fs882-twopage' : 'fs882',
       });
       return;
@@ -355,27 +374,49 @@ export function runNavigateOp(
       s.ui.plotLabelNumber = (s.view === 'fs882' ? s.editorPlotNumber : selPlot) ?? '';
     }
     s.patch({ error: '', standaloneMetadataPlot: '', view: next });
+    if (next === 'hierarchy' && s.state?.activeHierarchy && s.state.activeHierarchy !== 'None') {
+      void getRt()
+        .loadHierarchy()
+        .catch((cause) => {
+          getRt().patch({ error: `Hierarchy refresh failed: ${formatError(cause)}` });
+        });
+    }
   });
 }
 
 export async function runOpenSIVIOp(getRt: () => ShellRuntimeSnap): Promise<void> {
   const s0 = getRt();
-  if (!s0.selected || !s0.state?.contextId) {
+  const targetPlot =
+    s0.selected?.plotNumber ||
+    (s0.view === 'fs882' ? s0.editorPlotNumber : undefined) ||
+    (s0.allAvailablePlots ?? [])[0]?.plotNumber ||
+    s0.page?.plots?.[0]?.plotNumber ||
+    '';
+  if (!targetPlot || !s0.state?.contextId) {
     s0.patch({ error: 'Select a plot in the active project before opening SIVI / FS1333.' });
     return;
   }
-  const plot = s0.selected.plotNumber;
   await s0.requestTransition(async () => {
     const s = getRt();
-    if (s.selected?.plotNumber !== plot) {
+    if (s.selected && s.selected.plotNumber !== targetPlot && s.editorPlotNumber !== targetPlot) {
       throw new Error('Selected plot changed before opening SIVI; no owner replaced.');
     }
+    s.ui?.recordNavHistory?.();
     if (s.ui) s.ui.diagnosticsDraft = null;
+    const found =
+      s.selected?.plotNumber === targetPlot
+        ? s.selected
+        : ((s.allAvailablePlots ?? []).find((p) => p.plotNumber === targetPlot) ??
+          s.page?.plots?.find((p) => p.plotNumber === targetPlot) ??
+          null);
     s.patch({
-      editorPlotNumber: plot,
+      editorPlotNumber: targetPlot,
       hasEditorPlotNumber: true,
+      explicitNewPlot: false,
+      ...(found ? { selected: found } : {}),
       editorEntryForm: 'sivi',
       view: 'fs882',
+      standaloneMetadataPlot: '',
       error: '',
     });
   });
@@ -383,40 +424,6 @@ export async function runOpenSIVIOp(getRt: () => ShellRuntimeSnap): Promise<void
 
 export async function runOpenProjectMetadataOp(getRt: () => ShellRuntimeSnap): Promise<void> {
   const s0 = getRt();
-  const inPlotEditor = s0.view === 'fs882' && !(s0.editorEntryForm === 'fs882-twopage' && !s0.editorPlotNumber);
-  if (inPlotEditor) {
-    const owner = s0.editor;
-    const contextId = s0.state?.contextId;
-    if (!owner || !contextId || !owner.canOpenProjectMetadata()) {
-      s0.patch({ error: 'Project metadata requires a clean, unlocked open plot; finish or Undo drafts first.' });
-      return;
-    }
-    const ownedAction = owner.canOpenMetadataInPlace?.()
-      ? () => {
-          const s = getRt();
-          return (
-            s.view === 'fs882' &&
-            s.editor === owner &&
-            s.state?.contextId === contextId &&
-            owner.canOpenMetadataInPlace?.() === true
-          );
-        }
-      : undefined;
-    await s0.requestTransition(async (currentContext) => {
-      const s = getRt();
-      if (
-        s.view !== 'fs882' ||
-        s.editor !== owner ||
-        currentContext !== contextId ||
-        s.state?.contextId !== contextId ||
-        !owner.canOpenProjectMetadata()
-      ) {
-        throw new Error('Project metadata owner or availability changed; no editor replaced.');
-      }
-      owner.openProjectMetadata();
-    }, ownedAction);
-    return;
-  }
   const contextId = s0.state?.contextId;
   if (!contextId) {
     s0.patch({ error: 'Open a project before reviewing project metadata.' });
@@ -427,7 +434,12 @@ export async function runOpenProjectMetadataOp(getRt: () => ShellRuntimeSnap): P
     if (currentContext !== contextId || s.state?.contextId !== contextId) {
       throw new Error('Project metadata owner or availability changed; no editor replaced.');
     }
-    let targetPlot = s.selected?.plotNumber || (s.allAvailablePlots ?? [])[0]?.plotNumber || '';
+    let targetPlot =
+      (s.view === 'fs882' ? s.editorPlotNumber : undefined) ||
+      s.selected?.plotNumber ||
+      (s.allAvailablePlots ?? [])[0]?.plotNumber ||
+      s.page?.plots?.[0]?.plotNumber ||
+      '';
     if (!targetPlot && typeof s.contextService?.ListPlots === 'function') {
       const call = s.contextService.ListPlots(0, 1);
       const firstPage = s.plotReads ? await s.plotReads.track(call) : await call;
@@ -510,7 +522,30 @@ export async function runLoadPlotsPageOp(getRt: () => ShellRuntimeSnap, nextOffs
       ? profileNavigationPage(next, next.contextId, nextOffset, s0.pageSize)
       : await s0.plotReads.track(s0.contextService.ListPlots(nextOffset, s0.pageSize));
     if (!getRt().isCurrentPlotRequest(current)) return;
-    getRt().patch({ ...(next ? { profileNavigation: next } : {}), page: result, offset: nextOffset, selected: null });
+    const latest = getRt();
+    const rows = result?.plots ?? [];
+    const preservedSelected =
+      latest.selected && rows.some((p) => p.plotNumber === latest.selected?.plotNumber)
+        ? latest.selected
+        : (rows[0] ?? null);
+    const patch: ShellStatePatch = {
+      ...(next ? { profileNavigation: next } : {}),
+      page: result,
+      offset: nextOffset,
+      selected: preservedSelected,
+    };
+    if (latest.view === 'fs882' && !latest.explicitNewPlot) {
+      const currentEditorPlot = latest.editorPlotNumber;
+      const stillExists =
+        Boolean(currentEditorPlot) &&
+        (rows.some((p) => p.plotNumber === currentEditorPlot) ||
+          (latest.allAvailablePlots ?? []).some((p) => p.plotNumber === currentEditorPlot));
+      if (!currentEditorPlot || !stillExists) {
+        patch.editorPlotNumber = preservedSelected?.plotNumber ?? undefined;
+        patch.hasEditorPlotNumber = true;
+      }
+    }
+    latest.patch(patch);
   } catch (cause) {
     if (getRt().isCurrentPlotRequest(current)) getRt().patch({ error: formatError(cause) });
   } finally {
@@ -572,9 +607,12 @@ export async function runSwitchContextOp(
   getRt: () => ShellRuntimeSnap,
   contextId: string,
   selection: ContextSelection,
-  next: 'plots' | 'hierarchy'
+  next?: ShellViewId
 ): Promise<void> {
   const s0 = getRt();
+  const projectChanged =
+    s0.state?.activeProject !== selection.project || s0.state?.projectPath !== selection.projectPath;
+  const targetView = next ?? s0.view;
   s0.cancelAllReads();
   s0.patch({ busy: true, error: '' });
   try {
@@ -584,14 +622,17 @@ export async function runSwitchContextOp(
     const s = getRt();
     s.nextPlotRequest();
     s.resetMainCaches();
-    s.patch({ view: next });
+    if (projectChanged) s.ui?.clearNavHistory?.();
+    s.patch({ view: targetView, explicitNewPlot: false });
     await s.loadPlots(0);
-    if (next === 'hierarchy') {
+    if (state.activeHierarchy && state.activeHierarchy !== 'None') {
       try {
-        await s.loadHierarchy();
+        await getRt().loadHierarchy();
       } catch (cause) {
         getRt().patch({ error: `Context changed, but hierarchy refresh failed: ${formatError(cause)}` });
       }
+    } else {
+      getRt().patch({ hierarchyNodes: [] });
     }
     if (typeof window !== 'undefined' && window.innerWidth < 1200 && s.ui) s.ui.contextExpanded = false;
   } catch (cause) {
@@ -614,10 +655,65 @@ export async function runSwitchContextOp(
 export function runGlobalHelpKeydownOp(getRt: () => ShellRuntimeSnap, event: KeyboardEvent): void {
   const s = getRt();
   if (s.startupFailure !== null || !s.ui) return;
-  if ((event.ctrlKey || event.metaKey) && typeof event.key === 'string' && event.key.toLowerCase() === 'k') {
+  const mod = Boolean(event.ctrlKey || event.metaKey);
+  const key = typeof event.key === 'string' ? event.key : '';
+  const keyLower = key.toLowerCase();
+  const code = typeof event.code === 'string' ? event.code : '';
+
+  if (mod && !event.altKey && !event.shiftKey && keyLower === 'k') {
     event.preventDefault();
     s.ui.commandPaletteOpen = !s.ui.commandPaletteOpen;
     return;
+  }
+  if (
+    !IS_WEB_READONLY &&
+    mod &&
+    !event.altKey &&
+    !event.shiftKey &&
+    (key === ',' || code === 'Comma') &&
+    !s.closeRequest &&
+    !s.pendingTransition
+  ) {
+    event.preventDefault();
+    s.ui.userSettingsOpen = !s.ui.userSettingsOpen;
+    return;
+  }
+  if (
+    mod &&
+    !event.altKey &&
+    !event.shiftKey &&
+    keyLower === 'b' &&
+    !s.ui.hasBlockingModalOpen() &&
+    !s.closeRequest &&
+    !s.pendingTransition
+  ) {
+    event.preventDefault();
+    s.ui.toggleContextSidebar();
+    return;
+  }
+  if (
+    event.altKey &&
+    !mod &&
+    !event.shiftKey &&
+    !s.ui.hasBlockingModalOpen() &&
+    !s.closeRequest &&
+    !s.pendingTransition
+  ) {
+    if (key === '[' || code === 'BracketLeft') {
+      event.preventDefault();
+      void s.ui.goBack();
+      return;
+    }
+    if (key === ']' || code === 'BracketRight') {
+      event.preventDefault();
+      void s.ui.goForward();
+      return;
+    }
+    if (keyLower === 'm' || code === 'KeyM') {
+      event.preventDefault();
+      s.navigate?.('geospatial-map');
+      return;
+    }
   }
   const activeEl = typeof document !== 'undefined' ? (document.activeElement as HTMLElement | null) : null;
   const action = classifyGlobalHelpShortcut(event, activeEl);
@@ -655,7 +751,14 @@ export async function applyInitialWebUrlStateOp(
   state: ProjectState,
   stateReqId: number
 ): Promise<void> {
-  if (initialWebUrlApplied || typeof window === 'undefined' || !window.location?.search) return;
+  if (
+    !(typeof __VPRO_WEB_READONLY__ !== 'undefined' && __VPRO_WEB_READONLY__ === true) ||
+    initialWebUrlApplied ||
+    typeof window === 'undefined' ||
+    !window.location?.search
+  ) {
+    return;
+  }
   initialWebUrlApplied = true;
   const runtime = get(webShellRuntime) ?? (await (await import('../web/webMeta')).bootstrapWebShellRuntime());
   const picturesAvailable = get(webMeta)?.picturesAvailable ?? true;

@@ -103,7 +103,7 @@ test('actual menu action closes its disclosure before delegating once to the exi
 test('root menu availability shares the existing standalone gate, selected plot and known context', () => {
   const { readShellComposite } = require('./svelteTestHelpers.cjs');
   const shell = readShellComposite();
-  assert.match(shell, /siviAvailable=\{Boolean\(selected && \$projectState\?\.contextId\)\}/);
+  assert.match(shell, /siviAvailable=\{Boolean\([\s\S]*selected[\s\S]*\$projectState\?\.contextId[\s\S]*\)\}/);
   assert.match(shell, /onopensivi=\{onOpenSivi\}[\s\S]*?onOpenSivi=\{\(\) => void openSIVI\(\)\}|onOpenSivi=\{\(\) => void openSIVI\(\)\}[\s\S]*?onopensivi=\{onOpenSivi\}/);
   assert.doesNotMatch(source('Navigation.svelte'), /VITE_|VPRO_/);
 });

@@ -150,13 +150,25 @@ test('docs-src/tours.json and compiled app/resources/help_bundle.json contain ex
     .map((file) => readFileSync(file, 'utf8'))
     .join('\n');
 
+  const headerSrc = readFileSync(srcPath('shell/ShellChromeHeader.svelte'), 'utf8');
+  assert.match(headerSrc, /data-ws-auth-card/, 'Sign-In control must carry data-ws-auth-card in ShellChromeHeader');
+
   assert.equal(toursSrc.length, 4);
   for (const tour of toursSrc) {
-    assert.deepEqual(
-      tour.steps.map((s) => ({ view: s.view, target: s.target })),
-      expectedTargets[tour.id],
-      `Tour ${tour.id} step targets mismatch`
-    );
+    const actualSteps = tour.steps.map((s) => ({ view: s.view, target: s.target }));
+    const expected = expectedTargets[tour.id];
+    assert.equal(actualSteps.length, expected.length, `Tour ${tour.id} step count mismatch`);
+    for (let i = 0; i < expected.length; i++) {
+      assert.equal(actualSteps[i].view, expected[i].view, `Tour ${tour.id} step ${i} view mismatch`);
+      if (tour.id === 'tour-session-import' && i === 1) {
+        assert.ok(
+          ['[data-ws-auth-card]', '#project-context [data-ws-auth-card]'].includes(actualSteps[i].target),
+          `Tour 1 step 2 target must reference [data-ws-auth-card], got ${actualSteps[i].target}`
+        );
+      } else {
+        assert.equal(actualSteps[i].target, expected[i].target, `Tour ${tour.id} step ${i} target mismatch`);
+      }
+    }
     for (const step of tour.steps) {
       assert.notEqual(step.target, 'main');
       assert.doesNotMatch(step.target, /data-nav-group/);
@@ -429,28 +441,21 @@ test('UserSetupModal (S6.12), Navigation graduation, PlotsBrowserPanel (S1.1/S3.
   navCtx.actions.activate({ view: 'quarto-unit-report' });
   assert.equal(navigatedView, 'quarto-unit-report');
 
-  // 4. PlotsBrowserPanel.svelte S1.1 + S3.9 controls
+  // 4. PlotsBrowserPanel.svelte S1.1 + S3.9 controls (dead region="detail" branch removed; hierarchy empty state fixed)
   const browserSrc = readFileSync(srcPath('shell/PlotsBrowserPanel.svelte'), 'utf8');
   assert.deepEqual(compile(browserSrc, { filename: 'PlotsBrowserPanel.svelte', generate: 'client' }).warnings, []);
+  assert.doesNotMatch(browserSrc, /region === 'detail'/, 'Dead right-hand detail inspector branch must stay pruned');
   const BrowserSSR = serverComponent(browserSrc, 'PlotsBrowserPanel.svelte', {
     '@lucide/svelte': iconsProxy,
     '../shared/state': { projectState: { subscribe: (fn) => { fn({ activeProject: 'Sample', hierarchyFile: 'Sample', activeHierarchy: 'Sample' }); return () => {}; } } },
   });
-  const detailHtml = render(BrowserSSR, {
-    props: {
-      region: 'detail',
-      view: 'plots',
-      selected: { plotNumber: '00337', fieldNumber: 'F1', plotRepresenting: '', zone: 'CWH', subZone: 'xm', siteSeries: '01' },
-    },
-  }).body;
-  assert.match(detailHtml, /data-twopage-open/);
-  assert.match(detailHtml, /Open Two-Page \(FS882-8x6XL\)/);
-
   const hierHtml = render(BrowserSSR, {
-    props: { region: 'main', view: 'hierarchy', hierarchyNodes: [] },
+    props: { view: 'hierarchy', hierarchyNodes: [] },
   }).body;
   assert.match(hierHtml, /data-open-classification-explorer/);
   assert.match(hierHtml, /Open SU &amp; Hierarchy Explorer/);
+  assert.doesNotMatch(hierHtml, /No hierarchy selected\./, 'Active hierarchy must not display "No hierarchy selected."');
+  assert.match(hierHtml, /No hierarchy units found in Sample\./);
 
   // 5. WorkspaceSidebar.svelte quarantine alert details
   const { readSidebarComposite, readShellComposite } = require('./svelteTestHelpers.cjs');
@@ -496,7 +501,7 @@ test('UserSetupModal (S6.12), Navigation graduation, PlotsBrowserPanel (S1.1/S3.
   assert.match(sidebarHtml.body, /id="active-su"/);
   assert.match(sidebarHtml.body, /id="active-hierarchy"/);
   assert.match(sidebarHtml.body, /Export to VPro64/);
-  assert.match(sidebarHtml.body, /data-ws-auth-card/);
+  assert.doesNotMatch(sidebarHtml.body, /data-ws-auth-card/);
 
   // 6. App.svelte compiles cleanly with 0 warnings and integrates S1.1, S1.10, S4.3, S5.9, S6.12
   const rawAppSrc = readFileSync(srcPath('App.svelte'), 'utf8');

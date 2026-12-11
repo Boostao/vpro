@@ -336,24 +336,8 @@ test('UX-ENV-006 + UX-SHELL-007: Two-Page Entry without selected plot renders pl
   assert.match(fs882Src, /data-manage-plot-btn/);
   assert.match(fs882Src, /data-manage-plot-panel/);
 
-  // PlotsBrowserPanel detail rail renders Rename or Remove Plot disclosure when callbacks are provided
-  const BrowserPanel = serverComponent(readSrc('PlotsBrowserPanel.svelte'), 'PlotsBrowserPanel.svelte', {
-    '@lucide/svelte': iconsProxy,
-    '../shared/state': { projectState: { subscribe: (fn) => { fn({ activeProject: 'Sample' }); return () => {}; } } },
-  });
-  const detailHtml = render(BrowserPanel, {
-    props: {
-      region: 'detail',
-      view: 'plots',
-      selected: { plotNumber: '00337', fieldNumber: 'F1', plotRepresenting: 'Subalpine', zone: 'ESSF', subZone: 'mc', siteSeries: '01' },
-      oncopyplot: async () => {},
-      onremoveplot: async () => {},
-    },
-  }).body;
-  assert.match(detailHtml, /data-plot-identity-actions/);
-  assert.match(detailHtml, /Rename or Remove Plot/);
-  assert.match(detailHtml, /data-copy-plot-btn/);
-  assert.match(detailHtml, /data-exclude-plot-splinter-btn/);
+  // Dead PlotsBrowserPanel detail inspector is pruned; copy/remove actions live in FS882ManagePlotBar
+  assert.doesNotMatch(readSrc('PlotsBrowserPanel.svelte'), /region === 'detail'|data-plot-identity-actions/);
 
   // Behavioral test of App.svelte copyPlotToNewNumber and removePlotFromProject
   const calls = [];
@@ -491,9 +475,10 @@ test('UX-ENV-007: Ctrl+K Quick Jump indexes all scoped plots beyond the 25-row f
   });
 
   const hits = palette.searchCommandPalette(catalog, '8529415');
-  assert.ok(hits.length >= 2, 'Page-2 plot 8529415 must appear in Quick Jump results');
+  assert.equal(hits.length, 1, 'Page-2 plot 8529415 must emit 1 clean FS882 entry in Quick Jump results');
   assert.equal(hits[0].action.kind, 'open-plot-fs882');
   assert.equal(hits[0].action.plotNumber, '8529415');
+  assert.equal(hits.some((h) => h.badge === '2-Page'), false);
 });
 
 test('UX-SHELL-003 + UX-SHELL-005: responsive topbar wrap, narrow-viewport Esc drawer close, Tour 1 backdrop restore, and Tour 2 scroll containment', async () => {

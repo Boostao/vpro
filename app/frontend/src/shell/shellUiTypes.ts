@@ -16,12 +16,21 @@ import type { FS882EditorHandle, ShellViewId } from './shellPlotOps';
 
 export type ProjectAdminTabId = 'lifecycle' | 'compliance' | 'optimizeveg' | 'merge' | 'cloudsync';
 
+export interface NavHistoryEntry {
+  view: ShellViewId;
+  editorEntryForm?: 'fs882' | 'sivi' | 'fs882-twopage';
+  editorPlotNumber?: string;
+  mapFocusPlotNumber?: string | null;
+  projectAdminTab?: ProjectAdminTabId;
+}
+
 export interface ShellReactiveSnapshot {
   state: ProjectState | null;
   startupFailure: StartupState | null;
   view: ShellViewId;
   editorEntryForm: 'fs882' | 'sivi' | 'fs882-twopage';
   editorPlotNumber: string | undefined;
+  explicitNewPlot?: boolean;
   editor: FS882EditorHandle | undefined;
   closeState: EditorCloseState | undefined;
   selected: PlotSummary | null;
@@ -45,6 +54,7 @@ export interface ShellStatePatch {
   lastPushedError?: string;
   editorPlotNumber?: string | undefined;
   hasEditorPlotNumber?: boolean;
+  explicitNewPlot?: boolean;
   editorEntryForm?: 'fs882' | 'sivi' | 'fs882-twopage';
   selected?: PlotSummary | null;
   page?: PlotPage | null;
@@ -72,7 +82,7 @@ export interface ShellControllerBridge {
   requestTransition: (run: (contextId: string) => Promise<void>, ownedAction?: () => boolean) => Promise<void>;
   navigate: (next: ShellViewId | 'fs882-twopage') => void;
   openProjectMetadata: () => Promise<void>;
-  switchContext: (contextId: string, selection: ContextSelection, next: 'plots' | 'hierarchy') => Promise<void>;
+  switchContext: (contextId: string, selection: ContextSelection, next?: ShellViewId) => Promise<void>;
   reloadPlotsAndHierarchyAfterReset: (nextState: ProjectState) => Promise<void>;
   reloadCurrentOffsetPlots: () => Promise<void>;
 }

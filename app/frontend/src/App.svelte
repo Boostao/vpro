@@ -45,6 +45,7 @@
   let selected = $state<PlotSummary | null>(null),
     profileNavigation = $state<ProfileNavigation | null>(null);
   let editorPlotNumber = $state<string | undefined>(undefined),
+    explicitNewPlot = $state(false),
     editorEntryForm = $state<'fs882' | 'sivi' | 'fs882-twopage'>('fs882');
   let offset = $state(0),
     busy = $state(false),
@@ -83,6 +84,7 @@
     if (p.lastPushedError !== undefined) lastPushedError = p.lastPushedError;
     if (p.error !== undefined) error = p.error;
     if (p.hasEditorPlotNumber) editorPlotNumber = p.editorPlotNumber;
+    if (p.explicitNewPlot !== undefined) explicitNewPlot = p.explicitNewPlot;
     if (p.editorEntryForm !== undefined) editorEntryForm = p.editorEntryForm;
     if (p.selected !== undefined) selected = p.selected;
     if (p.page !== undefined) page = p.page;
@@ -108,6 +110,7 @@
       view,
       editorEntryForm,
       editorPlotNumber,
+      explicitNewPlot,
       editor,
       closeState,
       selected,
@@ -153,8 +156,14 @@
     editorEntryForm === 'sivi' ? 'SIVI / FS1333' : editorEntryForm === 'fs882-twopage' ? 'FS882 (2-Page)' : 'FS882'
   );
   const companionPanelBusy = $derived(ui.secondaryPanelBusy || ui.siviModalBusy);
-  const editorInitializing = $derived(view === 'fs882' && !editor && ui.fs882ModuleLoaded);
-  const closeState = $derived(view === 'fs882' ? editor?.getCloseState() : undefined);
+  const editorInitializing = $derived(view === 'fs882' && !standaloneMetadataPlot && !editor && ui.fs882ModuleLoaded);
+  const closeState = $derived(
+    standaloneMetadataPlot
+      ? ui.standaloneMetadataEditor?.getCloseState?.()
+      : view === 'fs882'
+        ? editor?.getCloseState()
+        : undefined
+  );
   const allAvailablePlots = $derived(ui.allAvailablePlots);
 
   registerCoreOperationGuards(operationGuard, {
@@ -220,6 +229,7 @@
     page = null;
     hierarchyNodes = [];
     editorPlotNumber = undefined;
+    explicitNewPlot = false;
   }
   function shellRt(): ShellRuntimeSnap {
     return {
@@ -228,8 +238,10 @@
       busy,
       editorEntryForm,
       editorPlotNumber,
+      explicitNewPlot,
       editor,
       selected,
+      page,
       profileNavigation,
       standaloneMetadataPlot,
       startupFailure,
@@ -260,6 +272,7 @@
       resetMainCaches,
       loadPlots,
       loadHierarchy,
+      navigate,
       requestTransition,
       patch: applyPatch,
     };
@@ -305,7 +318,7 @@
   async function loadHierarchy() {
     await runLoadHierarchyOp(shellRt);
   }
-  async function switchContext(contextId: string, selection: ContextSelection, next: 'plots' | 'hierarchy') {
+  async function switchContext(contextId: string, selection: ContextSelection, next?: ShellViewId) {
     await runSwitchContextOp(shellRt, contextId, selection, next);
   }
   function handleGlobalHelpKeydown(event: KeyboardEvent) {
@@ -335,6 +348,7 @@
   bind:busy
   bind:error
   bind:editorPlotNumber
+  bind:explicitNewPlot
   bind:editorEntryForm
   bind:profileNavigation
   bind:selected

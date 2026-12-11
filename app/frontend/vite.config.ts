@@ -201,6 +201,9 @@ function compactAccessLayoutJsonPlugin(): Plugin {
 
 // https://vitejs.dev/config/
 export default defineConfig({
+  define: {
+    __VPRO_WEB_READONLY__: false,
+  },
   server: {
     host: "127.0.0.1",
     port: Number(explicitPort) || 9245,

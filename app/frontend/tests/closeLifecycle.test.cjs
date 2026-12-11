@@ -214,10 +214,12 @@ test('unsaved valid drafts in UniversalDatasheetGrid and ClassificationExplorer 
   const app = readShellComposite();
   const deferredViews = read('shell/ShellDeferredViews.svelte');
 
-  // Every workbench onOpenPlot callback must route through requestTransition
+  // Every workbench onOpenPlot callback must route through requestTransition (via ui.openPlotInFS882)
   const rawOpenMatches = app.match(/onOpenPlot=\{\((?:p|plotNumber)\)\s*=>\s*\{\s*editorPlotNumber/g) ?? [];
   assert.equal(rawOpenMatches.length, 0, 'no raw onOpenPlot view assignment may bypass requestTransition');
-  assert.match(app, /onOpenPlot=\{\((?:p|plotNumber)\)\s*=>\s*\{\s*void requestTransition\(/);
+  assert.match(app, /onOpenPlot=\{\((?:p|plotNumber)\)\s*=>\s*void ui\.openPlotInFS882\(/);
+  const uiCtrlSrc = read('shell/shellUiController.svelte.ts');
+  assert.match(uiCtrlSrc, /async function openPlotInFS882[\s\S]*?bridge\.requestTransition\(/);
   assert.equal((deferredViews.match(/\{onOpenPlot\}/g) ?? []).length, 4, 'all 4 workbench onOpenPlot callbacks must use shared requestTransition');
 
   // Actionable dirty-workbench error messages on close and transition
