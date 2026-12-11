@@ -227,6 +227,19 @@ func renderSummaryWorkbookWithSheets(ctx context.Context, input any, layout summ
 			return result, err
 		}
 	}
+	type colStyleSpan struct {
+		startRow int
+		endRow   int
+		styleID  int
+	}
+	var orderStyleSpans []colStyleSpan
+	appendOrderStyleRow := func(row, styleID int) {
+		if n := len(orderStyleSpans); n > 0 && orderStyleSpans[n-1].styleID == styleID && orderStyleSpans[n-1].endRow+1 == row {
+			orderStyleSpans[n-1].endRow = row
+			return
+		}
+		orderStyleSpans = append(orderStyleSpans, colStyleSpan{startRow: row, endRow: row, styleID: styleID})
+	}
 	for _, placed := range layout.Cells {
 		if err := ctx.Err(); err != nil {
 			return result, err
@@ -246,18 +259,14 @@ func renderSummaryWorkbookWithSheets(ctx context.Context, input any, layout summ
 						if err := book.SetCellInt(sheet, address, intVal); err != nil {
 							return result, err
 						}
-						if err := book.SetCellStyle(sheet, address, address, orderIntStyle); err != nil {
-							return result, err
-						}
+						appendOrderStyleRow(placed.Row, orderIntStyle)
 						wroteNumericOrder = true
 					} else if isFloat {
 						if err := book.SetCellFloat(sheet, address, floatVal, -1, 64); err != nil {
 							return result, err
 						}
 						if decimals == 2 {
-							if err := book.SetCellStyle(sheet, address, address, orderDecimalStyle); err != nil {
-								return result, err
-							}
+							appendOrderStyleRow(placed.Row, orderDecimalStyle)
 						}
 						wroteNumericOrder = true
 					}
@@ -299,6 +308,19 @@ func renderSummaryWorkbookWithSheets(ctx context.Context, input any, layout summ
 				if err := book.SetCellStyle(sheet, address, address, heading); err != nil {
 					return result, err
 				}
+			}
+		}
+	}
+	if len(orderStyleSpans) > 0 {
+		orderColName, err := excelize.ColumnNumberToName(layout.NumericTextOrderColumn)
+		if err != nil {
+			return result, err
+		}
+		for _, span := range orderStyleSpans {
+			startAddr := fmt.Sprintf("%s%d", orderColName, span.startRow)
+			endAddr := fmt.Sprintf("%s%d", orderColName, span.endRow)
+			if err := book.SetCellStyle(sheet, startAddr, endAddr, span.styleID); err != nil {
+				return result, err
 			}
 		}
 	}

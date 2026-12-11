@@ -24,13 +24,28 @@ func TestVProCloudTokenProviderLifecycleAndSingleFlightRefresh(t *testing.T) {
 	}
 
 	srv := newMockVProAuthServer(t, nowFn)
+	var refreshDelayMu sync.Mutex
+	var refreshDelay time.Duration
+	client := &http.Client{
+		Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+			if req.URL.Path == "/api/auth/refresh" {
+				refreshDelayMu.Lock()
+				d := refreshDelay
+				refreshDelayMu.Unlock()
+				if d > 0 {
+					time.Sleep(d)
+				}
+			}
+			return srv.server.Client().Transport.RoundTrip(req)
+		}),
+	}
 	cfgDir := t.TempDir()
 	mgr := NewManager(
 		cfgDir,
 		func(string) (string, bool) { return "", false },
 		WithClock(nowFn),
 		WithAuthServerURL(srv.server.URL),
-		WithHTTPClient(srv.server.Client()),
+		WithHTTPClient(client),
 		WithDevMode(true),
 	)
 	provider := mgr.CloudTokenProvider()
@@ -89,6 +104,12 @@ func TestVProCloudTokenProviderLifecycleAndSingleFlightRefresh(t *testing.T) {
 	advance(10 * time.Minute)
 
 	const workers = 8
+	refreshDelayMu.Lock()
+	refreshDelay = 50 * time.Millisecond
+	refreshDelayMu.Unlock()
+	var ready sync.WaitGroup
+	ready.Add(workers)
+	start := make(chan struct{})
 	var wg sync.WaitGroup
 	tokens := make([]string, workers)
 	errs := make([]error, workers)
@@ -96,10 +117,17 @@ func TestVProCloudTokenProviderLifecycleAndSingleFlightRefresh(t *testing.T) {
 		wg.Add(1)
 		go func(idx int) {
 			defer wg.Done()
+			ready.Done()
+			<-start
 			tokens[idx], errs[idx] = provider.AccessToken(context.Background(), true)
 		}(i)
 	}
+	ready.Wait()
+	close(start)
 	wg.Wait()
+	refreshDelayMu.Lock()
+	refreshDelay = 0
+	refreshDelayMu.Unlock()
 
 	for i := 0; i < workers; i++ {
 		if errs[i] != nil {

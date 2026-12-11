@@ -74,7 +74,7 @@ func getSharedDevSampleFixture() (*sharedDevSampleFixture, error) {
 		PMTilesDir:        pmtilesDir,
 		ExportDir:         exportDir,
 		ExportConcurrency: 8,
-		ExportTimeout:     60 * time.Second,
+		ExportTimeout:     defaultExportTimeout,
 		RConcurrency:      2,
 		RTimeout:          60 * time.Second,
 		PoolSlots:         6,
