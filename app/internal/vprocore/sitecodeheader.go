@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"strings"
 	"unicode/utf8"
 
 	"github.com/boostao/vpro/app/internal/references"
@@ -33,12 +34,52 @@ func SameSiteCode(before, after *string) bool {
 	return (before == nil && after == nil) || (before != nil && after != nil && *before == *after)
 }
 
+func validateCustomSiteCodeText(name string, value *string, limit int) error {
+	if err := sqlutil.ValidateSiteCodeText(name, value, limit); err != nil {
+		return err
+	}
+	if value == nil {
+		return nil
+	}
+	if strings.ContainsRune(*value, 0) {
+		return fmt.Errorf("%s must contain valid Unicode without NUL bytes", name)
+	}
+	if strings.TrimSpace(*value) == "" {
+		return fmt.Errorf("%s must be NULL or a nonempty string of at most %d characters", name, limit)
+	}
+	return nil
+}
+
+// canonicalCatalogueCode returns the canonical catalogue Item when value matches
+// a selectable entry (exact match first, then case-insensitive / trimmed match
+// mirroring LibraryCombobox resolution), or returns value unchanged so intentional
+// custom/non-standard codes save verbatim.
+func canonicalCatalogueCode(value string, exact map[string]bool, byFold map[string]string) string {
+	if exact[value] {
+		return value
+	}
+	if canonical, ok := byFold[strings.ToLower(value)]; ok {
+		return canonical
+	}
+	if trimmed := strings.TrimSpace(value); trimmed != value {
+		if canonical, ok := byFold[strings.ToLower(trimmed)]; ok {
+			return canonical
+		}
+	}
+	return value
+}
+
 func (s *PlotService) validateSiteCodeHeaderValues(h FS882Header, old *FS882Header) error {
+	return s.validateSiteCodeHeaderValuesWithNormalize(h, old, true)
+}
+
+func (s *PlotService) validateSiteCodeHeaderValuesWithNormalize(h FS882Header, old *FS882Header, normalize bool) error {
 	previous := SiteCodeHeaderFields(FS882Header{})
 	if old != nil {
 		previous = SiteCodeHeaderFields(*old)
 	}
-	var membership map[string]bool
+	var exact map[string]bool
+	var byFold map[string]string
 	for i, field := range SiteCodeHeaderFields(h) {
 		if field.Value != nil && !utf8.ValidString(*field.Value) {
 			return sqlutil.ValidateSiteCodeText(field.Name, field.Value, field.Maximum)
@@ -46,26 +87,40 @@ func (s *PlotService) validateSiteCodeHeaderValues(h FS882Header, old *FS882Head
 		if old != nil && SameSiteCode(previous[i].Value, field.Value) {
 			continue
 		}
-		if err := sqlutil.ValidateSiteCodeText(field.Name, field.Value, field.Maximum); err != nil {
-			return err
-		}
-		if i < 3 || field.Value == nil {
+		if i < 3 {
+			if err := sqlutil.ValidateSiteCodeText(field.Name, field.Value, field.Maximum); err != nil {
+				return err
+			}
 			continue
 		}
-		if membership == nil {
+		if err := validateCustomSiteCodeText(field.Name, field.Value, field.Maximum); err != nil {
+			return err
+		}
+		if field.Value == nil {
+			continue
+		}
+		if exact == nil {
 			rows, err := s.exposureChoices()
 			if err != nil {
 				return fmt.Errorf("%s requires a verified Exposure catalogue: %w", field.Name, err)
 			}
-			membership = make(map[string]bool)
+			exact = make(map[string]bool)
+			byFold = make(map[string]string)
 			for _, row := range rows {
 				if row.Selectable && row.Code != nil {
-					membership[*row.Code] = true
+					code := *row.Code
+					exact[code] = true
+					lower := strings.ToLower(code)
+					if _, exists := byFold[lower]; !exists {
+						byFold[lower] = code
+					}
 				}
 			}
 		}
-		if err := CanonicalItemError(field.Name, "Exposure", *field.Value, membership); err != nil {
-			return err
+		if normalize {
+			if canonical := canonicalCatalogueCode(*field.Value, exact, byFold); canonical != *field.Value {
+				*field.Value = canonical
+			}
 		}
 	}
 
@@ -81,7 +136,7 @@ func CanonicalItemError(name, list, value string, membership map[string]bool) er
 
 func (s *PlotService) validateSiteCodeHeaderBeforeTransaction(db *sql.DB, project string, h FS882Header, mode headerSaveMode) error {
 	if mode == headerCreate {
-		return s.validateSiteCodeHeaderValues(h, nil)
+		return s.validateSiteCodeHeaderValuesWithNormalize(h, nil, false)
 	}
 	caps, err := HeaderCapabilities(db, project)
 	if err != nil {
@@ -96,7 +151,7 @@ func (s *PlotService) validateSiteCodeHeaderBeforeTransaction(db *sql.DB, projec
 	} else if err != nil {
 		return err
 	}
-	return s.validateSiteCodeHeaderValues(h, old)
+	return s.validateSiteCodeHeaderValuesWithNormalize(h, old, false)
 }
 
 func (s *PlotService) validateSiteCodeRestoreValue(table, column string, value any) error {
@@ -127,7 +182,7 @@ func (s *PlotService) validateSiteCodeRestoreValue(table, column string, value a
 		case "Exposure2":
 			h.Exposure2 = &text
 		}
-		return s.validateSiteCodeHeaderValues(h, nil)
+		return s.validateSiteCodeHeaderValuesWithNormalize(h, nil, false)
 	}
 	return nil
 }

@@ -4,6 +4,8 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"strings"
+	"unicode/utf8"
 
 	"github.com/boostao/vpro/app/internal/references"
 	"github.com/boostao/vpro/app/internal/sqlutil"
@@ -29,11 +31,18 @@ func (s *PlotService) DrainageChoices() ([]references.ParentCodeChoice, error) {
 }
 
 func (s *PlotService) validateSoilDrainageHeaderValues(h FS882Header, old *FS882Header) error {
+	return s.validateSoilDrainageHeaderValuesWithNormalize(h, old, true)
+}
+
+func (s *PlotService) validateSoilDrainageHeaderValuesWithNormalize(h FS882Header, old *FS882Header, normalize bool) error {
+	field := soilDrainageHeaderField(h)
+	if field.Value != nil && !utf8.ValidString(*field.Value) {
+		return sqlutil.ValidateSiteCodeText(field.Name, field.Value, field.Maximum)
+	}
 	if old != nil && SameSiteCode(h.SoilDrainage, old.SoilDrainage) {
 		return nil
 	}
-	field := soilDrainageHeaderField(h)
-	if err := sqlutil.ValidateSiteCodeText(field.Name, field.Value, field.Maximum); err != nil {
+	if err := validateCustomSiteCodeText(field.Name, field.Value, field.Maximum); err != nil {
 		return err
 	}
 	if field.Value == nil {
@@ -43,17 +52,30 @@ func (s *PlotService) validateSoilDrainageHeaderValues(h FS882Header, old *FS882
 	if err != nil {
 		return fmt.Errorf("SoilDrainage requires a verified SoilDrainage catalogue: %w", err)
 	}
-	membership := make(map[string]bool)
+	exact := make(map[string]bool)
+	byFold := make(map[string]string)
 	for _, row := range rows {
 		if row.ListName != nil && *row.ListName == "SoilDrainage" && row.Selectable && row.Code != nil {
-			membership[*row.Code] = true
+			code := *row.Code
+			exact[code] = true
+			lower := strings.ToLower(code)
+			if _, exists := byFold[lower]; !exists {
+				byFold[lower] = code
+			}
 		}
 	}
-	return CanonicalItemError(field.Name, "SoilDrainage", *field.Value, membership)
+	if normalize {
+		if canonical := canonicalCatalogueCode(*field.Value, exact, byFold); canonical != *field.Value {
+			*field.Value = canonical
+		}
+	}
+	return nil
 }
 
 func (s *PlotService) validateSoilDrainageBeforeTransaction(db *sql.DB, project string, h FS882Header, mode headerSaveMode) error {
-	return validateCodeHeaderBeforeTransaction(db, project, h, mode, s.validateSoilDrainageHeaderValues)
+	return validateCodeHeaderBeforeTransaction(db, project, h, mode, func(next FS882Header, old *FS882Header) error {
+		return s.validateSoilDrainageHeaderValuesWithNormalize(next, old, false)
+	})
 }
 
 func (s *PlotService) validateSoilDrainageRestoreValue(table, column string, value any) error {
@@ -64,5 +86,5 @@ func (s *PlotService) validateSoilDrainageRestoreValue(table, column string, val
 	if !ok {
 		return errors.New("SoilDrainage audit restore requires nullable text")
 	}
-	return s.validateSoilDrainageHeaderValues(FS882Header{SoilDrainage: &text}, nil)
+	return s.validateSoilDrainageHeaderValuesWithNormalize(FS882Header{SoilDrainage: &text}, nil, false)
 }

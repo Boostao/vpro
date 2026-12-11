@@ -116,7 +116,27 @@ func ValidateVegetationSpeciesDecision(update VegetationSpeciesUpdate) error {
 	return nil
 }
 
-func (s *PlotService) validateVegetationSpeciesReference(tx *sql.Tx, update VegetationSpeciesUpdate, predicate string) error {
+// ValidateVegetationSpeciesCode enforces required non-empty text, valid UTF-8
+// without NUL bytes or leading/trailing whitespace, and the physical Access
+// Veg.Species UTF-16 limit (8 code units), while allowing intentional custom,
+// non-standard, synonym, and cross-lifeform species codes.
+func ValidateVegetationSpeciesCode(code string) error {
+	if !utf8.ValidString(code) || strings.ContainsRune(code, 0) {
+		return fmt.Errorf("Veg.Species requires valid Unicode text without NUL bytes")
+	}
+	if strings.TrimSpace(code) == "" {
+		return fmt.Errorf("Veg.Species requires a nonempty species code")
+	}
+	if code != strings.TrimSpace(code) {
+		return fmt.Errorf("Veg.Species must not have leading or trailing whitespace")
+	}
+	return ValidateChildPhysicalText("Veg.Species", code, 8)
+}
+
+func (s *PlotService) validateVegetationSpeciesReference(tx *sql.Tx, update VegetationSpeciesUpdate, _ string) error {
+	if update.Decision == "" {
+		return ValidateVegetationSpeciesCode(update.Value)
+	}
 	query := tx.QueryRowContext
 	s.Projects.Mu.RLock()
 	coordinator := s.Projects.Sqlite
@@ -125,31 +145,29 @@ func (s *PlotService) validateVegetationSpeciesReference(tx *sql.Tx, update Vege
 		// The context lease owns readonly family aliases, not the project writer pool.
 		query = coordinator.conn.QueryRowContext
 	}
-	var member bool
-	statement := `SELECT EXISTS(SELECT 1 FROM (` + vegetationSpeciesUnion + `) WHERE ` + predicate + ` AND Code COLLATE BINARY=?)`
-	args := []any{update.Value}
-	if update.Decision != "" {
-		var hasAlias bool
-		if err := query(s.OperationContext(), `SELECT EXISTS(SELECT 1 FROM USysAllSpecs WHERE OldCode COLLATE NOCASE=? AND Code IS NOT NULL)`, *update.Entered).Scan(&hasAlias); err != nil {
-			return fmt.Errorf("species aliases unavailable: %w", err)
-		}
-		switch update.Decision {
-		case "keep":
-			if !hasAlias {
-				return fmt.Errorf("species old-code definition changed; review the entered code again")
-			}
-			return nil
-		case "replace":
-			statement = `SELECT EXISTS(SELECT 1 FROM USysAllSpecs WHERE OldCode COLLATE NOCASE=? AND Code COLLATE BINARY=?)`
-			args = []any{*update.Entered, *update.Selected}
-		case "user":
-			if hasAlias {
-				return fmt.Errorf("an old-code definition takes precedence; review replacement or keep explicitly")
-			}
-			statement = `SELECT EXISTS(SELECT 1 FROM USysUserSpp WHERE Code COLLATE NOCASE=? AND Code COLLATE BINARY=?)`
-			args = []any{*update.Entered, *update.Selected}
-		}
+	var hasAlias bool
+	if err := query(s.OperationContext(), `SELECT EXISTS(SELECT 1 FROM USysAllSpecs WHERE OldCode COLLATE NOCASE=? AND Code IS NOT NULL)`, *update.Entered).Scan(&hasAlias); err != nil {
+		return fmt.Errorf("species aliases unavailable: %w", err)
 	}
+	var statement string
+	var args []any
+	switch update.Decision {
+	case "keep":
+		if !hasAlias {
+			return fmt.Errorf("species old-code definition changed; review the entered code again")
+		}
+		return nil
+	case "replace":
+		statement = `SELECT EXISTS(SELECT 1 FROM USysAllSpecs WHERE OldCode COLLATE NOCASE=? AND Code COLLATE BINARY=?)`
+		args = []any{*update.Entered, *update.Selected}
+	case "user":
+		if hasAlias {
+			return fmt.Errorf("an old-code definition takes precedence; review replacement or keep explicitly")
+		}
+		statement = `SELECT EXISTS(SELECT 1 FROM USysUserSpp WHERE Code COLLATE NOCASE=? AND Code COLLATE BINARY=?)`
+		args = []any{*update.Entered, *update.Selected}
+	}
+	var member bool
 	if err := query(s.OperationContext(), statement, args...).Scan(&member); err != nil {
 		return fmt.Errorf("species references unavailable: %w", err)
 	}

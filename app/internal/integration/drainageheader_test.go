@@ -53,18 +53,18 @@ func TestSoilDrainageCanonicalMembershipAllRoutesAndRawUnicode(t *testing.T) {
 		}
 	}
 	before := vprotest.SubstrateSnapshot(t, db)
-	for _, value := range []string{"", "W", "PA", " w", "w ", "pax", "?????", "abcdef", string([]byte{0xff})} {
+	for _, value := range []string{"", " ", "     ", "abcdef", "1234\U0001F600", "w\x00", string([]byte{0xff})} {
 		next := h
 		next.SoilDrainage = &value
 		for _, save := range []func(vprocore.FS882Header) error{s.UpdatePlot, s.SavePlot} {
 			if err := save(next); err == nil {
-				t.Fatal("unlisted or physically invalid Item accepted", value)
+				t.Fatal("physically invalid SoilDrainage accepted", value)
 			}
 			vprotest.AssertSubstrateSnapshot(t, db, before)
 		}
 		next.PlotNumber = "DRAIN-NEW"
 		if err := s.CreatePlot(next); err == nil {
-			t.Fatal("unlisted Item created")
+			t.Fatal("physically invalid SoilDrainage created", value)
 		}
 		vprotest.AssertSubstrateSnapshot(t, db, before)
 	}
@@ -73,6 +73,72 @@ func TestSoilDrainageCanonicalMembershipAllRoutesAndRawUnicode(t *testing.T) {
 		if err := json.Unmarshal([]byte(`{"SOILDRAINAGE":`+raw+`,"soilDrainage":"w"}`), &header); err == nil || header.PlotNumber != "unchanged" {
 			t.Fatal("duplicate-key malformed Unicode was repaired")
 		}
+	}
+}
+
+func TestSoilDrainageCustomCodesAndCanonicalNormalization(t *testing.T) {
+	t.Parallel()
+	s, db := vprotest.HeaderFixture(t)
+	s.SetAuditStrength(3)
+
+	// (a) Custom non-standard SoilDrainage codes within 5 UTF-16 units save verbatim.
+	h := vprocore.FS882Header{PlotNumber: "DRNCUST", SoilDrainage: vprotest.QualityString("pax")}
+	if err := s.CreatePlot(h); err != nil {
+		t.Fatalf("CreatePlot rejected custom SoilDrainage code: %v", err)
+	}
+	got, err := s.GetPlot("DRNCUST")
+	if err != nil || got.SoilDrainage == nil || *got.SoilDrainage != "pax" {
+		t.Fatalf("custom SoilDrainage code did not persist verbatim: %#v %v", got, err)
+	}
+	for _, custom := range []string{"C1", "?????", "123\U0001F600", "D-99"} {
+		h.SoilDrainage = vprotest.QualityString(custom)
+		if err := s.UpdatePlot(h); err != nil {
+			t.Fatalf("UpdatePlot rejected custom SoilDrainage %q: %v", custom, err)
+		}
+		got, err := s.GetPlot("DRNCUST")
+		if err != nil || got.SoilDrainage == nil || *got.SoilDrainage != custom {
+			t.Fatalf("custom SoilDrainage %q did not persist verbatim: %#v %v", custom, got, err)
+		}
+	}
+
+	// (b) Known SoilDrainage codes normalize case-insensitively to canonical items on Create, Update, and Save.
+	norm := vprocore.FS882Header{PlotNumber: "DRNNORM", SoilDrainage: vprotest.QualityString("W")}
+	if err := s.CreatePlot(norm); err != nil {
+		t.Fatalf("CreatePlot rejected case-variant SoilDrainage: %v", err)
+	}
+	got, err = s.GetPlot("DRNNORM")
+	if err != nil || got.SoilDrainage == nil || *got.SoilDrainage != "w" {
+		t.Fatalf("CreatePlot did not normalize SoilDrainage 'W' -> 'w': %#v %v", got, err)
+	}
+	auditsBefore := vprotest.AuditCount(t, db, "DRNNORM")
+	got.SoilDrainage = vprotest.QualityString("W")
+	if err := s.UpdatePlot(*got); err != nil {
+		t.Fatalf("UpdatePlot case-only canonical noop failed: %v", err)
+	}
+	if vprotest.AuditCount(t, db, "DRNNORM") != auditsBefore {
+		t.Fatalf("canonical case-only noop emitted unexpected audit")
+	}
+	for raw, want := range map[string]string{"PA": "pa", "Pa": "pa", " w": "w", "w ": "w", "HU": "hu"} {
+		got.SoilDrainage = vprotest.QualityString(raw)
+		if err := s.SavePlot(*got); err != nil {
+			t.Fatalf("SavePlot rejected case-variant SoilDrainage %q: %v", raw, err)
+		}
+		reloaded, err := s.GetPlot("DRNNORM")
+		if err != nil || reloaded.SoilDrainage == nil || *reloaded.SoilDrainage != want {
+			t.Fatalf("SoilDrainage %q normalized to %#v, want %q (err=%v)", raw, reloaded, want, err)
+		}
+		got = reloaded
+	}
+
+	// (c) Over-length (> 5 UTF-16 units) and whitespace-only values remain strictly rejected.
+	before := vprotest.SubstrateSnapshot(t, db)
+	for _, bad := range []string{"", " ", "     ", "abcdef", "1234\U0001F600", string([]byte{0xff})} {
+		attempt := *got
+		attempt.SoilDrainage = vprotest.QualityString(bad)
+		if err := s.UpdatePlot(attempt); err == nil || !strings.Contains(err.Error(), "SoilDrainage") {
+			t.Fatalf("invalid SoilDrainage %q accepted: %v", bad, err)
+		}
+		vprotest.AssertSubstrateSnapshot(t, db, before)
 	}
 }
 
@@ -136,16 +202,21 @@ func TestSoilDrainageRestoreAliasesEnforceMembershipAndNull(t *testing.T) {
 			if _, err := db.Exec(`UPDATE Sample_Env SET SoilDrainage='r' WHERE PlotNumber='CHILD1'`); err != nil {
 				t.Fatal(err)
 			}
-			bad := restoreAuditFixture(t, db, "CHILD1", alias, "SoilDrainage", nil, "W", "r")
+			bad := restoreAuditFixture(t, db, "CHILD1", alias, "SoilDrainage", nil, "abcdef", "r")
 			before := vprotest.SubstrateSnapshot(t, db)
-			if _, err := s.RestoreSelectedAuditRecords("CHILD1", []string{bad}, vprocore.AuditRestorePrune); err == nil || !strings.Contains(err.Error(), "exact canonical") {
-				t.Fatal("restore alias bypassed strict membership", err)
+			if _, err := s.RestoreSelectedAuditRecords("CHILD1", []string{bad}, vprocore.AuditRestorePrune); err == nil || !strings.Contains(err.Error(), "SoilDrainage") {
+				t.Fatal("restore alias bypassed SoilDrainage physical length bound", err)
 			}
 			vprotest.AssertSubstrateSnapshot(t, db, before)
 			if _, err := db.Exec(`DELETE FROM Sample_Audit WHERE rowid=?`, bad); err != nil {
 				t.Fatal(err)
 			}
-			good := restoreAuditFixture(t, db, "CHILD1", alias, "SoilDrainage", nil, "w", "r")
+			custom := restoreAuditFixture(t, db, "CHILD1", alias, "SoilDrainage", nil, "pax", "r")
+			if _, err := s.RestoreSelectedAuditRecords("CHILD1", []string{custom}, vprocore.AuditRestorePrune); err != nil {
+				t.Fatal("custom SoilDrainage restoration rejected", err)
+			}
+			assertRestoreField(t, db, "Env", "SoilDrainage", "CHILD1", nil, "pax")
+			good := restoreAuditFixture(t, db, "CHILD1", alias, "SoilDrainage", nil, "w", "pax")
 			if _, err := s.RestoreSelectedAuditRecords("CHILD1", []string{good}, vprocore.AuditRestorePrune); err != nil {
 				t.Fatal("canonical restoration rejected", err)
 			}

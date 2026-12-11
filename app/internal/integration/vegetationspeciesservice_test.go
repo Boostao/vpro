@@ -211,19 +211,19 @@ func TestVegetationSpeciesAtomicMembershipSourceRowsAndHistoricalOmission(t *tes
 	for _, batch := range [][]vprocore.VegetationSpeciesUpdate{
 		nil,
 		{{ID: 0, Form: "SubVegA", Expected: "RAW", Value: "A"}},
-		{{ID: 0, Form: "SubVegAXL_BC", Expected: "RAW", Value: "C"}},
-		{{ID: 0, Form: "SubVegAXL_BC", Expected: "RAW", Value: "a"}},
 		{{ID: 0, Form: "SubVegAXL_BC", Expected: "RAW", Value: " A"}},
-		{{ID: 0, Form: "SubVegAXL_BC", Expected: "RAW", Value: "SKIP"}},
+		{{ID: 0, Form: "SubVegAXL_BC", Expected: "RAW", Value: "A "}},
 		{{ID: 0, Form: "SubVegAXL_BC", Expected: "RAW", Value: ""}},
+		{{ID: 0, Form: "SubVegAXL_BC", Expected: "RAW", Value: "   "}},
 		{{ID: 0, Form: "SubVegAXL_BC", Expected: "RAW", Value: "123456789"}},
+		{{ID: 0, Form: "SubVegAXL_BC", Expected: "RAW", Value: "1234567\U0001F600"}},
+		{{ID: 0, Form: "SubVegAXL_BC", Expected: "RAW", Value: "A\x00B"}},
 		{{ID: 0, Form: "SubVegAXL_BC", Expected: "RAW", Value: string([]byte{0xff})}},
 		{{ID: 0, Form: "SubVegAXL_BC", Expected: "stale", Value: "A"}},
 		{{ID: -10, Form: "SubVegAXL_BC", Expected: "RAW", Value: "A"}},
 		{{ID: -10, Form: "SubVegChtXL", Expected: "RAW", Value: "C"}},
 		{{ID: math.MaxInt32 + 1, Form: "SubVegAXL_BC", Expected: "RAW", Value: "A"}},
 		{{ID: 0, Form: "SubVegAXL_BC", Expected: "RAW", Value: "A"}, {ID: 0, Form: "SubVegAXL_BC", Expected: "RAW", Value: "USER"}},
-		{{ID: 0, Form: "SubVegAXL_BC", Expected: "RAW", Value: "A"}, {ID: -9, Form: "SubVegCXL", Expected: "RAW", Value: "A"}},
 	} {
 		if err := s.UpdateVegetationSpecies("CHILD1", batch); err == nil {
 			t.Fatal("invalid source selection accepted:", batch)
@@ -269,10 +269,107 @@ func TestVegetationSpeciesAtomicMembershipSourceRowsAndHistoricalOmission(t *tes
 		t.Fatal("unchanged historical species should not need a reference assignment:", err)
 	}
 	vprotest.AssertSubstrateSnapshot(t, db, before)
+	if _, err := db.Exec(`ALTER TABLE USysAllSpecs ADD COLUMN OldCode TEXT`); err != nil {
+		t.Fatal(err)
+	}
+	userEntered, userSelected := "user", "USER"
 	if err := s.UpdateVegetationSpecies("CHILD1", []vprocore.VegetationSpeciesUpdate{
-		{ID: -9, Form: "SubVegAXL_BC", Expected: "USER", Value: "A"},
+		{ID: -9, Form: "SubVegAXL_BC", Expected: "USER", Value: "USER", Decision: "user", Entered: &userEntered, Selected: &userSelected},
+	}); err != nil {
+		t.Fatal("unchanged species decision should be a clean noop:", err)
+	}
+	otherEntered, otherSelected := "other", "OTHER"
+	if err := s.UpdateVegetationSpecies("CHILD1", []vprocore.VegetationSpeciesUpdate{
+		{ID: -9, Form: "SubVegAXL_BC", Expected: "USER", Value: "OTHER", Decision: "user", Entered: &otherEntered, Selected: &otherSelected},
 	}); err == nil || !strings.Contains(err.Error(), "references unavailable") {
-		t.Fatal("reference failure was not explicit:", err)
+		t.Fatal("explicit user decision reference failure was not explicit:", err)
+	}
+	vprotest.AssertSubstrateSnapshot(t, db, before)
+}
+
+func TestVegetationSpeciesCustomCrossLifeformSynonymAndLengthBounds(t *testing.T) {
+	t.Parallel()
+	service, state := vprotest.ContextServiceFixture(t)
+	if err := service.CreatePlot(state.ContextID, vprocore.FS882Header{PlotNumber: "CUSTSP1"}); err != nil {
+		t.Fatal(err)
+	}
+	service.Plots.SetAuditStrength(3)
+
+	herbOptions, err := service.ListVegetationSpecies(context.Background(), state.ContextID, "SubVegCXL")
+	if err != nil || len(herbOptions) == 0 || herbOptions[0].Code == nil {
+		t.Fatal("herb reference options unavailable:", err)
+	}
+	crossLifeformCode := *herbOptions[0].Code
+
+	// (a) CreateSourceVegetation accepts custom, cross-lifeform, and Codetype='S' synonym codes.
+	cover := 12.5
+	for _, code := range []string{"MYSP01", crossLifeformCode, "ARTHDIF", "123456\U0001F600"} {
+		id, err := service.CreateSourceVegetation(state.ContextID, "CUSTSP1", vprocore.VegetationCreationRequest{
+			Form:    "SubVegAXL_BC",
+			Species: code,
+			Values:  map[string]*float64{"cover1": &cover},
+		})
+		if err != nil || id <= 0 {
+			t.Fatalf("CreateSourceVegetation rejected intentional species code %q: id=%d err=%v", code, id, err)
+		}
+	}
+
+	// UpdateVegetationSpecies accepts custom, cross-lifeform, and synonym codes on existing rows.
+	records, err := service.ListVegRecords(context.Background(), state.ContextID, "CUSTSP1")
+	if err != nil || len(records) != 4 {
+		t.Fatalf("unexpected created veg count: len=%d err=%v", len(records), err)
+	}
+	firstID := int(records[0].ID)
+	current := records[0].Species
+	for _, next := range []string{"NEWSPP", "AVENFLE", crossLifeformCode, "SP 1", "mysp02"} {
+		if err := service.UpdateVegetationSpecies(state.ContextID, "CUSTSP1", []vprocore.VegetationSpeciesUpdate{
+			{ID: firstID, Form: "SubVegAXL_BC", Expected: current, Value: next},
+		}); err != nil {
+			t.Fatalf("UpdateVegetationSpecies rejected intentional species code %q: %v", next, err)
+		}
+		current = next
+	}
+
+	// (b) Over-length (> 8 UTF-16 units), blank/whitespace, leading/trailing whitespace, NUL, and malformed UTF-8 remain strictly rejected.
+	db, _, release, err := service.Plots.GetActiveDB()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer release()
+	before := vprotest.SubstrateSnapshot(t, db)
+	for _, bad := range []string{"", " ", "   ", " MYSP", "MYSP ", "123456789", "1234567\U0001F600", "A\x00B", string([]byte{0xff})} {
+		if err := service.UpdateVegetationSpecies(state.ContextID, "CUSTSP1", []vprocore.VegetationSpeciesUpdate{
+			{ID: firstID, Form: "SubVegAXL_BC", Expected: current, Value: bad},
+		}); err == nil {
+			t.Fatalf("UpdateVegetationSpecies accepted invalid species code %q", bad)
+		}
+		if id, err := service.CreateSourceVegetation(state.ContextID, "CUSTSP1", vprocore.VegetationCreationRequest{
+			Form:    "SubVegAXL_BC",
+			Species: bad,
+			Values:  map[string]*float64{"cover1": &cover},
+		}); err == nil || id != 0 {
+			t.Fatalf("CreateSourceVegetation accepted invalid species code %q: id=%d", bad, id)
+		}
+		vprotest.AssertSubstrateSnapshot(t, db, before)
+	}
+
+	// (c) VP08 cover float32 narrowing invariant remains enforced on custom species creation.
+	passCover := 99.999996
+	if id, err := service.CreateSourceVegetation(state.ContextID, "CUSTSP1", vprocore.VegetationCreationRequest{
+		Form:    "SubVegAXL_BC",
+		Species: "CUSTOM96",
+		Values:  map[string]*float64{"cover1": &passCover},
+	}); err != nil || id <= 0 {
+		t.Fatalf("cover 99.999996 should pass float32 narrowing: id=%d err=%v", id, err)
+	}
+	before = vprotest.SubstrateSnapshot(t, db)
+	rejectCover := 99.999999
+	if id, err := service.CreateSourceVegetation(state.ContextID, "CUSTSP1", vprocore.VegetationCreationRequest{
+		Form:    "SubVegAXL_BC",
+		Species: "CUSTOM99",
+		Values:  map[string]*float64{"cover1": &rejectCover},
+	}); err == nil || id != 0 {
+		t.Fatalf("cover 99.999999 should fail float32 narrowing: id=%d err=%v", id, err)
 	}
 	vprotest.AssertSubstrateSnapshot(t, db, before)
 }

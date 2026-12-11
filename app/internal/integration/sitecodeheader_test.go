@@ -70,7 +70,7 @@ func TestSiteCodeInvalidEveryWritePathAndExposureStrictCanonical(t *testing.T) {
 		invalids := []string{"", strings.Repeat("x", field.Maximum+1),
 			strings.Repeat("x", field.Maximum-1) + "\U0001F600", string([]byte{0xFF})}
 		if field.Maximum == 2 {
-			invalids = append(invalids, "at", "At", "a", "A", "zz", "O'", "Atmosphere-related effects", "\U0001F600", "\uFFFD")
+			invalids = append(invalids, " ", "  ", "A\x00", "Atmosphere-related effects")
 		}
 		for _, value := range invalids {
 			next := h
@@ -378,5 +378,78 @@ func TestSiteCodeSchemaIdentityRollbackRetryAndPartnerPreservation(t *testing.T)
 	count := vprotest.AuditCount(t, db, h.PlotNumber)
 	if err := s.SavePlot(next); err != nil || vprotest.AuditCount(t, db, h.PlotNumber) != count {
 		t.Fatalf("noop code rewritten/audited: %v", err)
+	}
+}
+
+func TestSiteCodeExposureCustomCodesAndCanonicalNormalization(t *testing.T) {
+	t.Parallel()
+	s, db := vprotest.HeaderFixture(t)
+	s.SetAuditStrength(3)
+
+	// (a) Custom non-standard Exposure1/Exposure2 codes within 2 UTF-16 units save verbatim.
+	customHeader := vprocore.FS882Header{
+		PlotNumber: "EXPCUST",
+		Exposure1:  vprotest.QualityString("zz"),
+		Exposure2:  vprotest.QualityString("Q1"),
+	}
+	if err := s.CreatePlot(customHeader); err != nil {
+		t.Fatalf("CreatePlot rejected custom Exposure codes: %v", err)
+	}
+	got, err := s.GetPlot("EXPCUST")
+	if err != nil || got.Exposure1 == nil || *got.Exposure1 != "zz" || got.Exposure2 == nil || *got.Exposure2 != "Q1" {
+		t.Fatalf("custom Exposure codes did not round-trip verbatim: %#v %v", got, err)
+	}
+	for _, custom := range []string{"A", "O'", "\U0001F600", "\uFFFD"} {
+		customHeader.Exposure1 = vprotest.QualityString(custom)
+		if err := s.UpdatePlot(customHeader); err != nil {
+			t.Fatalf("UpdatePlot rejected custom Exposure1 %q: %v", custom, err)
+		}
+		got, err := s.GetPlot("EXPCUST")
+		if err != nil || got.Exposure1 == nil || *got.Exposure1 != custom {
+			t.Fatalf("custom Exposure1 %q did not persist verbatim: %#v %v", custom, got, err)
+		}
+	}
+
+	// (b) Known Exposure codes normalize case-insensitively to canonical items on Create, Update, and Save.
+	normHeader := vprocore.FS882Header{
+		PlotNumber: "EXPNORM",
+		Exposure1:  vprotest.QualityString("at"),
+		Exposure2:  vprotest.QualityString("x"),
+	}
+	if err := s.CreatePlot(normHeader); err != nil {
+		t.Fatalf("CreatePlot rejected case-variant Exposure codes: %v", err)
+	}
+	got, err = s.GetPlot("EXPNORM")
+	if err != nil || got.Exposure1 == nil || *got.Exposure1 != "AT" || got.Exposure2 == nil || *got.Exposure2 != "X" {
+		t.Fatalf("CreatePlot did not normalize Exposure1/2: %#v %v", got, err)
+	}
+	auditsBefore := vprotest.AuditCount(t, db, "EXPNORM")
+	// Updating "AT" to "at" normalizes to "AT" and produces zero spurious audits.
+	got.Exposure1 = vprotest.QualityString("At")
+	if err := s.UpdatePlot(*got); err != nil {
+		t.Fatalf("UpdatePlot case-only canonical noop failed: %v", err)
+	}
+	if vprotest.AuditCount(t, db, "EXPNORM") != auditsBefore {
+		t.Fatalf("canonical case-only noop emitted unexpected audit")
+	}
+	got.Exposure1 = vprotest.QualityString("wi")
+	got.Exposure2 = vprotest.QualityString("na")
+	if err := s.SavePlot(*got); err != nil {
+		t.Fatalf("SavePlot rejected case-variant Exposure codes: %v", err)
+	}
+	got, err = s.GetPlot("EXPNORM")
+	if err != nil || got.Exposure1 == nil || *got.Exposure1 != "WI" || got.Exposure2 == nil || *got.Exposure2 != "NA" {
+		t.Fatalf("SavePlot did not normalize Exposure1/2: %#v %v", got, err)
+	}
+
+	// (c) Over-length (> 2 UTF-16 units) and whitespace-only Exposure values are still strictly rejected.
+	before := vprotest.SubstrateSnapshot(t, db)
+	for _, bad := range []string{"", " ", "  ", "ZZZ", "x\U0001F600", "Atmosphere-related effects", string([]byte{0xff})} {
+		attempt := *got
+		attempt.Exposure1 = vprotest.QualityString(bad)
+		if err := s.UpdatePlot(attempt); err == nil || !strings.Contains(err.Error(), "Exposure1") {
+			t.Fatalf("invalid Exposure1 %q was accepted: %v", bad, err)
+		}
+		vprotest.AssertSubstrateSnapshot(t, db, before)
 	}
 }

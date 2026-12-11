@@ -19,7 +19,7 @@ func TestSiteCodeRestoreAllAliasesRejectInvalidPreserveSelection(t *testing.T) {
 		invalids := []string{"", strings.Repeat("x", field.Maximum+1),
 			strings.Repeat("x", field.Maximum-1) + "\U0001F600", string([]byte{0xFF})}
 		if field.Maximum == 2 {
-			invalids = append(invalids, "zz", "at", "A")
+			invalids = append(invalids, " ", "  ")
 		}
 		for _, invalid := range invalids {
 			for _, route := range []string{"selection", "retain", "prune", "marked-retain", "marked-prune"} {
@@ -71,6 +71,8 @@ func TestSiteCodeRestoreValidAndNullWithoutCatalogue(t *testing.T) {
 		if field.Maximum == 8 {
 			values = append(values, vprotest.QualityString("O'"), vprotest.QualityString("unknown"),
 				vprotest.QualityString("rawCase"), vprotest.QualityString(strings.Repeat("x", 6)+"\U0001F600"))
+		} else {
+			values = append(values, vprotest.QualityString("zz"), vprotest.QualityString("Q1"))
 		}
 		for _, target := range values {
 			s, db, plot, id := vprotest.SiteCodeRestoreFixture(t, field.Name, target, vprotest.QualityString("historical-overlength"))
