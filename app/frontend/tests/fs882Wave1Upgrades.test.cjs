@@ -99,10 +99,13 @@ test('fs882FieldConstraints enforces Access UTM 6/7 digits, UTF-16 caps, unchang
   assert.match(c.validateUTMNorthingConstraint('12345678', null).error, /7 digits/);
   assert.deepEqual(c.validateUTMNorthingConstraint('65000', 65000), { value: 65000, error: null }, 'unchanged historical Northing is preserved');
 
-  // UTM Zone (1..60 with optional N)
+  // UTM Zone (Access Text(2): 1..60 numeric)
   assert.equal(c.validateUTMZoneConstraint('9', null), null);
-  assert.equal(c.validateUTMZoneConstraint('10N', null), null);
+  assert.equal(c.validateUTMZoneConstraint('10', null), null);
+  assert.equal(c.validateUTMZoneConstraint('09', null), null);
+  assert.match(c.validateUTMZoneConstraint('10N', null), /at most 2/);
   assert.match(c.validateUTMZoneConstraint('61', null), /1–60/);
+  assert.equal(c.validateUTMZoneConstraint('10N', '10N'), null, 'unchanged historical Zone is preserved');
   assert.equal(c.validateUTMZoneConstraint('99', '99'), null, 'unchanged historical Zone is preserved');
 
   // UTF-16 bounds (signature: value, original, maxLen, label)

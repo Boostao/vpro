@@ -13,6 +13,7 @@ import {
   beginPersonalSpecies,
   chooseVegetationCreationSpecies,
   confirmVegetationDeletionImpl,
+  isVegetationCreationSpeciesUnlisted,
   matchesCreationPersonalSpeciesSource,
   matchesPersonalSpeciesSource,
   personalSpeciesErrors,
@@ -66,6 +67,11 @@ export function createFS882VegLifecycle(
     creationDraft
       ? vegetationCreationSpeciesError(creationDraft, bridge.refs.speciesLists[creationDraft.form] ?? [])
       : null
+  );
+  const creationSpeciesUnlisted = $derived(
+    creationDraft
+      ? isVegetationCreationSpeciesUnlisted(creationDraft, bridge.refs.speciesLists[creationDraft.form] ?? [])
+      : false
   );
   const creationNotice = $derived(
     creationDraft && !Object.values(creationDraft.cells).some((cell) => cell?.error !== null)
@@ -216,7 +222,7 @@ export function createFS882VegLifecycle(
         deps.getCapabilitiesReady() &&
         bridge.refs.speciesReferenceReady &&
         !bridge.refs.speciesReferenceBusy &&
-        creationSpeciesInvalid
+        (Boolean(creationSpeciesInvalid) || creationSpeciesUnlisted)
       ),
       bumpRequest: bridge.bumpSpeciesChoiceRequest,
       currentRequest: bridge.currentSpeciesChoiceRequest,
@@ -261,7 +267,7 @@ export function createFS882VegLifecycle(
       if (
         !creationDraft ||
         !creationChoices ||
-        !creationSpeciesInvalid ||
+        (!creationSpeciesInvalid && !creationSpeciesUnlisted) ||
         personalDraft !== null ||
         deps.getBusy() ||
         deps.getHeaderWorkflowBusy() ||

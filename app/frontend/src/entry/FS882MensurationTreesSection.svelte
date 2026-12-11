@@ -1,6 +1,8 @@
 <script lang="ts">
   import { ChevronDown, ChevronRight, Plus, Save, Trash2 } from '@lucide/svelte';
   import type { TreeRowRecord } from '../../bindings/github.com/boostao/vpro/app/internal/vprocore/models';
+  import LibraryCombobox from './LibraryCombobox.svelte';
+  import { resolveLibraryOption, type LibraryOption } from './libraryComboboxHelpers';
   import { formatPathologySummary, treeRowKey } from './mensurationDraft';
 
   type TreeNumericKey =
@@ -32,6 +34,10 @@
     expandedPathology,
     isReadOnly,
     saving,
+    treeSpeciesOptions = [],
+    crownClassOptions = [],
+    woodConditionOptions = [],
+    lichenLoadingOptions = [],
     onAddTreeRow,
     onUpdateTreeRow,
     onSetTreeNumeric,
@@ -46,6 +52,10 @@
     expandedPathology: Record<string, boolean>;
     isReadOnly: boolean;
     saving: boolean;
+    treeSpeciesOptions?: readonly LibraryOption[];
+    crownClassOptions?: readonly LibraryOption[];
+    woodConditionOptions?: readonly LibraryOption[];
+    lichenLoadingOptions?: readonly LibraryOption[];
     onAddTreeRow: () => void;
     onUpdateTreeRow: (draftIdx: number, patch: Partial<TreeRowRecord>) => void;
     onSetTreeNumeric: (draftIdx: number, key: TreeNumericKey, raw: string, label: string, byteField?: boolean) => void;
@@ -99,6 +109,7 @@
           {@const draftIdx = treeDrafts.indexOf(row)}
           {@const rKey = treeRowKey(row, draftIdx)}
           {@const isExpanded = Boolean(expandedPathology[rKey])}
+          {@const resolvedTreeSpp = resolveLibraryOption(treeSpeciesOptions, row.treeSpp)}
           <tr class:is-draft={Boolean(dirtyTreeKeys[rKey])} data-mens-tree-row={row.treeNum ?? vIdx}>
             <td style="width: 44px;">
               <input
@@ -113,18 +124,41 @@
                 oninput={(e) => onSetTreeNumeric(draftIdx, 'treeNum', e.currentTarget.value, 'TreeNum')}
               />
             </td>
-            <td style="width: 48px;">
-              <input
-                id={`mens-${rKey}-treeSpp`}
-                data-help-field="TreeSpp"
-                type="text"
-                maxlength={3}
-                class="classic-input classic-mono uppercase font-semibold"
-                aria-label={`Tree species row ${vIdx + 1}`}
-                value={row.treeSpp ?? ''}
-                disabled={isReadOnly}
-                oninput={(e) => onUpdateTreeRow(draftIdx, { treeSpp: e.currentTarget.value || null })}
-              />
+            <td style="min-width: 96px;">
+              <div class="mens-tree-spp-cell" data-mens-tree-spp-cell={row.treeNum ?? vIdx}>
+                <LibraryCombobox
+                  id={`mens-${rKey}-treeSpp`}
+                  dataColumn="TreeSpp"
+                  dataHelpField="TreeSpp"
+                  ariaLabel={`Tree species row ${vIdx + 1}`}
+                  className="classic-input classic-mono font-semibold"
+                  value={row.treeSpp ?? ''}
+                  options={treeSpeciesOptions}
+                  disabled={isReadOnly}
+                  compact={true}
+                  showUnmatchedHint={true}
+                  onValueChange={(next) => onUpdateTreeRow(draftIdx, { treeSpp: next || null })}
+                />
+                {#if row.treeSpp?.trim()}
+                  {#if resolvedTreeSpp?.description}
+                    <span
+                      class="mens-tree-spp-name"
+                      data-mens-tree-spp-name={row.treeNum ?? vIdx}
+                      title={`${resolvedTreeSpp.code} — ${resolvedTreeSpp.description}`}
+                    >
+                      {resolvedTreeSpp.description}
+                    </span>
+                  {:else if treeSpeciesOptions.length > 0}
+                    <span
+                      class="mens-tree-spp-unrecognized"
+                      data-mens-tree-spp-unrecognized={row.treeNum ?? vIdx}
+                      title="Tree species code not found in USysAllSpecs — custom codes are still permitted"
+                    >
+                      Custom code
+                    </span>
+                  {/if}
+                {/if}
+              </div>
             </td>
             <td style="width: 52px;">
               <input
@@ -217,17 +251,19 @@
                 oninput={(e) => onUpdateTreeRow(draftIdx, { treeOrigin: e.currentTarget.value || null })}
               />
             </td>
-            <td style="width: 38px;">
-              <input
+            <td style="min-width: 56px; width: 60px;">
+              <LibraryCombobox
                 id={`mens-${rKey}-crownClass`}
-                data-help-field="CrownClass"
-                type="text"
-                maxlength={1}
-                class="classic-input classic-mono"
-                aria-label={`Crown class row ${vIdx + 1}`}
+                dataColumn="CrownClass"
+                dataHelpField="CrownClass"
+                ariaLabel={`Crown class row ${vIdx + 1}`}
+                className="classic-input classic-mono"
                 value={row.crownClass ?? ''}
+                options={crownClassOptions}
                 disabled={isReadOnly}
-                oninput={(e) => onUpdateTreeRow(draftIdx, { crownClass: e.currentTarget.value || null })}
+                compact={true}
+                showUnmatchedHint={true}
+                onValueChange={(next) => onUpdateTreeRow(draftIdx, { crownClass: next || null })}
               />
             </td>
             <td style="width: 48px;">
@@ -336,16 +372,46 @@
                   {#each [['conks', 'Conks'], ['blindConks', 'Blind Conks'], ['scars', 'Scars'], ['forkOrCrook', 'Fork / Crook'], ['frostCrack', 'Frost Crack'], ['mistletoe', 'Mistletoe'], ['rottenBranch', 'Rotten Br.'], ['deadOrBrokenTop', 'Dead/Brk Top'], ['appearance', 'Appearance'], ['crownCondition', 'Crown Cond.'], ['barkRetention', 'Bark Ret.'], ['woodCondition', 'Wood Cond.'], ['lichenLoading', 'Lichen Load'], ['mossLoading', 'Moss Load']] as const as [bKey, bLabel] (bKey)}
                     <div class="classic-cell" style="grid-column: span 2;">
                       <label class="classic-label" for={`mens-${rKey}-${bKey}`}>{bLabel}</label>
-                      <input
-                        id={`mens-${rKey}-${bKey}`}
-                        data-help-field={bKey}
-                        type="text"
-                        inputmode="numeric"
-                        class="classic-input classic-mono classic-num"
-                        value={row[bKey] == null ? '' : String(row[bKey])}
-                        disabled={isReadOnly}
-                        oninput={(e) => onSetTreeNumeric(draftIdx, bKey, e.currentTarget.value, bLabel, true)}
-                      />
+                      {#if bKey === 'woodCondition'}
+                        <LibraryCombobox
+                          id={`mens-${rKey}-${bKey}`}
+                          dataColumn="WoodCondition"
+                          dataHelpField={bKey}
+                          ariaLabel={`${bLabel} row ${vIdx + 1}`}
+                          className="classic-input classic-mono classic-num"
+                          value={row[bKey] == null ? '' : String(row[bKey])}
+                          options={woodConditionOptions}
+                          disabled={isReadOnly}
+                          compact={true}
+                          showUnmatchedHint={true}
+                          onValueChange={(next) => onSetTreeNumeric(draftIdx, bKey, next, bLabel, true)}
+                        />
+                      {:else if bKey === 'lichenLoading'}
+                        <LibraryCombobox
+                          id={`mens-${rKey}-${bKey}`}
+                          dataColumn="LichenLoading"
+                          dataHelpField={bKey}
+                          ariaLabel={`${bLabel} row ${vIdx + 1}`}
+                          className="classic-input classic-mono classic-num"
+                          value={row[bKey] == null ? '' : String(row[bKey])}
+                          options={lichenLoadingOptions}
+                          disabled={isReadOnly}
+                          compact={true}
+                          showUnmatchedHint={true}
+                          onValueChange={(next) => onSetTreeNumeric(draftIdx, bKey, next, bLabel, true)}
+                        />
+                      {:else}
+                        <input
+                          id={`mens-${rKey}-${bKey}`}
+                          data-help-field={bKey}
+                          type="text"
+                          inputmode="numeric"
+                          class="classic-input classic-mono classic-num"
+                          value={row[bKey] == null ? '' : String(row[bKey])}
+                          disabled={isReadOnly}
+                          oninput={(e) => onSetTreeNumeric(draftIdx, bKey, e.currentTarget.value, bLabel, true)}
+                        />
+                      {/if}
                     </div>
                   {/each}
                   <div class="classic-cell" style="grid-column: span 2;">
@@ -402,3 +468,31 @@
     </table>
   </div>
 </section>
+
+<style>
+  .mens-tree-spp-cell {
+    display: flex;
+    flex-direction: column;
+    gap: 0.08rem;
+    min-width: 0;
+  }
+
+  .mens-tree-spp-name {
+    font-style: italic;
+    font-size: 0.62rem;
+    line-height: 1.15;
+    color: var(--vpro-ink-secondary);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    max-width: 11rem;
+  }
+
+  .mens-tree-spp-unrecognized {
+    font-style: italic;
+    font-size: 0.6rem;
+    line-height: 1.15;
+    color: var(--vpro-warning-ink, #7c4a03);
+    white-space: nowrap;
+  }
+</style>

@@ -234,7 +234,8 @@
   cursor: default;
 }
 
-.classic-input[aria-invalid='true'] {
+.classic-input[aria-invalid='true'],
+.classic-textarea[aria-invalid='true'] {
   border-color: var(--vpro-error, #d8292f);
   background: #fff5f5;
 }

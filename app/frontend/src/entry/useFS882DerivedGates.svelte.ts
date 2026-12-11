@@ -90,11 +90,19 @@ export function createFS882DerivedGates(d: FS882DerivedGatesDeps) {
   const tabWorkflowBusy = $derived(
     otherHeaderWorkflowBusy || subEditors.pictureBusy || (sivi.pictureMetadataClose?.busy ?? false)
   );
+  const metadataDirty = $derived(
+    subEditors.metadataOpen &&
+      Boolean(
+        subEditors.metadataEditor?.hasUnsavedChanges?.() ??
+        subEditors.metadataEditor?.getCloseState?.().unsaved ??
+        false
+      )
+  );
   const siviCreationPeerUnsaved = $derived(
     sivi.anyChildUnsaved ||
       children.anyDraftOrReviewUnsaved ||
       subEditors.codeCheckOpen ||
-      subEditors.metadataOpen ||
+      (subEditors.metadataOpen && metadataDirty) ||
       subEditors.profileReviewBlocked ||
       subEditors.environmentSUOpen
   );
@@ -127,6 +135,7 @@ export function createFS882DerivedGates(d: FS882DerivedGatesDeps) {
       sivi.sourceBarrier ||
       !d.getCapabilitiesReady() ||
       nonParentChildUnsaved ||
+      subEditors.metadataOpen ||
       sivi.parentWriteUnsaved ||
       sivi.parentActionUnsaved ||
       sivi.projectAssignmentUnsaved ||
@@ -146,6 +155,7 @@ export function createFS882DerivedGates(d: FS882DerivedGatesDeps) {
       sivi.sourceBarrier ||
       !d.getCapabilitiesReady() ||
       childUnsaved ||
+      subEditors.metadataOpen ||
       subEditors.pictureBusy ||
       sivi.pictureMetadataPending
   );

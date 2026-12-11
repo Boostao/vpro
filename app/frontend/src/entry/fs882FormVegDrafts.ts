@@ -20,6 +20,7 @@ import {
 import {
   beginVegetationCreation,
   chooseVegetationCreationSpecies,
+  isVegetationCreationSpeciesUnlisted,
   stageVegetationCreation,
   stageVegetationCreationSpecies,
   vegetationCreationErrors,
@@ -67,7 +68,7 @@ export async function reviewSpeciesChoicesImpl(params: {
     return;
   }
   const cell = params.getSpeciesDrafts()[String(params.id)];
-  if (!cell || !cell.error || cell.raw === '' || cell.raw.length > 8) {
+  if (!cell || (!cell.error && !cell.unlisted) || cell.raw === '' || cell.raw.length > 8) {
     params.setError('Enter a nonempty species code of at most eight UTF-16 units before reviewing choices.');
     return;
   }
@@ -500,6 +501,7 @@ export {
   beginCreationPersonalSpecies,
   beginPersonalSpecies,
   chooseVegetationCreationSpecies,
+  isVegetationCreationSpeciesUnlisted,
   matchesCreationPersonalSpeciesSource,
   matchesPersonalSpeciesSource,
   personalSpeciesErrors,

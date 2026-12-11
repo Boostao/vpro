@@ -18,6 +18,7 @@
     ariaLabel,
     ariaInvalid = false,
     dataColumn,
+    dataHelpField,
     className = 'classic-input classic-mono',
     compact = false,
     showUnmatchedHint = false,
@@ -34,6 +35,7 @@
     ariaLabel?: string;
     ariaInvalid?: boolean;
     dataColumn?: string;
+    dataHelpField?: string;
     className?: string;
     compact?: boolean;
     showUnmatchedHint?: boolean;
@@ -205,6 +207,7 @@
     aria-label={ariaLabel}
     aria-invalid={ariaInvalid ? 'true' : undefined}
     data-column={dataColumn}
+    data-help-field={dataHelpField}
     class={`${className} lib-combo-input`}
     class:lib-combo-unmatched={isUnmatched}
     {value}

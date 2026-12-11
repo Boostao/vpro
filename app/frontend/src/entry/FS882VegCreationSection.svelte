@@ -132,7 +132,7 @@
     {#each speciesInvalid as message}<p role="alert">{message}</p>{/each}
     {#if speciesDecisionBusy}<p role="status">Looking up source species choices...</p>{/if}
     {#each Object.entries(speciesDrafts) as [id, cell] (id)}
-      {#if cell.error}
+      {#if cell.error || cell.unlisted}
         {@const choices = speciesChoices[id]}
         <section
           class="mt-2 border-t border-amber-300 pt-2"
@@ -302,7 +302,7 @@
         Explicit {creationDraft.decision.kind} decision for "{creationDraft.decision.entered}" stages "{creationDraft.species}".
         No new row or personal definition is saved yet.
       </p>
-    {:else if creationSpeciesInvalid}
+    {:else if creationSpeciesInvalid || (creationDraft.species.trim() && !(speciesLists[creationDraft.form] ?? []).some((option) => option.code === creationDraft.species))}
       <section class="mb-3 border-t border-amber-300 pt-2" aria-label="New vegetation species choices">
         <button
           type="button"

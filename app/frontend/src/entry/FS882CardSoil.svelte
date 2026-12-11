@@ -285,7 +285,12 @@
       <span>1. Soil Classification, Humus Form, Rooting &amp; Drainage</span>
     </div>
     <div class="classic-grid">
-      <div class="classic-cell" class:is-draft={isFieldDraft('soilSurveyor')} style="grid-column: span 3;">
+      <div
+        class="classic-cell"
+        class:is-draft={isFieldDraft('soilSurveyor')}
+        class:is-error={Boolean(ctrl.headerValidation.soilSurveyor)}
+        style="grid-column: span 3;"
+      >
         <label class="classic-label" for="header-soilSurveyor">Soil Surveyor</label>
         <input
           id="header-soilSurveyor"
@@ -294,9 +299,13 @@
           class="classic-input"
           value={ctrl.draft.soilSurveyor ?? ''}
           disabled={fieldDisabled('soilSurveyor')}
+          aria-invalid={ctrl.headerValidation.soilSurveyor ? 'true' : undefined}
           oninput={(e) =>
             setText('soilSurveyor', e.currentTarget.value, FS882_ACCESS_TEXT_LIMITS.soilSurveyor, 'Soil Surveyor')}
         />
+        {#if ctrl.headerValidation.soilSurveyor}<p class="classic-field-error" role="alert">
+            {ctrl.headerValidation.soilSurveyor}
+          </p>{/if}
       </div>
       <div
         class="classic-cell"
@@ -1116,7 +1125,13 @@
       <span>5. Soil Notes</span>
     </div>
     <div class="classic-grid">
-      <div class="classic-cell" class:is-draft={isFieldDraft('soilNotes')} style="grid-column: span 12;" data-full-row>
+      <div
+        class="classic-cell"
+        class:is-draft={isFieldDraft('soilNotes')}
+        class:is-error={Boolean(ctrl.headerValidation.soilNotes)}
+        style="grid-column: span 12;"
+        data-full-row
+      >
         <label class="classic-label" for="classic-soilNotes">Soil Profile &amp; Pit Notes</label>
         <textarea
           id="classic-soilNotes"
@@ -1125,7 +1140,11 @@
           class="classic-textarea"
           value={ctrl.draft.soilNotes ?? ''}
           disabled={fieldDisabled('soilNotes')}
+          aria-invalid={ctrl.headerValidation.soilNotes ? 'true' : undefined}
           oninput={(e) => setText('soilNotes', e.currentTarget.value, 0, 'Soil Notes')}></textarea>
+        {#if ctrl.headerValidation.soilNotes}<p class="classic-field-error" role="alert">
+            {ctrl.headerValidation.soilNotes}
+          </p>{/if}
       </div>
     </div>
   </section>

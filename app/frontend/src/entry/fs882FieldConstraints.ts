@@ -6,8 +6,8 @@ import { wellFormedUTF16 } from './qualityEditor';
  */
 export const FS882_ACCESS_TEXT_LIMITS = {
   plotNumber: 7,
-  projectId: 50,
-  fieldNo: 20,
+  projectId: 30,
+  fieldNo: 50,
   date: 25,
   surveyor: 30,
   enteredBy: 50,
@@ -15,26 +15,26 @@ export const FS882_ACCESS_TEXT_LIMITS = {
   generalLocation: 255,
   fsRegionDistrict: 7,
   ecosection: 3,
-  mapSheet: 15,
-  utmZone: 3,
+  mapSheet: 8,
+  utmZone: 2,
   airPhotoNum: 20,
   zone: 4,
   subZone: 8,
   siteSeries: 5,
-  transition: 10,
-  moistureRegime: 5,
-  nutrientRegime: 5,
+  transition: 3,
+  moistureRegime: 3,
+  nutrientRegime: 2,
   becSiteUnit: 100,
   userSiteUnit: 100,
   realmClass: 5,
-  mapUnit: 50,
+  mapUnit: 15,
   plotRepresenting: 255,
-  mesoSlopePos: 10,
-  surfaceShape: 10,
+  mesoSlopePos: 3,
+  surfaceShape: 3,
   structuralStage: 6,
   successional: 3,
-  microtopType: 5,
-  microtopSize: 5,
+  microtopType: 3,
+  microtopSize: 2,
   exposure1: 2,
   exposure2: 2,
   siteDisturbance1: 8,
@@ -46,7 +46,7 @@ export const FS882_ACCESS_TEXT_LIMITS = {
   soilSurveyor: 30,
   soilClassSubGroup: 4,
   soilClassGroup: 4,
-  soilDrainage: 2,
+  soilDrainage: 5,
   humusForm: 4,
   humusFormPhase: 50,
   rootRestrictingType: 1,
@@ -62,9 +62,9 @@ export const FS882_ACCESS_TEXT_LIMITS = {
   surficialMaterialSubSurf: 6,
   surfaceExpSubSurf: 3,
   geoMorProSubSurf: 3,
-  bedrockGeology1: 12,
-  bedrockGeology2: 12,
-  bedrockGeology3: 12,
+  bedrockGeology1: 4,
+  bedrockGeology2: 4,
+  bedrockGeology3: 4,
   coarseFragLith1: 12,
   coarseFragLith2: 12,
   coarseFragLith3: 12,
@@ -72,7 +72,7 @@ export const FS882_ACCESS_TEXT_LIMITS = {
   snowCoverRegime: 1,
 } as const;
 
-const UTM_ZONE_RE = /^0*([1-9]|[1-5][0-9]|60)[Nn]?$/;
+const UTM_ZONE_RE = /^0*([1-9]|[1-5][0-9]|60)$/;
 const DATE_MIDNIGHT_RE = /^(\d{4}-\d{2}-\d{2})(?:[T ]00:00:00(?:\.0+)?(?:Z)?)?$/;
 
 export function validateHeaderTextConstraint(
@@ -99,7 +99,7 @@ export function validateUTMZoneConstraint(value: string | null, original: string
   if (base) return base;
   if (value === null || value === (original ?? null)) return null;
   if (!UTM_ZONE_RE.test(value.trim())) {
-    return 'UTM Zone must be 1–60 (for example 9, 10, or 10N).';
+    return 'UTM Zone must be 1–60 (for example 9 or 10).';
   }
   return null;
 }

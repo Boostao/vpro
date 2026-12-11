@@ -1,6 +1,7 @@
 <script lang="ts">
   import { Plus, Save, Trash2 } from '@lucide/svelte';
   import type { TreePlotRecord } from '../../bindings/github.com/boostao/vpro/app/internal/vprocore/models';
+  import { formatDateForDisplay } from './fs882FieldConstraints';
   import { treePlotKey } from './mensurationDraft';
 
   let {
@@ -32,6 +33,25 @@
     onUpdateHeaderNumber: (key: 'baf' | 'dbhLimit' | 'plotSize', raw: string, label: string) => void;
     onUpdateHeaderInt: (key: 'measurementId' | 'standAge', raw: string, label: string) => void;
   } = $props();
+
+  let rawDate = $state<string | null>(null);
+  let lastHeaderKey = '';
+
+  $effect(() => {
+    const key = `${selectedHeaderKey}:${headerDirty ? '1' : '0'}`;
+    if (selectedHeaderKey !== lastHeaderKey || !headerDirty) {
+      lastHeaderKey = selectedHeaderKey;
+      rawDate = null;
+    }
+    void key;
+  });
+
+  const dateDisplayValue = $derived(rawDate !== null ? rawDate : formatDateForDisplay(headerEdit?.date));
+
+  function handleDateInput(raw: string) {
+    rawDate = raw;
+    onPatchHeader({ date: raw || null });
+  }
 </script>
 
 <!-- SubPlot / Measurement Selector -->
@@ -52,7 +72,7 @@
         >
           {#each sortedHeaders as h (treePlotKey(h))}
             <option value={treePlotKey(h)}>
-              SubPlot {h.subPlot} · Meas #{h.measurementId}{h.date ? ` (${h.date})` : ''}
+              SubPlot {h.subPlot} · Meas #{h.measurementId}{h.date ? ` (${formatDateForDisplay(h.date)})` : ''}
             </option>
           {/each}
         </select>
@@ -153,9 +173,9 @@
           type="text"
           placeholder="YYYY-MM-DD"
           class="classic-input classic-mono"
-          value={headerEdit.date ?? ''}
+          value={dateDisplayValue}
           disabled={isReadOnly}
-          oninput={(e) => onPatchHeader({ date: e.currentTarget.value || null })}
+          oninput={(e) => handleDateInput(e.currentTarget.value)}
         />
       </div>
     </div>
