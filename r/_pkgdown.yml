@@ -69,11 +69,14 @@ reference:
   - vpro_import_access
 
 - title: Tidy Ecological Extraction, Taxonomy, and Hierarchies
-  desc: Plot environment, lumped multi-strata vegetation, LMH25-ordered soil horizons, and BEC classification trees.
+  desc: Plot environment, lumped multi-strata vegetation, LMH25-ordered soil horizons, tree mensuration, and BEC classification trees.
   contents:
   - vpro_env
   - vpro_veg
   - vpro_soil
+  - vpro_read_mensuration
+  - vpro_tree_plot
+  - vpro_trees
   - vpro_other
   - vpro_audit
   - vpro_metadata

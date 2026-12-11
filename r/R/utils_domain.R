@@ -17,7 +17,9 @@
   "Lump",
   "Profile",
   "SU",
-  "Theme"
+  "Theme",
+  "TreePlot",
+  "Trees"
 )
 
 .vpro_cli_escape <- function(x) {

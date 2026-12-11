@@ -200,9 +200,9 @@ test_that("S6.6: USysSppAttributes RedBlueList redacts coordinates on vpro_expor
   expect_equal(df_out$Latitude[[2L]], 54.3)
 })
 
-test_that("R 2.0 clean-slate export surface strictly equals 92 curated exports with zero legacy wrappers", {
+test_that("R 2.0 clean-slate export surface strictly equals 95 curated exports with zero legacy wrappers", {
   exports <- getNamespaceExports("vpro")
-  expect_equal(length(exports), 92L)
+  expect_equal(length(exports), 95L)
 
   removed_v1 <- c(
     "vpro_standards_sync", "vpro_publish_snapshot", "vpro_list_snapshots",
@@ -218,7 +218,8 @@ test_that("R 2.0 clean-slate export surface strictly equals 92 curated exports w
     "vpro_login", "vpro_logout", "vpro_auth_status",
     "vpro_master_standards_sync", "vpro_master_publish_snapshot",
     "vpro_master_list_snapshots", "vpro_export_rds", "vpro_import_rds",
-    "vpro_plot_edatope", "vpro_profile_rule", "vpro_classify_diagnostic_codes"
+    "vpro_plot_edatope", "vpro_profile_rule", "vpro_classify_diagnostic_codes",
+    "vpro_read_mensuration", "vpro_tree_plot", "vpro_trees"
   )
   expect_true(all(added_r2 %in% exports))
 })

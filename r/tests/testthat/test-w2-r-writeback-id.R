@@ -9,7 +9,7 @@ new_w2_writeback_scratch <- function(prefix = "w2wb") {
 
 clone_project_from_sample <- function(scratch_dir, target_project = "Sample") {
   db_path <- file.path(scratch_dir, paste0(target_project, ".db"))
-  src_ws <- vpro_connect("Sample")
+  src_ws <- vpro_connect("Sample", data_dir = scratch_dir, config_dir = scratch_dir)
   if (identical(target_project, "Sample")) {
     file.copy(src_ws$project_path, db_path, overwrite = TRUE)
     rw <- DBI::dbConnect(RSQLite::SQLite(), db_path, flags = RSQLite::SQLITE_RW)
