@@ -83,7 +83,13 @@
   {/if}
 </div>
 <div class="classic-grid">
-  <div class="classic-cell" class:is-draft={isFieldDraft('fieldNotes')} style="grid-column: span 12;" data-full-row>
+  <div
+    class="classic-cell"
+    class:is-draft={isFieldDraft('fieldNotes')}
+    class:is-error={Boolean(ctrl.headerValidation.fieldNotes)}
+    style="grid-column: span 12;"
+    data-full-row
+  >
     <label class="classic-label" for="classic-fieldNotes">Site / Field Notes</label>
     <textarea
       id="classic-fieldNotes"
@@ -92,7 +98,11 @@
       class="classic-textarea"
       value={ctrl.draft.fieldNotes ?? ''}
       disabled={fieldDisabled('fieldNotes')}
+      aria-invalid={ctrl.headerValidation.fieldNotes ? 'true' : undefined}
       oninput={(e) => setText('fieldNotes', e.currentTarget.value, 0, 'Site Notes')}></textarea>
+    {#if ctrl.headerValidation.fieldNotes}<p class="classic-field-error" role="alert">
+        {ctrl.headerValidation.fieldNotes}
+      </p>{/if}
   </div>
 </div>
 {#if ctrl.children.otherList.length > 0}

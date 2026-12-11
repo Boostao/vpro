@@ -55,6 +55,7 @@ export interface FS882ControllerDeps {
 export interface SubEditorHandle {
   getCloseState(): EditorCloseState;
   undo(): void;
+  hasUnsavedChanges?(): boolean;
 }
 
 export interface TwoPageEditorHandle extends SubEditorHandle {

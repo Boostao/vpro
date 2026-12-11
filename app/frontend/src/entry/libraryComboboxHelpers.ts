@@ -6,14 +6,32 @@ export interface LibraryOption {
   meta?: string | null;
 }
 
+export function isNullPlaceholder(raw: string | null | undefined): boolean {
+  return typeof raw === 'string' && raw.trim().toLowerCase() === 'null';
+}
+
+export function sanitizeListItems(items: readonly ListItem[] | null | undefined): ListItem[] {
+  if (!Array.isArray(items) || items.length === 0) return [];
+  const out: ListItem[] = [];
+  for (const row of items) {
+    const code = typeof row?.item === 'string' ? row.item : '';
+    if (!code.trim() || isNullPlaceholder(code)) continue;
+    const rawDesc = typeof row.itemDescription === 'string' ? row.itemDescription.trim() : '';
+    const desc = isNullPlaceholder(rawDesc) ? '' : rawDesc;
+    out.push({ ...row, itemDescription: desc });
+  }
+  return out;
+}
+
 export function listItemsToLibraryOptions(items: readonly ListItem[] | null | undefined): LibraryOption[] {
   if (!Array.isArray(items) || items.length === 0) return [];
   const seen = new Set<string>();
   const out: LibraryOption[] = [];
   for (const row of items) {
     const code = typeof row?.item === 'string' ? row.item : '';
-    if (!code) continue;
-    const desc = typeof row.itemDescription === 'string' ? row.itemDescription.trim() : '';
+    if (!code.trim() || isNullPlaceholder(code)) continue;
+    const rawDesc = typeof row.itemDescription === 'string' ? row.itemDescription.trim() : '';
+    const desc = isNullPlaceholder(rawDesc) ? '' : rawDesc;
     const dedupeKey = `${code}\u0000${desc}`;
     if (seen.has(dedupeKey)) continue;
     seen.add(dedupeKey);

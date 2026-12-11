@@ -188,6 +188,18 @@
   function pickSpeciesOption(entry: SpeciesLookupEntry) {
     if (!activePopup) return;
     const { form, rowId, anchorEl } = activePopup;
+    const key = speciesKey(entry.code);
+    if (key && !speciesIndex.has(key) && (entry.scientificName || entry.englishName)) {
+      remoteResolvedSpecies = {
+        ...remoteResolvedSpecies,
+        [key]: {
+          code: entry.code,
+          scientificName: entry.scientificName,
+          englishName: entry.englishName,
+          lifeform: entry.lifeform,
+        },
+      };
+    }
     ctrl.children.stageSpeciesCell(form, rowId, entry.code);
     closePopup();
     anchorEl.focus();
@@ -348,75 +360,85 @@
 
 {#snippet speciesCell(form: string, row: VegRecord, ariaPrefix: string)}
   {@const codeVal = vegSpeciesVal(row)}
+  {@const speciesErr = vegSpeciesErr(row)}
   {@const resolved = resolveSpeciesDisplay(speciesIndex, codeVal)}
   {@const isThisOpen = activePopup?.form === form && activePopup?.rowId === row.id}
-  <div class="classic-species-cell" data-species-cell={row.id}>
-    <div class="classic-species-input-wrap">
-      <input
-        type="text"
-        role="combobox"
-        autocomplete="off"
-        spellcheck="false"
-        aria-autocomplete="list"
-        aria-expanded={isThisOpen}
-        aria-controls={isThisOpen ? 'classic-veg-species-listbox' : undefined}
-        aria-activedescendant={isThisOpen && popupActiveIndex >= 0
-          ? `classic-veg-species-opt-${popupActiveIndex}`
-          : undefined}
-        class="classic-input classic-mono font-semibold uppercase classic-species-code-input"
-        aria-label={`${ariaPrefix} species ${row.id}`}
-        value={codeVal}
-        disabled={speciesDisabled}
-        aria-invalid={vegSpeciesErr(row) ? 'true' : undefined}
-        title={vegSpeciesErr(row) ?? (resolved.botanicalName || 'Type species code or scientific name (max 8 chars)')}
-        oninput={(e) => {
-          const inputEl = e.currentTarget;
-          ctrl.children.stageSpeciesCell(form, row.id, inputEl.value);
-          openPopup(form, row.id, inputEl, true);
-        }}
-        onkeydown={(e) => handleSpeciesKeydown(e, form, row.id)}
-      />
-      {#if !speciesDisabled}
-        <button
-          type="button"
-          tabindex="-1"
-          data-species-combo-toggle
-          class="classic-species-toggle"
-          aria-label={`Browse USysAllSpecs for ${ariaPrefix} row ${row.id}`}
-          onmousedown={(e) => {
-            e.preventDefault();
-            const inputEl = e.currentTarget.previousElementSibling as HTMLInputElement | null;
-            if (!inputEl) return;
-            if (isThisOpen) {
-              closePopup();
-            } else {
-              openPopup(form, row.id, inputEl, false);
-              inputEl.focus();
-            }
+  <div class="classic-species-cell" class:is-error={Boolean(speciesErr)} data-species-cell={row.id}>
+    <div class="classic-species-main">
+      <div class="classic-species-input-wrap">
+        <input
+          type="text"
+          role="combobox"
+          autocomplete="off"
+          spellcheck="false"
+          aria-autocomplete="list"
+          aria-expanded={isThisOpen}
+          aria-controls={isThisOpen ? 'classic-veg-species-listbox' : undefined}
+          aria-activedescendant={isThisOpen && popupActiveIndex >= 0
+            ? `classic-veg-species-opt-${popupActiveIndex}`
+            : undefined}
+          class="classic-input classic-mono font-semibold uppercase classic-species-code-input"
+          aria-label={`${ariaPrefix} species ${row.id}`}
+          value={codeVal}
+          disabled={speciesDisabled}
+          aria-invalid={speciesErr ? 'true' : undefined}
+          title={speciesErr ?? (resolved.botanicalName || 'Type species code or scientific name (max 8 chars)')}
+          oninput={(e) => {
+            const inputEl = e.currentTarget;
+            ctrl.children.stageSpeciesCell(form, row.id, inputEl.value);
+            openPopup(form, row.id, inputEl, true);
           }}
-        >
-          <ChevronDown size={11} aria-hidden="true" />
-        </button>
+          onkeydown={(e) => handleSpeciesKeydown(e, form, row.id)}
+        />
+        {#if !speciesDisabled}
+          <button
+            type="button"
+            tabindex="-1"
+            data-species-combo-toggle
+            class="classic-species-toggle"
+            aria-label={`Browse USysAllSpecs for ${ariaPrefix} row ${row.id}`}
+            onmousedown={(e) => {
+              e.preventDefault();
+              const inputEl = e.currentTarget.previousElementSibling as HTMLInputElement | null;
+              if (!inputEl) return;
+              if (isThisOpen) {
+                closePopup();
+              } else {
+                openPopup(form, row.id, inputEl, false);
+                inputEl.focus();
+              }
+            }}
+          >
+            <ChevronDown size={11} aria-hidden="true" />
+          </button>
+        {/if}
+      </div>
+      {#if codeVal.trim()}
+        {#if resolved.recognized && resolved.botanicalName}
+          <span
+            class="classic-species-name"
+            data-species-botanical-name={row.id}
+            title={resolved.englishName
+              ? `${resolved.botanicalName} (${resolved.englishName})`
+              : resolved.botanicalName}
+          >
+            {resolved.botanicalName}
+          </span>
+        {:else if speciesCatalogLoaded}
+          <span
+            class="classic-species-unrecognized"
+            data-species-unrecognized={row.id}
+            title="Species code not found in USysAllSpecs — non-standard codes are still permitted"
+          >
+            Unrecognized code
+          </span>
+        {/if}
       {/if}
     </div>
-    {#if codeVal.trim()}
-      {#if resolved.recognized && resolved.botanicalName}
-        <span
-          class="classic-species-name"
-          data-species-botanical-name={row.id}
-          title={resolved.englishName ? `${resolved.botanicalName} (${resolved.englishName})` : resolved.botanicalName}
-        >
-          {resolved.botanicalName}
-        </span>
-      {:else if speciesCatalogLoaded}
-        <span
-          class="classic-species-unrecognized"
-          data-species-unrecognized={row.id}
-          title="Species code not found in USysAllSpecs — non-standard codes are still permitted"
-        >
-          Unrecognized code
-        </span>
-      {/if}
+    {#if speciesErr}
+      <p class="classic-field-error" role="alert" data-species-error={row.id}>
+        {speciesErr}
+      </p>
     {/if}
   </div>
 {/snippet}
@@ -945,6 +967,14 @@
 
 <style>
   .classic-species-cell {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.1rem;
+    min-width: 0;
+  }
+
+  .classic-species-main {
     display: flex;
     align-items: center;
     gap: 0.4rem;

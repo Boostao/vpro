@@ -52,9 +52,21 @@ test('form refuses save-and-close on invalid, locked, loading or incomplete chil
   try {
     h.ctrl.metadataOpen = true;
     h.flush();
+    assert.equal(h.ctrl.siviCreationPeerUnsaved, false);
+    assert.equal(h.ctrl.nonParentChildUnsaved, false);
+    assert.equal(h.ctrl.childUnsaved, false);
+    assert.equal(h.ctrl.effectiveFormDirty, false);
+    assert.equal(h.ctrl.headerInputsDisabled, true);
+    h.ctrl.metadataEditor = {
+      hasUnsavedChanges: () => true,
+      getCloseState: () => ({ unsaved: true, busy: false, canSave: true, saveReason: '', error: null }),
+      undo() {},
+    };
+    h.flush();
     assert.equal(h.ctrl.siviCreationPeerUnsaved, true);
     assert.equal(h.ctrl.nonParentChildUnsaved, true);
     assert.equal(h.ctrl.childUnsaved, true);
+    assert.equal(h.ctrl.effectiveFormDirty, true);
   } finally {
     h.dispose();
   }

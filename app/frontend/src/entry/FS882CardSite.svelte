@@ -279,7 +279,12 @@
             {ctrl.headerValidation.plotNumber}
           </p>{/if}
       </div>
-      <div class="classic-cell" class:is-draft={isFieldDraft('projectId')} style="grid-column: span 2;">
+      <div
+        class="classic-cell"
+        class:is-draft={isFieldDraft('projectId')}
+        class:is-error={Boolean(ctrl.headerValidation.projectId)}
+        style="grid-column: span 2;"
+      >
         <label class="classic-label" for="classic-projectId">Project ID</label>
         <input
           id="classic-projectId"
@@ -289,10 +294,19 @@
           class="classic-input classic-mono"
           value={ctrl.draft.projectId ?? ''}
           disabled={fieldDisabled('projectId')}
+          aria-invalid={ctrl.headerValidation.projectId ? 'true' : undefined}
           oninput={(e) => setText('projectId', e.currentTarget.value, FS882_ACCESS_TEXT_LIMITS.projectId, 'Project ID')}
         />
+        {#if ctrl.headerValidation.projectId}<p class="classic-field-error" role="alert">
+            {ctrl.headerValidation.projectId}
+          </p>{/if}
       </div>
-      <div class="classic-cell" class:is-draft={isFieldDraft('fieldNo')} style="grid-column: span 2;">
+      <div
+        class="classic-cell"
+        class:is-draft={isFieldDraft('fieldNo')}
+        class:is-error={Boolean(ctrl.headerValidation.fieldNo)}
+        style="grid-column: span 2;"
+      >
         <label class="classic-label" for="classic-fieldNo">Field No.</label>
         <input
           id="classic-fieldNo"
@@ -301,10 +315,19 @@
           class="classic-input classic-mono"
           value={ctrl.draft.fieldNo ?? ''}
           disabled={fieldDisabled('fieldNo')}
+          aria-invalid={ctrl.headerValidation.fieldNo ? 'true' : undefined}
           oninput={(e) => setText('fieldNo', e.currentTarget.value, FS882_ACCESS_TEXT_LIMITS.fieldNo, 'Field Number')}
         />
+        {#if ctrl.headerValidation.fieldNo}<p class="classic-field-error" role="alert">
+            {ctrl.headerValidation.fieldNo}
+          </p>{/if}
       </div>
-      <div class="classic-cell" class:is-draft={isFieldDraft('date')} style="grid-column: span 2;">
+      <div
+        class="classic-cell"
+        class:is-draft={isFieldDraft('date')}
+        class:is-error={Boolean(ctrl.headerValidation.date)}
+        style="grid-column: span 2;"
+      >
         <label class="classic-label" for="classic-date">Date</label>
         <input
           id="classic-date"
@@ -314,10 +337,19 @@
           class="classic-input classic-mono"
           value={dateDisplayValue}
           disabled={fieldDisabled('date')}
+          aria-invalid={ctrl.headerValidation.date ? 'true' : undefined}
           oninput={(e) => setDateText(e.currentTarget.value)}
         />
+        {#if ctrl.headerValidation.date}<p class="classic-field-error" role="alert">
+            {ctrl.headerValidation.date}
+          </p>{/if}
       </div>
-      <div class="classic-cell" class:is-draft={isFieldDraft('surveyor')} style="grid-column: span 2;">
+      <div
+        class="classic-cell"
+        class:is-draft={isFieldDraft('surveyor')}
+        class:is-error={Boolean(ctrl.headerValidation.surveyor)}
+        style="grid-column: span 2;"
+      >
         <label class="classic-label" for="classic-surveyor">Site Surveyor</label>
         <input
           id="classic-surveyor"
@@ -326,11 +358,20 @@
           class="classic-input"
           value={ctrl.draft.surveyor ?? ''}
           disabled={fieldDisabled('surveyor')}
+          aria-invalid={ctrl.headerValidation.surveyor ? 'true' : undefined}
           oninput={(e) =>
             setText('surveyor', e.currentTarget.value, FS882_ACCESS_TEXT_LIMITS.surveyor, 'Site Surveyor')}
         />
+        {#if ctrl.headerValidation.surveyor}<p class="classic-field-error" role="alert">
+            {ctrl.headerValidation.surveyor}
+          </p>{/if}
       </div>
-      <div class="classic-cell" class:is-draft={isFieldDraft('photo')} style="grid-column: span 2;">
+      <div
+        class="classic-cell"
+        class:is-draft={isFieldDraft('photo')}
+        class:is-error={Boolean(ctrl.headerValidation.photo)}
+        style="grid-column: span 2;"
+      >
         <label class="classic-label" for="classic-photo">Photo Roll / Frame</label>
         <input
           id="classic-photo"
@@ -339,8 +380,12 @@
           class="classic-input classic-mono"
           value={ctrl.draft.photo ?? ''}
           disabled={fieldDisabled('photo')}
+          aria-invalid={ctrl.headerValidation.photo ? 'true' : undefined}
           oninput={(e) => setText('photo', e.currentTarget.value, FS882_ACCESS_TEXT_LIMITS.photo, 'Photo')}
         />
+        {#if ctrl.headerValidation.photo}<p class="classic-field-error" role="alert">
+            {ctrl.headerValidation.photo}
+          </p>{/if}
       </div>
     </div>
 
@@ -490,7 +535,12 @@
             {ctrl.headerValidation.nutrientRegime}
           </p>{/if}
       </div>
-      <div class="classic-cell" class:is-draft={isFieldDraft('becSiteUnit')} style="grid-column: span 4;">
+      <div
+        class="classic-cell"
+        class:is-draft={isFieldDraft('becSiteUnit')}
+        class:is-error={Boolean(ctrl.headerValidation.becSiteUnit)}
+        style="grid-column: span 4;"
+      >
         <label class="classic-label" for="classic-becSiteUnit">BEC Master Site Unit</label>
         <input
           id="classic-becSiteUnit"
@@ -499,11 +549,20 @@
           class="classic-input classic-mono"
           value={ctrl.draft.becSiteUnit ?? ''}
           disabled={fieldDisabled('becSiteUnit') || !ctrl.masterAllowed}
+          aria-invalid={ctrl.headerValidation.becSiteUnit ? 'true' : undefined}
           oninput={(e) =>
             setText('becSiteUnit', e.currentTarget.value, FS882_ACCESS_TEXT_LIMITS.becSiteUnit, 'BEC Master Site Unit')}
         />
+        {#if ctrl.headerValidation.becSiteUnit}<p class="classic-field-error" role="alert">
+            {ctrl.headerValidation.becSiteUnit}
+          </p>{/if}
       </div>
-      <div class="classic-cell" class:is-draft={isFieldDraft('userSiteUnit')} style="grid-column: span 4;">
+      <div
+        class="classic-cell"
+        class:is-draft={isFieldDraft('userSiteUnit')}
+        class:is-error={Boolean(ctrl.headerValidation.userSiteUnit)}
+        style="grid-column: span 4;"
+      >
         <label class="classic-label" for="classic-userSiteUnit">
           <span>Working Site Unit</span>
           {#if !fieldDisabled('userSiteUnit') && ctrl.draft.becSiteUnit}
@@ -524,9 +583,13 @@
           class="classic-input classic-mono"
           value={ctrl.draft.userSiteUnit ?? ''}
           disabled={fieldDisabled('userSiteUnit')}
+          aria-invalid={ctrl.headerValidation.userSiteUnit ? 'true' : undefined}
           oninput={(e) =>
             setText('userSiteUnit', e.currentTarget.value, FS882_ACCESS_TEXT_LIMITS.userSiteUnit, 'Working Site Unit')}
         />
+        {#if ctrl.headerValidation.userSiteUnit}<p class="classic-field-error" role="alert">
+            {ctrl.headerValidation.userSiteUnit}
+          </p>{/if}
       </div>
       <div
         class="classic-cell"
@@ -549,7 +612,12 @@
             {ctrl.headerValidation.realmClass}
           </p>{/if}
       </div>
-      <div class="classic-cell" class:is-draft={isFieldDraft('mapUnit')} style="grid-column: span 2;">
+      <div
+        class="classic-cell"
+        class:is-draft={isFieldDraft('mapUnit')}
+        class:is-error={Boolean(ctrl.headerValidation.mapUnit)}
+        style="grid-column: span 2;"
+      >
         <label class="classic-label" for="classic-mapUnit">Map Unit</label>
         <input
           id="classic-mapUnit"
@@ -558,12 +626,17 @@
           class="classic-input classic-mono"
           value={ctrl.draft.mapUnit ?? ''}
           disabled={fieldDisabled('mapUnit')}
+          aria-invalid={ctrl.headerValidation.mapUnit ? 'true' : undefined}
           oninput={(e) => setText('mapUnit', e.currentTarget.value, FS882_ACCESS_TEXT_LIMITS.mapUnit, 'Map Unit')}
         />
+        {#if ctrl.headerValidation.mapUnit}<p class="classic-field-error" role="alert">
+            {ctrl.headerValidation.mapUnit}
+          </p>{/if}
       </div>
       <div
         class="classic-cell"
         class:is-draft={isFieldDraft('plotRepresenting')}
+        class:is-error={Boolean(ctrl.headerValidation.plotRepresenting)}
         style="grid-column: span 12;"
         data-full-row
       >
@@ -575,6 +648,7 @@
           class="classic-input"
           value={ctrl.draft.plotRepresenting ?? ''}
           disabled={fieldDisabled('plotRepresenting')}
+          aria-invalid={ctrl.headerValidation.plotRepresenting ? 'true' : undefined}
           oninput={(e) =>
             setText(
               'plotRepresenting',
@@ -583,6 +657,9 @@
               'Plot Representing'
             )}
         />
+        {#if ctrl.headerValidation.plotRepresenting}<p class="classic-field-error" role="alert">
+            {ctrl.headerValidation.plotRepresenting}
+          </p>{/if}
       </div>
     </div>
   </section>
@@ -697,7 +774,13 @@
           Updated from field cards
         </label>
       </div>
-      <div class="classic-cell" class:is-draft={isFieldDraft('officeNotes')} style="grid-column: span 5;" data-full-row>
+      <div
+        class="classic-cell"
+        class:is-draft={isFieldDraft('officeNotes')}
+        class:is-error={Boolean(ctrl.headerValidation.officeNotes)}
+        style="grid-column: span 5;"
+        data-full-row
+      >
         <label class="classic-label" for="classic-officeNotes">Office Notes</label>
         <textarea
           id="classic-officeNotes"
@@ -706,7 +789,11 @@
           class="classic-textarea"
           value={ctrl.draft.officeNotes ?? ''}
           disabled={fieldDisabled('officeNotes')}
+          aria-invalid={ctrl.headerValidation.officeNotes ? 'true' : undefined}
           oninput={(e) => setText('officeNotes', e.currentTarget.value, 0, 'Office Notes')}></textarea>
+        {#if ctrl.headerValidation.officeNotes}<p class="classic-field-error" role="alert">
+            {ctrl.headerValidation.officeNotes}
+          </p>{/if}
       </div>
     </div>
   </section>

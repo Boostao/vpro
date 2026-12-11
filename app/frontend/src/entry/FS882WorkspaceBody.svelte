@@ -73,6 +73,10 @@
         plotNumber={currentPlotForCard4}
         headerDraft={ctrl.draft}
         locked={effectiveLocked}
+        treeSpeciesOptions={ctrl.children.getListOptions('Species')}
+        crownClassOptions={ctrl.children.getListOptions('CrownClass')}
+        woodConditionOptions={ctrl.children.getListOptions('WoodCondition')}
+        lichenLoadingOptions={ctrl.children.getListOptions('ArborealLichenLoading')}
         onDirtyChange={(dirty) => {
           ctrl.mensurationDirty = dirty;
         }}

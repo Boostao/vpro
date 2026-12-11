@@ -44,7 +44,13 @@ export interface PersonalSpeciesDraft {
 }
 
 export function beginPersonalSpecies(id: number, cell: SpeciesCell, choices: SpeciesChoices): PersonalSpeciesDraft {
-  if (!Number.isInteger(id) || id < -2147483648 || id > 2147483647 || !cell.error || cell.decision) {
+  if (
+    !Number.isInteger(id) ||
+    id < -2147483648 ||
+    id > 2147483647 ||
+    (!cell.error && !cell.unlisted) ||
+    cell.decision
+  ) {
     throw new Error('Review an unknown existing-row species entry before creating metadata.');
   }
   return beginPersonalMetadata({ kind: 'existing', id, expected: cell.expected }, cell.form, cell.raw, choices);

@@ -39,11 +39,22 @@ export function chooseVegetationCreationSpecies(
   return { ...draft, species: resolved.value, decision: resolved.decision };
 }
 
-export function vegetationCreationSpeciesError(
+export function isVegetationCreationSpeciesUnlisted(
   draft: VegetationCreationDraft,
   options: readonly VegetationSpeciesOption[]
+): boolean {
+  return Boolean(
+    !draft.decision && draft.species.trim() !== '' && !options.some((option) => option.code === draft.species)
+  );
+}
+
+export function vegetationCreationSpeciesError(
+  draft: VegetationCreationDraft,
+  _options: readonly VegetationSpeciesOption[]
 ): string | null {
   if (!wellFormedUTF16(draft.species)) return 'Species contains incomplete Unicode; the raw entry was not repaired.';
+  if (draft.species.includes('\u0000')) return 'Species cannot contain NUL characters.';
+  if (draft.species.trim() === '') return 'Species code is required.';
   if (draft.species.length > 8) return 'Species exceeds 8 UTF-16 units; the raw entry was not truncated.';
   if (draft.decision) {
     const { kind, entered, selected } = draft.decision;
@@ -60,9 +71,8 @@ export function vegetationCreationSpeciesError(
     }
     return null;
   }
-  return draft.species && options.some((option) => option.code === draft.species)
-    ? null
-    : 'Select an exact canonical source-list code or review old-code/personal-list choices before saving the new row.';
+  if (draft.species !== draft.species.trim()) return 'Species code cannot start or end with spaces.';
+  return null;
 }
 
 export function beginVegetationCreation(form: string, columns: readonly string[]): VegetationCreationDraft {

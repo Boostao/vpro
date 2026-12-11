@@ -41,7 +41,13 @@
   <span>Location &amp; Coordinates (WGS84 / NAD83 UTM)</span>
 </div>
 <div class="classic-grid">
-  <div class="classic-cell" class:is-draft={isFieldDraft('generalLocation')} style="grid-column: span 6;" data-full-row>
+  <div
+    class="classic-cell"
+    class:is-draft={isFieldDraft('generalLocation')}
+    class:is-error={Boolean(ctrl.headerValidation.generalLocation)}
+    style="grid-column: span 6;"
+    data-full-row
+  >
     <label class="classic-label" for="classic-generalLocation">Location Description</label>
     <input
       id="classic-generalLocation"
@@ -50,9 +56,13 @@
       class="classic-input"
       value={ctrl.draft.generalLocation ?? ''}
       disabled={fieldDisabled('generalLocation')}
+      aria-invalid={ctrl.headerValidation.generalLocation ? 'true' : undefined}
       oninput={(e) =>
         setText('generalLocation', e.currentTarget.value, FS882_ACCESS_TEXT_LIMITS.generalLocation, 'Location')}
     />
+    {#if ctrl.headerValidation.generalLocation}<p class="classic-field-error" role="alert">
+        {ctrl.headerValidation.generalLocation}
+      </p>{/if}
   </div>
   <div
     class="classic-cell"
@@ -97,7 +107,12 @@
         {ctrl.headerValidation.ecosection}
       </p>{/if}
   </div>
-  <div class="classic-cell" class:is-draft={isFieldDraft('mapSheet')} style="grid-column: span 2;">
+  <div
+    class="classic-cell"
+    class:is-draft={isFieldDraft('mapSheet')}
+    class:is-error={Boolean(ctrl.headerValidation.mapSheet)}
+    style="grid-column: span 2;"
+  >
     <label class="classic-label" for="classic-mapSheet">NTS Map Sheet</label>
     <input
       id="classic-mapSheet"
@@ -106,8 +121,12 @@
       class="classic-input classic-mono"
       value={ctrl.draft.mapSheet ?? ''}
       disabled={fieldDisabled('mapSheet')}
+      aria-invalid={ctrl.headerValidation.mapSheet ? 'true' : undefined}
       oninput={(e) => setText('mapSheet', e.currentTarget.value, FS882_ACCESS_TEXT_LIMITS.mapSheet, 'NTS Map Sheet')}
     />
+    {#if ctrl.headerValidation.mapSheet}<p class="classic-field-error" role="alert">
+        {ctrl.headerValidation.mapSheet}
+      </p>{/if}
   </div>
   <div
     class="classic-cell"
@@ -249,7 +268,12 @@
         {ctrl.headerValidation.accuracy}
       </p>{/if}
   </div>
-  <div class="classic-cell" class:is-draft={isFieldDraft('airPhotoNum')} style="grid-column: span 3;">
+  <div
+    class="classic-cell"
+    class:is-draft={isFieldDraft('airPhotoNum')}
+    class:is-error={Boolean(ctrl.headerValidation.airPhotoNum)}
+    style="grid-column: span 3;"
+  >
     <label class="classic-label" for="classic-airPhotoNum">Air Photo No.</label>
     <input
       id="classic-airPhotoNum"
@@ -258,11 +282,20 @@
       class="classic-input classic-mono"
       value={ctrl.draft.airPhotoNum ?? ''}
       disabled={fieldDisabled('airPhotoNum')}
+      aria-invalid={ctrl.headerValidation.airPhotoNum ? 'true' : undefined}
       oninput={(e) =>
         setText('airPhotoNum', e.currentTarget.value, FS882_ACCESS_TEXT_LIMITS.airPhotoNum, 'Air Photo No.')}
     />
+    {#if ctrl.headerValidation.airPhotoNum}<p class="classic-field-error" role="alert">
+        {ctrl.headerValidation.airPhotoNum}
+      </p>{/if}
   </div>
-  <div class="classic-cell" class:is-draft={isFieldDraft('xCoord')} style="grid-column: span 3;">
+  <div
+    class="classic-cell"
+    class:is-draft={isFieldDraft('xCoord')}
+    class:is-error={Boolean(ctrl.headerValidation.xCoord)}
+    style="grid-column: span 3;"
+  >
     <label class="classic-label" for="classic-xCoord">X Coord</label>
     <input
       id="classic-xCoord"
@@ -272,10 +305,19 @@
       class="classic-input classic-mono classic-num"
       value={numDisplay('xCoord')}
       disabled={fieldDisabled('xCoord')}
+      aria-invalid={ctrl.headerValidation.xCoord ? 'true' : undefined}
       oninput={(e) => setNumber('xCoord', e.currentTarget.value, 'X Coord')}
     />
+    {#if ctrl.headerValidation.xCoord}<p class="classic-field-error" role="alert">
+        {ctrl.headerValidation.xCoord}
+      </p>{/if}
   </div>
-  <div class="classic-cell" class:is-draft={isFieldDraft('yCoord')} style="grid-column: span 3;">
+  <div
+    class="classic-cell"
+    class:is-draft={isFieldDraft('yCoord')}
+    class:is-error={Boolean(ctrl.headerValidation.yCoord)}
+    style="grid-column: span 3;"
+  >
     <label class="classic-label" for="classic-yCoord">Y Coord</label>
     <input
       id="classic-yCoord"
@@ -285,7 +327,11 @@
       class="classic-input classic-mono classic-num"
       value={numDisplay('yCoord')}
       disabled={fieldDisabled('yCoord')}
+      aria-invalid={ctrl.headerValidation.yCoord ? 'true' : undefined}
       oninput={(e) => setNumber('yCoord', e.currentTarget.value, 'Y Coord')}
     />
+    {#if ctrl.headerValidation.yCoord}<p class="classic-field-error" role="alert">
+        {ctrl.headerValidation.yCoord}
+      </p>{/if}
   </div>
 </div>

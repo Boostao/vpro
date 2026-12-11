@@ -269,6 +269,7 @@
   <div
     class="classic-cell"
     class:is-draft={isFieldDraft('microtopType') || isFieldDraft('microtopSize')}
+    class:is-error={Boolean(ctrl.headerValidation.microtopType || ctrl.headerValidation.microtopSize)}
     style="grid-column: span 4;"
   >
     <label class="classic-label" for="classic-microtopType">Microtop. Type / Size</label>
@@ -280,7 +281,9 @@
         value={ctrl.draft.microtopType ?? ''}
         options={microtopTypeOptions}
         disabled={fieldDisabled('microtopType')}
+        ariaInvalid={Boolean(ctrl.headerValidation.microtopType)}
         compact={true}
+        showUnmatchedHint={true}
         onValueChange={(next) =>
           setText('microtopType', next, FS882_ACCESS_TEXT_LIMITS.microtopType, 'Microtopography Type')}
       />
@@ -292,11 +295,19 @@
         value={ctrl.draft.microtopSize ?? ''}
         options={microtopSizeOptions}
         disabled={fieldDisabled('microtopSize')}
+        ariaInvalid={Boolean(ctrl.headerValidation.microtopSize)}
         compact={true}
+        showUnmatchedHint={true}
         onValueChange={(next) =>
           setText('microtopSize', next, FS882_ACCESS_TEXT_LIMITS.microtopSize, 'Microtopography Size')}
       />
     </div>
+    {#if ctrl.headerValidation.microtopType || ctrl.headerValidation.microtopSize}<p
+        class="classic-field-error"
+        role="alert"
+      >
+        {ctrl.headerValidation.microtopType ?? ctrl.headerValidation.microtopSize}
+      </p>{/if}
   </div>
   <div
     class="classic-cell"
@@ -400,6 +411,11 @@
     class:is-draft={isFieldDraft('sitePlotQuality') ||
       isFieldDraft('vegPlotQuality') ||
       isFieldDraft('soilPlotQuality')}
+    class:is-error={Boolean(
+      ctrl.headerValidation.sitePlotQuality ||
+      ctrl.headerValidation.vegPlotQuality ||
+      ctrl.headerValidation.soilPlotQuality
+    )}
     style="grid-column: span 4;"
   >
     <label class="classic-label" for="classic-sitePlotQuality">Plot Quality (Site / Veg / Soil)</label>
@@ -411,7 +427,9 @@
         value={ctrl.draft.sitePlotQuality ?? ''}
         options={qualityOptions}
         disabled={fieldDisabled('sitePlotQuality')}
+        ariaInvalid={Boolean(ctrl.headerValidation.sitePlotQuality)}
         compact={true}
+        showUnmatchedHint={true}
         onValueChange={(next) =>
           setText('sitePlotQuality', next, FS882_ACCESS_TEXT_LIMITS.sitePlotQuality, 'Site Plot Quality')}
       />
@@ -423,7 +441,9 @@
         value={ctrl.draft.vegPlotQuality ?? ''}
         options={qualityOptions}
         disabled={fieldDisabled('vegPlotQuality')}
+        ariaInvalid={Boolean(ctrl.headerValidation.vegPlotQuality)}
         compact={true}
+        showUnmatchedHint={true}
         onValueChange={(next) =>
           setText('vegPlotQuality', next, FS882_ACCESS_TEXT_LIMITS.vegPlotQuality, 'Veg Plot Quality')}
       />
@@ -435,11 +455,20 @@
         value={ctrl.draft.soilPlotQuality ?? ''}
         options={qualityOptions}
         disabled={fieldDisabled('soilPlotQuality')}
+        ariaInvalid={Boolean(ctrl.headerValidation.soilPlotQuality)}
         compact={true}
+        showUnmatchedHint={true}
         onValueChange={(next) =>
           setText('soilPlotQuality', next, FS882_ACCESS_TEXT_LIMITS.soilPlotQuality, 'Soil Plot Quality')}
       />
     </div>
+    {#if ctrl.headerValidation.sitePlotQuality || ctrl.headerValidation.vegPlotQuality || ctrl.headerValidation.soilPlotQuality}
+      <p class="classic-field-error" role="alert">
+        {ctrl.headerValidation.sitePlotQuality ??
+          ctrl.headerValidation.vegPlotQuality ??
+          ctrl.headerValidation.soilPlotQuality}
+      </p>
+    {/if}
   </div>
 
   {@render extendedArcticFields?.()}

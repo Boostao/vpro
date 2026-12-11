@@ -24,7 +24,12 @@ import {
 import { speciesForms, type SpeciesDrafts, type SpeciesLists } from './fs882FormChildren';
 import { newVegetationFields } from './fs882FormHelpers';
 import { executeSpeciesReferencesLoad, executeSuggestionLoad } from './fs882FormLoadSave';
-import { listItemsToLibraryOptions, type LibraryOption } from './libraryComboboxHelpers';
+import {
+  isNullPlaceholder,
+  listItemsToLibraryOptions,
+  sanitizeListItems,
+  type LibraryOption,
+} from './libraryComboboxHelpers';
 import type { FS882ChildWorkflowsDeps } from './fs882ChildWorkflowsApi';
 
 export function createFS882ChildReferences(
@@ -80,12 +85,16 @@ export function createFS882ChildReferences(
   let searchingSpecies = $state(false);
 
   function applyAllListsMap(map: Record<string, ListItem[]>) {
-    allLists = map;
+    const cleaned: Record<string, ListItem[]> = {};
+    for (const [k, v] of Object.entries(map)) {
+      cleaned[k] = sanitizeListItems(v);
+    }
+    allLists = cleaned;
     libraryOptionsCache = new Map();
-    moistureList = map.MoistureRegime ?? [];
-    nutrientList = map.NutrientRegime ?? [];
-    mesoSlopeList = map.MesoSlopePosition ?? [];
-    surfaceShapeList = map.SurfaceShape ?? [];
+    moistureList = cleaned.MoistureRegime ?? [];
+    nutrientList = cleaned.NutrientRegime ?? [];
+    mesoSlopeList = cleaned.MesoSlopePosition ?? [];
+    surfaceShapeList = cleaned.SurfaceShape ?? [];
   }
 
   function getListOptions(listName: string): LibraryOption[] {
@@ -112,9 +121,10 @@ export function createFS882ChildReferences(
     const seen = new Set<string>();
     for (const r of rows) {
       const code = r?.zone?.trim() ?? '';
-      if (!code || seen.has(code)) continue;
+      if (!code || isNullPlaceholder(code) || seen.has(code)) continue;
       seen.add(code);
-      out.push({ code, description: r.description?.trim() || null });
+      const rawDesc = r.description?.trim() ?? '';
+      out.push({ code, description: rawDesc && !isNullPlaceholder(rawDesc) ? rawDesc : null });
     }
     return out;
   }
@@ -124,9 +134,10 @@ export function createFS882ChildReferences(
     const seen = new Set<string>();
     for (const r of rows) {
       const code = r?.subZone?.trim() ?? '';
-      if (!code || seen.has(code)) continue;
+      if (!code || isNullPlaceholder(code) || seen.has(code)) continue;
       seen.add(code);
-      out.push({ code, description: r.description?.trim() || null });
+      const rawDesc = r.description?.trim() ?? '';
+      out.push({ code, description: rawDesc && !isNullPlaceholder(rawDesc) ? rawDesc : null });
     }
     return out;
   }
@@ -137,9 +148,10 @@ export function createFS882ChildReferences(
     for (const r of rows) {
       if (r?.selectable === false) continue;
       const code = r?.siteSeries?.trim() ?? '';
-      if (!code || seen.has(code)) continue;
+      if (!code || isNullPlaceholder(code) || seen.has(code)) continue;
       seen.add(code);
-      out.push({ code, description: r.description?.trim() || null });
+      const rawDesc = r.description?.trim() ?? '';
+      out.push({ code, description: rawDesc && !isNullPlaceholder(rawDesc) ? rawDesc : null });
     }
     return out;
   }

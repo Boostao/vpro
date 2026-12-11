@@ -267,7 +267,9 @@ test('Creation preserves source numeric order, canonical literal codes, explicit
   draft={...creation.stageVegetationCreation(draft,'Cover1','0'),species:'A'};
   const request=creation.vegetationCreationRequest(draft,[{code:'A'}]);
   assert.deepEqual(json(request),{form:'SubVegAXL_BC',species:'A',values:{cover2:null,cover1:0}});
-  assert.throws(()=>creation.vegetationCreationRequest({...draft,species:'a'},[{code:'A'}]),/exact canonical/);
+  assert.deepEqual(json(creation.vegetationCreationRequest({...draft,species:'a'},[{code:'A'}])),{form:'SubVegAXL_BC',species:'a',values:{cover2:null,cover1:0}});
+  assert.throws(()=>creation.vegetationCreationRequest({...draft,species:' A'},[{code:'A'}]),/spaces/);
+  assert.throws(()=>creation.vegetationCreationRequest({...draft,species:'   '},[{code:'A'}]),/required/);
   assert.throws(()=>creation.stageVegetationCreation(draft,'height6','3'),/does not belong/);
 });
 test('Creation reuses raw Single/cover validation and keeps invalid input until valid correction',()=>{
@@ -331,8 +333,10 @@ test('Creation decisions share source UCase, alias precedence and NULL-code rule
     assert.deepEqual(json(request),{form:draft.form,species:value,decision:kind,entered,
       ...(selected===undefined?{}:{selected}),values:{cover1:0}});
     assert.throws(()=>creation.chooseVegetationCreationSpecies(resolved,choices,kind,selected),/original creation entry/);
-    assert.equal(creation.stageVegetationCreationSpecies(resolved,value).decision,undefined);
-    assert.notEqual(creation.vegetationCreationSpeciesError(creation.stageVegetationCreationSpecies(resolved,value),[]),null);
+    const restaged=creation.stageVegetationCreationSpecies(resolved,value);
+    assert.equal(restaged.decision,undefined);
+    assert.equal(creation.vegetationCreationSpeciesError(restaged,[]),null);
+    assert.equal(creation.isVegetationCreationSpeciesUnlisted(restaged,[]),true);
     assert.deepEqual(json(resolved.cells),json(draft.cells));
   }
 });

@@ -13,6 +13,7 @@
   import { IS_WEB_READONLY } from '../web/runtimeMode';
   import FS882MensurationHeaderSection from './FS882MensurationHeaderSection.svelte';
   import FS882MensurationTreesSection from './FS882MensurationTreesSection.svelte';
+  import type { LibraryOption } from './libraryComboboxHelpers';
   import {
     newEmptyTreePlotRecord,
     newEmptyTreeRowRecord,
@@ -32,6 +33,10 @@
     plotNumber,
     headerDraft = null,
     locked = false,
+    treeSpeciesOptions = [],
+    crownClassOptions = [],
+    woodConditionOptions = [],
+    lichenLoadingOptions = [],
     onDirtyChange,
     onBusyChange,
     onRegisterSave,
@@ -40,6 +45,10 @@
     plotNumber: string;
     headerDraft?: Partial<FS882Header> | null;
     locked?: boolean;
+    treeSpeciesOptions?: readonly LibraryOption[];
+    crownClassOptions?: readonly LibraryOption[];
+    woodConditionOptions?: readonly LibraryOption[];
+    lichenLoadingOptions?: readonly LibraryOption[];
     onDirtyChange?: (dirty: boolean) => void;
     onBusyChange?: (busy: boolean) => void;
     onRegisterSave?: (handler: (() => Promise<void>) | null) => void;
@@ -567,6 +576,10 @@
       {expandedPathology}
       {isReadOnly}
       {saving}
+      {treeSpeciesOptions}
+      {crownClassOptions}
+      {woodConditionOptions}
+      {lichenLoadingOptions}
       onAddTreeRow={addTreeRow}
       onUpdateTreeRow={updateTreeRow}
       onSetTreeNumeric={setTreeNumeric}

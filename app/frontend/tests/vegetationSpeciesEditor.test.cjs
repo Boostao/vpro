@@ -79,7 +79,8 @@ test('New-row metadata owns separate Save/Undo gates and retains deliberately sa
 
 test('Personal metadata starts only from the reviewed unknown source and retains original row identity', () => {
   const drafts = editor.stageSpecies({}, 'SubVegAXL_BC', -9, 'zznew01', 'RAW', lists);
-  assert.doesNotMatch(drafts['-9'].error, /creation is unavailable/);
+  assert.equal(drafts['-9'].error, null);
+  assert.equal(drafts['-9'].unlisted, true);
   const choices = { form: 'SubVegAXL_BC', entered: 'zznew01', aliases: [], users: [] };
   const draft = personal.beginPersonalSpecies(-9, drafts['-9'], choices);
   assert.equal(personal.matchesPersonalSpeciesSource(draft, drafts['-9']), true);
@@ -143,9 +144,9 @@ test('Personal definition has separate explicit save, persistent metadata and na
   assert.doesNotMatch(toolbars, /personal-[\s\S]{0,100}maxlength=/);
 });
 
-test('Species drafts preserve original identity, raw errors and exact list membership across all grids', () => {
+test('Species drafts preserve original identity, reject invalid bounds, and allow custom codes across all grids', () => {
   for (const form of editor.speciesForms) {
-    for (const raw of ['', 'a', ' A', 'A ', "raw'", '123456789', '\ud800', '😀😀😀😀X']) {
+    for (const raw of ['', '   ', ' A', 'A ', '123456789', '\ud800', '😀😀😀😀X']) {
       const drafts = editor.stageSpecies({}, form, 0, raw, 'RAW', lists);
       assert.equal(drafts['0'].raw, raw);
       assert.equal(editor.speciesDirty(drafts), true);
@@ -157,6 +158,15 @@ test('Species drafts preserve original identity, raw errors and exact list membe
       const undone = editor.stageSpecies(corrected, form, 0, 'RAW', 'refreshed', {});
       assert.equal(editor.speciesDirty(undone), false);
       assert.deepEqual(json(editor.speciesUpdates(undone)), []);
+    }
+    for (const custom of ['a', "raw'", 'MYCUSTOM']) {
+      const drafts = editor.stageSpecies({}, form, 0, custom, 'RAW', lists);
+      assert.equal(drafts['0'].raw, custom);
+      assert.equal(drafts['0'].error, null);
+      assert.equal(drafts['0'].unlisted, true);
+      assert.equal(editor.speciesDirty(drafts), true);
+      assert.equal(editor.speciesErrors(drafts).length, 0);
+      assert.deepEqual(json(editor.speciesUpdates(drafts)), [{ id: 0, form, expected: 'RAW', value: custom }]);
     }
     const unchanged = editor.stageSpecies({}, form, -9, 'historical invalid', 'historical invalid', {});
     assert.equal(editor.speciesDirty(unchanged), false);

@@ -21,6 +21,7 @@ export interface SpeciesCell {
   raw: string;
   expected: string;
   error: string | null;
+  unlisted?: boolean;
   decision?: SpeciesDecision;
 }
 export interface SpeciesChoices {
@@ -45,15 +46,19 @@ export function stageSpecies(
   if (!speciesForms.some((name) => name === form)) throw new Error('Species source form is unavailable.');
   const expected = drafts[String(id)]?.expected ?? stored;
   let error: string | null = null;
+  let unlisted = false;
   if (raw !== expected) {
     if (!wellFormedUTF16(raw)) error = 'Species contains incomplete Unicode; the raw entry was not repaired.';
-    else if (raw.length > 8) error = 'Species exceeds 8 UTF-16 units; the raw entry was not truncated.';
+    else if (raw.includes('\u0000')) error = 'Species cannot contain NUL characters.';
+    else if (raw.trim() === '') error = 'Species code is required.';
+    else if (raw !== raw.trim()) error = 'Species code cannot start or end with spaces.';
+    else if (raw.length > 8) error = 'Species code must be at most 8 characters.';
     else if (!lists[form]) error = 'Species references are unavailable; Retry before saving.';
     else if (!lists[form].some((option) => option.code !== null && option.code === raw)) {
-      error = 'Select an exact source-list code or review old-code/personal-list choices before saving the plot.';
+      unlisted = true;
     }
   }
-  return { ...drafts, [String(id)]: { form, raw, expected, error } };
+  return { ...drafts, [String(id)]: { form, raw, expected, error, ...(unlisted ? { unlisted: true } : {}) } };
 }
 export function speciesEventError(code: string | null): string | null {
   if (code === null || code === '') return 'The source code is NULL or empty.';
@@ -75,7 +80,10 @@ export function chooseSpecies(
     throw new Error('Species choice no longer matches the original editor entry; review it again.');
   }
   const resolved = resolveSpeciesDecision(choices, kind, selected);
-  return { ...drafts, [String(id)]: { ...cell, raw: resolved.value, error: null, decision: resolved.decision } };
+  return {
+    ...drafts,
+    [String(id)]: { ...cell, raw: resolved.value, error: null, unlisted: undefined, decision: resolved.decision },
+  };
 }
 export function resolveSpeciesDecision(
   choices: SpeciesChoices,
