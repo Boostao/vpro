@@ -138,6 +138,7 @@ function documentFixture(links) {
     'card-windows',
     'card-linux',
     'card-macos',
+    'nav-feedback-link',
   ];
   for (const id of baseIds) {
     elements.set(id, makeElement(id));
@@ -369,6 +370,12 @@ test('loadPortal fetches local ./release-manifest.json with zero api.github.com 
     assert.match(document.getElementById('release-version-tag').textContent, /v2\.0\.0/);
     assert.match(document.getElementById('download-status').textContent, /SHA256SUMS/);
 
+    // Send Feedback link dynamically pre-fills detected OS + selected release version into 01-field-entry-and-access-parity.yml
+    const stableFeedbackUrl = new URL(document.getElementById('nav-feedback-link').href);
+    assert.equal(stableFeedbackUrl.origin + stableFeedbackUrl.pathname, 'https://github.com/Boostao/vpro/issues/new');
+    assert.equal(stableFeedbackUrl.searchParams.get('template'), '01-field-entry-and-access-parity.yml');
+    assert.match(stableFeedbackUrl.searchParams.get('app_version'), /v2\.0\.0 \(Stable\)/);
+
     // Copy SHA-256 button copies exact 64-hex digest
     document.getElementById(`${primary}-copy`).click();
     await new Promise(resolve => setImmediate(resolve));
@@ -380,20 +387,24 @@ test('loadPortal fetches local ./release-manifest.json with zero api.github.com 
     assert.match(document.getElementById('release-version-tag').textContent, /v2\.1\.0-rc\.1/);
     assert.equal(document.getElementById('primary-download-btn').href, url(assetLinks[primary], 'v2.1.0-rc.1'));
     assert.equal(document.getElementById(`${primary}-sha256`).attributes['data-sha256'], shaFor(`v2.1.0-rc.1:${assetLinks[primary]}`));
+    const previewFeedbackUrl = new URL(document.getElementById('nav-feedback-link').href);
+    assert.match(previewFeedbackUrl.searchParams.get('app_version'), /v2\.1\.0-rc\.1 \(Preview \/ UAT\)/);
 
     // Switch back to Stable channel
     document.getElementById('channel-btn-stable').click();
     assert.equal(controller.getChannel(), 'stable');
     assert.equal(document.getElementById('primary-download-btn').href, url(assetLinks[primary], 'v2.0.0'));
 
-    // Interactive platform switcher overrides spoofed UA in 1 click
+    // Interactive platform switcher overrides spoofed UA in 1 click and updates Send Feedback OS
     document.getElementById('plat-btn-mac-universal').click();
     assert.deepEqual(controller.getPlatform(), { os: 'darwin', arch: 'universal', warning: '' });
     assert.equal(document.getElementById('primary-download-btn').href, url(assetLinks['dl-mac-dmg'], 'v2.0.0'));
+    assert.equal(new URL(document.getElementById('nav-feedback-link').href).searchParams.get('os_platform'), 'macOS (Universal App)');
     assert.equal(document.getElementById('card-macos').classList.contains('is-detected-platform'), true);
     assert.equal(document.getElementById('card-windows').classList.contains('is-detected-platform'), false);
     document.getElementById('plat-btn-linux-amd64').click();
     assert.equal(document.getElementById('primary-download-btn').href, url(assetLinks['dl-linux-deb'], 'v2.0.0'));
+    assert.equal(new URL(document.getElementById('nav-feedback-link').href).searchParams.get('os_platform'), 'Linux (deb / rpm / tar.gz)');
   }
 });
 
@@ -719,4 +730,68 @@ test('Dev Builds manifest validation refuses malformed entries and renders per-l
   assert.ok(builtDevHtml.includes(`id="dev-web-explorer-link" class="web-explorer-btn" href="${webExplorerURL}"`), 'Dev builds page Web Explorer CTA must point to live preview URL');
   assert.match(builtDevHtml, /id="dev-builds-empty"/);
   assert.match(builtDevHtml, /data-vpro-crest="topbar"/);
+
+  // Static non-JS Feedback fallback links on both index.html and dev/index.html
+  assert.match(indexHtml, /id="nav-feedback-link"[^>]*href="https:\/\/github\.com\/Boostao\/vpro\/issues\/new\/choose"/);
+  assert.match(builtDevHtml, /id="nav-feedback-link"[^>]*href="https:\/\/github\.com\/Boostao\/vpro\/issues\/new\/choose"/);
+  assert.match(builtDevHtml, /id="dev-notice-feedback-link"[^>]*href="https:\/\/github\.com\/Boostao\/vpro\/issues\/new\/choose"/);
+  assert.match(builtDevHtml, /<script type="module" src="\.\.\/downloads\.mjs\?v=[0-9a-f]{8}"><\/script>/);
+
+  // Populated Dev Builds HTML attaches latest dev tag/version attributes for JS enhancement
+  assert.match(devHtml, /id="dev-notice-feedback-link"[^>]*data-feedback-tag="dev-20261120-r5-g0000005"/);
+  assert.match(devHtml, /id="nav-feedback-link"[^>]*data-feedback-version="2\.0\.2-dev\.20261120\.5\.g0000005"/);
+});
+
+test('portal Send Feedback builder and Dev Builds static enhancer pre-fill detected OS and release tag accurately', async () => {
+  const { buildPortalFeedbackUrl, enhanceStaticFeedbackLinks, feedbackChooseURL, feedbackIssueTemplate } = await portal;
+  assert.equal(feedbackChooseURL, 'https://github.com/Boostao/vpro/issues/new/choose');
+  assert.equal(feedbackIssueTemplate, '01-field-entry-and-access-parity.yml');
+
+  const winUrl = new URL(
+    buildPortalFeedbackUrl({
+      client: { os: 'windows', arch: 'amd64' },
+      tag: 'dev-20261211-r1-g6771a19',
+      version: '2.1.1-dev.20261211.1.g6771a19',
+    })
+  );
+  assert.equal(winUrl.searchParams.get('template'), '01-field-entry-and-access-parity.yml');
+  assert.equal(winUrl.searchParams.get('os_platform'), 'Windows 11 (Desktop / Laptop)');
+  assert.equal(
+    winUrl.searchParams.get('app_version'),
+    'Dev Build dev-20261211-r1-g6771a19 (v2.1.1-dev.20261211.1.g6771a19), windows/amd64'
+  );
+
+  // Unknown OS omits os_platform cleanly while retaining the required template query param
+  const unknownUrl = new URL(buildPortalFeedbackUrl({ client: { os: 'unknown', arch: 'unknown' } }));
+  assert.equal(unknownUrl.searchParams.get('template'), '01-field-entry-and-access-parity.yml');
+  assert.equal(unknownUrl.searchParams.get('os_platform'), null);
+
+  // enhanceStaticFeedbackLinks upgrades both Dev Builds links from /issues/new/choose to pre-filled form links
+  const navLink = makeElement('nav-feedback-link');
+  navLink.href = feedbackChooseURL;
+  navLink.setAttribute('data-feedback-tag', 'dev-20261211-r1-g6771a19');
+  navLink.setAttribute('data-feedback-version', '2.1.1-dev.20261211.1.g6771a19');
+
+  const noticeLink = makeElement('dev-notice-feedback-link');
+  noticeLink.href = feedbackChooseURL;
+  noticeLink.setAttribute('data-feedback-tag', 'dev-20261211-r1-g6771a19');
+  noticeLink.setAttribute('data-feedback-version', '2.1.1-dev.20261211.1.g6771a19');
+
+  const devDoc = {
+    getElementById(id) {
+      return id === 'nav-feedback-link' ? navLink : id === 'dev-notice-feedback-link' ? noticeLink : null;
+    },
+    querySelectorAll(sel) {
+      return sel === '[data-portal-feedback-link]' ? [navLink, noticeLink] : [];
+    },
+  };
+
+  await enhanceStaticFeedbackLinks(devDoc, { userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)', platform: 'Win32' });
+  for (const el of [navLink, noticeLink]) {
+    const parsed = new URL(el.href);
+    assert.equal(parsed.pathname, '/Boostao/vpro/issues/new');
+    assert.equal(parsed.searchParams.get('template'), '01-field-entry-and-access-parity.yml');
+    assert.equal(parsed.searchParams.get('os_platform'), 'Windows 11 (Desktop / Laptop)');
+    assert.match(parsed.searchParams.get('app_version'), /dev-20261211-r1-g6771a19/);
+  }
 });

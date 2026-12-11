@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onDestroy, onMount, untrack } from 'svelte';
+  import { onDestroy, onMount, untrack, type Component } from 'svelte';
   import { FileSpreadsheet } from '@lucide/svelte';
   import {
     ContextService,
@@ -46,6 +46,26 @@
   type ReportSubTab =
     'summary-veg' | 'long-veg' | 'lifeform-summary' | 'summary-env' | 'long-env' | 'subzone-matrix' | 'quarto-unit';
   type AnalysisSubTab = 'synthesis' | 'r-analytics';
+  interface StandardReportProps {
+    contextId: string;
+    project: string;
+    projectPath: string;
+    su: string;
+    suPath: string;
+    hierarchy: string;
+    hierarchyPath: string;
+    onBusyChange: (busy: boolean) => void;
+  }
+  type StandardReportSpec = readonly [label: string, load: () => Promise<{ default: Component<StandardReportProps> }>];
+
+  const STANDARD_REPORTS: Readonly<Record<string, StandardReportSpec>> = {
+    'summary-veg': ['Summary Vegetation Report', () => import('../reports/SummaryVegetationReport.svelte')],
+    'long-veg': ['Long Vegetation Report', () => import('../reports/LongVegetationReport.svelte')],
+    'lifeform-summary': ['Lifeform & Species Attributes', () => import('../reports/LifeformSummary.svelte')],
+    'summary-env': ['Site Unit Summary', () => import('../reports/SiteUnitSummary.svelte')],
+    'long-env': ['Long Environment Report', () => import('../reports/LongEnvironmentReport.svelte')],
+    'subzone-matrix': ['Subzone Matrix Report', () => import('../reports/SubzoneMatrixReport.svelte')],
+  };
 
   let {
     initialMeta = null,
@@ -70,6 +90,8 @@
   let authSession = $state<AuthSessionSummary | null>(untrack(() => initialAuthSession));
   let authModalOpen = $state(false);
   let usersDrawerOpen = $state(untrack(() => initialUsersDrawerOpen));
+  let feedbackModalOpen = $state(false);
+  let explorerRootEl = $state<HTMLDivElement | undefined>(undefined);
 
   const resolvedAuthClient = $derived(injectedAuthClient ?? getDefaultWebAuthClient());
   const authEnabled = $derived(Boolean(meta?.authEnabled));
@@ -158,12 +180,16 @@
   const showContextSelectors = $derived(
     availableProjects.length > 1 || availableSUs.length > 0 || availableHierarchies.length > 0
   );
-  const reportCtx = $derived({
+  const activeReportPane = $derived(STANDARD_REPORTS[reportTab] ?? null);
+  const activeReportProps = $derived<StandardReportProps>({
     contextId: ctxState?.contextId ?? '',
     project: ctxState?.activeProject ?? '',
     projectPath: ctxState?.projectPath ?? '',
     su: ctxState?.activeSU ?? 'None',
     suPath: ctxState?.suPath ?? '',
+    hierarchy: ctxState?.activeHierarchy ?? 'None',
+    hierarchyPath: ctxState?.hierarchyPath ?? '',
+    onBusyChange: noopBusy,
   });
 
   function syncUrlNow() {
@@ -180,12 +206,14 @@
   }
 
   $effect(() => {
-    void activeTab;
-    void ctxState?.activeProject;
-    void ctxState?.activeSU;
-    void ctxState?.activeHierarchy;
-    void activePlotNumber;
-    void appliedFilter;
+    void [
+      activeTab,
+      ctxState?.activeProject,
+      ctxState?.activeSU,
+      ctxState?.activeHierarchy,
+      activePlotNumber,
+      appliedFilter,
+    ];
     syncUrlNow();
   });
 
@@ -354,6 +382,89 @@
     activePlotNumber = cleaned;
   }
 
+  const WEB_TAB_SHORTCUTS: Readonly<Record<string, WebExplorerTabId>> = {
+    '1': 'map',
+    '2': 'datasheet',
+    '3': 'reports',
+    '4': 'analysis',
+  };
+
+  function isEditableShortcutTarget(target: EventTarget | null): boolean {
+    if (!target || typeof target !== 'object') return false;
+    const el = target as { tagName?: string; isContentEditable?: boolean; closest?: (sel: string) => unknown };
+    const tag = String(el.tagName ?? '').toUpperCase();
+    return (
+      tag === 'INPUT' ||
+      tag === 'TEXTAREA' ||
+      tag === 'SELECT' ||
+      Boolean(el.isContentEditable) ||
+      Boolean(el.closest?.('[contenteditable="true"]'))
+    );
+  }
+
+  function focusVisibleExplorerSearch(): boolean {
+    const scope = explorerRootEl ?? (typeof document !== 'undefined' ? document : null);
+    if (!scope || typeof scope.querySelector !== 'function') return false;
+    const prefix =
+      activeTab === 'map'
+        ? '[data-web-filter-sidebar]'
+        : activeTab === 'datasheet'
+          ? '[data-web-datasheet-view]'
+          : '.web-main';
+    for (const suffix of ['input[type="search"]', 'input[placeholder*="Search" i]', 'input']) {
+      const el = scope.querySelector(`${prefix} ${suffix}`) as HTMLInputElement | null;
+      if (el && !el.disabled && typeof el.focus === 'function') {
+        el.focus();
+        el.select?.();
+        return true;
+      }
+    }
+    return false;
+  }
+
+  function handleExplorerKeydown(event: KeyboardEvent) {
+    if (event.defaultPrevented) return;
+    if (event.key === 'Escape') {
+      if (feedbackModalOpen) feedbackModalOpen = false;
+      else if (authModalOpen) authModalOpen = false;
+      else if (usersDrawerOpen) usersDrawerOpen = false;
+      else if (activePlotNumber) activePlotNumber = null;
+      else if (activeDrawMode !== 'idle') {
+        activeDrawMode = 'idle';
+        mapCanvasRef?.setDrawMode?.('idle');
+      } else return;
+      event.preventDefault();
+      return;
+    }
+    if (feedbackModalOpen || authModalOpen) return;
+    if (event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey) {
+      const digit = event.code?.startsWith('Digit') ? event.code.slice(5) : event.key;
+      const targetTab = Object.hasOwn(WEB_TAB_SHORTCUTS, digit) ? WEB_TAB_SHORTCUTS[digit] : undefined;
+      if (targetTab) {
+        event.preventDefault();
+        activeTab = targetTab;
+        return;
+      }
+    }
+    if (
+      event.key === '/' &&
+      !event.ctrlKey &&
+      !event.metaKey &&
+      !event.altKey &&
+      !usersDrawerOpen &&
+      !activePlotNumber &&
+      !isEditableShortcutTarget(event.target)
+    ) {
+      event.preventDefault();
+      if (activeTab === 'map' && sidebarCollapsed) {
+        sidebarCollapsed = false;
+        queueMicrotask(() => focusVisibleExplorerSearch());
+      } else {
+        focusVisibleExplorerSearch();
+      }
+    }
+  }
+
   onMount(() => {
     const seq = ++loadSeq;
     void (async () => {
@@ -443,7 +554,13 @@
   });
 </script>
 
-<div class="web-explorer-root" data-web-becmaster-explorer>
+<svelte:window onkeydown={handleExplorerKeydown} />
+
+<div
+  class="web-explorer-root flex h-dvh min-h-screen flex-col overflow-hidden bg-vpro-canvas font-sans text-vpro-ink"
+  bind:this={explorerRootEl}
+  data-web-becmaster-explorer
+>
   <WebExplorerTopBar
     bind:activeTab
     {snapshotId}
@@ -458,9 +575,8 @@
     {authDisplayName}
     {authRoleShortLabel}
     bind:usersDrawerOpen
-    onOpenAuthModal={() => {
-      authModalOpen = true;
-    }}
+    onOpenAuthModal={() => (authModalOpen = true)}
+    onOpenFeedback={() => (feedbackModalOpen = true)}
     {showContextSelectors}
     {ctxState}
     {switchingContext}
@@ -468,15 +584,28 @@
   />
 
   {#if pageError}
-    <div class="web-error-strip" role="alert" data-web-error-banner>
+    <div
+      class="web-error-strip shrink-0 border-b border-vpro-error-border bg-vpro-error-bg px-4 py-2 text-[12.5px] font-semibold text-vpro-error-ink"
+      role="alert"
+      data-web-error-banner
+    >
       <span>{pageError}</span>
     </div>
   {/if}
 
+  {#snippet loadErr(name: string, cause: unknown)}
+    <p
+      role="alert"
+      class="web-deferred-error mx-4 my-3.5 rounded border border-vpro-error-border bg-vpro-error-bg px-3 py-2.5 text-[13px] text-vpro-error-ink"
+    >
+      {name} could not load: {formatError(cause)}
+    </p>
+  {/snippet}
+
   <!-- Main Workspace -->
-  <main class="web-main">
+  <main class="web-main flex min-h-0 flex-1 flex-col overflow-hidden">
     {#if activeTab === 'map'}
-      <div class="web-map-workspace" data-web-map-workspace>
+      <div class="web-map-workspace relative h-full min-h-0 w-full flex-1 overflow-hidden" data-web-map-workspace>
         <WebMapCanvas
           bind:this={mapCanvasRef}
           {allPoints}
@@ -519,7 +648,10 @@
         </WebMapCanvas>
       </div>
     {:else if activeTab === 'datasheet'}
-      <div class="web-deferred-pane" data-web-datasheet-view>
+      <div
+        class="web-deferred-pane flex min-h-0 flex-1 flex-col overflow-hidden bg-vpro-surface"
+        data-web-datasheet-view
+      >
         {#if bootstrapping || !ctxState}
           <p role="status" class="web-deferred-status">Loading workspace...</p>
         {:else}
@@ -535,16 +667,18 @@
                 onOpenPlot={handleOpenPlot}
               />
             {:catch loadError}
-              <p role="alert" class="web-deferred-error">
-                Datasheet could not load: {formatError(loadError)}
-              </p>
+              {@render loadErr('Datasheet', loadError)}
             {/await}
           {/key}
         {/if}
       </div>
     {:else if activeTab === 'reports'}
-      <div class="web-deferred-pane" data-web-reports-view>
-        <div class="web-subtab-bar" role="tablist" aria-label="Read-only BEC reports">
+      <div class="web-deferred-pane flex min-h-0 flex-1 flex-col overflow-hidden bg-vpro-surface" data-web-reports-view>
+        <div
+          class="web-subtab-bar flex shrink-0 flex-wrap gap-1.5 border-b border-vpro-border bg-vpro-surface-subtle px-3.5 py-2"
+          role="tablist"
+          aria-label="Read-only BEC reports"
+        >
           {#each [{ id: 'summary-veg', label: 'Summary Vegetation' }, { id: 'long-veg', label: 'Long Vegetation' }, { id: 'lifeform-summary', label: 'Lifeform & Species Attributes' }, { id: 'summary-env', label: 'Site Unit Summary (Env)' }, { id: 'long-env', label: 'Long Environment' }, { id: 'subzone-matrix', label: 'Subzone Matrix' }, { id: 'quarto-unit', label: 'Quarto Unit Report' }] as sub (sub.id)}
             <button
               type="button"
@@ -561,85 +695,12 @@
           {/each}
         </div>
 
-        <div class="web-subtab-content">
+        <div class="web-subtab-content min-h-0 flex-1 overflow-auto">
           {#if bootstrapping || !ctxState}
             <p role="status" class="web-deferred-status">Loading workspace...</p>
           {:else}
             {#key ctxState.contextId}
-              {#if reportTab === 'summary-veg'}
-                {#await import('../reports/SummaryVegetationReport.svelte')}
-                  <p role="status" class="web-deferred-status">Loading Summary Vegetation Report...</p>
-                {:then { default: SummaryVegetationReport }}
-                  <SummaryVegetationReport
-                    {...reportCtx}
-                    hierarchy={ctxState.activeHierarchy ?? 'None'}
-                    onBusyChange={noopBusy}
-                  />
-                {:catch loadError}
-                  <p role="alert" class="web-deferred-error">
-                    Summary Vegetation Report could not load: {formatError(loadError)}
-                  </p>
-                {/await}
-              {:else if reportTab === 'long-veg'}
-                {#await import('../reports/LongVegetationReport.svelte')}
-                  <p role="status" class="web-deferred-status">Loading Long Vegetation Report...</p>
-                {:then { default: LongVegetationReport }}
-                  <LongVegetationReport
-                    {...reportCtx}
-                    hierarchy={ctxState.activeHierarchy ?? 'None'}
-                    onBusyChange={noopBusy}
-                  />
-                {:catch loadError}
-                  <p role="alert" class="web-deferred-error">
-                    Long Vegetation Report could not load: {formatError(loadError)}
-                  </p>
-                {/await}
-              {:else if reportTab === 'lifeform-summary'}
-                {#await import('../reports/LifeformSummary.svelte')}
-                  <p role="status" class="web-deferred-status">Loading Lifeform &amp; Species Attributes...</p>
-                {:then { default: LifeformSummary }}
-                  <LifeformSummary {...reportCtx} onBusyChange={noopBusy} />
-                {:catch loadError}
-                  <p role="alert" class="web-deferred-error">
-                    Lifeform &amp; Species Attributes could not load: {formatError(loadError)}
-                  </p>
-                {/await}
-              {:else if reportTab === 'summary-env'}
-                {#await import('../reports/SiteUnitSummary.svelte')}
-                  <p role="status" class="web-deferred-status">Loading Site Unit Summary...</p>
-                {:then { default: SiteUnitSummary }}
-                  <SiteUnitSummary {...reportCtx} onBusyChange={noopBusy} />
-                {:catch loadError}
-                  <p role="alert" class="web-deferred-error">
-                    Site Unit Summary could not load: {formatError(loadError)}
-                  </p>
-                {/await}
-              {:else if reportTab === 'long-env'}
-                {#await import('../reports/LongEnvironmentReport.svelte')}
-                  <p role="status" class="web-deferred-status">Loading Long Environment Report...</p>
-                {:then { default: LongEnvironmentReport }}
-                  <LongEnvironmentReport {...reportCtx} onBusyChange={noopBusy} />
-                {:catch loadError}
-                  <p role="alert" class="web-deferred-error">
-                    Long Environment Report could not load: {formatError(loadError)}
-                  </p>
-                {/await}
-              {:else if reportTab === 'subzone-matrix'}
-                {#await import('../reports/SubzoneMatrixReport.svelte')}
-                  <p role="status" class="web-deferred-status">Loading Subzone Matrix Report...</p>
-                {:then { default: SubzoneMatrixReport }}
-                  <SubzoneMatrixReport
-                    contextId={ctxState.contextId ?? ''}
-                    hierarchy={ctxState.activeHierarchy}
-                    hierarchyPath={ctxState.hierarchyPath ?? ''}
-                    onBusyChange={noopBusy}
-                  />
-                {:catch loadError}
-                  <p role="alert" class="web-deferred-error">
-                    Subzone Matrix Report could not load: {formatError(loadError)}
-                  </p>
-                {/await}
-              {:else if reportTab === 'quarto-unit'}
+              {#if reportTab === 'quarto-unit'}
                 {#if !rAvailable}
                   <p role="status" class="web-deferred-status">
                     Quarto Unit Reports are currently unavailable on this server because the R analytical environment is
@@ -657,19 +718,32 @@
                       standaloneQuartoMode={true}
                     />
                   {:catch loadError}
-                    <p role="alert" class="web-deferred-error">
-                      Quarto Unit Report could not load: {formatError(loadError)}
-                    </p>
+                    {@render loadErr('Quarto Unit Report', loadError)}
                   {/await}
                 {/if}
+              {:else if activeReportPane}
+                {#await activeReportPane[1]()}
+                  <p role="status" class="web-deferred-status">Loading {activeReportPane[0]}...</p>
+                {:then { default: ReportView }}
+                  <ReportView {...activeReportProps} />
+                {:catch loadError}
+                  {@render loadErr(activeReportPane[0], loadError)}
+                {/await}
               {/if}
             {/key}
           {/if}
         </div>
       </div>
     {:else if activeTab === 'analysis'}
-      <div class="web-deferred-pane" data-web-analysis-view>
-        <div class="web-subtab-bar" role="tablist" aria-label="Read-only BEC analysis">
+      <div
+        class="web-deferred-pane flex min-h-0 flex-1 flex-col overflow-hidden bg-vpro-surface"
+        data-web-analysis-view
+      >
+        <div
+          class="web-subtab-bar flex shrink-0 flex-wrap gap-1.5 border-b border-vpro-border bg-vpro-surface-subtle px-3.5 py-2"
+          role="tablist"
+          aria-label="Read-only BEC analysis"
+        >
           <button
             type="button"
             role="tab"
@@ -694,7 +768,7 @@
           </button>
         </div>
 
-        <div class="web-subtab-content">
+        <div class="web-subtab-content min-h-0 flex-1 overflow-auto">
           {#if bootstrapping || !ctxState}
             <p role="status" class="web-deferred-status">Loading workspace...</p>
           {:else}
@@ -710,30 +784,24 @@
                     onOpenPlot={handleOpenPlot}
                   />
                 {:catch loadError}
-                  <p role="alert" class="web-deferred-error">
-                    BEC Diagnostic Synthesis could not load: {formatError(loadError)}
-                  </p>
+                  {@render loadErr('BEC Diagnostic Synthesis', loadError)}
                 {/await}
+              {:else if !rAvailable}
+                <p role="status" class="web-deferred-status">
+                  R climate (climr / aSMR) and clustering tools are currently unavailable on this server.
+                </p>
               {:else}
-                {#if !rAvailable}
-                  <p role="status" class="web-deferred-status">
-                    R climate (climr / aSMR) and clustering tools are currently unavailable on this server.
-                  </p>
-                {:else}
-                  {#await import('../rsidecar/RSidecarWorkbench.svelte')}
-                    <p role="status" class="web-deferred-status">Loading R Analysis &amp; Guides...</p>
-                  {:then { default: RSidecarWorkbench }}
-                    <RSidecarWorkbench
-                      contextId={ctxState.contextId ?? ''}
-                      activeProject={ctxState.activeProject}
-                      activeSu={ctxState.activeSU}
-                    />
-                  {:catch loadError}
-                    <p role="alert" class="web-deferred-error">
-                      R Analysis &amp; Guides could not load: {formatError(loadError)}
-                    </p>
-                  {/await}
-                {/if}
+                {#await import('../rsidecar/RSidecarWorkbench.svelte')}
+                  <p role="status" class="web-deferred-status">Loading R Analysis &amp; Guides...</p>
+                {:then { default: RSidecarWorkbench }}
+                  <RSidecarWorkbench
+                    contextId={ctxState.contextId ?? ''}
+                    activeProject={ctxState.activeProject}
+                    activeSu={ctxState.activeSU}
+                  />
+                {:catch loadError}
+                  {@render loadErr('R Analysis & Guides', loadError)}
+                {/await}
               {/if}
             {/key}
           {/if}
@@ -745,9 +813,7 @@
   <WebPlotCardDrawer
     contextId={ctxState?.contextId ?? ''}
     plotNumber={activePlotNumber}
-    onclose={() => {
-      activePlotNumber = null;
-    }}
+    onclose={() => (activePlotNumber = null)}
   />
 
   {#if authEnabled && authModalOpen}
@@ -767,77 +833,37 @@
             usersDrawerOpen = false;
           }
         }}
-        onclose={() => {
-          authModalOpen = false;
-        }}
+        onclose={() => (authModalOpen = false)}
       />
     {/await}
   {/if}
 
   {#if authEnabled && isAuthCustodian && usersDrawerOpen}
-    <WebExplorerUsersDrawer
-      port={resolvedAuthClient}
-      {authSession}
-      onclose={() => {
-        usersDrawerOpen = false;
-      }}
-    />
+    <WebExplorerUsersDrawer port={resolvedAuthClient} {authSession} onclose={() => (usersDrawerOpen = false)} />
+  {/if}
+
+  {#if feedbackModalOpen}
+    {#await import('../shared/FeedbackModal.svelte') then { default: FeedbackModal }}
+      <FeedbackModal
+        open={feedbackModalOpen}
+        onclose={() => (feedbackModalOpen = false)}
+        context={{
+          runtimeMode: 'web-readonly',
+          activeView: activeTab,
+          activeSubTab: activeTab === 'reports' ? reportTab : activeTab === 'analysis' ? analysisTab : undefined,
+          snapshotId: meta?.snapshotId || snapshotId,
+          publishedAt: meta?.publishedAt || snapshotDate,
+          redacted,
+          becVersion: meta?.standards?.becVersion,
+          taxonomyVersion: meta?.standards?.taxonomyVersion,
+          recentErrorCount: pageError ? 1 : 0,
+        }}
+      />
+    {/await}
   {/if}
 </div>
 
 <style>
-  .web-explorer-root {
-    min-height: 100vh;
-    height: 100vh;
-    height: 100dvh;
-    display: flex;
-    flex-direction: column;
-    background: var(--vpro-canvas);
-    color: var(--vpro-ink);
-    font-family: var(--vpro-font-sans);
-    overflow: hidden;
-  }
-  .web-error-strip {
-    padding: 8px 16px;
-    background: var(--vpro-error-bg);
-    border-bottom: 1px solid var(--vpro-error-border);
-    color: var(--vpro-error-ink);
-    font-size: 12.5px;
-    font-weight: 600;
-    flex-shrink: 0;
-  }
-  .web-main {
-    flex: 1;
-    min-height: 0;
-    display: flex;
-    flex-direction: column;
-    overflow: hidden;
-  }
-  .web-map-workspace {
-    position: relative;
-    flex: 1;
-    width: 100%;
-    height: 100%;
-    min-height: 0;
-    overflow: hidden;
-  }
-  .web-deferred-pane {
-    flex: 1;
-    min-height: 0;
-    display: flex;
-    flex-direction: column;
-    overflow: hidden;
-    background: var(--vpro-surface);
-  }
-  .web-subtab-bar {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 6px;
-    padding: 8px 14px;
-    background: var(--vpro-surface-subtle);
-    border-bottom: 1px solid var(--vpro-border);
-    flex-shrink: 0;
-  }
   .web-subtab-btn {
     display: inline-flex;
     align-items: center;
@@ -859,24 +885,10 @@
     border-color: var(--vpro-navy);
     color: var(--vpro-surface);
   }
-  .web-subtab-content {
-    flex: 1;
-    min-height: 0;
-    overflow: auto;
-  }
   .web-deferred-status {
     margin: 0;
     padding: 18px 16px;
     font-size: 13px;
     color: var(--vpro-ink-secondary);
-  }
-  .web-deferred-error {
-    margin: 14px 16px;
-    padding: 10px 12px;
-    border-radius: var(--vpro-radius-sm);
-    background: var(--vpro-error-bg);
-    border: 1px solid var(--vpro-error-border);
-    color: var(--vpro-error-ink);
-    font-size: 13px;
   }
 </style>

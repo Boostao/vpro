@@ -325,6 +325,26 @@ a:hover {
   font-weight: 700;
 }
 
+.bcgov-nav a.nav-feedback-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.28rem 0.7rem;
+  border: 1px solid var(--bcgov-gold);
+  border-bottom: 1px solid var(--bcgov-gold);
+  border-radius: var(--radius-sm);
+  background: rgba(252, 186, 25, 0.14);
+  color: var(--bcgov-surface);
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.bcgov-nav a.nav-feedback-btn:hover {
+  background: var(--bcgov-gold);
+  border-color: var(--bcgov-gold);
+  color: var(--bcgov-navy-dark);
+}
+
 /* Hero & Smart Download */
 .hero-section {
   background: linear-gradient(180deg, var(--bcgov-navy) 0%, var(--bcgov-navy-dark) 100%);
@@ -598,6 +618,42 @@ a:hover {
   border-radius: var(--radius-sm);
   margin-bottom: 1.5rem;
   font-size: 0.9rem;
+}
+
+.advisory-box-with-action {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.85rem 1.25rem;
+}
+
+.advisory-box-copy {
+  flex: 1 1 320px;
+  min-width: 0;
+}
+
+.feedback-cta-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  padding: 0.55rem 0.95rem;
+  border-radius: var(--vpro-radius-sm);
+  background: var(--vpro-navy);
+  border: 1px solid var(--vpro-navy);
+  color: var(--vpro-surface);
+  font-size: 0.86rem;
+  font-weight: 700;
+  text-decoration: none;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.feedback-cta-btn:hover {
+  background: var(--vpro-navy-hover);
+  border-color: var(--vpro-navy-hover);
+  color: var(--vpro-surface);
 }
 
 .alert-note {
@@ -1445,6 +1501,7 @@ kbd {
   .filter-pill,
   .dev-dl-pill,
   .web-explorer-btn,
+  .feedback-cta-btn,
   .bcgov-nav a,
   .download-link {
     min-height: 44px;

@@ -1,5 +1,15 @@
 <script lang="ts">
-  import { BarChart3, ExternalLink, FileText, LogIn, Map as MapIcon, Table2, UserCircle, Users } from '@lucide/svelte';
+  import {
+    BarChart3,
+    ExternalLink,
+    FileText,
+    LogIn,
+    Map as MapIcon,
+    MessageSquarePlus,
+    Table2,
+    UserCircle,
+    Users,
+  } from '@lucide/svelte';
   import type { ProjectState } from '../../bindings/github.com/boostao/vpro/app';
   import type { WebExplorerTabId } from './webBECMasterFilter';
   import type { WebExternalLink } from './webMeta';
@@ -19,6 +29,7 @@
     authRoleShortLabel,
     usersDrawerOpen = $bindable(false),
     onOpenAuthModal,
+    onOpenFeedback,
     showContextSelectors,
     ctxState,
     switchingContext,
@@ -38,6 +49,7 @@
     authRoleShortLabel: string;
     usersDrawerOpen: boolean;
     onOpenAuthModal: () => void;
+    onOpenFeedback?: () => void;
     showContextSelectors: boolean;
     ctxState: ProjectState | null;
     switchingContext: boolean;
@@ -118,6 +130,7 @@
         class="web-tab-btn"
         class:active={activeTab === 'map'}
         aria-current={activeTab === 'map' ? 'page' : undefined}
+        title="Map & Filter (Alt+1)"
         onclick={() => (activeTab = 'map')}
         data-web-tab="map"
       >
@@ -129,6 +142,7 @@
         class="web-tab-btn"
         class:active={activeTab === 'datasheet'}
         aria-current={activeTab === 'datasheet' ? 'page' : undefined}
+        title="Datasheet (Alt+2)"
         onclick={() => (activeTab = 'datasheet')}
         data-web-tab="datasheet"
       >
@@ -140,6 +154,7 @@
         class="web-tab-btn"
         class:active={activeTab === 'reports'}
         aria-current={activeTab === 'reports' ? 'page' : undefined}
+        title="Reports (Alt+3)"
         onclick={() => (activeTab = 'reports')}
         data-web-tab="reports"
       >
@@ -151,6 +166,7 @@
         class="web-tab-btn"
         class:active={activeTab === 'analysis'}
         aria-current={activeTab === 'analysis' ? 'page' : undefined}
+        title="Analysis (Alt+4)"
         onclick={() => (activeTab = 'analysis')}
         data-web-tab="analysis"
       >
@@ -159,7 +175,7 @@
       </button>
     </nav>
 
-    <!-- External BEC Links & Account Controls -->
+    <!-- External BEC Links, Feedback & Account Controls -->
     <div class="web-topbar-right">
       {#if externalLinks.length > 0}
         <nav class="web-ext-links" aria-label="External BEC resources" data-web-external-links>
@@ -177,6 +193,19 @@
             </a>
           {/each}
         </nav>
+      {/if}
+
+      {#if onOpenFeedback}
+        <button
+          type="button"
+          class="web-feedback-btn"
+          title="Report an issue or suggest an improvement"
+          data-web-feedback-button
+          onclick={onOpenFeedback}
+        >
+          <MessageSquarePlus size={13} aria-hidden="true" />
+          <span>Feedback</span>
+        </button>
       {/if}
 
       {#if authEnabled}
@@ -468,6 +497,30 @@
 
   .web-ext-link:hover {
     background: rgba(252, 186, 25, 0.18);
+  }
+
+  .web-feedback-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 5px 10px;
+    border-radius: 4px;
+    border: 1px solid var(--vpro-gold, #fcba19);
+    background: rgba(252, 186, 25, 0.14);
+    color: #ffffff;
+    font-size: 12px;
+    font-weight: 700;
+    cursor: pointer;
+  }
+
+  .web-feedback-btn:hover {
+    background: var(--vpro-gold, #fcba19);
+    color: #002244;
+  }
+
+  .web-feedback-btn:focus-visible {
+    outline: 2px solid var(--vpro-gold, #fcba19);
+    outline-offset: 2px;
   }
 
   .web-context-bar {

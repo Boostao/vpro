@@ -1,5 +1,7 @@
 export const repository = 'Boostao/vpro';
 export const releasesURL = `https://github.com/${repository}/releases`;
+export const feedbackChooseURL = `https://github.com/${repository}/issues/new/choose`;
+export const feedbackIssueTemplate = '01-field-entry-and-access-parity.yml';
 export const manifestPath = './release-manifest.json';
 
 export const assetLinks = Object.freeze({
@@ -521,6 +523,93 @@ export function recommendedAsset(client) {
   return null;
 }
 
+export function mapPortalOsToIssuePlatform(client) {
+  if (!client || typeof client !== 'object') return '';
+  if (client.os === 'windows') return 'Windows 11 (Desktop / Laptop)';
+  if (client.os === 'darwin') return 'macOS (Universal App)';
+  if (client.os === 'linux') return 'Linux (deb / rpm / tar.gz)';
+  return '';
+}
+
+export function buildPortalFeedbackUrl({ client = null, release = null, channel = 'stable', tag = '', version = '' } = {}) {
+  const url = new URL(`https://github.com/${repository}/issues/new`);
+  url.searchParams.set('template', feedbackIssueTemplate);
+
+  const osPlatform = mapPortalOsToIssuePlatform(client);
+  if (osPlatform) {
+    url.searchParams.set('os_platform', osPlatform);
+  }
+
+  const osArch = client && client.os && client.os !== 'unknown'
+    ? (client.arch && client.arch !== 'unknown' ? `${client.os}/${client.arch}` : client.os)
+    : '';
+
+  const stampParts = [];
+  const cleanTag = String(tag || '').trim();
+  const cleanVersion = String(version || '').trim();
+  if (cleanTag || cleanVersion) {
+    const devLabel = cleanTag && cleanVersion
+      ? `${cleanTag} (v${cleanVersion})`
+      : cleanTag || `v${cleanVersion}`;
+    stampParts.push(`Dev Build ${devLabel}`);
+  } else if (release && release.tag) {
+    const channelLabel = channel === 'preview' ? 'Preview / UAT' : 'Stable';
+    stampParts.push(`${release.tag} (${channelLabel})`);
+  }
+  if (osArch) {
+    stampParts.push(osArch);
+  }
+  if (release?.standards?.becVersion) {
+    stampParts.push(release.standards.becVersion);
+  }
+  if (release?.standards?.taxonomyVersion) {
+    stampParts.push(release.standards.taxonomyVersion);
+  }
+  if (stampParts.length > 0) {
+    url.searchParams.set('app_version', stampParts.join(', '));
+  }
+
+  return url.href;
+}
+
+function collectFeedbackLinks(document) {
+  const found = new Set();
+  if (typeof document?.querySelectorAll === 'function') {
+    for (const el of document.querySelectorAll('[data-portal-feedback-link]')) {
+      if (el) found.add(el);
+    }
+  }
+  for (const id of ['nav-feedback-link', 'dev-notice-feedback-link']) {
+    const el = document?.getElementById?.(id);
+    if (el) found.add(el);
+  }
+  return Array.from(found);
+}
+
+function readElementAttr(el, name) {
+  if (!el) return '';
+  if (typeof el.getAttribute === 'function') {
+    return String(el.getAttribute(name) || '').trim();
+  }
+  return String(el.attributes?.[name] || '').trim();
+}
+
+function syncFeedbackLinks(document, { client = null, release = null, channel = 'stable' } = {}) {
+  const links = collectFeedbackLinks(document);
+  for (const el of links) {
+    const tag = readElementAttr(el, 'data-feedback-tag');
+    const version = readElementAttr(el, 'data-feedback-version');
+    el.href = buildPortalFeedbackUrl({ client, release, channel, tag, version });
+  }
+  return links.length;
+}
+
+export async function enhanceStaticFeedbackLinks(document, navigator) {
+  const client = await detectPlatform(navigator);
+  syncFeedbackLinks(document, { client });
+  return client;
+}
+
 function shortSha(sha) {
   return `${sha.slice(0, 8)}...${sha.slice(-6)}`;
 }
@@ -631,6 +720,7 @@ export async function loadPortal(document, navigator, fetch, options = {}) {
   };
 
   syncPlatformSelectionUI(false);
+  syncFeedbackLinks(document, { client: activeClient });
   status.textContent = activeClient.warning || 'Loading release information...';
 
   const endpoint = options.manifestUrl || manifestPath;
@@ -683,6 +773,7 @@ export async function loadPortal(document, navigator, fetch, options = {}) {
       for (const id of Object.keys(assetLinks)) markUnavailable(id, channelName);
 
       const release = reviewed.channels[channelName];
+      syncFeedbackLinks(document, { client: activeClient, release, channel: channelName });
       if (!release) {
         version.textContent = 'Release unavailable';
         if (publishedDateEl) publishedDateEl.textContent = '';
@@ -836,10 +927,14 @@ export async function loadPortal(document, navigator, fetch, options = {}) {
   }
 }
 
-if (typeof document !== 'undefined' && typeof globalThis.fetch === 'function') {
-  loadPortal(document, navigator, globalThis.fetch.bind(globalThis)).catch(error => {
-    console.error('Download portal initialization failed:', error);
-    const status = document.getElementById('download-status');
-    if (status) status.textContent = `Download portal initialization failed: ${String(error)}`;
-  });
+if (typeof document !== 'undefined') {
+  if (document.getElementById('primary-download-btn') && typeof globalThis.fetch === 'function') {
+    loadPortal(document, navigator, globalThis.fetch.bind(globalThis)).catch(error => {
+      console.error('Download portal initialization failed:', error);
+      const status = document.getElementById('download-status');
+      if (status) status.textContent = `Download portal initialization failed: ${String(error)}`;
+    });
+  } else if (collectFeedbackLinks(document).length > 0) {
+    enhanceStaticFeedbackLinks(document, navigator).catch(() => {});
+  }
 }

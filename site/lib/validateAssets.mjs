@@ -40,6 +40,9 @@ export function validateBuiltAssets({ html, devHtml = '', css, downloadsJs, port
     if (!devHtml.includes('id="card-web-explorer-dev"') || !devHtml.includes(webExplorerURL)) {
       throw new Error('Compiled dev/index.html is missing VPro Web Explorer (Preview) link.');
     }
+    if (!devHtml.includes('id="nav-feedback-link"') || !devHtml.includes('id="dev-notice-feedback-link"')) {
+      throw new Error('Compiled dev/index.html is missing Send Feedback links.');
+    }
     const devTableCount = (devHtml.match(/<table class="bcgov-table"/g) || []).length;
     const devWrapCount = (devHtml.match(/<div class="table-scroll(?:\s+[^"]*)?">\s*<table class="bcgov-table"/g) || []).length;
     if (devTableCount !== devWrapCount) {
@@ -67,6 +70,7 @@ export function validateBuiltAssets({ html, devHtml = '', css, downloadsJs, port
     'web-explorer-link',
     'channel-btn-stable',
     'channel-btn-preview',
+    'nav-feedback-link',
   ];
   for (const id of uniqueIds) {
     const matches = html.match(new RegExp(`id="${id}"`, 'g')) || [];
