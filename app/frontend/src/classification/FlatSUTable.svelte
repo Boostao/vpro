@@ -1176,6 +1176,9 @@
     padding: 0 0.45rem !important;
     color: var(--vpro-ink-secondary);
     font-size: 0.74rem;
+  }
+
+  td.col-num {
     background: var(--vpro-canvas) !important;
   }
 

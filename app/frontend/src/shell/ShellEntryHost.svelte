@@ -205,7 +205,7 @@
 {:else}
   <div class="h-full flex flex-col p-2">
     {#if plotFindOpen}
-      <section aria-label="Find scoped plot" class="mb-2 p-3 border rounded">
+      <section aria-label="Find scoped plot" class="mb-2 p-3 border rounded shrink-0">
         <form
           onsubmit={(event) => {
             event.preventDefault();
@@ -272,103 +272,123 @@
         </p>
       </section>
     {/if}
-    <fieldset disabled={busy} class="contents">
-      {#key $projectState?.contextId}
-        {#key editorEntryForm}
-          {#await loadFS882Editor()}
-            <p role="status" data-entry-loading="fs882">Loading {editorLabel} editor...</p>
-          {:then { default: FS882Form }}
-            <FS882Form
-              bind:this={editor}
-              plotNumber={editorPlotNumber}
-              neighborPlots={adjacentEditorPlots}
-              contextId={$projectState?.contextId ?? ''}
-              entryForm={editorEntryForm}
-              availablePlots={allAvailablePlots}
-              onSelectPlot={(p) => {
-                void requestTransition(async () => {
-                  const found = allAvailablePlots.find((item) => item.plotNumber === p) ?? null;
-                  selected = found;
+    <div class="min-h-0 flex-1 flex flex-col">
+      <fieldset disabled={busy} class="contents">
+        {#key $projectState?.contextId}
+          {#key editorEntryForm}
+            {#await loadFS882Editor()}
+              <p role="status" data-entry-loading="fs882">Loading {editorLabel} editor...</p>
+            {:then { default: FS882Form }}
+              <FS882Form
+                bind:this={editor}
+                plotNumber={editorPlotNumber}
+                neighborPlots={adjacentEditorPlots}
+                contextId={$projectState?.contextId ?? ''}
+                entryForm={editorEntryForm}
+                availablePlots={allAvailablePlots}
+                onSelectPlot={(p) => {
+                  void requestTransition(async () => {
+                    const found = allAvailablePlots.find((item) => item.plotNumber === p) ?? null;
+                    selected = found;
+                    editorPlotNumber = p;
+                    explicitNewPlot = false;
+                    view = 'fs882';
+                    error = '';
+                  });
+                }}
+                onNewPlot={() => {
+                  void requestTransition(async () => {
+                    selected = null;
+                    editorPlotNumber = undefined;
+                    explicitNewPlot = true;
+                    editorEntryForm = 'fs882';
+                    view = 'fs882';
+                    error = '';
+                  });
+                }}
+                onSelectPlotForTwoPage={(p) => {
+                  void requestTransition(async () => {
+                    const found = allAvailablePlots.find((item) => item.plotNumber === p) ?? null;
+                    if (found) selected = found;
+                    editorPlotNumber = p;
+                    explicitNewPlot = false;
+                    editorEntryForm = 'fs882-twopage';
+                    view = 'fs882';
+                    error = '';
+                  });
+                }}
+                onSwitchTo6x4NewPlot={() => {
+                  void requestTransition(async () => {
+                    editorPlotNumber = undefined;
+                    explicitNewPlot = true;
+                    editorEntryForm = 'fs882';
+                    view = 'fs882';
+                    error = '';
+                  });
+                }}
+                canUndoPlotDelete={IS_WEB_READONLY ? false : canUndoEditorPlot}
+                onCopyPlotToNumber={IS_WEB_READONLY ? undefined : copyPlotToNewNumber}
+                onRemovePlotAction={IS_WEB_READONLY ? undefined : removePlotFromProject}
+                onSaved={async (p) => {
                   editorPlotNumber = p;
                   explicitNewPlot = false;
-                  view = 'fs882';
-                  error = '';
-                });
-              }}
-              onNewPlot={() => {
-                void requestTransition(async () => {
-                  selected = null;
-                  editorPlotNumber = undefined;
-                  explicitNewPlot = true;
-                  editorEntryForm = 'fs882';
-                  view = 'fs882';
-                  error = '';
-                });
-              }}
-              onSelectPlotForTwoPage={(p) => {
-                void requestTransition(async () => {
-                  const found = allAvailablePlots.find((item) => item.plotNumber === p) ?? null;
-                  if (found) selected = found;
-                  editorPlotNumber = p;
-                  explicitNewPlot = false;
-                  editorEntryForm = 'fs882-twopage';
-                  view = 'fs882';
-                  error = '';
-                });
-              }}
-              onSwitchTo6x4NewPlot={() => {
-                void requestTransition(async () => {
-                  editorPlotNumber = undefined;
-                  explicitNewPlot = true;
-                  editorEntryForm = 'fs882';
-                  view = 'fs882';
-                  error = '';
-                });
-              }}
-              canUndoPlotDelete={IS_WEB_READONLY ? false : canUndoEditorPlot}
-              onCopyPlotToNumber={IS_WEB_READONLY ? undefined : copyPlotToNewNumber}
-              onRemovePlotAction={IS_WEB_READONLY ? undefined : removePlotFromProject}
-              onSaved={async (p) => {
-                editorPlotNumber = p;
-                explicitNewPlot = false;
-                await refreshCatalogAfterWrite();
-              }}
-              onClosed={() => navigate('plots')}
-              onBusyChange={(val) => {
-                localEditorBusy = val;
-              }}
-              onProfileNavigation={applyProfileNavigation}
-              onProfileSUReview={IS_WEB_READONLY ? undefined : reviewProfileSU}
-              {profileSelection}
-              {initialProfileReviewOpen}
-              {onConsumedInitialProfileReview}
-              onFindPlot={() => {
-                plotFindOpen = true;
-              }}
-              onOpenPictureManager={IS_WEB_READONLY && $webMeta?.picturesAvailable === false
-                ? undefined
-                : (p) => {
-                    void requestTransition(async () => {
-                      onRecordHistory?.();
-                      pictureManagerPlot = p || editorPlotNumber || '';
-                      view = 'picture-manager';
-                      error = '';
-                    });
-                  }}
-              {onGoToMap}
-              onDiagnosticsContextChange={(ctx) => {
-                diagnosticsDraft = ctx;
-              }}
-            />
-          {:catch loadErr}
-            <p class="error" role="alert" data-entry-load-error="fs882">
-              {editorLabel}
-              {IS_WEB_READONLY ? 'viewer' : 'editor'} could not load: {formatError(loadErr)}
-            </p>
-          {/await}
+                  await refreshCatalogAfterWrite();
+                }}
+                onClosed={() => navigate('plots')}
+                onBusyChange={(val) => {
+                  localEditorBusy = val;
+                }}
+                onProfileNavigation={applyProfileNavigation}
+                onProfileSUReview={IS_WEB_READONLY ? undefined : reviewProfileSU}
+                {profileSelection}
+                {initialProfileReviewOpen}
+                {onConsumedInitialProfileReview}
+                onFindPlot={() => {
+                  plotFindOpen = true;
+                }}
+                onOpenPictureManager={IS_WEB_READONLY && $webMeta?.picturesAvailable === false
+                  ? undefined
+                  : (p) => {
+                      void requestTransition(async () => {
+                        onRecordHistory?.();
+                        pictureManagerPlot = p || editorPlotNumber || '';
+                        view = 'picture-manager';
+                        error = '';
+                      });
+                    }}
+                {onGoToMap}
+                onDiagnosticsContextChange={(ctx) => {
+                  diagnosticsDraft = ctx;
+                }}
+              />
+            {:catch loadErr}
+              <p class="error" role="alert" data-entry-load-error="fs882">
+                {editorLabel}
+                {IS_WEB_READONLY ? 'viewer' : 'editor'} could not load: {formatError(loadErr)}
+              </p>
+            {/await}
+          {/key}
         {/key}
-      {/key}
-    </fieldset>
+      </fieldset>
+    </div>
+    {#if editorPlotNumber && $projectState?.contextId}
+      {#await import('../diagnostics/LMH25DiagnosticsBar.svelte') then { default: LMH25DiagnosticsBar }}
+        {@const matchingDraft = diagnosticsDraft?.plotNumber === editorPlotNumber ? diagnosticsDraft : null}
+        <div class="shrink-0 pt-2">
+          <LMH25DiagnosticsBar
+            contextId={$projectState.contextId}
+            plotNumber={editorPlotNumber}
+            header={matchingDraft?.header ?? null}
+            humus={matchingDraft?.humus ?? []}
+            mineral={matchingDraft?.mineral ?? []}
+            waitForDraft={true}
+            onApplyHumusThickness={IS_WEB_READONLY ? undefined : (v) => editor?.applyDiagnosticHumusThickness?.(v)}
+            onApplyKeyedSMR={IS_WEB_READONLY ? undefined : (v) => editor?.applyDiagnosticSMR?.(v)}
+            onApplyKeyedSNR={IS_WEB_READONLY ? undefined : (v) => editor?.applyDiagnosticSNR?.(v)}
+          />
+        </div>
+      {/await}
+    {/if}
   </div>
   {#if !IS_WEB_READONLY && (closeRequest || pendingTransition)}
     {#await import('./CloseConfirm.svelte') then { default: CloseConfirm }}
@@ -382,24 +402,6 @@
         error={closeRequest ? closeError : transitionError}
         onrespond={closeRequest ? respondToClose : respondToTransition}
       />
-    {/await}
-  {/if}
-  {#if editorPlotNumber && $projectState?.contextId}
-    {#await import('../diagnostics/LMH25DiagnosticsBar.svelte') then { default: LMH25DiagnosticsBar }}
-      {@const matchingDraft = diagnosticsDraft?.plotNumber === editorPlotNumber ? diagnosticsDraft : null}
-      <div class="px-2 pb-2">
-        <LMH25DiagnosticsBar
-          contextId={$projectState.contextId}
-          plotNumber={editorPlotNumber}
-          header={matchingDraft?.header ?? null}
-          humus={matchingDraft?.humus ?? []}
-          mineral={matchingDraft?.mineral ?? []}
-          waitForDraft={true}
-          onApplyHumusThickness={IS_WEB_READONLY ? undefined : (v) => editor?.applyDiagnosticHumusThickness?.(v)}
-          onApplyKeyedSMR={IS_WEB_READONLY ? undefined : (v) => editor?.applyDiagnosticSMR?.(v)}
-          onApplyKeyedSNR={IS_WEB_READONLY ? undefined : (v) => editor?.applyDiagnosticSNR?.(v)}
-        />
-      </div>
     {/await}
   {/if}
 {/if}

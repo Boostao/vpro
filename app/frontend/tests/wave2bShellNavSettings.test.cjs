@@ -1068,7 +1068,7 @@ test('Wave 2B (Shortcut Parity): global keyboard shortcuts (Ctrl+B, Ctrl+,, Alt+
     [/^Alt\+M$/, /keyLower === 'm'/],
     [/^Ctrl\+,$/, /key === ','/],
     [/Alt\+Left.*Alt\+Right/, /ArrowLeft/],
-    [/^Ctrl\+G$/, /key\.toLowerCase\(\) === 'g'|key === 'g'/],
+    [/^Ctrl\+G$/, /keyLower === 'g'|key\.toLowerCase\(\) === 'g'|key === 'g'/],
     [/Alt\+1/, /altKey/],
     [/Arrow Keys/, /ArrowDown/],
     [/^\/$/, /key === '\/'/],

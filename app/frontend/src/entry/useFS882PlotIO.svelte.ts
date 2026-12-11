@@ -1,4 +1,4 @@
-import { untrack } from 'svelte';
+import { tick, untrack } from 'svelte';
 import type { FS882Header, PlotEntryService } from '../../bindings/github.com/boostao/vpro/app';
 import type { PlotBundle } from '../../bindings/github.com/boostao/vpro/app/internal/vprocore/models';
 import type { bindContextPlots } from '../shared/contextPlots';
@@ -425,7 +425,11 @@ export function createFS882PlotIO(io: FS882PlotIODeps) {
       await children.loadChildData(draft.plotNumber, { includeAudit: io.getActiveTab() === 'audit' });
       if (sivi.parentSession?.view().original || sivi.parentSession?.view().error)
         await sivi.refreshAllParentPeers(draft.plotNumber);
-      if (controllerDeps.onSaved) await controllerDeps.onSaved(draft.plotNumber);
+      io.setBusy(false);
+      if (controllerDeps.onSaved) {
+        await tick();
+        await controllerDeps.onSaved(draft.plotNumber);
+      }
     } catch (e) {
       const rawMsg = formatError(e);
       const conflict =
