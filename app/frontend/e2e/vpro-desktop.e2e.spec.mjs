@@ -1008,8 +1008,8 @@ async function installDesktopWailsMock(page) {
         userSettings: {
           dataDir: '',
           rscriptPath: '',
-          defaultDataDir: '/home/vpro-user/.local/share/vpro',
-          effectiveDataDir: '/home/vpro-user/.local/share/vpro',
+          defaultDataDir: '/home/ecologist/.local/share/vpro',
+          effectiveDataDir: '/home/ecologist/.local/share/vpro',
           detectedRscriptPath: '/usr/bin/Rscript',
           dataDirOverrideActive: false,
           rscriptOverrideActive: false,
@@ -1454,8 +1454,8 @@ async function installDesktopWailsMock(page) {
               buildMode: 'alpha',
               gitCommit: 'd13c82cd9efa254330f0763d76fac',
               releaseChannel: 'stable',
-              dataDir: '/home/vpro-user/.local/share/vpro',
-              configPath: '/home/vpro-user/.config/vpro/config.yml',
+              dataDir: '/home/ecologist/.local/share/vpro',
+              configPath: '/home/ecologist/.config/vpro/config.yml',
               failure: null,
             };
           case 'LifecycleService.GetUserSettings':
@@ -1522,8 +1522,8 @@ async function installDesktopWailsMock(page) {
               unsignedNotice: false,
               schemaVersion: 'VP08',
               releaseChannel: 'stable',
-              configPath: '/home/vpro-user/.config/vpro/config.yml',
-              dataDir: '/home/vpro-user/.local/share/vpro',
+              configPath: '/home/ecologist/.config/vpro/config.yml',
+              dataDir: '/home/ecologist/.local/share/vpro',
               libraryStamps: LIBRARY_STAMPS,
             };
           case 'HelpService.GetHelpBundle':
@@ -2538,7 +2538,7 @@ test.describe('VPro 2.0 Desktop Shell E2E (Chromium)', () => {
     await expect(diagDetails).toContainText(/amd64/i);
     await expect(diagDetails).toContainText('Workspace Home');
     await expect(diagDetails).not.toContainText('0002801');
-    await expect(diagDetails).not.toContainText('/home/vpro-user');
+    await expect(diagDetails).not.toContainText('/home/ecologist');
     await expect(diagDetails).not.toContainText('Sample.db');
 
     // Toggle Bug <-> Improvement mode.
@@ -2565,7 +2565,7 @@ test.describe('VPro 2.0 Desktop Shell E2E (Chromium)', () => {
     expect(copiedReport).toContain('linux');
     expect(copiedReport).toContain('amd64');
     expect(copiedReport).not.toContain('0002801');
-    expect(copiedReport).not.toContain('/home/vpro-user');
+    expect(copiedReport).not.toContain('/home/ecologist');
 
     // Capture visual verification screenshot #3: Direct-to-GitHub Feedback modal over desktop shell.
     await maybeCaptureScreenshot(page, 'feedback_and_settings.png');
