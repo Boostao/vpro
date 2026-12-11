@@ -63,11 +63,12 @@ test('only a resolved module awaiting its editor binding blocks navigation and c
   const shellComposite = readShellComposite();
   const expression = source.match(/const editorInitializing = \$derived\(([\s\S]*?)\);/);
   assert.ok(expression);
-  const initializing = new Function('view', 'editor', 'ui', `return (${expression[1]});`);
+  const initializing = new Function('view', 'editor', 'ui', 'standaloneMetadataPlot', `return (${expression[1]});`);
   for (const loaded of [false, true]) {
-    assert.equal(initializing('fs882', undefined, { fs882ModuleLoaded: loaded }), loaded);
-    assert.equal(initializing('fs882', {}, { fs882ModuleLoaded: loaded }), false);
-    assert.equal(initializing('home', undefined, { fs882ModuleLoaded: loaded }), false);
+    assert.equal(initializing('fs882', undefined, { fs882ModuleLoaded: loaded }, ''), loaded);
+    assert.equal(initializing('fs882', undefined, { fs882ModuleLoaded: loaded }, '00337'), false);
+    assert.equal(initializing('fs882', {}, { fs882ModuleLoaded: loaded }, ''), false);
+    assert.equal(initializing('home', undefined, { fs882ModuleLoaded: loaded }, ''), false);
   }
   assert.match(source, /editorInit:\s*\(\)\s*=>\s*editorInitializing/);
   assert.match(shellComposite, /await import\('\.\.?\/entry\/FS882Form\.svelte'\);\s*fs882ModuleLoaded = true/);

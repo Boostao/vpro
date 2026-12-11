@@ -1,22 +1,19 @@
 <script lang="ts">
-  import { onDestroy, onMount } from 'svelte';
+  import { onDestroy } from 'svelte';
   import { FolderOpen } from '@lucide/svelte';
   import {
     ContextService,
     ImportExportService,
     type AttachableFileInspection,
   } from '../../bindings/github.com/boostao/vpro/app';
-  import type { SessionSummary } from '../../bindings/github.com/boostao/vpro/app/internal/auth/models';
   import type { VPro64ExportOutcome } from '../../bindings/github.com/boostao/vpro/app/internal/interchange/models';
-  import type {
-    ContextSelection,
-    EditLockState,
-  } from '../../bindings/github.com/boostao/vpro/app/internal/vprocore/models';
+  import type { ContextSelection } from '../../bindings/github.com/boostao/vpro/app/internal/vprocore/models';
   import type { AccessImportProgressPayload } from '../interchange/interchangeHub';
   import { ReadRequests } from '../shared/readRequests';
   import { projectState, webShellRuntime } from '../shared/state';
   import { IS_WEB_READONLY } from '../web/runtimeMode';
   import { notifications } from './notificationService.svelte';
+  import type { ShellViewId } from './shellPlotOps';
   import WorkspaceNewRemoveForms from './WorkspaceNewRemoveForms.svelte';
   import WorkspaceResourceActions from './WorkspaceResourceActions.svelte';
   import WorkspaceSidebarFooter from './WorkspaceSidebarFooter.svelte';
@@ -26,17 +23,20 @@
     computeAccessProgressPercent,
     createInitialNewResourceDraft,
     extractAttachCandidates,
+    extractStandaloneMensurationCandidates,
     formatSidebarErrorOp,
     isCancelledAccessErrorOp,
     requiresAccessConversion,
     runAttachWorkspaceResourceOp,
     runCreateWorkspaceResourceOp,
     runExportVPro64Op,
+    runImportStandaloneMensurationOp,
     runUnattachWorkspaceResourceOp,
     workspaceKindLabel,
     type AttachCandidateItem,
     type PendingNewResourceDraft,
     type PendingRemoveResource,
+    type StandaloneMensurationCandidateItem,
     type WorkspaceResourceKind,
   } from './workspaceSidebarOps';
 
@@ -48,7 +48,6 @@
     requestTransition,
     switchContext,
     onAccessActivated,
-    onOpenAuthSignIn,
     subscribeAccessProgress,
   }: {
     busy: boolean;
@@ -56,9 +55,8 @@
     companionPanelBusy: boolean;
     transitionWorking: boolean;
     requestTransition: (run: (contextId: string) => Promise<void>) => Promise<void>;
-    switchContext: (contextId: string, selection: ContextSelection, next: 'plots' | 'hierarchy') => Promise<void>;
+    switchContext: (contextId: string, selection: ContextSelection, next?: ShellViewId) => Promise<void>;
     onAccessActivated: () => Promise<void>;
-    onOpenAuthSignIn?: () => void;
     subscribeAccessProgress?: (
       handler: (progress: AccessImportProgressPayload) => void
     ) => Promise<() => void> | (() => void);
@@ -68,13 +66,16 @@
   let sidebarError = $state('');
   let sidebarNotice = $state('');
 
-  // Unified Attach state (handles both .db and .accdb/.mdb auto-convert)
+  // Unified Attach state (handles .db, .accdb/.mdb auto-convert, standalone SU/Hierarchy, and tree-only mensuration)
   let pendingAttach = $state<{
     kind: WorkspaceResourceKind;
     inspection: AttachableFileInspection;
     candidates: AttachCandidateItem[];
     selectedName: string;
     requiresConvert: boolean;
+    mensurationOnly?: boolean;
+    mensurationCandidates?: StandaloneMensurationCandidateItem[];
+    replaceExistingMensuration?: boolean;
   } | null>(null);
   let attachProgressMessage = $state('');
   let attachProgressPhase = $state('');
@@ -94,10 +95,6 @@
 
   let exportingVPro64 = $state(false);
   let lastVPro64Export = $state<VPro64ExportOutcome | null>(null);
-
-  let authSession = $state<SessionSummary | null>(null);
-  let editLockStatus = $state<EditLockState | null>(null);
-  let authLoadGen = 0;
 
   const controlsDisabled = $derived(
     busy || editorBusy || companionPanelBusy || transitionWorking || workspaceWorking || exportingVPro64
@@ -125,19 +122,6 @@
   const activeHierarchyEntry = $derived(
     activeHierarchyIndex >= 0 ? ($projectState?.hierarchies?.[activeHierarchyIndex] ?? null) : null
   );
-
-  const isSignedIn = $derived(Boolean(authSession?.signedIn || editLockStatus?.signedIn));
-  const isDataLocked = $derived(editLockStatus ? editLockStatus.locked : !isSignedIn);
-  const authUserLabel = $derived(
-    (
-      authSession?.displayName ||
-      editLockStatus?.displayName ||
-      authSession?.userId ||
-      editLockStatus?.userId ||
-      ''
-    ).trim()
-  );
-  const authRoleLabel = $derived((authSession?.role || editLockStatus?.role || '').trim());
 
   function clearAttachProgress() {
     if (typeof stopAttachProgress === 'function') {
@@ -208,41 +192,6 @@
     }
   }
 
-  async function refreshAuthStatus() {
-    if (IS_WEB_READONLY) return;
-    const gen = ++authLoadGen;
-    const ctxId = $projectState?.contextId ?? '';
-    try {
-      const [sess, lock] = await Promise.all([
-        typeof ContextService.GetAuthSession === 'function' ? ContextService.GetAuthSession() : Promise.resolve(null),
-        ctxId && typeof ContextService.GetEditLockStatus === 'function'
-          ? ContextService.GetEditLockStatus(ctxId)
-          : Promise.resolve(null),
-      ]);
-      if (gen !== authLoadGen) return;
-      authSession = sess;
-      editLockStatus = lock;
-    } catch {
-      // Non-fatal in minimal test stubs where auth RPCs are not mounted.
-    }
-  }
-
-  $effect(() => {
-    void $projectState?.contextId;
-    if (!IS_WEB_READONLY) {
-      void refreshAuthStatus();
-    }
-  });
-
-  onMount(() => {
-    if (IS_WEB_READONLY || typeof window === 'undefined') return;
-    const onAuthChanged = () => void refreshAuthStatus();
-    window.addEventListener('vpro:auth-changed', onAuthChanged);
-    return () => {
-      window.removeEventListener('vpro:auth-changed', onAuthChanged);
-    };
-  });
-
   function selectedContext(): ContextSelection {
     const state = $projectState;
     if (!state?.projectPath) throw new Error('The active project file identity is unavailable.');
@@ -263,11 +212,13 @@
     if (!chosen) return;
     await requestTransition(async (contextId) => {
       if (!chosen.path) throw new Error('Choose a project with an explicit file identity.');
-      await switchContext(
-        contextId,
-        { ...selectedContext(), project: chosen.name, projectPath: chosen.path, su: 'None', suPath: '' },
-        'plots'
-      );
+      await switchContext(contextId, {
+        ...selectedContext(),
+        project: chosen.name,
+        projectPath: chosen.path,
+        su: 'None',
+        suPath: '',
+      });
     });
   }
 
@@ -276,11 +227,11 @@
     const chosen = $projectState?.sus?.[Number(select.value)];
     select.value = String(activeSUIndex);
     await requestTransition(async (contextId) => {
-      await switchContext(
-        contextId,
-        { ...selectedContext(), su: chosen?.name ?? 'None', suPath: chosen?.path ?? '' },
-        'plots'
-      );
+      await switchContext(contextId, {
+        ...selectedContext(),
+        su: chosen?.name ?? 'None',
+        suPath: chosen?.path ?? '',
+      });
     });
   }
 
@@ -289,11 +240,11 @@
     const chosen = $projectState?.hierarchies?.[Number(select.value)];
     select.value = String(activeHierarchyIndex);
     await requestTransition(async (contextId) => {
-      await switchContext(
-        contextId,
-        { ...selectedContext(), hierarchy: chosen?.name ?? 'None', hierarchyPath: chosen?.path ?? '' },
-        'hierarchy'
-      );
+      await switchContext(contextId, {
+        ...selectedContext(),
+        hierarchy: chosen?.name ?? 'None',
+        hierarchyPath: chosen?.path ?? '',
+      });
     });
   }
 
@@ -343,9 +294,27 @@
       const compatible = candidates.filter((c) => c.compatible);
       const defaultChoice = compatible[0]?.name ?? candidates[0]?.name ?? '';
 
-      if (!needsConvert && compatible.length === 0) {
-        sidebarError = `No compatible ${workspaceKindLabel(kind)} table was found in the selected file.`;
-        return;
+      if (compatible.length === 0) {
+        if (needsConvert && kind === 'project') {
+          const mensurationCandidates = extractStandaloneMensurationCandidates(inspection);
+          if (mensurationCandidates.length > 0) {
+            pendingAttach = {
+              kind,
+              inspection,
+              candidates: [],
+              selectedName: mensurationCandidates[0].sourceProject,
+              requiresConvert: true,
+              mensurationOnly: true,
+              mensurationCandidates,
+              replaceExistingMensuration: false,
+            };
+            return;
+          }
+        }
+        if (!needsConvert) {
+          sidebarError = `No compatible ${workspaceKindLabel(kind)} table was found in the selected file.`;
+          return;
+        }
       }
 
       if (!needsConvert && compatible.length === 1) {
@@ -385,14 +354,25 @@
     }
   }
 
+  function expectedAccessRowCount(kind: WorkspaceResourceKind, name: string): number {
+    const accessInsp = pendingAttach?.inspection.accessInspection;
+    if (!accessInsp) return 0;
+    if (kind === 'project') {
+      return (accessInsp.projects?.find((p) => p.sourceProject === name)?.tables ?? []).reduce(
+        (sum, tbl) => sum + (tbl.present ? (tbl.rowCount ?? 0) : 0),
+        0
+      );
+    }
+    if (kind === 'su') {
+      return accessInsp.standaloneSUs?.find((s) => s.name === name)?.rowCount ?? 0;
+    }
+    return accessInsp.standaloneHierarchies?.find((h) => h.name === name)?.rowCount ?? 0;
+  }
+
   async function executeAttach(kind: WorkspaceResourceKind, path: string, name: string, isAccessConvert: boolean) {
     sidebarError = '';
     sidebarNotice = '';
-    const expectedRows = isAccessConvert
-      ? (
-          pendingAttach?.inspection.accessInspection?.projects?.find((p) => p.sourceProject === name)?.tables ?? []
-        ).reduce((sum, tbl) => sum + (tbl.present ? (tbl.rowCount ?? 0) : 0), 0)
-      : 0;
+    const expectedRows = isAccessConvert ? expectedAccessRowCount(kind, name) : 0;
     await requestTransition(async (contextId) => {
       attachRequests.cancelAll();
       const reqGen = ++attachGeneration;
@@ -440,8 +420,54 @@
     });
   }
 
+  async function executeStandaloneMensurationImport(
+    sourcePath: string,
+    sourceProject: string,
+    replaceExisting: boolean
+  ) {
+    sidebarError = '';
+    sidebarNotice = '';
+    await requestTransition(async (contextId) => {
+      attachRequests.cancelAll();
+      const reqGen = ++attachGeneration;
+      workspaceWorking = true;
+      await startAttachProgress(contextId, reqGen, 0);
+      if (reqGen !== attachGeneration) return;
+      try {
+        const result = await runImportStandaloneMensurationOp({
+          contextId,
+          sourcePath,
+          sourceProject,
+          replaceExisting,
+          importExportService: ImportExportService,
+          notify: notifications,
+        });
+        if (reqGen !== attachGeneration) return;
+        pendingAttach = null;
+        await onAccessActivated();
+        sidebarNotice = `Imported ${result.treePlotRowsImported} tree plot(s) and ${result.treesRowsImported} tree row(s) into ${result.targetProject}.`;
+      } catch (cause) {
+        if (reqGen !== attachGeneration || isCancelledAccessErrorOp(cause)) return;
+        sidebarError = `Tree mensuration import failed: ${await formatSidebarErrorOp(cause)}`;
+      } finally {
+        if (reqGen === attachGeneration) {
+          clearAttachProgress();
+          workspaceWorking = false;
+        }
+      }
+    });
+  }
+
   async function confirmPendingAttach() {
     if (!pendingAttach) return;
+    if (pendingAttach.mensurationOnly) {
+      await executeStandaloneMensurationImport(
+        pendingAttach.inspection.selectedPath,
+        pendingAttach.selectedName,
+        Boolean(pendingAttach.replaceExistingMensuration)
+      );
+      return;
+    }
     const { kind, inspection, selectedName, requiresConvert } = pendingAttach;
     await executeAttach(kind, inspection.selectedPath, selectedName, requiresConvert);
   }
@@ -640,6 +666,9 @@
       value={String(activeProjectIndex)}
       onchange={chooseProject}
       disabled={controlsDisabled || !$projectState}
+      title={activeProjectEntry
+        ? `${activeProjectEntry.name} (${activeProjectEntry.file || activeProjectEntry.path})`
+        : undefined}
     >
       {#if ($projectState?.projects?.length ?? 0) === 0}
         <option value="-1">No projects available</option>
@@ -651,8 +680,8 @@
           title={project.compatible ? project.path : `${project.version} is not a complete VPro project`}
         >
           {project.name}{$projectState?.projects?.filter((item) => item.name === project.name).length === 1
-            ? ` (${project.file})`
-            : ` — ${project.path}`}{!project.compatible ? ` [${project.version}]` : ''}
+            ? ''
+            : ` — ${project.file || project.path}`}{!project.compatible ? ` [${project.version}]` : ''}
         </option>
       {/each}
     </select>
@@ -685,6 +714,7 @@
       value={String(activeSUIndex)}
       onchange={chooseSU}
       disabled={controlsDisabled || !$projectState}
+      title={activeSUEntry ? `${activeSUEntry.name}${activeSUEntry.path ? ` (${activeSUEntry.path})` : ''}` : undefined}
     >
       <option value="-1">None</option>
       {#each $projectState?.sus ?? [] as su, index ((su.path ?? '') + su.name)}
@@ -722,11 +752,16 @@
       value={String(activeHierarchyIndex)}
       onchange={chooseHierarchy}
       disabled={controlsDisabled || !$projectState}
+      title={activeHierarchyEntry
+        ? `${activeHierarchyEntry.name} (${activeHierarchyEntry.file || activeHierarchyEntry.path})`
+        : undefined}
     >
       <option value="-1">None</option>
       {#each $projectState?.hierarchies ?? [] as hierarchy, index ((hierarchy.path ?? hierarchy.file) + hierarchy.name)}
         <option value={String(index)} disabled={!hierarchy.compatible} title={hierarchy.path}>
-          {hierarchy.name} ({hierarchy.file})
+          {hierarchy.name}{$projectState?.hierarchies?.filter((item) => item.name === hierarchy.name).length === 1
+            ? ''
+            : ` (${hierarchy.file})`}
         </option>
       {/each}
     </select>
@@ -735,14 +770,20 @@
     {/if}
   </section>
 
-  <!-- Unified Attach Confirmation (Access auto-convert OR multi-table picker) -->
+  <!-- Unified Attach Confirmation (Access auto-convert, multi-table picker, OR standalone tree mensuration import) -->
   {#if !IS_WEB_READONLY && pendingAttach}
     <section
       class="mx-2.5 my-2 space-y-2 rounded border border-vpro-navy border-l-[3px] border-l-vpro-gold bg-white p-2.5 text-[11px]"
       data-ws-attach-confirm
       aria-label="Confirm attach resource"
     >
-      {#if pendingAttach.requiresConvert}
+      {#if pendingAttach.mensurationOnly}
+        <div class="font-semibold text-vpro-navy" data-ws-mensuration-import-prompt>Import Tree Mensuration Tables</div>
+        <p class="leading-snug text-vpro-ink">
+          This Microsoft Access file contains tree mensuration tables without site plot headers. Import them into the
+          active project (<strong>{$projectState?.activeProject}</strong>)?
+        </p>
+      {:else if pendingAttach.requiresConvert}
         <div class="font-semibold text-vpro-navy">Convert &amp; Attach Access File</div>
         <p class="leading-snug text-vpro-ink" data-ws-access-convert-prompt>
           This Microsoft Access file will be converted to a VPro database (.db) and attached to your Work Space.
@@ -755,7 +796,36 @@
         {pendingAttach.inspection.selectedPath.split(/[\\/]/).pop()}
       </div>
 
-      {#if pendingAttach.candidates.length > 0}
+      {#if pendingAttach.mensurationOnly && (pendingAttach.mensurationCandidates?.length ?? 0) > 0}
+        <label class="flex flex-col gap-1 text-[10px] font-semibold uppercase text-vpro-ink-secondary">
+          <span>Mensuration Source</span>
+          <select
+            class="rounded border border-vpro-border bg-white px-2 py-1 text-[11px] font-normal text-vpro-ink"
+            value={pendingAttach.selectedName}
+            disabled={workspaceWorking}
+            onchange={(e) => {
+              if (pendingAttach) pendingAttach = { ...pendingAttach, selectedName: e.currentTarget.value };
+            }}
+          >
+            {#each pendingAttach.mensurationCandidates ?? [] as cand (cand.sourceProject)}
+              <option value={cand.sourceProject}>{cand.label}</option>
+            {/each}
+          </select>
+        </label>
+        <label class="flex items-center gap-1.5 text-[10.5px] text-vpro-ink">
+          <input
+            type="checkbox"
+            checked={Boolean(pendingAttach.replaceExistingMensuration)}
+            disabled={workspaceWorking}
+            onchange={(e) => {
+              if (pendingAttach) {
+                pendingAttach = { ...pendingAttach, replaceExistingMensuration: e.currentTarget.checked };
+              }
+            }}
+          />
+          <span>Replace existing tree records for matching plots</span>
+        </label>
+      {:else if pendingAttach.candidates.length > 0}
         <label class="flex flex-col gap-1 text-[10px] font-semibold uppercase text-vpro-ink-secondary">
           <span>{workspaceKindLabel(pendingAttach.kind)}</span>
           <select
@@ -796,7 +866,13 @@
           class="flex-1 rounded bg-vpro-navy px-2 py-1 text-[11px] font-semibold text-white hover:bg-vpro-navy-dark disabled:opacity-50"
           onclick={() => void confirmPendingAttach()}
         >
-          {workspaceWorking ? 'Working…' : pendingAttach.requiresConvert ? 'Convert & Attach' : 'Attach'}
+          {workspaceWorking
+            ? 'Working…'
+            : pendingAttach.mensurationOnly
+              ? 'Import Tree Data'
+              : pendingAttach.requiresConvert
+                ? 'Convert & Attach'
+                : 'Attach'}
         </button>
         <button
           type="button"
@@ -831,17 +907,10 @@
     isWebReadOnly={IS_WEB_READONLY}
     hasContextId={Boolean($projectState?.contextId)}
     {controlsDisabled}
-    {busy}
-    {transitionWorking}
     {exportingVPro64}
     {lastVPro64Export}
-    {isSignedIn}
-    {isDataLocked}
-    {authUserLabel}
-    {authRoleLabel}
     projectCount={$projectState?.projects?.length ?? 0}
     onExportVPro64={() => void handleExportVPro64()}
-    {onOpenAuthSignIn}
   />
 </aside>
 

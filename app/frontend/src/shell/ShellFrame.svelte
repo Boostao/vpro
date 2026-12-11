@@ -26,6 +26,7 @@
     busy = $bindable(false),
     error = $bindable(''),
     editorPlotNumber = $bindable<string | undefined>(undefined),
+    explicitNewPlot = $bindable(false),
     editorEntryForm = $bindable<'fs882' | 'sivi' | 'fs882-twopage'>('fs882'),
     profileNavigation = $bindable<ProfileNavigation | null>(null),
     selected = $bindable<PlotSummary | null>(null),
@@ -69,6 +70,7 @@
     busy: boolean;
     error: string;
     editorPlotNumber: string | undefined;
+    explicitNewPlot?: boolean;
     editorEntryForm: 'fs882' | 'sivi' | 'fs882-twopage';
     profileNavigation: ProfileNavigation | null;
     selected: PlotSummary | null;
@@ -104,7 +106,7 @@
     findScopedPlot: () => Promise<void>;
     loadPlots: (nextOffset: number) => Promise<void>;
     refresh: () => Promise<void>;
-    switchContext: (contextId: string, selection: ContextSelection, next: 'plots' | 'hierarchy') => Promise<void>;
+    switchContext: (contextId: string, selection: ContextSelection, next?: ShellViewId) => Promise<void>;
     onAccessActivated: () => Promise<void>;
   } = $props();
 </script>
@@ -115,12 +117,18 @@
     {view}
     {editorEntryForm}
     {startupFailure}
-    siviAvailable={Boolean(selected && $projectState?.contextId)}
+    {busy}
+    {transitionWorking}
+    siviAvailable={Boolean(
+      (selected || (view === 'fs882' && editorPlotNumber) || ui.allAvailablePlots.length > 0) &&
+      $projectState?.contextId
+    )}
     onNavigate={navigate}
     onOpenSivi={() => void openSIVI()}
     onOpenMetadata={() => void openProjectMetadata()}
     onOpenCloudSync={() => {
       void requestTransition(async () => {
+        ui.recordNavHistory();
         standaloneMetadataPlot = '';
         ui.projectAdminTab = 'cloudsync';
         ui.projectAdminTabNonce++;
@@ -131,8 +139,14 @@
     onOpenAuthSignIn={() => {
       ui.authSignInOpen = true;
     }}
+    onOpenSettings={() => {
+      ui.userSettingsOpen = true;
+    }}
+    onOpenFeedback={() => {
+      ui.openFeedbackModal();
+    }}
   />
-  <div class="workspace inspector-collapsed" class:context-collapsed={!ui.contextExpanded || startupFailure !== null}>
+  <div class="workspace" class:context-collapsed={!ui.contextExpanded || startupFailure !== null}>
     {#if !startupFailure && ui.isNarrowViewport && ui.contextExpanded}
       <button
         type="button"
@@ -152,9 +166,6 @@
       {requestTransition}
       {switchContext}
       {onAccessActivated}
-      onOpenAuthSignIn={() => {
-        ui.authSignInOpen = true;
-      }}
     />
     <ShellWorkspaceRouter
       {ui}
@@ -162,6 +173,7 @@
       bind:busy
       bind:error
       bind:editorPlotNumber
+      bind:explicitNewPlot
       bind:editorEntryForm
       bind:profileNavigation
       bind:selected
@@ -234,6 +246,7 @@
   </div>
   <ShellOverlays
     {ui}
+    {view}
     {startupFailure}
     {busy}
     {editorBusy}

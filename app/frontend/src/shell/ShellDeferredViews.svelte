@@ -16,9 +16,11 @@
     projectAdminTabNonce,
     plotLabelNumber,
     pictureManagerPlot,
+    mapFocusPlotNumber = null,
     stateReads,
     refresh,
     onOpenPlot,
+    onOpenKmlFile,
   }: {
     view: ShellViewId;
     panelHold: boolean;
@@ -30,9 +32,11 @@
     projectAdminTabNonce: number;
     plotLabelNumber: string;
     pictureManagerPlot: string;
+    mapFocusPlotNumber?: string | null;
     stateReads: ReadRequests;
     refresh: () => Promise<void>;
     onOpenPlot: (plotNumber: string) => void;
+    onOpenKmlFile?: (path: string) => Promise<void> | void;
   } = $props();
 </script>
 
@@ -202,6 +206,7 @@
         contextId={$projectState.contextId ?? ''}
         project={$projectState.activeProject}
         su={$projectState.activeSU}
+        focusPlotNumber={mapFocusPlotNumber}
         onBusyChange={(value) => {
           localEditorBusy = value;
         }}
@@ -209,6 +214,7 @@
           await refresh();
         }}
         {onOpenPlot}
+        {onOpenKmlFile}
       />
     {/await}
   {/key}
@@ -403,6 +409,7 @@
         onBusyChange={(value) => {
           localEditorBusy = value;
         }}
+        {onOpenKmlFile}
       />{/key}
   {:catch loadError}<p class="error" role="alert">
       Google Earth Review could not load: {formatError(loadError)}

@@ -1,9 +1,9 @@
-/* Workspace Grid, Collapsible Rails, Tables, Semantic Callouts & Detail Inspector */
+/* Workspace Grid, Collapsible Rails, Tables & Semantic Callouts */
 
 .workspace {
   position: relative;
   display: grid;
-  grid-template-columns: 228px minmax(0, 1fr) auto;
+  grid-template-columns: 272px minmax(0, 1fr);
   flex: 1;
   min-width: 0;
   min-height: 0;
@@ -12,14 +12,10 @@
 }
 
 .workspace.context-collapsed {
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .context-collapsed .sidebar {
-  display: none;
-}
-
-.workspace.inspector-collapsed .detail {
   display: none;
 }
 
@@ -29,7 +25,7 @@
 
 .sidebar {
   min-height: 0;
-  width: 228px;
+  width: 272px;
   display: flex;
   flex-direction: column;
   overflow-y: auto;
@@ -119,7 +115,7 @@
   font-size: 0.75rem;
 }
 
-/* Primary Content Area & Right Detail Inspector */
+/* Primary Content Area */
 .content {
   min-width: 0;
   min-height: 0;
@@ -346,23 +342,6 @@ td {
 .project-warning strong {
   display: block;
   margin-bottom: 0.25rem;
-}
-
-/* Right Detail Inspector Rail */
-.detail {
-  width: 248px;
-  min-width: 0;
-  min-height: 0;
-  padding: 1.25rem 1.1rem;
-  border-left: 1px solid var(--vpro-border);
-  background: var(--vpro-surface);
-}
-
-.detail-header-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.5rem;
 }
 
 dl {

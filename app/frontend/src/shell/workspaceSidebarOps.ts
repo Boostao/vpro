@@ -9,7 +9,10 @@ import type {
   CreateWorkspaceResourceResult,
   UnattachWorkspaceResourceResult,
 } from '../../bindings/github.com/boostao/vpro/app/internal/vprocore/models';
-import type { VPro64ExportOutcome } from '../../bindings/github.com/boostao/vpro/app/internal/interchange/models';
+import type {
+  AccessStandaloneMensurationImportResult,
+  VPro64ExportOutcome,
+} from '../../bindings/github.com/boostao/vpro/app/internal/interchange/models';
 import { formatError } from '../shared/readRequests';
 import { notifications } from './notificationService.svelte';
 
@@ -19,6 +22,13 @@ export interface AttachCandidateItem {
   name: string;
   label: string;
   compatible: boolean;
+}
+
+export interface StandaloneMensurationCandidateItem {
+  sourceProject: string;
+  label: string;
+  treePlotTable: string;
+  treesTable: string;
 }
 
 export interface PendingRemoveResource {
@@ -134,17 +144,95 @@ export function extractAttachCandidates(
     }));
   }
   if (kind === 'su') {
-    return (inspection.sus ?? []).map((s) => ({
-      name: s.name,
-      label: s.kind === 'master' ? `${s.name} (master)` : s.name,
-      compatible: Boolean(s.compatible),
-    }));
+    const seen = new Set<string>();
+    const out: AttachCandidateItem[] = [];
+    for (const s of inspection.sus ?? []) {
+      if (!s.name || seen.has(s.name.toLowerCase())) continue;
+      seen.add(s.name.toLowerCase());
+      out.push({
+        name: s.name,
+        label: s.kind === 'master' ? `${s.name} (master)` : s.name,
+        compatible: Boolean(s.compatible),
+      });
+    }
+    for (const s of inspection.accessInspection?.standaloneSUs ?? []) {
+      if (!s.name || seen.has(s.name.toLowerCase())) continue;
+      seen.add(s.name.toLowerCase());
+      out.push({
+        name: s.name,
+        label: s.rowCount > 0 ? `${s.name} (${s.rowCount} rows)` : s.name,
+        compatible: true,
+      });
+    }
+    return out;
   }
-  return (inspection.hierarchies ?? []).map((h) => ({
-    name: h.name,
-    label: h.name,
-    compatible: Boolean(h.compatible),
-  }));
+  const seen = new Set<string>();
+  const out: AttachCandidateItem[] = [];
+  for (const h of inspection.hierarchies ?? []) {
+    if (!h.name || seen.has(h.name.toLowerCase())) continue;
+    seen.add(h.name.toLowerCase());
+    out.push({
+      name: h.name,
+      label: h.name,
+      compatible: Boolean(h.compatible),
+    });
+  }
+  for (const h of inspection.accessInspection?.standaloneHierarchies ?? []) {
+    if (!h.name || seen.has(h.name.toLowerCase())) continue;
+    seen.add(h.name.toLowerCase());
+    out.push({
+      name: h.name,
+      label: h.rowCount > 0 ? `${h.name} (${h.rowCount} rows)` : h.name,
+      compatible: true,
+    });
+  }
+  return out;
+}
+
+export function extractStandaloneMensurationCandidates(
+  inspection: AttachableFileInspection | null | undefined
+): StandaloneMensurationCandidateItem[] {
+  const candidates = inspection?.accessInspection?.mensuration ?? [];
+  return candidates
+    .filter((c) => Boolean(c && (c.hasTreePlot || c.hasTrees)))
+    .map((c) => {
+      const treePlotTable = c.treePlotTable ?? '';
+      const treesTable = c.treesTable ?? '';
+      const parts: string[] = [];
+      if (c.hasTreePlot) parts.push(treePlotTable || `${c.sourceProject}_TreePlot`);
+      if (c.hasTrees) parts.push(treesTable || `${c.sourceProject}_Trees`);
+      return {
+        sourceProject: c.sourceProject,
+        label: `${c.sourceProject}${parts.length > 0 ? ` (${parts.join(', ')})` : ''}`,
+        treePlotTable,
+        treesTable,
+      };
+    });
+}
+
+export async function runImportStandaloneMensurationOp(params: {
+  contextId: string;
+  sourcePath: string;
+  sourceProject: string;
+  replaceExisting: boolean;
+  importExportService: Pick<typeof ImportExportService, 'ImportAccessStandaloneMensuration'>;
+  notify?: typeof notifications;
+}): Promise<AccessStandaloneMensurationImportResult> {
+  const { contextId, sourcePath, sourceProject, replaceExisting, importExportService, notify = notifications } = params;
+  const result = await importExportService.ImportAccessStandaloneMensuration(contextId, {
+    sourcePath,
+    sourceProject,
+    replaceExisting,
+  });
+  notify.push({
+    severity: 'success',
+    category: 'general',
+    source: 'Work Space',
+    title: `Imported tree mensuration into ${result.targetProject}`,
+    message: `Imported ${result.treePlotRowsImported} tree plot header(s) and ${result.treesRowsImported} tree record(s).`,
+    toast: true,
+  });
+  return result;
 }
 
 export function requiresAccessConversion(inspection: AttachableFileInspection | null | undefined): boolean {

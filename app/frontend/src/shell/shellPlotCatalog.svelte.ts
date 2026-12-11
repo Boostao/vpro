@@ -41,11 +41,6 @@ export function createShellPlotCatalog(
     mergeAvailablePlots(bridge.read().profileNavigation, scopedPlotCatalogRows, loadedPlotRows, dynamicPalettePlotRows)
   );
 
-  const canUndoSelectedPlot = $derived.by(() => {
-    const sel = bridge.read().selected?.plotNumber;
-    return Boolean(sel && createdSiviPlots.some((e) => e.plotNumber === sel && e.canUndo));
-  });
-
   const canUndoEditorPlot = $derived.by(() => {
     const ed = bridge.read().editorPlotNumber;
     return Boolean(ed && createdSiviPlots.some((e) => e.plotNumber === ed && e.canUndo));
@@ -222,9 +217,6 @@ export function createShellPlotCatalog(
   return {
     get allAvailablePlots() {
       return allAvailablePlots;
-    },
-    get canUndoSelectedPlot() {
-      return canUndoSelectedPlot;
     },
     get canUndoEditorPlot() {
       return canUndoEditorPlot;

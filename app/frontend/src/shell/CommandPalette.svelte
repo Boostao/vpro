@@ -24,6 +24,7 @@
   let query = $state('');
   let activeIndex = $state(0);
   let searchInput: HTMLInputElement | undefined = $state();
+  let resultsContainer: HTMLDivElement | undefined = $state();
   let previousFocus: HTMLElement | null = null;
 
   const catalog = $derived(buildCommandPaletteCatalog(catalogInput));
@@ -63,6 +64,15 @@
     }
   });
 
+  $effect(() => {
+    if (!open || results.length === 0) return;
+    void activeIndex;
+    queueMicrotask(() => {
+      const selectedEl = resultsContainer?.querySelector<HTMLElement>('[aria-selected="true"]');
+      selectedEl?.scrollIntoView?.({ block: 'nearest' });
+    });
+  });
+
   function clampIndex(idx: number) {
     if (results.length === 0) return 0;
     return ((idx % results.length) + results.length) % results.length;
@@ -90,6 +100,16 @@
     if (event.key === 'ArrowUp') {
       event.preventDefault();
       activeIndex = clampIndex(activeIndex - 1);
+      return;
+    }
+    if (event.key === 'Home' && results.length > 0 && document.activeElement !== searchInput) {
+      event.preventDefault();
+      activeIndex = 0;
+      return;
+    }
+    if (event.key === 'End' && results.length > 0 && document.activeElement !== searchInput) {
+      event.preventDefault();
+      activeIndex = results.length - 1;
       return;
     }
     if (event.key === 'Enter') {
@@ -149,7 +169,12 @@
         </button>
       </div>
 
-      <div class="vpro-cmd-results" role="listbox" aria-label="Matching commands and records">
+      <div
+        bind:this={resultsContainer}
+        class="vpro-cmd-results"
+        role="listbox"
+        aria-label="Matching commands and records"
+      >
         {#if results.length === 0}
           <div class="vpro-cmd-empty">
             No matching plots, views, projects, or LMH25 topics for <strong>"{query}"</strong>.

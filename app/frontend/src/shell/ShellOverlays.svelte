@@ -10,6 +10,7 @@
 
   let {
     ui,
+    view = 'home',
     startupFailure,
     busy,
     editorBusy,
@@ -22,6 +23,7 @@
     onRefresh,
   }: {
     ui: ShellUiController;
+    view?: ShellViewId;
     startupFailure: StartupState | null;
     busy: boolean;
     editorBusy: boolean;
@@ -139,6 +141,10 @@
   {#await import('../help/AboutVProModal.svelte') then { default: AboutVProModal }}
     <AboutVProModal
       open={ui.aboutModalOpen}
+      onopenfeedback={() => {
+        ui.aboutModalOpen = false;
+        ui.openFeedbackModal();
+      }}
       onclose={() => {
         ui.aboutModalOpen = false;
       }}
@@ -176,6 +182,53 @@
       }}
       onclose={() => {
         ui.userSetupOpen = false;
+      }}
+    />
+  {/await}
+{/if}
+
+{#if !IS_WEB_READONLY && ui.userSettingsOpen && !startupFailure}
+  {#await import('./UserSettingsModal.svelte') then { default: UserSettingsModal }}
+    <UserSettingsModal
+      open={ui.userSettingsOpen}
+      onclose={() => {
+        ui.userSettingsOpen = false;
+      }}
+    />
+  {/await}
+{/if}
+
+{#if ui.feedbackModalOpen && !startupFailure}
+  {#await import('../shared/FeedbackModal.svelte') then { default: FeedbackModal }}
+    {@const aboutWithPlatform = ui.aboutInfo as (typeof ui.aboutInfo & { os?: string; arch?: string }) | null}
+    {@const recentErrorCount = ui.notifSnapshot.entries.filter((entry) => entry.severity === 'error').length}
+    <FeedbackModal
+      open={ui.feedbackModalOpen}
+      context={{
+        runtimeMode: IS_WEB_READONLY ? 'web-readonly' : 'desktop',
+        activeView: view,
+        about: aboutWithPlatform,
+        appVersion: aboutWithPlatform?.appVersion || ui.appVersion,
+        buildMode: aboutWithPlatform?.buildMode || ui.buildMode,
+        gitCommit: aboutWithPlatform?.gitCommit || ui.startupInfo?.gitCommit || '',
+        releaseChannel: aboutWithPlatform?.releaseChannel || ui.releaseChannel,
+        schemaVersion: aboutWithPlatform?.schemaVersion || 'VP08',
+        os: aboutWithPlatform?.os || '',
+        arch: aboutWithPlatform?.arch || '',
+        becVersion: aboutWithPlatform?.libraryStamps?.becVersion || '',
+        taxonomyVersion: aboutWithPlatform?.libraryStamps?.taxonomyVersion || '',
+        lmh25Edition: aboutWithPlatform?.libraryStamps?.lmh25Edition || '',
+        recentErrorCount,
+        forbiddenTokens: [
+          $projectState?.activeProject ?? '',
+          $projectState?.projectPath ?? '',
+          $projectState?.suPath ?? '',
+          $projectState?.hierarchyPath ?? '',
+          ui.currentContextPlotNumber ?? '',
+        ].filter(Boolean),
+      }}
+      onclose={() => {
+        ui.feedbackModalOpen = false;
       }}
     />
   {/await}

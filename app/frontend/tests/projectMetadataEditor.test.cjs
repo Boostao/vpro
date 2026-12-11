@@ -73,7 +73,12 @@ test('compiled Metadata menu requires current availability and callback, without
       } else {
         assert.equal(/\bdisabled(?:\s|=|>)/.test(button), label !== 'Project Metadata' || !(available && callback));
       }
-      if (label === 'Project Metadata') assert.match(button, /clean, unlocked editor/);
+      if (label === 'Project Metadata') {
+        assert.match(
+          button,
+          available && callback ? /project metadata for the active project/ : /Open a project to review project metadata/
+        );
+      }
     }
   }
 });
@@ -99,47 +104,57 @@ test('actual metadata menu dispatch closes disclosure once and never dispatches 
   assert.deepEqual(calls, ['focus', 'metadata', 'plots']);
 });
 
-test('actual root metadata entry rejects unavailable and stale owners inside fs882 while opening standalone outside fs882',async()=>{
-  for (const unavailable of ['editor', 'context', 'guard']) {
-    let opened = 0, transitions = 0;
-    const owner = { canOpenProjectMetadata: () => unavailable !== 'guard', openProjectMetadata: () => opened++ };
-    const context = componentFunctions('App.svelte', ['openProjectMetadata'], {
-      view: 'fs882', editor: unavailable === 'editor' ? undefined : owner,
-      $projectState: unavailable === 'context' ? null : { contextId: 'owned' }, error: '',
-      requestTransition: async run => { transitions++; await run('owned'); },
-    });
-    await context.actions.openProjectMetadata();
-    assert.equal(opened, 0); assert.equal(transitions, 0);
-    assert.match(context.error, /clean, unlocked open plot/);
-  }
+test('actual root metadata entry opens standalone project metadata from any view (including fs882) and rejects missing or stale contexts',async()=>{
   {
     let transitions = 0;
-    const outside = componentFunctions('App.svelte', ['openProjectMetadata'], {
-      view: 'home', editor: undefined, selected: { plotNumber: '00337' }, standaloneMetadataPlot: '',
-      $projectState: { contextId: 'owned' }, error: '',
+    const noContext = componentFunctions('App.svelte', ['openProjectMetadata'], {
+      view: 'fs882', editor: undefined,
+      $projectState: null, error: '',
       requestTransition: async run => { transitions++; await run('owned'); },
     });
-    await outside.actions.openProjectMetadata();
-    assert.equal(transitions, 1);
-    assert.equal(outside.standaloneMetadataPlot, '00337');
-    assert.equal(outside.error, '');
+    await noContext.actions.openProjectMetadata();
+    assert.equal(transitions, 0);
+    assert.match(noContext.error, /Open a project before reviewing project metadata/);
   }
-  for (const stale of ['route', 'editor', 'context', 'callbackContext', 'guard', 'none']) {
-    let pending, opened = 0, allowed = true;
-    const owner = { canOpenProjectMetadata: () => allowed, openProjectMetadata: () => opened++ };
+  for (const view of ['fs882', 'home']) {
+    let transitions = 0;
+    const owner = { canOpenProjectMetadata: () => false, openProjectMetadata: () => assert.fail('FS882 editor guard must not block shell metadata') };
+    const ctx = componentFunctions('App.svelte', ['openProjectMetadata'], {
+      view,
+      editor: view === 'fs882' ? owner : undefined,
+      editorPlotNumber: view === 'fs882' ? '00337' : undefined,
+      selected: { plotNumber: '00337' },
+      standaloneMetadataPlot: '',
+      $projectState: { contextId: 'owned' },
+      error: '',
+      requestTransition: async run => { transitions++; await run('owned'); },
+    });
+    await ctx.actions.openProjectMetadata();
+    assert.equal(transitions, 1);
+    assert.equal(ctx.standaloneMetadataPlot, '00337');
+    assert.equal(ctx.error, '');
+  }
+  for (const stale of ['context', 'callbackContext', 'none']) {
+    let pending;
     const context = componentFunctions('App.svelte', ['openProjectMetadata'], {
-      view: 'fs882', editor: owner, $projectState: { contextId: 'owned' }, error: '',
+      view: 'fs882',
+      editorPlotNumber: '00337',
+      selected: { plotNumber: '00337' },
+      standaloneMetadataPlot: '',
+      $projectState: { contextId: 'owned' },
+      error: '',
       requestTransition: async run => { pending = run; },
     });
     await context.actions.openProjectMetadata();
-    assert.equal(opened, 0);
-    if (stale === 'route') context.view = 'home';
-    if (stale === 'editor') context.editor = { ...owner };
+    assert.equal(context.standaloneMetadataPlot, '');
     if (stale === 'context') context.$projectState = { contextId: 'new-context' };
-    if (stale === 'guard') allowed = false;
-    if (stale === 'none') { await pending('owned'); assert.equal(opened, 1); }
-    else { await assert.rejects(pending(stale === 'callbackContext' ? 'new-context' : 'owned'), /owner or availability changed/); assert.equal(opened, 0); }
-    assert.equal(context.editor === owner, stale !== 'editor');
+    if (stale === 'none') {
+      await pending('owned');
+      assert.equal(context.standaloneMetadataPlot, '00337');
+    } else {
+      await assert.rejects(pending(stale === 'callbackContext' ? 'new-context' : 'owned'), /owner or availability changed/);
+      assert.equal(context.standaloneMetadataPlot, '');
+    }
   }
 });
 
@@ -147,11 +162,12 @@ test('actual root metadata entry retains busy/native-close/transition barriers a
   const { closeDisposition } = loadTypeScript('closeLifecycle.ts');
   for (const hold of ['busy', 'editorBusy', 'transitionWorking', 'archivePublicationBusy', 'vegetationPublicationBusy',
     'lifeformPublicationBusy', 'summaryPublicationBusy', 'pendingTransition', 'closeRequest', 'editorBlocked', 'dirty', 'none']) {
-    let opened = 0;
     const state = { unsaved: hold === 'dirty', busy: false, blocked: hold === 'editorBlocked' };
-    const owner = { canOpenProjectMetadata: () => true, getCloseState: () => state, openProjectMetadata: () => opened++ };
+    const owner = { canOpenProjectMetadata: () => false, getCloseState: () => state, openProjectMetadata: () => {} };
     const values = {
-      view: 'fs882', editor: owner, $projectState: { contextId: 'owned' }, error: '', transitionError: '',
+      view: 'fs882', editor: owner, editorPlotNumber: '00337', selected: { plotNumber: '00337' },
+      standaloneMetadataPlot: '',
+      $projectState: { contextId: 'owned' }, error: '', transitionError: '',
       busy: false, editorBusy: false, transitionWorking: false, archivePublicationBusy: false,
       vegetationPublicationBusy: false, lifeformPublicationBusy: false, summaryPublicationBusy: false,
       pendingTransition: null, closeRequest: '', closeDisposition, document: { activeElement: null },
@@ -162,13 +178,13 @@ test('actual root metadata entry retains busy/native-close/transition barriers a
     else if (hold in values) values[hold] = true;
     const context = componentFunctions('App.svelte', ['openProjectMetadata', 'requestTransition'], values);
     await context.actions.openProjectMetadata();
-    assert.equal(opened, hold === 'none' ? 1 : 0);
+    assert.equal(context.standaloneMetadataPlot, hold === 'none' ? '00337' : '');
     if (hold === 'dirty') assert.equal(typeof context.pendingTransition.run, 'function');
     else if (hold !== 'none') assert.match(context.error, /current operation or decision/);
   }
 });
 
-test('actual client-runtime metadata availability reacts across the exported editor method and root derived state',()=>{
+test('actual client-runtime metadata availability stays unlocked whenever a project context is open across all views',()=>{
   const { createFS882TestController, loadReactiveRuneModule } = require('./svelteTestHelpers.cjs');
   const h = createFS882TestController();
   const uiMod = loadReactiveRuneModule('shell/shellUiController.svelte.ts', {
@@ -218,15 +234,14 @@ test('actual client-runtime metadata availability reacts across the exported edi
   });
   try {
     h.ctrl.capabilitiesReady = true;
-    h.ctrl.original = { ...h.ctrl.draft, locked: false };
+    h.ctrl.original = { ...h.ctrl.draft, locked: true };
     h.flush();
-    assert.equal(ui.metadataAvailable, true);
+    assert.equal(ui.metadataAvailable, true, 'locked FS882 plot must not lock project-level Metadata');
     h.ctrl.busy = true; h.flush();
-    assert.equal(ui.metadataAvailable, false);
-    h.ctrl.busy = false; h.ctrl.headerValidation = { raw: 'retained error' }; h.flush();
-    assert.equal(ui.metadataAvailable, false);
-    h.ctrl.headerValidation = {}; h.flush();
     assert.equal(ui.metadataAvailable, true);
+    h.ctrl.busy = false; h.ctrl.headerValidation = { raw: 'retained error' }; h.flush();
+    assert.equal(ui.metadataAvailable, true);
+    h.ctrl.headerValidation = {}; h.flush();
 
     runtime.set(view, 'home'); runtime.flush();
     assert.equal(ui.metadataAvailable, true);
@@ -235,24 +250,8 @@ test('actual client-runtime metadata availability reacts across the exported edi
     runtime.set(projectState, { contextId: 'owned' }); runtime.flush();
     assert.equal(ui.metadataAvailable, true);
     runtime.set(view, 'fs882'); runtime.flush();
-    assert.equal(ui.metadataAvailable, true);
-
-    const allowed = runtime.state(true);
-    h.ctrl.twoPageOpen = true;
-    h.ctrl.twoPageScope = 'entry';
-    h.ctrl.twoPageEditor = { canOpenMetadataEditor: () => runtime.get(allowed), openMetadataEditor() {} };
-    h.flush();
-    assert.equal(ui.metadataAvailable, true);
-    runtime.set(allowed, false); runtime.flush();
-    assert.equal(ui.metadataAvailable, false);
-    runtime.set(allowed, true); runtime.flush();
-    assert.equal(ui.metadataAvailable, true);
-    h.ctrl.twoPageScope = 'common'; h.flush();
-    assert.equal(ui.metadataAvailable, false);
-    h.ctrl.twoPageOpen = false; h.ctrl.twoPageScope = 'entry'; h.ctrl.twoPageEditor = undefined; h.flush();
-    assert.equal(ui.metadataAvailable, true);
     runtime.set(editor, undefined); runtime.flush();
-    assert.equal(ui.metadataAvailable, false);
+    assert.equal(ui.metadataAvailable, true, 'absent FS882 editor must not block project-level Metadata');
   } finally {
     disposeUi();
     h.dispose();

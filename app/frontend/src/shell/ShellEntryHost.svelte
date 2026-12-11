@@ -16,6 +16,7 @@
     error = $bindable(''),
     view = $bindable<ShellViewId>('fs882'),
     editorPlotNumber = $bindable<string | undefined>(undefined),
+    explicitNewPlot = $bindable(false),
     editorEntryForm = $bindable<'fs882' | 'sivi' | 'fs882-twopage'>('fs882'),
     selected = $bindable<PlotSummary | null>(null),
     standaloneMetadataPlot = $bindable(''),
@@ -57,12 +58,15 @@
     copyPlotToNewNumber,
     removePlotFromProject,
     refreshCatalogAfterWrite,
+    onGoToMap,
+    onRecordHistory,
   }: {
     mode: 'metadata' | 'fs882';
     busy: boolean;
     error: string;
     view: ShellViewId;
     editorPlotNumber: string | undefined;
+    explicitNewPlot?: boolean;
     editorEntryForm: 'fs882' | 'sivi' | 'fs882-twopage';
     selected: PlotSummary | null;
     standaloneMetadataPlot: string;
@@ -103,6 +107,8 @@
     copyPlotToNewNumber: (sourcePlot: string, targetPlot: string) => Promise<void>;
     removePlotFromProject: (sourcePlot: string, cleanProjectName: string) => Promise<void>;
     refreshCatalogAfterWrite: () => Promise<void>;
+    onGoToMap?: (plotNumber: string) => void;
+    onRecordHistory?: () => void;
   } = $props();
 
   const adjacentEditorPlots = $derived.by<string[]>(() => {
@@ -284,6 +290,7 @@
                   const found = allAvailablePlots.find((item) => item.plotNumber === p) ?? null;
                   selected = found;
                   editorPlotNumber = p;
+                  explicitNewPlot = false;
                   view = 'fs882';
                   error = '';
                 });
@@ -292,6 +299,7 @@
                 void requestTransition(async () => {
                   selected = null;
                   editorPlotNumber = undefined;
+                  explicitNewPlot = true;
                   editorEntryForm = 'fs882';
                   view = 'fs882';
                   error = '';
@@ -302,6 +310,7 @@
                   const found = allAvailablePlots.find((item) => item.plotNumber === p) ?? null;
                   if (found) selected = found;
                   editorPlotNumber = p;
+                  explicitNewPlot = false;
                   editorEntryForm = 'fs882-twopage';
                   view = 'fs882';
                   error = '';
@@ -310,6 +319,7 @@
               onSwitchTo6x4NewPlot={() => {
                 void requestTransition(async () => {
                   editorPlotNumber = undefined;
+                  explicitNewPlot = true;
                   editorEntryForm = 'fs882';
                   view = 'fs882';
                   error = '';
@@ -320,6 +330,7 @@
               onRemovePlotAction={IS_WEB_READONLY ? undefined : removePlotFromProject}
               onSaved={async (p) => {
                 editorPlotNumber = p;
+                explicitNewPlot = false;
                 await refreshCatalogAfterWrite();
               }}
               onClosed={() => navigate('plots')}
@@ -338,11 +349,13 @@
                 ? undefined
                 : (p) => {
                     void requestTransition(async () => {
+                      onRecordHistory?.();
                       pictureManagerPlot = p || editorPlotNumber || '';
                       view = 'picture-manager';
                       error = '';
                     });
                   }}
+              {onGoToMap}
               onDiagnosticsContextChange={(ctx) => {
                 diagnosticsDraft = ctx;
               }}

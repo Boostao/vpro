@@ -100,8 +100,13 @@ export function extractDatasheetPlotSummaries(
 export async function collectAllProjectPlotNumbers(
   contextId: string,
   datasheetService: Pick<typeof DatasheetService, 'GetDatasheetPage'> | undefined,
-  fallbackPlots: PlotSummary[]
+  fallbackPlots: PlotSummary[],
+  contextService?: Partial<Pick<typeof ContextService, 'ListAllPlotNumbers'>>
 ): Promise<string[]> {
+  if (typeof contextService?.ListAllPlotNumbers === 'function') {
+    const listed = await contextService.ListAllPlotNumbers(contextId);
+    if (Array.isArray(listed) && listed.length > 0) return listed;
+  }
   if (typeof datasheetService?.GetDatasheetPage === 'function') {
     const plotNums: string[] = [];
     for (let nextOff = 0; ; nextOff += 1000) {
@@ -196,7 +201,7 @@ export async function runScopedPlotCatalogRefresh(params: {
   nextRequestId: () => number;
   isCurrentRequest: (reqId: number) => boolean;
   catalogPlotReads: ReadRequests;
-  contextService: Pick<typeof ContextService, 'ListPlots' | 'ListCreatedSIVIPlots'>;
+  contextService: Partial<Pick<typeof ContextService, 'ListPlotCatalog' | 'ListPlots' | 'ListCreatedSIVIPlots'>>;
   onCreatedSiviPlots: (rows: CreatedSiviPlotEntry[]) => void;
   onCatalogResolved: (rows: PlotSummary[], key: string) => void;
 }): Promise<void> {
@@ -226,7 +231,9 @@ export async function runScopedPlotCatalogRefresh(params: {
   ) {
     return;
   }
-  if (typeof contextService?.ListPlots !== 'function') return;
+  const hasFastCatalog = typeof contextService?.ListPlotCatalog === 'function';
+  const hasListPlots = typeof contextService?.ListPlots === 'function';
+  if (!hasFastCatalog && !hasListPlots) return;
   const state = getState();
   const navKey = profileNavigation
     ? `profile:${profileNavigation.contextId}:${profileNavigation.plots.length}`
@@ -260,11 +267,22 @@ export async function runScopedPlotCatalogRefresh(params: {
       onCatalogResolved(currentPage.plots, nextKey);
       return;
     }
+    if (hasFastCatalog) {
+      const catalogPage = await catalogPlotReads.track(
+        contextService.ListPlotCatalog!(expectedContextId, SCOPED_PLOT_CATALOG_CAP)
+      );
+      if (!isCurrentRequest(current) || getState()?.contextId !== expectedContextId) return;
+      if (catalogPage && Array.isArray(catalogPage.plots)) {
+        onCatalogResolved(catalogPage.plots, nextKey);
+        return;
+      }
+    }
+    if (!hasListPlots) return;
     const targetCount = Math.min(total, SCOPED_PLOT_CATALOG_CAP);
     const collected: PlotSummary[] = [];
     for (let nextOff = 0; nextOff < targetCount; nextOff += SCOPED_PLOT_CHUNK_SIZE) {
       const limit = Math.min(SCOPED_PLOT_CHUNK_SIZE, targetCount - nextOff);
-      const chunk = await catalogPlotReads.track(contextService.ListPlots(nextOff, limit));
+      const chunk = await catalogPlotReads.track(contextService.ListPlots!(nextOff, limit));
       if (!isCurrentRequest(current) || getState()?.contextId !== expectedContextId) return;
       if (!chunk || !Array.isArray(chunk.plots) || chunk.plots.length === 0) break;
       collected.push(...chunk.plots);
@@ -285,18 +303,21 @@ export async function runCopyPlotToNewNumber(params: {
   hasUnsavedEdits: boolean;
   contextId: string | undefined;
   allAvailablePlots: PlotSummary[];
-  contextService: Pick<
-    typeof ContextService,
-    | 'GetPlot'
-    | 'ListVegRecords'
-    | 'ListHumusRecords'
-    | 'ListMineralRecords'
-    | 'ListOtherRecords'
-    | 'CreatePlot'
-    | 'SaveVegRecord'
-    | 'SaveHumusRecord'
-    | 'SaveMineralRecord'
-    | 'SaveOtherRecord'
+  contextService: Partial<
+    Pick<
+      typeof ContextService,
+      | 'CopyPlot'
+      | 'GetPlot'
+      | 'ListVegRecords'
+      | 'ListHumusRecords'
+      | 'ListMineralRecords'
+      | 'ListOtherRecords'
+      | 'CreatePlot'
+      | 'SaveVegRecord'
+      | 'SaveHumusRecord'
+      | 'SaveMineralRecord'
+      | 'SaveOtherRecord'
+    >
   >;
   reloadAndSelect: (targetPlot: string, fallbackSummary: PlotSummary) => Promise<void>;
   notify?: typeof notifications;
@@ -325,35 +346,48 @@ export async function runCopyPlotToNewNumber(params: {
   if (allAvailablePlots.some((p) => p.plotNumber === targetPlot)) {
     throw new Error(`Plot ${targetPlot} already exists in this project.`);
   }
-  const header = await contextService.GetPlot(contextId, sourcePlot);
-  if (!header) throw new Error(`Plot ${sourcePlot} could not be read.`);
-  const [vegRows, humusRows, mineralRows, otherRows] = await Promise.all([
-    contextService.ListVegRecords(contextId, sourcePlot),
-    contextService.ListHumusRecords(contextId, sourcePlot),
-    contextService.ListMineralRecords(contextId, sourcePlot),
-    contextService.ListOtherRecords(contextId, sourcePlot),
-  ]);
-  await contextService.CreatePlot(contextId, { ...header, plotNumber: targetPlot, locked: false });
-  for (const row of vegRows ?? []) {
-    await contextService.SaveVegRecord(contextId, { ...row, id: 0, plotNumber: targetPlot });
+  let copiedSummary: PlotSummary;
+  if (typeof contextService.CopyPlot === 'function') {
+    const copiedHeader = await contextService.CopyPlot(contextId, sourcePlot, targetPlot);
+    copiedSummary = {
+      plotNumber: copiedHeader?.plotNumber || targetPlot,
+      fieldNumber: copiedHeader?.fieldNo ?? null,
+      plotRepresenting: copiedHeader?.plotRepresenting ?? null,
+      zone: copiedHeader?.zone ?? null,
+      subZone: copiedHeader?.subZone ?? null,
+      siteSeries: copiedHeader?.siteSeries ?? null,
+    };
+  } else {
+    const header = await contextService.GetPlot!(contextId, sourcePlot);
+    if (!header) throw new Error(`Plot ${sourcePlot} could not be read.`);
+    const [vegRows, humusRows, mineralRows, otherRows] = await Promise.all([
+      contextService.ListVegRecords!(contextId, sourcePlot),
+      contextService.ListHumusRecords!(contextId, sourcePlot),
+      contextService.ListMineralRecords!(contextId, sourcePlot),
+      contextService.ListOtherRecords!(contextId, sourcePlot),
+    ]);
+    await contextService.CreatePlot!(contextId, { ...header, plotNumber: targetPlot, locked: false });
+    for (const row of vegRows ?? []) {
+      await contextService.SaveVegRecord!(contextId, { ...row, id: 0, plotNumber: targetPlot });
+    }
+    for (const row of humusRows ?? []) {
+      await contextService.SaveHumusRecord!(contextId, { ...row, id: 0, plotNumber: targetPlot });
+    }
+    for (const row of mineralRows ?? []) {
+      await contextService.SaveMineralRecord!(contextId, { ...row, id: 0, plotNumber: targetPlot });
+    }
+    for (const row of otherRows ?? []) {
+      await contextService.SaveOtherRecord!(contextId, { ...row, id: 0, plotNumber: targetPlot });
+    }
+    copiedSummary = {
+      plotNumber: targetPlot,
+      fieldNumber: header.fieldNo ?? null,
+      plotRepresenting: header.plotRepresenting ?? null,
+      zone: header.zone ?? null,
+      subZone: header.subZone ?? null,
+      siteSeries: header.siteSeries ?? null,
+    };
   }
-  for (const row of humusRows ?? []) {
-    await contextService.SaveHumusRecord(contextId, { ...row, id: 0, plotNumber: targetPlot });
-  }
-  for (const row of mineralRows ?? []) {
-    await contextService.SaveMineralRecord(contextId, { ...row, id: 0, plotNumber: targetPlot });
-  }
-  for (const row of otherRows ?? []) {
-    await contextService.SaveOtherRecord(contextId, { ...row, id: 0, plotNumber: targetPlot });
-  }
-  const copiedSummary: PlotSummary = {
-    plotNumber: targetPlot,
-    fieldNumber: header.fieldNo ?? null,
-    plotRepresenting: header.plotRepresenting ?? null,
-    zone: header.zone ?? null,
-    subZone: header.subZone ?? null,
-    siteSeries: header.siteSeries ?? null,
-  };
   await reloadAndSelect(targetPlot, copiedSummary);
   notify.success?.(
     `Copied plot ${sourcePlot} to ${targetPlot}`,
@@ -370,7 +404,8 @@ export async function runRemovePlotFromProject(params: {
   contextId: string | undefined;
   createdSiviPlots: CreatedSiviPlotEntry[];
   allAvailablePlots: PlotSummary[];
-  contextService: Pick<typeof ContextService, 'UndoCreateSIVIPlot' | 'ExportSplinterProject'>;
+  contextService: Pick<typeof ContextService, 'UndoCreateSIVIPlot' | 'ExportSplinterProject'> &
+    Partial<Pick<typeof ContextService, 'ListAllPlotNumbers'>>;
   datasheetService: Pick<typeof DatasheetService, 'GetDatasheetPage'> | undefined;
   onUndoneSivi: (sourcePlot: string) => Promise<void>;
   onSplinterSwitched: (result: Awaited<ReturnType<typeof ContextService.ExportSplinterProject>>) => Promise<void>;
@@ -412,7 +447,12 @@ export async function runRemovePlotFromProject(params: {
       'Clean project name must start with a letter and use only letters, numbers, or underscores (up to 30 characters).'
     );
   }
-  const allPlotNumbers = await collectAllProjectPlotNumbers(contextId, datasheetService, allAvailablePlots);
+  const allPlotNumbers = await collectAllProjectPlotNumbers(
+    contextId,
+    datasheetService,
+    allAvailablePlots,
+    contextService
+  );
   const remainingPlots = allPlotNumbers.filter((pn) => pn !== sourcePlot);
   if (remainingPlots.length === 0) {
     throw new Error(

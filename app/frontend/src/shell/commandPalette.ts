@@ -46,8 +46,13 @@ export type CommandPaletteAction =
   | { kind: 'new-sivi' }
   | { kind: 'open-metadata' }
   | { kind: 'open-auth-signin' }
+  | { kind: 'open-settings' }
+  | { kind: 'open-feedback' }
   | { kind: 'help-topic'; topicId: string; tab?: 'inspector' | 'keys' | 'guides' }
-  | { kind: 'help-action'; action: 'guide' | 'tours' | 'shortcuts' | 'whats-new' | 'reset-sample' | 'about' };
+  | {
+      kind: 'help-action';
+      action: 'guide' | 'tours' | 'shortcuts' | 'whats-new' | 'reset-sample' | 'about' | 'settings' | 'feedback';
+    };
 
 export interface CommandPaletteItem {
   id: string;
@@ -137,31 +142,11 @@ export function buildCommandPaletteCatalog(input: BuildCommandPaletteInput): Com
       id: `plot-fs882-${plotNo}`,
       category: 'plots',
       categoryLabel: 'Plots in Active Context',
-      title: `Plot ${plotNo} — Open in FS882 (6×4)`,
+      title: `Plot ${plotNo} — Open in FS882`,
       subtitle: metaSubtitle,
       badge: 'FS882',
-      searchText: `${baseSearch} fs882 6x4 open plot card`,
+      searchText: `${baseSearch} fs882 open plot card`,
       action: { kind: 'open-plot-fs882', plotNumber: plotNo },
-    });
-    items.push({
-      id: `plot-2page-${plotNo}`,
-      category: 'plots',
-      categoryLabel: 'Plots in Active Context',
-      title: `Plot ${plotNo} — Open in FS882 Two-Page`,
-      subtitle: metaSubtitle,
-      badge: '2-Page',
-      searchText: `${baseSearch} two page 2-page 8x6 open plot`,
-      action: { kind: 'open-plot-twopage', plotNumber: plotNo },
-    });
-    items.push({
-      id: `plot-sivi-${plotNo}`,
-      category: 'plots',
-      categoryLabel: 'Plots in Active Context',
-      title: `Plot ${plotNo} — Open in SIVI / FS1333`,
-      subtitle: metaSubtitle,
-      badge: 'SIVI',
-      searchText: `${baseSearch} sivi fs1333 site visit open plot`,
-      action: { kind: 'open-plot-sivi', plotNumber: plotNo },
     });
   }
 
@@ -240,19 +225,11 @@ export function buildCommandPaletteCatalog(input: BuildCommandPaletteInput): Com
     },
     {
       id: 'view-fs882',
-      title: 'FS882 Ecosystem Field Form (6×4)',
-      subtitle: 'Site, Soil/Terrain, Vegetation, Veg Other & Audit editor',
+      title: 'FS882 Classic Field Form',
+      subtitle: 'Site, Soil, Vegetation, and Mensuration 4-card editor',
       badge: 'Form',
-      keywords: 'fs882 6x4 form entry site soil veg',
+      keywords: 'fs882 classic form entry site soil veg mensuration',
       action: { kind: 'navigate-view', view: 'fs882' },
-    },
-    {
-      id: 'view-fs882-twopage',
-      title: 'Two-Page Entry (FS882-8x6XL)',
-      subtitle: 'Side-by-side Site, Soil & Vegetation two-page editor',
-      badge: 'Form',
-      keywords: 'two-page twopage 2-page fs882 8x6 form entry',
-      action: { kind: 'navigate-view', view: 'fs882-twopage' },
     },
     {
       id: 'action-new-sivi',
@@ -277,6 +254,7 @@ export function buildCommandPaletteCatalog(input: BuildCommandPaletteInput): Com
       title: 'Map (BGC, Coordinate Check & Site Units)',
       subtitle: 'Provincial BGC v13 overlay, coordinate check & polygon AOI -> SU',
       badge: 'Map',
+      shortcut: 'Alt+M',
       keywords: 'map 3d geospatial gis bgc aoi coordinates',
       action: { kind: 'navigate-view', view: 'geospatial-map' },
     },
@@ -451,32 +429,41 @@ export function buildCommandPaletteCatalog(input: BuildCommandPaletteInput): Com
     {
       id: 'action-metadata',
       title: 'Project Metadata Editor',
-      subtitle: 'Edit <Project>_Metadata for the open clean plot',
+      subtitle: 'Review and edit project metadata for the active project',
       badge: 'Metadata',
       keywords: 'project metadata editor standards',
       action: { kind: 'open-metadata' },
       disabled: !input.metadataAvailable,
-      disabledReason: 'Requires clean, unlocked open plot in FS882',
+      disabledReason: 'Open a project before reviewing project metadata',
+    },
+    {
+      id: 'action-settings',
+      title: 'Settings / Preferences',
+      subtitle: 'Configure default VPro data folder and R executable path',
+      badge: 'Settings',
+      shortcut: 'Ctrl+,',
+      keywords: 'settings preferences data folder directory r path rscript options',
+      action: { kind: 'open-settings' },
     },
   ];
 
   for (const v of views) {
     if (webReadOnly) {
-      if (v.action.kind === 'new-sivi' || v.action.kind === 'open-auth-signin') continue;
+      if (v.action.kind === 'new-sivi' || v.action.kind === 'open-auth-signin' || v.action.kind === 'open-settings') {
+        continue;
+      }
       if (v.action.kind === 'navigate-view' && !isViewAllowedInWebReadOnly(v.action.view, picturesAvailable)) {
         continue;
       }
     }
     const title = webReadOnly
       ? v.id === 'view-fs882'
-        ? 'FS882 Plot Viewer (6×4)'
-        : v.id === 'view-fs882-twopage'
-          ? 'Two-Page Plot Viewer (FS882-8x6XL)'
-          : v.id === 'view-interchange'
-            ? 'Export & Downloads Hub (TurboVeg, CSV, R .rds, GeoPackage)'
-            : v.id === 'action-metadata'
-              ? 'Project Metadata Viewer'
-              : v.title
+        ? 'FS882 Plot Viewer'
+        : v.id === 'view-interchange'
+          ? 'Export & Downloads Hub (TurboVeg, CSV, R .rds, GeoPackage)'
+          : v.id === 'action-metadata'
+            ? 'Project Metadata Viewer'
+            : v.title
       : v.title;
     const subtitle = webReadOnly
       ? v.id === 'view-fs882'
@@ -536,6 +523,13 @@ export function buildCommandPaletteCatalog(input: BuildCommandPaletteInput): Com
       shortcut: '?',
       keywords: 'keyboard shortcuts hotkeys accelerators',
       action: { kind: 'help-action', action: 'shortcuts' },
+    },
+    {
+      id: 'help-feedback',
+      title: 'Send Feedback / Report Issue',
+      subtitle: 'Report an issue or suggest an improvement on GitHub Issues',
+      keywords: 'feedback bug issue report feature suggestion github support',
+      action: { kind: 'open-feedback' },
     },
     {
       id: 'help-whats-new',

@@ -37,7 +37,7 @@ test('Desktop shell cleanup removes context-strip, right-hand inspector rail, Pl
   assert.doesNotMatch(homeSrc, /data-home-workflow-grid/);
 });
 
-test('Exact 8-menu architecture: Work Space toggle + Forms, Reports, Analysis, Project Management, Map, Interchange, Help in exact order', () => {
+test('Exact 9-tab architecture: Work Space toggle beside Forms + Forms, SU / Hierarchy, Reports, Analysis, Project Management, Map, Interchange, Help in exact order', () => {
   const headerSrc = readFileSync(srcPath('shell/ShellChromeHeader.svelte'), 'utf8');
   const navSrc = readFileSync(srcPath('shell/Navigation.svelte'), 'utf8');
   const deferredSrc = readFileSync(srcPath('shell/ShellDeferredViews.svelte'), 'utf8');
@@ -46,9 +46,17 @@ test('Exact 8-menu architecture: Work Space toggle + Forms, Reports, Analysis, P
   assert.deepEqual(compile(navSrc, { filename: 'Navigation.svelte', generate: 'client' }).warnings, []);
   assert.deepEqual(compile(deferredSrc, { filename: 'ShellDeferredViews.svelte', generate: 'client' }).warnings, []);
 
-  // Sidebar toggle renamed from "Projects & context" -> "Work Space"
-  assert.match(headerSrc, /Work Space/);
+  // Sidebar toggle renamed from "Projects & context" -> "Work Space" and placed beside Forms in Navigation
+  assert.match(headerSrc, /workspaceToggleLabel=\{IS_WEB_READONLY \? 'Datasets' : 'Work Space'\}/);
+  assert.match(navSrc, /data-workspace-toggle/);
   assert.doesNotMatch(headerSrc, /Projects & context/);
+  // Sign-In / Account card moved up into ShellChromeHeader
+  assert.match(headerSrc, /data-ws-auth-card/);
+  assert.match(headerSrc, /data-brand-home/);
+  assert.match(headerSrc, /data-nav-history-back/);
+  assert.match(headerSrc, /data-nav-history-forward/);
+  assert.match(headerSrc, /data-desktop-feedback-button/);
+  assert.match(headerSrc, /data-settings-trigger/);
 
   const Nav = serverComponent(navSrc, 'Navigation.svelte', {
     '@lucide/svelte': iconsProxy,
@@ -59,6 +67,9 @@ test('Exact 8-menu architecture: Work Space toggle + Forms, Reports, Analysis, P
     props: {
       view: 'home',
       onnavigate: () => {},
+      workspaceToggleLabel: 'Work Space',
+      workspaceExpanded: true,
+      onToggleWorkspace: () => {},
       siviAvailable: true,
       onopensivi: () => {},
       newSiviAvailable: true,
@@ -72,16 +83,26 @@ test('Exact 8-menu architecture: Work Space toggle + Forms, Reports, Analysis, P
     },
   }).body;
 
+  // Work Space toggle appears inside <nav> immediately before Forms
+  const wsIdx = html.indexOf('data-workspace-toggle');
+  const formsIdx = html.indexOf('data-nav-group="Forms"');
+  assert.ok(wsIdx > 0 && formsIdx > wsIdx, 'Work Space toggle must sit beside Forms at the start of main-nav');
+
   // Verify exact top-level order in <nav>
   const topTokens = [];
   for (const match of html.matchAll(/data-nav-group="([^"]+)"|data-nav-top="([^"]+)"/g)) {
     const token = match[1] || match[2];
-    if (['Forms', 'Reports', 'Analysis', 'Project Management', 'Map', 'Interchange', 'Help'].includes(token)) {
+    if (
+      ['Forms', 'SU / Hierarchy', 'Reports', 'Analysis', 'Project Management', 'Map', 'Interchange', 'Help'].includes(
+        token
+      )
+    ) {
       if (topTokens[topTokens.length - 1] !== token) topTokens.push(token);
     }
   }
   assert.deepEqual(topTokens, [
     'Forms',
+    'SU / Hierarchy',
     'Reports',
     'Analysis',
     'Project Management',
@@ -117,14 +138,18 @@ test('Exact 8-menu architecture: Work Space toggle + Forms, Reports, Analysis, P
   assert.match(analysisBlock, /BEC Diagnostic &amp; Pairwise Synthesis/);
   assert.match(analysisBlock, /R Climate, aSMR &amp; Multivariate Clustering/);
 
-  // Project Management menu has Lifecycle/QA/Merge, Cloud BECMaster Sync, SU & Hierarchy Explorer, Combine Species, Sign In & Access, User Log
+  // Project Management menu has Lifecycle/QA/Merge, Cloud BECMaster Sync, Combine Species, Sign In & Access, User Log
   const pmBlock = html.match(/data-nav-group="Project Management"[\s\S]*?<\/details>/)?.[0] ?? '';
   assert.match(pmBlock, /Project Lifecycle, QA &amp; Merge/);
   assert.match(pmBlock, /Cloud BECMaster Sync/);
-  assert.match(pmBlock, /SU &amp; Hierarchy Explorer/);
   assert.match(pmBlock, /Combine Species/);
   assert.match(pmBlock, /Sign In &amp; Access/);
   assert.match(pmBlock, /User Log/);
+
+  // Help menu includes Settings / Preferences and Send Feedback / Report Issue
+  const helpBlock = html.match(/data-nav-group="Help"[\s\S]*?<\/details>/)?.[0] ?? '';
+  assert.match(helpBlock, /Settings \/ Preferences/);
+  assert.match(helpBlock, /Send Feedback \/ Report Issue/);
 
   // ShellDeferredViews routes 'quarto-unit-report' to RSidecarWorkbench with initialTab="quarto" and standaloneQuartoMode={true}
   assert.match(deferredSrc, /view === 'quarto-unit-report'/);
@@ -133,7 +158,7 @@ test('Exact 8-menu architecture: Work Space toggle + Forms, Reports, Analysis, P
   assert.match(deferredSrc, /standaloneQuartoMode=\{true\}/);
 });
 
-test('Work Space sidebar renders identical Project/SU/Hierarchy dropdown boxes with Attach/Remove/New, Access auto-convert confirmation, VPro64 export, and Auth status card', async () => {
+test('Work Space sidebar renders identical Project/SU/Hierarchy dropdown boxes with Attach/Remove/New, Access auto-convert confirmation, and VPro64 export (Sign-In relocated to header)', async () => {
   const sidebarSrc = readFileSync(srcPath('shell/WorkspaceSidebar.svelte'), 'utf8');
   assert.deepEqual(compile(sidebarSrc, { filename: 'WorkspaceSidebar.svelte', generate: 'client' }).warnings, []);
   assert.doesNotMatch(sidebarSrc, /\bSQLite\b/, 'User-facing copy must follow CBC plain-language standard');
@@ -184,8 +209,7 @@ test('Work Space sidebar renders identical Project/SU/Hierarchy dropdown boxes w
   }
   assert.match(html, /data-ws-export-vpro64/);
   assert.match(html, /Export to VPro64/);
-  assert.match(html, /data-ws-auth-card/);
-  assert.match(html, /Data locked/);
+  assert.doesNotMatch(html, /data-ws-auth-card/, 'Sign-In control moved out of sidebar footer into ShellChromeHeader');
 
   // Test unified Attach, Access auto-convert prompt, Unattach, Create, and Export to VPro64 operations
   const readRequestsMod = loadTypeScript('shared/readRequests.ts', {

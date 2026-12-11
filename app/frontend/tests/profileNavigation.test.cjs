@@ -671,5 +671,5 @@ test('Relocated Plot Profile selector wiring compiles warning-free and is reacha
 
   const plotsBrowserSrc = read('shell/PlotsBrowserPanel.svelte');
   assert.match(plotsBrowserSrc, /data-plots-open-profiling/);
-  assert.match(plotsBrowserSrc, /data-inspector-open-profiling/);
+  assert.doesNotMatch(plotsBrowserSrc, /data-inspector-open-profiling/);
 });

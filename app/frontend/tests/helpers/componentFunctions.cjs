@@ -122,6 +122,7 @@ function createAppVmDefaults() {
     view: 'plots',
     editorEntryForm: 'fs882',
     editorPlotNumber: undefined,
+    explicitNewPlot: false,
     editor: undefined,
     editorBusy: false,
     localEditorBusy: false,
@@ -266,7 +267,7 @@ function buildAppDelegatedBindings(names) {
     .map((n) => {
       if (n === 'extractDatasheetPlotSummaries') return '';
       if (n === 'collectAllProjectPlotNumbers') {
-        return `function collectAllProjectPlotNumbers(cid) { return __collectAllProjectPlotNumbers(cid, typeof DatasheetService !== 'undefined' ? DatasheetService : undefined, allAvailablePlots ?? []); }`;
+        return `function collectAllProjectPlotNumbers(cid) { return __collectAllProjectPlotNumbers(cid, typeof DatasheetService !== 'undefined' ? DatasheetService : undefined, allAvailablePlots ?? [], typeof ContextService !== 'undefined' ? ContextService : undefined); }`;
       }
       if (n === 'refreshScopedPlotCatalog') {
         return `async function refreshScopedPlotCatalog(expectedContextId, currentPage, force = false) {

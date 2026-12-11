@@ -1,7 +1,9 @@
 <script lang="ts">
   import { onDestroy, untrack } from 'svelte';
-  import { CheckCircle2, Copy, FileCheck2, ShieldCheck, X } from '@lucide/svelte';
+  import { CheckCircle2, Copy, ExternalLink, FileCheck2, MessageSquarePlus, ShieldCheck, X } from '@lucide/svelte';
   import ModalDialogTrap from '../shared/ModalDialogTrap.svelte';
+  import { openExternalUrl } from '../shared/externalUrl';
+  import { buildFeedbackPayload, GITHUB_ISSUES_CHOOSE_URL } from '../shared/feedbackLink';
   import { formatError } from '../shared/readRequests';
   import {
     defaultHelpPort,
@@ -11,17 +13,23 @@
     type HelpDataUseAgreement,
   } from './helpSystem';
 
+  type ExtendedAboutInfo = AboutInfo & { os?: string; arch?: string };
+
   let {
     open = false,
     helpPort = defaultHelpPort,
+    onopenfeedback,
+    onOpenUrl,
     onclose,
   }: {
     open?: boolean;
     helpPort?: HelpBackendPort;
+    onopenfeedback?: () => void;
+    onOpenUrl?: (url: string) => Promise<boolean> | boolean;
     onclose: () => void;
   } = $props();
 
-  let about = $state.raw<AboutInfo | null>(null);
+  let about = $state.raw<ExtendedAboutInfo | null>(null);
   let agreement = $state.raw<HelpDataUseAgreement | null>(null);
   let loading = $state(false);
   let error = $state('');
@@ -65,6 +73,24 @@
       copiedDigest = '';
     }
   }
+
+  async function openGitHubIssues() {
+    const targetUrl = about
+      ? buildFeedbackPayload({
+          kind: 'bug',
+          context: {
+            runtimeMode: 'desktop',
+            about,
+          },
+        }).url
+      : GITHUB_ISSUES_CHOOSE_URL;
+    if (onOpenUrl) {
+      await onOpenUrl(targetUrl);
+    } else {
+      await openExternalUrl(targetUrl);
+    }
+  }
+
   onDestroy(() => {
     loadGen++;
   });
@@ -146,6 +172,49 @@
             </div>
             <div class="mt-1 text-xs font-semibold text-vpro-ink">{about.fullName}</div>
             <div class="mt-0.5 text-xs text-vpro-ink-secondary">{about.organization}</div>
+            {#if about.os || about.arch}
+              <div class="mt-1 font-mono text-[11px] text-vpro-ink-secondary" data-about-platform>
+                Platform: {[about.os, about.arch].filter(Boolean).join('/')}
+              </div>
+            {/if}
+          </section>
+
+          <section
+            data-about-feedback-section
+            class="flex flex-wrap items-center justify-between gap-2.5 rounded border border-vpro-border bg-white p-3 text-xs text-vpro-ink"
+          >
+            <div class="min-w-0 flex-1">
+              <div class="font-bold text-vpro-navy">Feedback &amp; Issue Tracker</div>
+              <p class="mt-0.5 text-[11px] leading-relaxed text-vpro-ink-secondary">
+                Found a workflow bug or have a field-entry suggestion? Send a sanitized report directly to GitHub
+                Issues.
+              </p>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+              {#if onopenfeedback}
+                <button
+                  type="button"
+                  data-about-open-feedback-modal
+                  class="inline-flex items-center gap-1.5 rounded border border-vpro-navy bg-vpro-navy px-2.5 py-1.5 text-[11px] font-semibold text-white hover:bg-vpro-navy-dark"
+                  onclick={() => {
+                    onclose();
+                    onopenfeedback();
+                  }}
+                >
+                  <MessageSquarePlus size={13} aria-hidden="true" />
+                  <span>Send Feedback</span>
+                </button>
+              {/if}
+              <button
+                type="button"
+                data-about-open-github-issues
+                class="inline-flex items-center gap-1.5 rounded border border-vpro-navy bg-white px-2.5 py-1.5 text-[11px] font-semibold text-vpro-navy hover:bg-vpro-navy-tint"
+                onclick={() => void openGitHubIssues()}
+              >
+                <ExternalLink size={13} aria-hidden="true" />
+                <span>Open GitHub Issues</span>
+              </button>
+            </div>
           </section>
 
           {#if about.buildMode === 'alpha'}
@@ -157,15 +226,7 @@
               <p class="leading-relaxed">
                 This preview build is provided for B.C. Ministry of Forests BEC Program evaluation and domain
                 verification. Keep backup copies of archival project files before running bulk imports or merges, and
-                report classification or workflow issues via
-                <a
-                  href="https://github.com/Boostao/vpro/issues"
-                  target="_blank"
-                  rel="noreferrer"
-                  class="font-semibold text-vpro-info underline"
-                >
-                  github.com/Boostao/vpro/issues
-                </a>.
+                report classification or workflow issues using the Feedback &amp; Issue Tracker buttons above.
               </p>
             </section>
           {/if}
