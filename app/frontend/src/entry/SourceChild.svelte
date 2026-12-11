@@ -98,6 +98,41 @@
     'dataname',
     'dataitem',
   ]);
+
+  // Hoist shared <datalist> buckets outside {#each rows} to prevent per-cell DOM explosion
+  const hoistedAttributeGroups = $derived.by(() => {
+    if (!onattributestage || name !== 'USysVegOtherXL') return [] as [string, SoilSuggestion[]][];
+    const groups = new Set<string>();
+    for (const control of columns) {
+      const attr = control.column ? vegetationAttributeField(control.column) : undefined;
+      if (attr?.group) groups.add(attr.group);
+    }
+    const grouped = new Map<string, SoilSuggestion[]>();
+    for (const g of groups) grouped.set(g, []);
+    for (const entry of attributeSuggestions) {
+      if (entry.listName && entry.item !== null && grouped.has(entry.listName)) {
+        grouped.get(entry.listName)!.push(entry);
+      }
+    }
+    return [...grouped.entries()];
+  });
+
+  const hoistedSoilGroups = $derived.by(() => {
+    if (!onsoilstage || !soilKind) return [] as [string, SoilSuggestion[]][];
+    const groups = new Set<string>();
+    for (const control of columns) {
+      const soil = control.column ? soilField(soilKind, control.column) : undefined;
+      if (soil?.group) groups.add(soil.group);
+    }
+    const grouped = new Map<string, SoilSuggestion[]>();
+    for (const g of groups) grouped.set(g, []);
+    for (const entry of soilSuggestions) {
+      if (entry.listName && entry.item !== null && grouped.has(entry.listName)) {
+        grouped.get(entry.listName)!.push(entry);
+      }
+    }
+    return [...grouped.entries()];
+  });
 </script>
 
 <div class="source-child" data-source-form={name} aria-label={`${name} records`}>
@@ -157,13 +192,13 @@
                   {(collected ? collected.value : value) ?? 'NULL'}
                 </button>
               {:else if mapped && onattributestage && attribute && control.column}
-                {@const listId = `veg-attribute-${row.id}-${attribute.key}`}
+                {@const listId = attribute.group ? `veg-attribute-${name}-${attribute.group}` : undefined}
                 <input
                   class="source-cell"
                   type="text"
                   inputmode="numeric"
                   value={attributeStaged ? attributeStaged.raw : (value ?? '')}
-                  list={attribute.group ? listId : undefined}
+                  list={listId}
                   disabled={disabled || control.locked || !control.enabled}
                   aria-invalid={attributeStaged?.error != null}
                   aria-label={`${controlLabel(control)}, row ${row.id}`}
@@ -172,15 +207,8 @@
                     'Unsubmitted draft: use Save vegetation attributes or Cancel vegetation attributes'}
                   oninput={(event) => onattributestage?.(row.id, control.column ?? '', event.currentTarget.value)}
                 />
-                {#if attribute.group}
-                  <datalist id={listId}>
-                    {#each attributeSuggestions.filter((entry) => entry.listName === attribute.group && entry.item !== null) as entry, index (index)}
-                      <option value={entry.item ?? ''}>{entry.itemDescription ?? ''}</option>
-                    {/each}
-                  </datalist>
-                {/if}
               {:else if mapped && onsoilstage && soilKind && soil && control.column}
-                {@const listId = `soil-${name}-${row.id}-${soil.key}`}
+                {@const listId = soil.group ? `soil-${name}-${soil.group}` : undefined}
                 {#if soil.kind === 'memo'}
                   <textarea
                     class="source-cell"
@@ -199,7 +227,7 @@
                     type="text"
                     inputmode={soil.kind === 'single' ? 'decimal' : soil.kind === 'integer' ? 'numeric' : undefined}
                     value={soilStaged ? soilStaged.raw : (value ?? '')}
-                    list={soil.group ? listId : undefined}
+                    list={listId}
                     disabled={disabled || control.locked || !control.enabled}
                     aria-invalid={soilStaged?.error != null}
                     aria-label={`${controlLabel(control)}, row ${row.id}`}
@@ -208,13 +236,6 @@
                     oninput={(event) =>
                       onsoilstage?.(soilKind, row.id, control.column ?? '', event.currentTarget.value)}
                   />
-                  {#if soil.group}
-                    <datalist id={listId}>
-                      {#each soilSuggestions.filter((entry) => entry.listName === soil.group && entry.item !== null) as entry, index (index)}
-                        <option value={entry.item ?? ''}>{entry.itemDescription ?? ''}</option>
-                      {/each}
-                    </datalist>
-                  {/if}
                 {/if}
               {:else if mapped && onotherstage && other && control.column}
                 {#if other.kind === 'flag'}
@@ -356,6 +377,20 @@
       {/each}
     </datalist>
   {/if}
+  {#each hoistedAttributeGroups as [group, entries] (group)}
+    <datalist id={`veg-attribute-${name}-${group}`}>
+      {#each entries as entry, index (index)}
+        <option value={entry.item ?? ''}>{entry.itemDescription ?? ''}</option>
+      {/each}
+    </datalist>
+  {/each}
+  {#each hoistedSoilGroups as [group, entries] (group)}
+    <datalist id={`soil-${name}-${group}`}>
+      {#each entries as entry, index (index)}
+        <option value={entry.item ?? ''}>{entry.itemDescription ?? ''}</option>
+      {/each}
+    </datalist>
+  {/each}
 </div>
 
 <style>

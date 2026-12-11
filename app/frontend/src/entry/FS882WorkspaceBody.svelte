@@ -79,6 +79,9 @@
         onBusyChange={(busy) => {
           ctrl.mensurationBusy = busy;
         }}
+        onRegisterSave={(handler) => {
+          ctrl.registerMensurationSave(handler);
+        }}
       />
     {/await}
   {/if}

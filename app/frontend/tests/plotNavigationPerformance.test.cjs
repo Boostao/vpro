@@ -409,9 +409,10 @@ test('Audit Trail is lazy-loaded only when activeTab === audit and species lists
   }
 });
 
-test('LMH25DiagnosticsBar with waitForDraft=true fires once per matching draft and never falls back to stored evaluation; waitForDraft=false preserves fallback', async () => {
+test('LMH25DiagnosticsBar runs strictly on-demand (zero auto-RPCs during typing/navigation) and evaluates live draft or stored plot when invoked', async () => {
   const client = await import('svelte/internal/client');
   const diagMod = loadTypeScript('diagnostics/lmh25Diagnostics.ts');
+  const bridgeMod = loadTypeScript('diagnostics/lmh25DraftBridge.ts');
   const source = readFileSync(srcPath('diagnostics/LMH25DiagnosticsBar.svelte'), 'utf8');
   const script = source.match(/<script lang="ts">([\s\S]*?)<\/script>/)[1];
   const compiled = compile(`<script lang="ts">${script}</script>`, { generate: 'client' });
@@ -443,6 +444,11 @@ test('LMH25DiagnosticsBar with waitForDraft=true fires once per matching draft a
         if (name.endsWith('/readRequests')) return { formatError: (e) => String(e) };
         if (name.endsWith('/notificationService.svelte')) return noopNotificationsStub;
         if (name.endsWith('/lmh25Diagnostics')) return diagMod;
+        if (name.endsWith('/lmh25DraftBridge')) return bridgeMod;
+        if (name.endsWith('/LMH25ReviewDrawer.svelte')) return { default: () => {} };
+        if (name.endsWith('/bindings/github.com/boostao/vpro/app')) {
+          return { ContextService: { ListPlots: async () => ({ plots: [], total: 0 }) } };
+        }
         throw new Error(`Unexpected LMH25DiagnosticsBar dep ${name}`);
       },
     }
@@ -474,7 +480,7 @@ test('LMH25DiagnosticsBar with waitForDraft=true fires once per matching draft a
     issues: [],
   });
 
-  // Case 1: waitForDraft = true
+  // Case 1: waitForDraft = true — ZERO automatic calls on mount, draft edit, or plot switch
   const draftCalls = [];
   const storedCalls = [];
   const port = {
@@ -490,8 +496,9 @@ test('LMH25DiagnosticsBar with waitForDraft=true fires once per matching draft a
 
   const plotBox = client.state('001');
   const headerBox = client.state(null);
+  let instance1;
   const dispose1 = client.effect_root(() => {
-    mod.exports.default(null, {
+    instance1 = mod.exports.default(null, {
       contextId: 'ctx-diag',
       get plotNumber() { return client.get(plotBox); },
       get header() { return client.get(headerBox); },
@@ -502,37 +509,47 @@ test('LMH25DiagnosticsBar with waitForDraft=true fires once per matching draft a
     });
   });
   client.flush();
-  // While header is null, must NOT fall back to evaluateStoredPlotDiagnostics
   await flushMicrotasks(150);
   assert.deepEqual(storedCalls, []);
-  assert.deepEqual(draftCalls, []);
+  assert.deepEqual(draftCalls, [], 'must not auto-evaluate on mount');
 
-  // Deliver matching Plot 001 header -> fires ONCE after 120ms debounce
+  // Typing / editing header or switching plot must NEVER auto-fire RPCs
   client.set(headerBox, { plotNumber: '001', moistureRegime: '4' });
   client.flush();
   await flushMicrotasks(160);
   assert.deepEqual(storedCalls, []);
+  assert.deepEqual(draftCalls, [], 'must not auto-evaluate on keystroke/draft updates');
+
+  // Explicit on-demand Review Plot invokes live draft evaluation once
+  await instance1.evaluateCurrent();
+  assert.deepEqual(storedCalls, []);
   assert.deepEqual(draftCalls, ['001']);
 
-  // Switch plotNumber to 002 while header still has 001 (stale), then deliver 002
+  // Switch plotNumber to 002 while header still has 001 (stale) -> explicit review falls back to stored 002, never stale 001
   client.set(plotBox, '002');
   client.flush();
-  await flushMicrotasks(40);
+  await flushMicrotasks(60);
+  assert.deepEqual(draftCalls, ['001']);
   assert.deepEqual(storedCalls, []);
-  assert.deepEqual(draftCalls, ['001'], 'stale previous-plot header must not trigger evaluation for plot 002');
 
-  client.set(headerBox, { plotNumber: '002', moistureRegime: '5' });
-  client.flush();
-  await flushMicrotasks(160);
+  // Register lazy live draft bridge for 002 -> explicit review uses live draft lazily
+  const unregister = bridgeMod.registerLivePlotDiagnosticsProvider('ctx-diag', '002', () => ({
+    header: { plotNumber: '002', moistureRegime: '5' },
+    humus: [],
+    mineral: [],
+  }));
+  await instance1.evaluateCurrent();
+  unregister();
   assert.deepEqual(storedCalls, []);
-  assert.deepEqual(draftCalls, ['001', '002'], 'exact single draft evaluation for plot 002');
+  assert.deepEqual(draftCalls, ['001', '002'], 'on-demand review must pull lazy live draft snapshot');
 
   for (const fn of destroyFns.splice(0)) fn();
   dispose1();
 
-  // Case 2: waitForDraft = false (standalone fallback preserved)
+  // Case 2: waitForDraft = false — still zero auto-RPC on mount; explicit evaluateCurrent uses stored fallback
+  let instance2;
   const dispose2 = client.effect_root(() => {
-    mod.exports.default(null, {
+    instance2 = mod.exports.default(null, {
       contextId: 'ctx-diag',
       plotNumber: '009',
       header: null,
@@ -544,7 +561,9 @@ test('LMH25DiagnosticsBar with waitForDraft=true fires once per matching draft a
   });
   client.flush();
   await flushMicrotasks(40);
-  assert.deepEqual(storedCalls, ['009'], 'waitForDraft=false must preserve evaluateStoredPlotDiagnostics fallback');
+  assert.deepEqual(storedCalls, [], 'waitForDraft=false must also stay idle until user clicks Review Plot');
+  await instance2.evaluateCurrent();
+  assert.deepEqual(storedCalls, ['009'], 'explicit on-demand review evaluates stored plot when no live draft is supplied');
   for (const fn of destroyFns.splice(0)) fn();
   dispose2();
 });

@@ -105,7 +105,18 @@ test('Actual source renderer keeps one labelled draft control per soil binding, 
     for (const field of fields) {
       assert.match(html, new RegExp(`aria-label="[^"]+, row 0"[^>]*data-column="${field.column}"`));
     }
-    if (kind === 'Humus') assert.equal((html.match(/value="fixture"/g) || []).length, 4);
+    if (kind === 'Humus') {
+      // Suggestions are hoisted to one shared <datalist> per list group (preserving duplicates without per-cell explosion)
+      assert.equal((html.match(/value="fixture"/g) || []).length, 2);
+      const multiRowHtml = render(SourceChild, { props: {
+        name: 'SoilHumusXL', rows: [{ id: 0, values }, { id: 1, values }, { id: 2, values }], disabled: false, onsoilstage() {},
+        soilSuggestions: [
+          { listName: 'MycelAbundance', item: 'fixture', itemDescription: null },
+          { listName: 'MycelAbundance', item: 'fixture', itemDescription: '' }
+        ]
+      } }).body;
+      assert.equal((multiRowHtml.match(/value="fixture"/g) || []).length, 2);
+    }
   }
 });
 

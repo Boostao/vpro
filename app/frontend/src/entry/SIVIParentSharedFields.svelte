@@ -9,10 +9,12 @@
     type SIVIParentSharedInput,
     type SIVIParentSharedView,
   } from './siviParentSharedSession';
+
   let {
     view,
     disabled = true,
     canSave = false,
+    initialViewMode = 'card',
     onstage,
     onoperation,
     oncancel,
@@ -31,6 +33,7 @@
     view: SIVIParentSharedView;
     disabled?: boolean;
     canSave?: boolean;
+    initialViewMode?: 'card' | 'table';
     onstage: (column: SIVIParentSharedColumn, input: SIVIParentSharedInput) => void;
     onoperation: (operation: 'load' | 'save' | 'undo' | 'retain' | 'prune') => void;
     oncancel: () => void;
@@ -46,6 +49,10 @@
     onSnowCoverRegimeChange?: (value: string) => void;
     onActiveLayerDepthChange?: (value: string) => void;
   } = $props();
+
+  let userViewMode = $state<'card' | 'table' | null>(null);
+  const viewMode = $derived(userViewMode ?? initialViewMode);
+
   function projectedEnvCellText(column: string): string {
     if (!view.original?.Rows[0]?.Env) return '';
     const index = view.original.EnvColumns.findIndex((col) => col.name.toLowerCase() === column.toLowerCase());
@@ -71,61 +78,99 @@
 </script>
 
 <section
-  class="space-y-4 rounded border border-vpro-border bg-white p-4"
+  class="classic-card sivi-card-shell space-y-3"
   aria-label="SIVI shared-field editor"
   data-sivi-shared-panel
+  data-sivi-shared-layout={viewMode}
 >
-  <div class="flex flex-wrap items-center justify-between gap-2">
-    <h3 class="font-semibold">SIVI / FS1333 shared fields</h3>
-    {#if onExtendedShrubsChange}
-      <label class="inline-flex items-center gap-2 text-xs font-medium">
-        <input
-          type="checkbox"
-          data-sivi-extended-shrubs
-          checked={extendedShrubs}
-          disabled={view.busy}
-          onchange={(event) => onExtendedShrubsChange(event.currentTarget.checked)}
-        />
-        Show extended shrub layers
-      </label>
-    {/if}
-  </div>
+  <header class="classic-card-masthead">
+    <div class="min-w-0">
+      <div class="classic-card-kicker">FS1333 Site Visit · Field Card Entry</div>
+      <h3 class="classic-card-title m-0">SIVI / FS1333 shared fields</h3>
+    </div>
+    <div class="classic-card-badges">
+      {#if view.original}
+        <span class="classic-card-stamp">PLOT {view.original.Plot}</span>
+      {/if}
+      {#if dirty}
+        <span class="classic-card-stamp classic-card-stamp-draft">UNSAVED</span>
+      {/if}
+      <div class="sivi-view-toggle" role="group" aria-label="SIVI shared layout view">
+        <button
+          type="button"
+          class="classic-mini-btn"
+          class:classic-mini-btn-primary={viewMode === 'card'}
+          data-sivi-shared-view-mode="card"
+          aria-pressed={viewMode === 'card'}
+          onclick={() => {
+            userViewMode = 'card';
+          }}
+        >
+          Field Card
+        </button>
+        <button
+          type="button"
+          class="classic-mini-btn"
+          class:classic-mini-btn-primary={viewMode === 'table'}
+          data-sivi-shared-view-mode="table"
+          aria-pressed={viewMode === 'table'}
+          onclick={() => {
+            userViewMode = 'table';
+          }}
+        >
+          Compact Table
+        </button>
+      </div>
+      {#if onExtendedShrubsChange}
+        <label class="classic-check-label">
+          <input
+            type="checkbox"
+            data-sivi-extended-shrubs
+            checked={extendedShrubs}
+            disabled={view.busy}
+            onchange={(event) => onExtendedShrubsChange(event.currentTarget.checked)}
+          />
+          Show extended shrub layers
+        </label>
+      {/if}
+    </div>
+  </header>
   {#if extendedShrubs}
     <p class="text-xs text-vpro-ink-secondary" data-sivi-extended-summary>
       Extended shrub cover columns (Cover5a–Cover5c only; height fields remain disabled) and Arctic site fields
       (SnowCoverregime, ActiveLayerDepth) are active.
     </p>
-    <fieldset class="space-y-2 rounded border border-vpro-border p-3" data-sivi-arctic-fields>
-      <legend class="px-1 text-sm font-medium">Arctic / extended site fields</legend>
+    <fieldset class="classic-block p-2" data-sivi-arctic-fields>
+      <legend class="px-1 text-xs font-bold uppercase tracking-wide">Arctic / extended site fields</legend>
       <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <div class="min-w-0 space-y-1">
-          <label for="sivi-arctic-SnowCoverregime" class="block text-sm font-medium">Snow cover regime</label>
+          <label for="sivi-arctic-SnowCoverregime" class="classic-label">Snow cover regime</label>
           <input
             id="sivi-arctic-SnowCoverregime"
             data-column="SnowCoverregime"
             type="text"
-            class="w-full rounded border p-2"
+            class="classic-input"
             value={displayedSnowCoverRegime}
             disabled={snowCoverRegimeDisabled || view.busy || view.blocked || !onSnowCoverRegimeChange}
             aria-invalid={snowCoverRegimeError ? 'true' : undefined}
             oninput={(event) => onSnowCoverRegimeChange?.(event.currentTarget.value)}
           />
-          {#if snowCoverRegimeError}<p role="alert" class="text-sm text-red-700">{snowCoverRegimeError}</p>{/if}
+          {#if snowCoverRegimeError}<p role="alert" class="classic-field-error">{snowCoverRegimeError}</p>{/if}
         </div>
         <div class="min-w-0 space-y-1">
-          <label for="sivi-arctic-ActiveLayerDepth" class="block text-sm font-medium">Active layer depth (cm)</label>
+          <label for="sivi-arctic-ActiveLayerDepth" class="classic-label">Active layer depth (cm)</label>
           <input
             id="sivi-arctic-ActiveLayerDepth"
             data-column="ActiveLayerDepth"
             type="text"
             inputmode="decimal"
-            class="w-full rounded border p-2"
+            class="classic-input classic-mono"
             value={displayedActiveLayerDepth}
             disabled={activeLayerDepthDisabled || view.busy || view.blocked || !onActiveLayerDepthChange}
             aria-invalid={activeLayerDepthError ? 'true' : undefined}
             oninput={(event) => onActiveLayerDepthChange?.(event.currentTarget.value)}
           />
-          {#if activeLayerDepthError}<p role="alert" class="text-sm text-red-700">{activeLayerDepthError}</p>{/if}
+          {#if activeLayerDepthError}<p role="alert" class="classic-field-error">{activeLayerDepthError}</p>{/if}
         </div>
       </div>
     </fieldset>
@@ -136,21 +181,30 @@
       Commit outcome or refresh is unresolved. Undo / reload before continuing; never replay Save.
     </p>{/if}
   {#if view.busy}<p role="status">Shared-field operation: {view.operation}...</p>{/if}
-  <div class="flex flex-wrap gap-2">
-    <button type="button" disabled={disabled || view.busy || view.blocked || dirty} onclick={() => onoperation('load')}>
+  <div class="sivi-toolbar-strip">
+    <button
+      type="button"
+      class="classic-mini-btn"
+      disabled={disabled || view.busy || view.blocked || dirty}
+      onclick={() => onoperation('load')}
+    >
       Load shared fields
     </button>
     <button
       type="button"
+      class="classic-mini-btn classic-mini-btn-primary"
       disabled={disabled || !canSave || view.busy || view.blocked}
       onclick={() => onoperation('save')}
     >
       Save shared fields
     </button>
-    <button type="button" disabled={view.busy} onclick={() => onoperation('undo')}>Undo / reload</button>
+    <button type="button" class="classic-mini-btn" disabled={view.busy} onclick={() => onoperation('undo')}>
+      Undo / reload
+    </button>
     {#if view.historyId}
       <button
         type="button"
+        class="classic-mini-btn"
         disabled={disabled || !canSave || view.busy || view.blocked || dirty}
         onclick={() => onoperation('retain')}
       >
@@ -158,122 +212,301 @@
       </button>
       <button
         type="button"
+        class="classic-mini-btn"
         disabled={disabled || !canSave || view.busy || view.blocked || dirty}
         onclick={() => onoperation('prune')}
       >
         Restore (prune audits)
       </button>
     {/if}
-    {#if view.busy && view.operation === 'read'}<button type="button" onclick={oncancel}>
+    {#if view.busy && view.operation === 'read'}<button type="button" class="classic-mini-btn" onclick={oncancel}>
         Cancel shared read
       </button>{/if}
     {#if fields.length > 32 && onreferences}
-      <button type="button" disabled={disabled || view.busy || view.blocked || !view.original} onclick={onreferences}>
+      <button
+        type="button"
+        class="classic-mini-btn"
+        disabled={disabled || view.busy || view.blocked || !view.original}
+        onclick={onreferences}
+      >
         Reload reference choices
       </button>
     {/if}
   </div>
   {#if view.original}
-    {#each groups.filter((group) => fields.some((field) => field.policy.scope === group.scope)) as group}
-      <section aria-label={group.label} class="space-y-2">
-        <h4 class="font-medium">{group.label}</h4>
-        <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          {#each fields.filter((field) => field.policy.scope === group.scope) as field (field.column)}
-            {@const original = siviParentSharedCell(view.original, field.column)}
-            {@const draft = view.drafts[field.column]}
-            {@const value = draft?.value ?? original}
-            {@const raw =
-              draft?.input.kind === 'text' ? draft.input.raw : value.storage === 'null' ? '' : metadataCellText(value)}
-            {@const id = `sivi-shared-${field.column}`}
-            {@const reference = view.references?.fields.find((row) => row.column === field.column)}
-            <div class="min-w-0 space-y-1" data-sivi-shared-field={field.column} data-source-control={field.controlId}>
-              <label for={id} class="block text-sm font-medium">{field.label}</label>
-              {#if field.policy.kind === 'memo'}
-                <textarea
-                  {id}
-                  class="w-full rounded border p-2"
-                  value={raw}
-                  disabled={disabled || view.busy || view.blocked}
-                  aria-invalid={Boolean(draft?.error)}
-                  aria-describedby={draft?.error ? `${id}-error` : undefined}
-                  oninput={(event) => onstage(field.column, { kind: 'text', raw: event.currentTarget.value })}
-                ></textarea>
-              {:else}
-                <input
-                  {id}
-                  type="text"
-                  class="w-full rounded border p-2"
-                  value={raw}
-                  list={field.policy.kind === 'reference' ? `${id}-options` : undefined}
-                  disabled={disabled || view.busy || view.blocked}
-                  aria-invalid={Boolean(draft?.error)}
-                  aria-describedby={draft?.error ? `${id}-error` : undefined}
-                  oninput={(event) => onstage(field.column, { kind: 'text', raw: event.currentTarget.value })}
-                />
-              {/if}
-              {#if field.policy.kind === 'reference'}
-                <datalist id={`${id}-options`}>
-                  {#each reference?.available ? reference.choices.filter((row) => row.selectable && row.code !== null) : [] as choice}
-                    <option value={choice.code ?? ''} data-reference-row={choice.rowId}>
-                      {choice.description ?? '(NULL description)'}
-                    </option>
-                  {/each}
-                </datalist>
-                {#if reference && !reference.available}
-                  <p role="status" data-sivi-reference-unavailable>{reference.diagnostic}</p>
+    {#each groups.filter((group) => fields.some((field) => field.policy.scope === group.scope)) as group, groupIdx}
+      {@const groupFields = fields.filter((field) => field.policy.scope === group.scope)}
+      <section aria-label={group.label} class="classic-block">
+        <div class="classic-block-header">
+          <h4 class="m-0 text-inherit font-bold">{groupIdx + 1}. {group.label}</h4>
+          <span class="classic-hint">{groupFields.length} fields</span>
+        </div>
+        {#if viewMode === 'table'}
+          <div class="classic-table-wrap">
+            <table class="classic-table" data-sivi-shared-table={group.scope}>
+              <thead>
+                <tr>
+                  <th style="width: 24%;">Field</th>
+                  <th style="width: 48%;">Value</th>
+                  <th style="width: 28%;">Actions · Storage</th>
+                </tr>
+              </thead>
+              <tbody>
+                {#each groupFields as field (field.column)}
+                  {@const original = siviParentSharedCell(view.original, field.column)}
+                  {@const draft = view.drafts[field.column]}
+                  {@const value = draft?.value ?? original}
+                  {@const raw =
+                    draft?.input.kind === 'text'
+                      ? draft.input.raw
+                      : value.storage === 'null'
+                        ? ''
+                        : metadataCellText(value)}
+                  {@const id = `sivi-shared-${field.column}`}
+                  {@const reference = view.references?.fields.find((row) => row.column === field.column)}
+                  <tr
+                    class:is-draft={Boolean(draft)}
+                    data-sivi-shared-field={field.column}
+                    data-source-control={field.controlId}
+                  >
+                    <th scope="row">
+                      <label for={id} class="font-semibold">{field.label}</label>
+                    </th>
+                    <td>
+                      {#if field.policy.kind === 'memo'}
+                        <textarea
+                          {id}
+                          rows="2"
+                          class="classic-textarea"
+                          value={raw}
+                          disabled={disabled || view.busy || view.blocked}
+                          aria-invalid={Boolean(draft?.error)}
+                          aria-describedby={draft?.error ? `${id}-error` : undefined}
+                          oninput={(event) => onstage(field.column, { kind: 'text', raw: event.currentTarget.value })}
+                        ></textarea>
+                      {:else}
+                        <input
+                          {id}
+                          type="text"
+                          class="classic-input"
+                          value={raw}
+                          list={field.policy.kind === 'reference' ? `${id}-options` : undefined}
+                          disabled={disabled || view.busy || view.blocked}
+                          aria-invalid={Boolean(draft?.error)}
+                          aria-describedby={draft?.error ? `${id}-error` : undefined}
+                          oninput={(event) => onstage(field.column, { kind: 'text', raw: event.currentTarget.value })}
+                        />
+                      {/if}
+                      {#if field.policy.kind === 'reference'}
+                        <datalist id={`${id}-options`}>
+                          {#each reference?.available ? reference.choices.filter((row) => row.selectable && row.code !== null) : [] as choice}
+                            <option value={choice.code ?? ''} data-reference-row={choice.rowId}>
+                              {choice.description ?? '(NULL description)'}
+                            </option>
+                          {/each}
+                        </datalist>
+                        {#if reference && !reference.available}
+                          <p role="status" class="m-0 mt-1 text-xs text-amber-800" data-sivi-reference-unavailable>
+                            {reference.diagnostic}
+                          </p>
+                        {/if}
+                        {#if view.advisories?.[field.column]}
+                          <p
+                            role="status"
+                            class="m-0 mt-1 text-xs text-vpro-ink-secondary"
+                            data-sivi-reference-advisory={field.column}
+                          >
+                            {view.advisories[field.column]}
+                          </p>
+                        {/if}
+                      {/if}
+                      {#if field.column === 'Latitude' && coordHelperOpen}
+                        <div class="mt-1.5">
+                          <CoordinateHelper
+                            idPrefix="sivi"
+                            variant="sivi"
+                            disabled={disabled || view.busy || view.blocked}
+                            onApplyUTM={(projected) => {
+                              onstage('Latitude', { kind: 'text', raw: String(projected.latitude) });
+                              onstage('Longitude', { kind: 'text', raw: String(projected.longitude) });
+                            }}
+                            onApplyAxis={(axis, dd) => {
+                              onstage(axis === 'latitude' ? 'Latitude' : 'Longitude', {
+                                kind: 'text',
+                                raw: String(dd),
+                              });
+                            }}
+                          />
+                        </div>
+                      {/if}
+                      {#if draft?.error}<p id={`${id}-error`} role="alert" class="classic-field-error">
+                          {draft.error}
+                        </p>{/if}
+                    </td>
+                    <td>
+                      <div class="flex flex-wrap items-center gap-1.5 text-[11px]">
+                        <button
+                          type="button"
+                          class="classic-mini-btn"
+                          disabled={disabled || view.busy || view.blocked}
+                          onclick={() => onstage(field.column, { kind: 'clear' })}
+                        >
+                          Clear to NULL
+                        </button>
+                        <button
+                          type="button"
+                          class="classic-mini-btn"
+                          disabled={disabled || view.busy || view.blocked}
+                          onclick={() => onstage(field.column, { kind: 'original' })}
+                        >
+                          Retain original
+                        </button>
+                        {#if field.column === 'Latitude'}
+                          <button
+                            type="button"
+                            class="classic-mini-btn"
+                            data-sivi-coord-toggle
+                            onclick={() => {
+                              coordHelperOpen = !coordHelperOpen;
+                            }}
+                          >
+                            {coordHelperOpen ? 'Close DD/DM/DMS/UTM' : 'Coordinate Modes (DM/DMS/UTM)'}
+                          </button>
+                        {/if}
+                        <span class="sivi-cell-meta" data-storage={value.storage}>
+                          {value.storage === 'text' && value.text === '' ? 'empty text' : value.storage}
+                        </span>
+                      </div>
+                    </td>
+                  </tr>
+                {/each}
+              </tbody>
+            </table>
+          </div>
+        {:else}
+          <div class="sivi-shared-card-grid grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3">
+            {#each groupFields as field (field.column)}
+              {@const original = siviParentSharedCell(view.original, field.column)}
+              {@const draft = view.drafts[field.column]}
+              {@const value = draft?.value ?? original}
+              {@const raw =
+                draft?.input.kind === 'text'
+                  ? draft.input.raw
+                  : value.storage === 'null'
+                    ? ''
+                    : metadataCellText(value)}
+              {@const id = `sivi-shared-${field.column}`}
+              {@const reference = view.references?.fields.find((row) => row.column === field.column)}
+              <div
+                class="sivi-card-cell"
+                class:is-wide={field.policy.kind === 'memo'}
+                class:is-draft={Boolean(draft)}
+                class:is-error={Boolean(draft?.error)}
+                data-sivi-shared-field={field.column}
+                data-source-control={field.controlId}
+              >
+                <label for={id} class="classic-label">
+                  <span>{field.label}</span>
+                  <span class="sivi-cell-meta" data-storage={value.storage}>
+                    {value.storage === 'text' && value.text === '' ? 'empty text' : value.storage}
+                  </span>
+                </label>
+                {#if field.policy.kind === 'memo'}
+                  <textarea
+                    {id}
+                    rows="3"
+                    class="classic-textarea"
+                    value={raw}
+                    disabled={disabled || view.busy || view.blocked}
+                    aria-invalid={Boolean(draft?.error)}
+                    aria-describedby={draft?.error ? `${id}-error` : undefined}
+                    oninput={(event) => onstage(field.column, { kind: 'text', raw: event.currentTarget.value })}
+                  ></textarea>
+                {:else}
+                  <input
+                    {id}
+                    type="text"
+                    class="classic-input"
+                    value={raw}
+                    list={field.policy.kind === 'reference' ? `${id}-options` : undefined}
+                    disabled={disabled || view.busy || view.blocked}
+                    aria-invalid={Boolean(draft?.error)}
+                    aria-describedby={draft?.error ? `${id}-error` : undefined}
+                    oninput={(event) => onstage(field.column, { kind: 'text', raw: event.currentTarget.value })}
+                  />
                 {/if}
-                {#if view.advisories?.[field.column]}
-                  <p role="status" data-sivi-reference-advisory={field.column}>{view.advisories[field.column]}</p>
+                {#if field.policy.kind === 'reference'}
+                  <datalist id={`${id}-options`}>
+                    {#each reference?.available ? reference.choices.filter((row) => row.selectable && row.code !== null) : [] as choice}
+                      <option value={choice.code ?? ''} data-reference-row={choice.rowId}>
+                        {choice.description ?? '(NULL description)'}
+                      </option>
+                    {/each}
+                  </datalist>
+                  {#if reference && !reference.available}
+                    <p role="status" class="m-0 text-xs text-amber-800" data-sivi-reference-unavailable>
+                      {reference.diagnostic}
+                    </p>
+                  {/if}
+                  {#if view.advisories?.[field.column]}
+                    <p
+                      role="status"
+                      class="m-0 text-xs text-vpro-ink-secondary"
+                      data-sivi-reference-advisory={field.column}
+                    >
+                      {view.advisories[field.column]}
+                    </p>
+                  {/if}
                 {/if}
-              {/if}
-              <div class="flex flex-wrap gap-2 text-xs">
-                <button
-                  type="button"
-                  disabled={disabled || view.busy || view.blocked}
-                  onclick={() => onstage(field.column, { kind: 'clear' })}
-                >
-                  Clear to NULL
-                </button>
-                <button
-                  type="button"
-                  disabled={disabled || view.busy || view.blocked}
-                  onclick={() => onstage(field.column, { kind: 'original' })}
-                >
-                  Retain original
-                </button>
-                {#if field.column === 'Latitude'}
+                <div class="flex flex-wrap gap-1.5 pt-0.5 text-[11px]">
                   <button
                     type="button"
-                    data-sivi-coord-toggle
-                    onclick={() => {
-                      coordHelperOpen = !coordHelperOpen;
-                    }}
+                    class="classic-mini-btn"
+                    disabled={disabled || view.busy || view.blocked}
+                    onclick={() => onstage(field.column, { kind: 'clear' })}
                   >
-                    {coordHelperOpen ? 'Close DD/DM/DMS/UTM' : 'Coordinate Modes (DM/DMS/UTM)'}
+                    Clear to NULL
                   </button>
+                  <button
+                    type="button"
+                    class="classic-mini-btn"
+                    disabled={disabled || view.busy || view.blocked}
+                    onclick={() => onstage(field.column, { kind: 'original' })}
+                  >
+                    Retain original
+                  </button>
+                  {#if field.column === 'Latitude'}
+                    <button
+                      type="button"
+                      class="classic-mini-btn"
+                      data-sivi-coord-toggle
+                      onclick={() => {
+                        coordHelperOpen = !coordHelperOpen;
+                      }}
+                    >
+                      {coordHelperOpen ? 'Close DD/DM/DMS/UTM' : 'Coordinate Modes (DM/DMS/UTM)'}
+                    </button>
+                  {/if}
+                </div>
+                {#if field.column === 'Latitude' && coordHelperOpen}
+                  <CoordinateHelper
+                    idPrefix="sivi"
+                    variant="sivi"
+                    disabled={disabled || view.busy || view.blocked}
+                    onApplyUTM={(projected) => {
+                      onstage('Latitude', { kind: 'text', raw: String(projected.latitude) });
+                      onstage('Longitude', { kind: 'text', raw: String(projected.longitude) });
+                    }}
+                    onApplyAxis={(axis, dd) => {
+                      onstage(axis === 'latitude' ? 'Latitude' : 'Longitude', { kind: 'text', raw: String(dd) });
+                    }}
+                  />
                 {/if}
-                <span data-storage={value.storage}>
-                  {value.storage === 'text' && value.text === '' ? 'empty text' : value.storage}
-                </span>
+                {#if draft?.error}<p id={`${id}-error`} role="alert" class="classic-field-error">{draft.error}</p>{/if}
               </div>
-              {#if field.column === 'Latitude' && coordHelperOpen}
-                <CoordinateHelper
-                  idPrefix="sivi"
-                  variant="sivi"
-                  disabled={disabled || view.busy || view.blocked}
-                  onApplyUTM={(projected) => {
-                    onstage('Latitude', { kind: 'text', raw: String(projected.latitude) });
-                    onstage('Longitude', { kind: 'text', raw: String(projected.longitude) });
-                  }}
-                  onApplyAxis={(axis, dd) => {
-                    onstage(axis === 'latitude' ? 'Latitude' : 'Longitude', { kind: 'text', raw: String(dd) });
-                  }}
-                />
-              {/if}
-              {#if draft?.error}<p id={`${id}-error`} role="alert" class="text-sm text-red-700">{draft.error}</p>{/if}
-            </div>
-          {/each}
-        </div>
+            {/each}
+          </div>
+        {/if}
       </section>
     {/each}
   {/if}

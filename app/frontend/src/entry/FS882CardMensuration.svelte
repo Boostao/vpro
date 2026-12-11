@@ -34,6 +34,7 @@
     locked = false,
     onDirtyChange,
     onBusyChange,
+    onRegisterSave,
   }: {
     contextId: string;
     plotNumber: string;
@@ -41,6 +42,7 @@
     locked?: boolean;
     onDirtyChange?: (dirty: boolean) => void;
     onBusyChange?: (busy: boolean) => void;
+    onRegisterSave?: (handler: (() => Promise<void>) | null) => void;
   } = $props();
 
   let loading = $state(false);
@@ -70,9 +72,15 @@
     onBusyChange?.(isBusy);
   });
 
+  $effect(() => {
+    onRegisterSave?.(saveAllDirty);
+    return () => onRegisterSave?.(null);
+  });
+
   onDestroy(() => {
     onDirtyChange?.(false);
     onBusyChange?.(false);
+    onRegisterSave?.(null);
   });
 
   const visibleTrees = $derived.by(() => {
@@ -425,6 +433,52 @@
 
   function togglePathology(rKey: string) {
     expandedPathology = { ...expandedPathology, [rKey]: !expandedPathology[rKey] };
+  }
+
+  async function saveAllDirty() {
+    if (isReadOnly || saving || !contextId || !plotNumber.trim()) return;
+    if (headerDirty && headerEdit) {
+      await saveHeader();
+      if (errorMsg) return;
+    }
+    const dirtyIndices: number[] = [];
+    for (let i = 0; i < treeDrafts.length; i++) {
+      const key = treeRowKey(treeDrafts[i], i);
+      if (dirtyTreeKeys[key]) dirtyIndices.push(i);
+    }
+    for (const idx of dirtyIndices) {
+      const row = treeDrafts[idx];
+      if (!row) continue;
+      const snapshot = $state.snapshot(row);
+      const errors = validateTreeRowDraft(snapshot);
+      if (errors.length > 0) {
+        errorMsg = errors[0];
+        return;
+      }
+      saving = true;
+      errorMsg = null;
+      try {
+        await PlotEntryService.SaveTreeRow(contextId, snapshot);
+      } catch (cause) {
+        errorMsg = `Could not save tree row: ${formatError(cause)}`;
+        saving = false;
+        return;
+      } finally {
+        saving = false;
+      }
+    }
+    if (dirtyIndices.length > 0) {
+      notifications.success(
+        'Mensuration saved',
+        `Saved ${dirtyIndices.length} tree row${dirtyIndices.length === 1 ? '' : 's'}.`,
+        {
+          category: 'entry',
+          source: 'FS882 Mensuration',
+          contextTag: plotNumber ? `Plot ${plotNumber}` : undefined,
+        }
+      );
+      await loadMensuration(contextId, plotNumber);
+    }
   }
 </script>
 

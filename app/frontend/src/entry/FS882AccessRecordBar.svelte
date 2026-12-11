@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, Plus, Search } from '@lucide/svelte';
+  import { ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, MapPin, Plus, Search } from '@lucide/svelte';
   import { IS_WEB_READONLY } from '../web/runtimeMode';
   import {
     CLASSIC_CARD_OPTIONS,
@@ -12,13 +12,14 @@
   let {
     currentIndex,
     totalCount,
+    currentPlotNumber = '',
     isNewPlot = false,
     locked = false,
     busy = false,
     unsaved = false,
     layoutMode = 'single',
     leftCard = 'site',
-    rightCard = 'soils',
+    rightCard = 'veg',
     showLayoutSwitcher = true,
     searchFeedback = null,
     onFirst,
@@ -28,12 +29,14 @@
     onJumpToRecord,
     onNewPlot,
     onSearchPlot,
+    onGoToMap,
     onLayoutModeChange,
     onLeftCardChange,
     onRightCardChange,
   }: {
     currentIndex: number;
     totalCount: number;
+    currentPlotNumber?: string;
     isNewPlot?: boolean;
     locked?: boolean;
     busy?: boolean;
@@ -50,6 +53,7 @@
     onJumpToRecord: (oneBasedIndex: number) => void;
     onNewPlot?: () => void;
     onSearchPlot: (plotQuery: string) => void;
+    onGoToMap?: (plotNumber: string) => void;
     onLayoutModeChange?: (mode: ClassicLayoutMode) => void;
     onLeftCardChange?: (card: ClassicCardId) => void;
     onRightCardChange?: (card: ClassicCardId) => void;
@@ -99,7 +103,7 @@
 </script>
 
 <div
-  class="classic-record-bar sticky top-0 z-20 flex flex-wrap items-center justify-between gap-2 px-2.5 py-1.5 bg-vpro-navy text-white border-b-2 border-vpro-gold text-xs"
+  class="classic-record-bar shrink-0 relative z-20 flex flex-wrap items-center justify-between gap-2 px-2.5 py-1.5 bg-vpro-navy text-white border-b-2 border-vpro-gold text-xs"
   data-access-record-bar
   role="region"
   aria-label="Plot record navigator and form layout"
@@ -123,7 +127,7 @@
         data-record-nav="prev"
         class="px-1.5 py-1 border-l border-white/20 hover:bg-white/20 disabled:opacity-40"
         disabled={atFirst}
-        title="Previous record"
+        title="Previous record (Alt+Left or Ctrl+PageUp)"
         aria-label="Previous record"
         onclick={onPrev}
       >
@@ -139,6 +143,7 @@
           value={indexInput}
           placeholder={isNewPlot ? 'New' : '—'}
           disabled={navDisabled}
+          title="Jump to record number (Ctrl+G)"
           aria-label="Current record number"
           oninput={(e) => {
             indexInput = e.currentTarget.value;
@@ -160,7 +165,7 @@
         data-record-nav="next"
         class="px-1.5 py-1 border-l border-white/20 hover:bg-white/20 disabled:opacity-40"
         disabled={atLast}
-        title="Next record"
+        title="Next record (Alt+Right or Ctrl+PageDown)"
         aria-label="Next record"
         onclick={onNext}
       >
@@ -205,6 +210,7 @@
           data-record-search-input
           class="pl-6 pr-2 py-0.5 w-36 rounded bg-white text-vpro-ink font-mono text-xs placeholder:text-vpro-ink-muted"
           placeholder="PlotNumber (00337)"
+          title="Search by PlotNumber (Ctrl+F)"
           aria-label="Search PlotNumber"
           value={searchQuery}
           disabled={busy}
@@ -223,6 +229,24 @@
         Go
       </button>
     </form>
+
+    {#if onGoToMap}
+      <button
+        type="button"
+        data-go-to-map-btn
+        class="inline-flex items-center gap-1 px-2 py-1 rounded border border-white/35 bg-white/15 hover:bg-white/25 text-white font-semibold text-[11px] disabled:opacity-45"
+        disabled={busy || isNewPlot || !currentPlotNumber.trim()}
+        title={isNewPlot || !currentPlotNumber.trim()
+          ? 'Save or open an existing plot to view it on the map'
+          : `Show Plot ${currentPlotNumber.trim()} on the Map`}
+        onclick={() => {
+          const plot = currentPlotNumber.trim();
+          if (plot) onGoToMap?.(plot);
+        }}
+      >
+        <MapPin size={12} aria-hidden="true" /> Go to Map
+      </button>
+    {/if}
 
     {#if localError || searchFeedback}
       <span

@@ -1,6 +1,7 @@
 import type { ProjectPlotProfileFilterRequest } from '../../bindings/github.com/boostao/vpro/app';
 import type { EditLockState } from '../../bindings/github.com/boostao/vpro/app/internal/vprocore/models';
 import type { projectState } from '../shared/state';
+import type { ClassicCardId } from './classicFS882Helpers';
 import type { AvailablePlotOption } from './FS882TwoPagePlotPrompt.svelte';
 import type { EditorCloseState } from './fs882FormSivi';
 
@@ -33,6 +34,7 @@ export interface FS882FormBaseProps {
   canUndoPlotDelete?: boolean;
   onCopyPlotToNumber?: (sourcePlot: string, targetPlot: string) => Promise<void>;
   onRemovePlotAction?: (sourcePlot: string, cleanProjectName: string) => Promise<void>;
+  onGoToMap?: (plotNumber: string) => void;
 }
 
 export interface FS882ControllerDeps {
@@ -45,6 +47,9 @@ export interface FS882ControllerDeps {
   onSaved?: (p: string) => void | Promise<void>;
   onBusyChange?: (busy: boolean) => void;
   onDiagnosticsContextChange?: (state: FS882DiagnosticsState) => void;
+  onStepPrevPlot?: () => void;
+  onStepNextPlot?: () => void;
+  onSwitchClassicCard?: (card: ClassicCardId) => void;
 }
 
 export interface SubEditorHandle {

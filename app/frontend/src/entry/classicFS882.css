@@ -128,6 +128,41 @@
   text-transform: uppercase;
 }
 
+.classic-subband {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.35rem;
+  padding: 0.12rem 0.38rem;
+  background: rgba(220, 230, 222, 0.38);
+  color: var(--fc-band-ink);
+  border-top: 1px solid var(--fc-rule);
+  border-bottom: 1px solid var(--fc-rule-hair);
+  font-size: 0.58rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.classic-office-block {
+  border-style: dashed;
+  background: var(--vpro-surface-subtle, #f7f8fa);
+}
+
+.classic-office-block .classic-block-header {
+  background: var(--vpro-rail, #eceff3);
+  color: var(--vpro-ink-secondary, #3e4756);
+}
+
+.classic-hint {
+  font-weight: 500;
+  font-size: 0.54rem;
+  text-transform: none;
+  letter-spacing: 0;
+  color: var(--vpro-ink-muted, #5c6573);
+}
+
 .classic-grid {
   display: grid;
   grid-template-columns: repeat(12, minmax(0, 1fr));
@@ -333,6 +368,96 @@
   cursor: default;
 }
 
+/* SIVI / FS1333 Field Card layout matching FS882 Classic paper aesthetic */
+.sivi-card-shell {
+  --fc-paper: #faf8f0;
+  --fc-ink: #1b2a22;
+  --fc-rule: #2c4235;
+  --fc-rule-hair: #7a9182;
+  --fc-band: #dce6de;
+  --fc-band-ink: #102a1d;
+  --fc-draft-bg: #fef3c7;
+  --fc-input-bg: rgba(255, 255, 255, 0.78);
+  --fc-readonly-bg: rgba(242, 240, 232, 0.75);
+}
+
+.sivi-card-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin: 0;
+}
+
+.sivi-shared-card-grid {
+  border-top: 0;
+}
+
+.sivi-card-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 0.16rem;
+  min-width: 0;
+  padding: 0.24rem 0.36rem;
+  border-right: 1px solid var(--fc-rule-hair);
+  border-bottom: 1px solid var(--fc-rule-hair);
+  background: var(--fc-paper);
+}
+
+.sivi-card-cell.is-wide {
+  grid-column: 1 / -1;
+}
+
+.sivi-card-cell.is-draft {
+  background: var(--fc-draft-bg);
+}
+
+.sivi-card-cell.is-error {
+  background: #fef2f2;
+}
+
+.sivi-cell-value {
+  margin: 0;
+  font-size: 0.75rem;
+  line-height: 1.3;
+  color: var(--fc-ink);
+  min-height: 1.15rem;
+}
+
+.sivi-cell-meta {
+  margin: 0;
+  font-size: 0.62rem;
+  color: var(--vpro-ink-muted, #5c6573);
+  font-family: var(--vpro-font-mono, monospace);
+}
+
+.sivi-view-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+}
+
+.sivi-toolbar-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.25rem 0.35rem;
+  border: 1px solid var(--fc-rule-hair);
+  background: rgba(255, 255, 255, 0.6);
+  border-radius: 2px;
+}
+
+@container (max-width: 680px) {
+  .sivi-card-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@container (max-width: 440px) {
+  .sivi-card-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 @container (max-width: 560px) {
   .classic-cell {
     grid-column: span 6 !important;
@@ -343,6 +468,10 @@
 }
 
 @media print {
+  .fs882-container {
+    overflow: visible !important;
+    height: auto !important;
+  }
   .classic-fs882-stage {
     padding: 0;
     background: #ffffff;

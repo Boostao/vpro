@@ -1,14 +1,22 @@
 import {
+  ClassificationService,
   PlotEntryService,
   type ListItem,
   type SoilSuggestion,
   type SpeciesItem,
 } from '../../bindings/github.com/boostao/vpro/app';
 import { formatError, ReadRequests } from '../shared/readRequests';
+import type { BECSiteSeries, BECSubZone, BECZone } from './becEditor';
 import {
+  getCachedBECSiteSeries,
+  getCachedBECSubZones,
+  getCachedBECZones,
   getCachedContextValue,
   getCachedGlobalCatalogue,
   getCachedSpeciesLists,
+  peekBECSiteSeries,
+  peekBECSubZones,
+  peekBECZones,
   peekContextValue,
   peekGlobalCatalogue,
   peekSpeciesLists,
@@ -16,6 +24,7 @@ import {
 import { speciesForms, type SpeciesDrafts, type SpeciesLists } from './fs882FormChildren';
 import { newVegetationFields } from './fs882FormHelpers';
 import { executeSpeciesReferencesLoad, executeSuggestionLoad } from './fs882FormLoadSave';
+import { listItemsToLibraryOptions, type LibraryOption } from './libraryComboboxHelpers';
 import type { FS882ChildWorkflowsDeps } from './fs882ChildWorkflowsApi';
 
 export function createFS882ChildReferences(
@@ -31,10 +40,12 @@ export function createFS882ChildReferences(
   const referenceReads = new ReadRequests();
   const speciesReads = new ReadRequests();
   const speciesReferenceReads = new ReadRequests();
+  const becReads = new ReadRequests();
 
   let referenceRequest = 0;
   let speciesRequest = 0;
   let speciesReferenceRequest = 0;
+  let becRequest = 0;
 
   let soilSuggestions = $state.raw<SoilSuggestion[]>([]);
   let soilReferenceReady = $state(false);
@@ -55,22 +66,167 @@ export function createFS882ChildReferences(
   let nutrientList = $state.raw<ListItem[]>([]);
   let mesoSlopeList = $state.raw<ListItem[]>([]);
   let surfaceShapeList = $state.raw<ListItem[]>([]);
+  let allLists = $state.raw<Record<string, ListItem[]>>({});
+  let libraryOptionsCache = new Map<string, LibraryOption[]>();
+
+  let becZoneOptions = $state.raw<LibraryOption[]>([]);
+  let becSubZoneOptions = $state.raw<LibraryOption[]>([]);
+  let becSiteSeriesOptions = $state.raw<LibraryOption[]>([]);
+  let lastBecKey = '';
 
   let showSpeciesModal = $state(false);
   let speciesSearchQuery = $state('');
   let speciesSearchResults = $state<SpeciesItem[]>([]);
   let searchingSpecies = $state(false);
 
+  function applyAllListsMap(map: Record<string, ListItem[]>) {
+    allLists = map;
+    libraryOptionsCache = new Map();
+    moistureList = map.MoistureRegime ?? [];
+    nutrientList = map.NutrientRegime ?? [];
+    mesoSlopeList = map.MesoSlopePosition ?? [];
+    surfaceShapeList = map.SurfaceShape ?? [];
+  }
+
+  function getListOptions(listName: string): LibraryOption[] {
+    const cached = libraryOptionsCache.get(listName);
+    if (cached) return cached;
+    const raw =
+      allLists[listName] ??
+      (listName === 'MoistureRegime'
+        ? moistureList
+        : listName === 'NutrientRegime'
+          ? nutrientList
+          : listName === 'MesoSlopePosition'
+            ? mesoSlopeList
+            : listName === 'SurfaceShape'
+              ? surfaceShapeList
+              : []);
+    const converted = listItemsToLibraryOptions(raw);
+    if (raw.length > 0) libraryOptionsCache.set(listName, converted);
+    return converted;
+  }
+
+  function toZoneOptions(rows: readonly BECZone[]): LibraryOption[] {
+    const out: LibraryOption[] = [];
+    const seen = new Set<string>();
+    for (const r of rows) {
+      const code = r?.zone?.trim() ?? '';
+      if (!code || seen.has(code)) continue;
+      seen.add(code);
+      out.push({ code, description: r.description?.trim() || null });
+    }
+    return out;
+  }
+
+  function toSubZoneOptions(rows: readonly BECSubZone[]): LibraryOption[] {
+    const out: LibraryOption[] = [];
+    const seen = new Set<string>();
+    for (const r of rows) {
+      const code = r?.subZone?.trim() ?? '';
+      if (!code || seen.has(code)) continue;
+      seen.add(code);
+      out.push({ code, description: r.description?.trim() || null });
+    }
+    return out;
+  }
+
+  function toSiteSeriesOptions(rows: readonly BECSiteSeries[]): LibraryOption[] {
+    const out: LibraryOption[] = [];
+    const seen = new Set<string>();
+    for (const r of rows) {
+      if (r?.selectable === false) continue;
+      const code = r?.siteSeries?.trim() ?? '';
+      if (!code || seen.has(code)) continue;
+      seen.add(code);
+      out.push({ code, description: r.description?.trim() || null });
+    }
+    return out;
+  }
+
+  async function ensureBecChoices(zone: string | null, subZone: string | null) {
+    const normZone = zone?.trim() ? zone.trim() : null;
+    const normSub = subZone?.trim() ? subZone.trim() : null;
+    const key = `${normZone ?? ''}\u0000${normSub ?? ''}`;
+    if (key === lastBecKey && becZoneOptions.length > 0) return;
+
+    const listZonesFn = ClassificationService?.ListBECZones;
+    const listSubZonesFn = ClassificationService?.ListBECSubZones;
+    const listSeriesFn = ClassificationService?.ListBECSiteSeries;
+    if (typeof listZonesFn !== 'function') return;
+
+    const cachedZ = peekBECZones();
+    const cachedSZ = peekBECSubZones(normZone);
+    const cachedSS = peekBECSiteSeries(normZone, normSub);
+    if (cachedZ && cachedSZ && cachedSS) {
+      lastBecKey = key;
+      becZoneOptions = toZoneOptions(cachedZ);
+      becSubZoneOptions = toSubZoneOptions(cachedSZ);
+      becSiteSeriesOptions = toSiteSeriesOptions(cachedSS);
+      return;
+    }
+
+    becRequest += 1;
+    const request = becRequest;
+    becReads.cancelAll();
+    try {
+      const [zones, subZones, siteSeries] = await Promise.all([
+        getCachedBECZones(() => becReads.track(listZonesFn()).then((r) => r ?? [])),
+        typeof listSubZonesFn === 'function'
+          ? getCachedBECSubZones(normZone, () => becReads.track(listSubZonesFn(normZone)).then((r) => r ?? []))
+          : Promise.resolve<BECSubZone[]>([]),
+        typeof listSeriesFn === 'function'
+          ? getCachedBECSiteSeries(normZone, normSub, () =>
+              becReads.track(listSeriesFn(normZone, normSub)).then((r) => r ?? [])
+            )
+          : Promise.resolve<BECSiteSeries[]>([]),
+      ]);
+      if (request !== becRequest) return;
+      lastBecKey = key;
+      becZoneOptions = toZoneOptions(zones ?? []);
+      becSubZoneOptions = toSubZoneOptions(subZones ?? []);
+      becSiteSeriesOptions = toSiteSeriesOptions(siteSeries ?? []);
+    } catch {
+      // Fall back silently to VLists Zone/SubZone and free-text entry
+    }
+  }
+
   async function loadReferenceLists() {
+    if (typeof PlotEntryService?.GetAllLists === 'function') {
+      const cachedAll = peekGlobalCatalogue<[string, ListItem[]]>('vlists:allLists');
+      if (cachedAll) {
+        applyAllListsMap(Object.fromEntries(cachedAll));
+        return;
+      }
+      referenceRequest += 1;
+      const request = referenceRequest;
+      referenceReads.cancelAll();
+      try {
+        const entries = await getCachedGlobalCatalogue<[string, ListItem[]]>('vlists:allLists', async () => {
+          const rawMap = await referenceReads.track(PlotEntryService.GetAllLists());
+          if (!rawMap || typeof rawMap !== 'object') return [];
+          return Object.entries(rawMap).map(([k, v]) => [k, Array.isArray(v) ? v : []] as [string, ListItem[]]);
+        });
+        if (request !== referenceRequest) return;
+        applyAllListsMap(Object.fromEntries(entries ?? []));
+        return;
+      } catch (e) {
+        if (request === referenceRequest) deps.setError(`Reference lists could not be loaded: ${formatError(e)}`);
+        return;
+      }
+    }
+
     const cachedM = peekGlobalCatalogue<ListItem>('listItems:MoistureRegime');
     const cachedN = peekGlobalCatalogue<ListItem>('listItems:NutrientRegime');
     const cachedMS = peekGlobalCatalogue<ListItem>('listItems:MesoSlopePosition');
     const cachedSS = peekGlobalCatalogue<ListItem>('listItems:SurfaceShape');
     if (cachedM && cachedN && cachedMS && cachedSS) {
-      moistureList = cachedM;
-      nutrientList = cachedN;
-      mesoSlopeList = cachedMS;
-      surfaceShapeList = cachedSS;
+      applyAllListsMap({
+        MoistureRegime: cachedM,
+        NutrientRegime: cachedN,
+        MesoSlopePosition: cachedMS,
+        SurfaceShape: cachedSS,
+      });
       return;
     }
     referenceRequest += 1;
@@ -96,10 +252,12 @@ export function createFS882ChildReferences(
         ),
       ]);
       if (request !== referenceRequest) return;
-      moistureList = m ?? [];
-      nutrientList = n ?? [];
-      mesoSlopeList = ms ?? [];
-      surfaceShapeList = ss ?? [];
+      applyAllListsMap({
+        MoistureRegime: m ?? [],
+        NutrientRegime: n ?? [],
+        MesoSlopePosition: ms ?? [],
+        SurfaceShape: ss ?? [],
+      });
     } catch (e) {
       if (request === referenceRequest) deps.setError(`Reference lists could not be loaded: ${formatError(e)}`);
     }
@@ -301,7 +459,8 @@ export function createFS882ChildReferences(
     referenceRequest += 1;
     speciesRequest += 1;
     speciesReferenceRequest += 1;
-    for (const r of [referenceReads, speciesReads, speciesReferenceReads]) r.cancelAll();
+    becRequest += 1;
+    for (const r of [referenceReads, speciesReads, speciesReferenceReads, becReads]) r.cancelAll();
   }
 
   return {
@@ -313,6 +472,20 @@ export function createFS882ChildReferences(
         surfaceShape: surfaceShapeList,
       };
     },
+    get allLists() {
+      return allLists;
+    },
+    get becZoneOptions() {
+      return becZoneOptions.length > 0 ? becZoneOptions : getListOptions('Zone');
+    },
+    get becSubZoneOptions() {
+      return becSubZoneOptions.length > 0 ? becSubZoneOptions : getListOptions('SubZone');
+    },
+    get becSiteSeriesOptions() {
+      return becSiteSeriesOptions;
+    },
+    getListOptions,
+    ensureBecChoices,
     get showSpeciesModal() {
       return showSpeciesModal;
     },
