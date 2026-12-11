@@ -2,7 +2,7 @@
 title: "Read-Only Web Server & Snapshot Deployment Runbook"
 status: active
 type: runbook
-verified_at: "2026-12-05"
+verified_at: "2026-12-11"
 ---
 
 # Read-Only Web Server, Cloud Sync Gateway & Snapshot Deployment Runbook (`vpro-web`, `vpro-sync` & `vpro-snapshot`)
@@ -21,7 +21,7 @@ flowchart TB
     Caddy["Caddy 2 Reverse Proxy (vpro-caddy)<br/>Ports 80, 443 TCP+UDP (HTTP/1.1, H2, H3 QUIC)<br/>Auto Let's Encrypt TLS · zstd/gzip · /internal/* -> 404"]
 
     subgraph Web["vpro-web Container (UID 10001:10001 · read_only rootfs · cap_drop ALL)"]
-        HTTP["Public HTTP :8080<br/>Map-First Embedded Svelte 5 SPA · /api/meta · /api/becmaster/*<br/>Optional /api/auth/* · /api/rpc/* (306 RO methods) · /api/downloads/* · /pmtiles/* · /maps/* · /healthz · /readyz"]
+        HTTP["Public HTTP :8080<br/>Map-First Embedded Svelte 5 SPA · /api/meta · /api/becmaster/*<br/>Optional /api/auth/* · /api/rpc/* (308 RO methods) · /api/downloads/* · /pmtiles/* · /maps/* · /healthz · /readyz"]
         INT["Loopback Control 127.0.0.1:9090<br/>POST /internal/reload · GET /internal/stats"]
         POOL["ReadOnlyContextPool (mode=ro&immutable=1)<br/>Keyed by (DatasetID, SU, Hierarchy) · Bounded LRU Cache"]
         SEM["Worker Semaphores (503 + Retry-After: 5)<br/>Exports (default 3, 120s) · R Sidecar (default 2, 180s)"]
@@ -65,7 +65,7 @@ flowchart TB
   - `POST /api/becmaster/download` — runs behind the export semaphore (`VPRO_WEB_EXPORT_CONCURRENCY`) to stream filtered subsets in 6 formats: **`vpro64`** (clean `journal_mode=DELETE` + `VACUUM` single-file `VP08` SQLite `.db` compatible with VPro 2.0 and VPro64 ODBC import), **`csv`** (ZIP), **`gpkg`** (OGC GeoPackage), **`rds`** (RData), **`turboveg`** (`XML` or `SQLite`), and **`kml`**. Single-use `/api/downloads/<token>` delivery (`ServeDownload` in `app/cmd/vpro-web/downloads.go`) is **`HEAD`-safe** — `HEAD` returns file metadata/headers while preserving the token and temp file, consuming and deleting them strictly on `GET`.
   - `GET /api/meta` — surfaces published snapshot provenance, standards stamps, Open Government Licence – British Columbia (`OGL-BC`) licence & citation text, `"authEnabled"` boolean, and curated external BEC links (`BECweb`, `byBEC`, overridable via **`VPRO_WEB_EXTERNAL_LINKS_JSON`**).
 - **Optional Central Account Auth Server (`app/internal/authserver`, `/api/auth/*`):** When `VPRO_AUTH_PG_DSN` is configured, `vpro-web` automatically applies the idempotent PostgreSQL `auth` schema (`auth.users`, `auth.refresh_tokens`, `auth.password_resets`, `auth.audit_log`) on startup and mounts `/api/auth/{public-key,register,login,refresh,logout,me,forgot-password,reset-password,admin/users*}` (`"authEnabled": true` in `/api/meta` and `/internal/stats`). Leaving `VPRO_AUTH_PG_DSN` empty preserves pure read-only snapshot startup (`"authEnabled": false`, zero PostgreSQL connection). Remote PostgreSQL hosts require TLS by default and unconditionally in `prod`; Argon2id hashing is concurrency-bounded (`MaxArgon2Concurrent = 2`, `GOMEMLIMIT` default `1400MiB`), Ed25519 JWTs support 365-day desktop offline verification, and Custodians manage user roles from either VPro Desktop or the Web Explorer topbar drawer (`D-17`).
-- **Strict 306-Method Read-Only RPC Allowlist:** Every `/api/rpc/<Service>/<Method>` call is gated against [`app/resources/web_rpc_allowlist.json`](../../app/resources/web_rpc_allowlist.json) (`306` methods across `12` services: `229` `rpc`, `50` `prefs`, `27` `download` — including all 6 `QuickRun*Workbook` web download handlers forcing `SavePreferences=false`, `OpenInSpreadsheet=false`, server-minted `DestinationPath`, and scrubbed response paths). Build-time verification (`node scripts/generate-web-rpc-map.mjs --check`) and startup bijection checks in [`app/cmd/vpro-web/rpc_router.go`](../../app/cmd/vpro-web/rpc_router.go) guarantee that zero mutation endpoints exist.
+- **Strict 308-Method Read-Only RPC Allowlist:** Every `/api/rpc/<Service>/<Method>` call is gated against [`app/resources/web_rpc_allowlist.json`](../../app/resources/web_rpc_allowlist.json) (`308` methods across `12` services: `231` `rpc`, `50` `prefs`, `27` `download` — including `ContextService.{ListPlotCatalog,ListAllPlotNumbers}` and all 6 `QuickRun*Workbook` web download handlers forcing `SavePreferences=false`, `OpenInSpreadsheet=false`, server-minted `DestinationPath`, and scrubbed response paths). Build-time verification (`node scripts/generate-web-rpc-map.mjs --check`) and startup bijection checks in [`app/cmd/vpro-web/rpc_router.go`](../../app/cmd/vpro-web/rpc_router.go) guarantee that zero mutation endpoints exist.
 - **Zero-Write / Zero-Audit Container Posture:** Container runs as non-root `10001:10001` with `read_only: true`, `cap_drop: [ALL]`, `no-new-privileges:true`, and `tmpfs` mounts for `/tmp` (`64 MiB`) and `/tmp/vpro-exports` (`512 MiB`, `noexec,nosuid`). Published SQLite databases have `0` rows in `<Project>_Audit` and open strictly with `mode=ro&immutable=1`. Session preferences stay in memory (`NewInMemoryDesktopConfig`) with zero server-side persistence.
 - **Two Container Image Flavors (`INCLUDE_R` Build Arg):**
 

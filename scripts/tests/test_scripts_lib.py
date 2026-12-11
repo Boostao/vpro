@@ -155,7 +155,7 @@ class ScriptsLibHelperTests(unittest.TestCase):
                     "if (!steps.some((s) => s.view === 'summary-vegetation' && s.target === '[data-tour=\"summary-veg-report-root\"]')) { "
                     "  console.error('missing summary-vegetation tour step'); process.exit(1); "
                     "} "
-                    "if (!steps.some((s) => s.view === 'home' && s.target === '#project-context [data-ws-auth-card]')) { "
+                    "if (!steps.some((s) => s.view === 'home' && s.target === '[data-ws-auth-card]')) { "
                     "  console.error('missing account sign-in tour step'); process.exit(1); "
                     "}"
                 ),

@@ -145,7 +145,8 @@
       "summary": "Geodetic plot location stored in NAD83 decimal degrees (West longitude negative in B.C.) and/or UTM Zone, Easting, and Northing.",
       "rules": [
         "Built-in NAD83 coordinate conversion keeps UTM and Decimal Degrees in sync automatically.",
-        "Positive longitudes inside B.C. bounding latitudes are flagged by Spatial QA as sign-inverted."
+        "Positive longitudes inside B.C. bounding latitudes are flagged by Spatial QA as sign-inverted.",
+        "New entries check standard UTM Zone (1–60), 6-digit Easting, and 7-digit Northing formats without blocking unchanged historical records."
       ],
       "codes": []
     },
@@ -627,6 +628,7 @@
       "summary": "Standard 4- to 8-character B.C. provincial vascular, bryophyte, and lichen code from the 2026 BCPlantTaxonomy v19 list (16,728 taxa) or your personal species list.",
       "rules": [
         "Up to 8 characters.",
+        "Inline USysAllSpecs species lookup displays the resolved botanical name beside each entered code for immediate visual verification.",
         "NotInList lookup checks retired codes against current accepted names in BCPlantTaxonomy v19 before offering to save a personal species to your user list."
       ],
       "codes": []
@@ -825,6 +827,7 @@
       "summary": "Streamlined single-screen Ecological/Silviculture plot entry that saves directly to the standard Site, Vegetation, Humus, and Mineral Soil tables.",
       "rules": [
         "Creating a new SIVI plot saves safely in one step with the same automatic audit history as FS882.",
+        "Switch anytime between the FS1333 Field Card view and Compact Table layout.",
         "Supports optional \"Show extended shrub layers\" toggle for subalpine/northern shrub structure."
       ],
       "codes": []

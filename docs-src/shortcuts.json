@@ -26,7 +26,7 @@
   },
   {
     "keys": "Ctrl+F",
-    "scope": "Plots, Datasheet & SU / Hierarchy Explorer",
+    "scope": "FS882, Plots, Datasheet & SU / Hierarchy Explorer",
     "action": "Jump to the quick plot, table, or Site Unit filter box"
   },
   {
@@ -43,5 +43,50 @@
     "keys": "Alt+P",
     "scope": "FS882 & Two-Page Forms",
     "action": "Open or close the printed FS882 field card preview"
+  },
+  {
+    "keys": "Ctrl+B",
+    "scope": "Anywhere",
+    "action": "Show or hide the Work Space side panel"
+  },
+  {
+    "keys": "Alt+[ / Alt+]",
+    "scope": "Anywhere",
+    "action": "Go back or forward through visited views"
+  },
+  {
+    "keys": "Alt+M",
+    "scope": "Anywhere",
+    "action": "Jump directly to the Map view"
+  },
+  {
+    "keys": "Ctrl+,",
+    "scope": "Anywhere",
+    "action": "Open Settings / Preferences"
+  },
+  {
+    "keys": "Alt+Left / Alt+Right",
+    "scope": "FS882 Classic Form",
+    "action": "Step to the previous or next plot in the active scope (also Ctrl+PageUp / Ctrl+PageDown)"
+  },
+  {
+    "keys": "Ctrl+G",
+    "scope": "FS882 Classic Form",
+    "action": "Jump to a specific plot record number"
+  },
+  {
+    "keys": "Alt+1–Alt+4",
+    "scope": "FS882 Classic Form & Web Explorer",
+    "action": "Switch FS882 Classic cards (Site, Soil, Vegetation, Mensuration) or Web Explorer tabs"
+  },
+  {
+    "keys": "Arrow Keys",
+    "scope": "Navigation Bar, Trees & Grids",
+    "action": "Move across menus, menu items, Site Unit trees, and Datasheet cells"
+  },
+  {
+    "keys": "/",
+    "scope": "Web Explorer (outside text boxes)",
+    "action": "Focus the active Map or Datasheet search box"
   }
 ]
