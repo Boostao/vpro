@@ -3,6 +3,7 @@ import path from 'node:path';
 import { defineConfig } from '@playwright/test';
 
 const baseURL = process.env.VPRO_E2E_BASE_URL || 'http://127.0.0.1:18080';
+const outputDir = (process.env.VPRO_E2E_OUTPUT_DIR || '').trim() || path.join(os.tmpdir(), 'vpro-playwright-results');
 
 const chromiumLaunchOptions = {
   headless: true,
@@ -18,7 +19,7 @@ const chromiumLaunchOptions = {
 export default defineConfig({
   testDir: '.',
   testMatch: '*.spec.mjs',
-  outputDir: path.join(os.tmpdir(), 'vpro-playwright-results'),
+  outputDir,
   timeout: 45_000,
   expect: {
     timeout: 15_000,
@@ -34,8 +35,8 @@ export default defineConfig({
     locale: 'en-CA',
     timezoneId: 'America/Vancouver',
     reducedMotion: 'reduce',
-    trace: 'off',
-    screenshot: 'off',
+    trace: 'on-first-retry',
+    screenshot: 'only-on-failure',
     video: 'off',
   },
   projects: [
