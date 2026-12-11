@@ -15,7 +15,8 @@
     "format:check": "prettier --check \"src/**/*.{ts,svelte}\"",
     "test": "node scripts/run-tests.mjs",
     "test:sivi-wire": "node --test tests/siviParentWire.test.cjs",
-    "test:e2e:smoke": "node e2e/run-smoke.mjs"
+    "test:e2e:smoke": "node e2e/run-smoke.mjs",
+    "test:e2e:desktop": "node e2e/run-desktop-e2e.mjs"
   },
   "dependencies": {
     "@lucide/svelte": "^1.83.0",
