@@ -138,3 +138,82 @@ func TestUserDirsCrossLanguageEdgeParity(t *testing.T) {
 		t.Fatalf("empty HOME + tilde UserDataDir() succeeded with %q, want error", got)
 	}
 }
+
+func TestUserDataDirConfigYAMLPrecedenceAndFallback(t *testing.T) {
+	tmp := t.TempDir()
+	cfgDir := filepath.Join(tmp, "cfg")
+	envDir := filepath.Join(tmp, "env-data")
+	yamlDir := filepath.Join(tmp, "yaml-data")
+	if err := os.MkdirAll(cfgDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	t.Setenv("VPRO_CONFIG_DIR", cfgDir)
+	t.Setenv("VPRO_DATA_DIR", "")
+
+	defaultDir, err := DefaultUserDataDir()
+	if err != nil || defaultDir == "" {
+		t.Fatalf("DefaultUserDataDir() = (%q, %v)", defaultDir, err)
+	}
+
+	// 1. Missing config.yml falls back seamlessly to OS default.
+	if got, err := UserDataDir(); err != nil || got != defaultDir {
+		t.Fatalf("missing config.yml UserDataDir() = (%q, %v), want %q", got, err, defaultDir)
+	}
+
+	// 2. Empty System.DataDir falls back to OS default.
+	cfgPath := filepath.Join(cfgDir, "config.yml")
+	if err := os.WriteFile(cfgPath, []byte("System:\n  DataDir: \"\"\n  RExeLocation: \"\"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := UserDataDir(); err != nil || got != defaultDir {
+		t.Fatalf("empty System.DataDir UserDataDir() = (%q, %v), want %q", got, err, defaultDir)
+	}
+
+	// 3. Corrupt / malformed YAML falls back seamlessly without error.
+	if err := os.WriteFile(cfgPath, []byte("System: [unclosed\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := UserDataDir(); err != nil || got != defaultDir {
+		t.Fatalf("malformed config.yml UserDataDir() = (%q, %v), want %q", got, err, defaultDir)
+	}
+
+	// 4. Non-string System.DataDir falls back cleanly.
+	if err := os.WriteFile(cfgPath, []byte("System:\n  DataDir: 12345\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := UserDataDir(); err != nil || got != defaultDir {
+		t.Fatalf("non-string System.DataDir UserDataDir() = (%q, %v), want %q", got, err, defaultDir)
+	}
+
+	// 5. Configured System.DataDir takes Priority 2 when VPRO_DATA_DIR is unset.
+	if err := os.WriteFile(cfgPath, []byte("System:\n  DataDir: "+yamlDir+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := UserDataDir(); err != nil || got != yamlDir {
+		t.Fatalf("configured System.DataDir UserDataDir() = (%q, %v), want %q", got, err, yamlDir)
+	}
+	// DefaultUserDataDir still ignores System.DataDir.
+	if gotDef, err := DefaultUserDataDir(); err != nil || gotDef != defaultDir {
+		t.Fatalf("DefaultUserDataDir() changed unexpectedly: (%q, %v), want %q", gotDef, err, defaultDir)
+	}
+
+	// 6. VPRO_DATA_DIR env var takes Priority 1 over config.yml System.DataDir.
+	t.Setenv("VPRO_DATA_DIR", envDir)
+	if got, err := UserDataDir(); err != nil || got != envDir {
+		t.Fatalf("VPRO_DATA_DIR override UserDataDir() = (%q, %v), want %q", got, err, envDir)
+	}
+
+	// 7. Tilde in System.DataDir expands against HOME / USERPROFILE.
+	if runtime.GOOS != "windows" {
+		t.Setenv("VPRO_DATA_DIR", "")
+		t.Setenv("HOME", tmp)
+		if err := os.WriteFile(cfgPath, []byte("System:\n  DataDir: ~/vpro-field-data\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		wantTilde := filepath.Join(tmp, "vpro-field-data")
+		if got, err := UserDataDir(); err != nil || got != wantTilde {
+			t.Fatalf("tilde System.DataDir UserDataDir() = (%q, %v), want %q", got, err, wantTilde)
+		}
+	}
+}

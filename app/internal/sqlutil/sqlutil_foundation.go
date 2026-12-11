@@ -17,6 +17,8 @@ import (
 	"time"
 	"unicode/utf16"
 	"unicode/utf8"
+
+	"go.yaml.in/yaml/v3"
 )
 
 func BecHash(data []byte) string {
@@ -161,10 +163,46 @@ func currentHomeDir(goos string) string {
 	return home
 }
 
-func UserDataDir() (string, error) {
-	if directory := os.Getenv("VPRO_DATA_DIR"); directory != "" {
-		return resolveOverridePath(runtime.GOOS, directory, currentHomeDir(runtime.GOOS))
+// ResolveOverridePath expands leading ~ / ~/ against the current user's home directory
+// and cleans the resulting absolute path identically to VPRO_DATA_DIR / VPRO_CONFIG_DIR.
+func ResolveOverridePath(directory string) (string, error) {
+	return resolveOverridePath(runtime.GOOS, directory, currentHomeDir(runtime.GOOS))
+}
+
+// ReadConfiguredDataDir reads System.DataDir from <configDir>/config.yml when present.
+// Missing, unreadable, malformed, or empty values return "" without error so startup
+// falls back cleanly to the OS default data directory.
+func ReadConfiguredDataDir(configDir string) string {
+	trimmedDir := strings.TrimSpace(configDir)
+	if trimmedDir == "" {
+		return ""
 	}
+	raw, err := os.ReadFile(filepath.Join(trimmedDir, "config.yml"))
+	if err != nil || len(raw) == 0 || !utf8.Valid(raw) {
+		return ""
+	}
+	var values map[string]any
+	if err := yaml.Unmarshal(raw, &values); err != nil || len(values) == 0 {
+		return ""
+	}
+	systemSection, ok := values["System"].(map[string]any)
+	if !ok || systemSection == nil {
+		return ""
+	}
+	dataDir, ok := systemSection["DataDir"].(string)
+	if !ok {
+		return ""
+	}
+	trimmed := strings.TrimSpace(dataDir)
+	if trimmed == "" || !utf8.ValidString(trimmed) || strings.ContainsRune(trimmed, 0) {
+		return ""
+	}
+	return trimmed
+}
+
+// DefaultUserDataDir resolves the OS-default VPro data directory ignoring VPRO_DATA_DIR
+// and config.yml System.DataDir overrides.
+func DefaultUserDataDir() (string, error) {
 	if runtime.GOOS == "windows" {
 		if directory := os.Getenv("LOCALAPPDATA"); directory != "" {
 			return filepath.Abs(filepath.Join(directory, "vpro"))
@@ -190,6 +228,24 @@ func UserDataDir() (string, error) {
 		return "", err
 	}
 	return filepath.Abs(filepath.Join(home, ".local", "share", "vpro"))
+}
+
+// UserDataDir resolves the active VPro data directory using the priority:
+//  1. VPRO_DATA_DIR environment variable
+//  2. System.DataDir configured in <UserConfigDir>/config.yml (if non-empty)
+//  3. OS default (%LOCALAPPDATA%/vpro, ~/Library/Application Support/vpro, ${XDG_DATA_HOME:-~/.local/share}/vpro)
+func UserDataDir() (string, error) {
+	if directory := os.Getenv("VPRO_DATA_DIR"); directory != "" {
+		return resolveOverridePath(runtime.GOOS, directory, currentHomeDir(runtime.GOOS))
+	}
+	if configDir, err := UserConfigDir(); err == nil && configDir != "" {
+		if configured := ReadConfiguredDataDir(configDir); configured != "" {
+			if resolved, rErr := resolveOverridePath(runtime.GOOS, configured, currentHomeDir(runtime.GOOS)); rErr == nil {
+				return resolved, nil
+			}
+		}
+	}
+	return DefaultUserDataDir()
 }
 
 func UserConfigDir() (string, error) {

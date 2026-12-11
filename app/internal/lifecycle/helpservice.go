@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"runtime"
 	"strings"
 
 	"github.com/boostao/vpro/app/internal/vprocore"
@@ -51,6 +52,8 @@ type AboutInfo struct {
 	BuildMode      string        `json:"buildMode"`
 	GitCommit      string        `json:"gitCommit"`
 	BuildDate      string        `json:"buildDate"`
+	OS             string        `json:"os"`
+	Arch           string        `json:"arch"`
 	IsPrerelease   bool          `json:"isPrerelease"`
 	UnsignedNotice bool          `json:"unsignedNotice"`
 	SchemaVersion  string        `json:"schemaVersion"`
@@ -220,6 +223,8 @@ func (s *HelpService) GetAboutInfo(ctx context.Context) (AboutInfo, error) {
 		BuildMode:      build.BuildMode,
 		GitCommit:      build.GitCommit,
 		BuildDate:      build.BuildDate,
+		OS:             runtime.GOOS,
+		Arch:           runtime.GOARCH,
 		IsPrerelease:   build.IsPrerelease,
 		UnsignedNotice: build.UnsignedNotice,
 		SchemaVersion:  "VP08",

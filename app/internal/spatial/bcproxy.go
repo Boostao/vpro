@@ -3,10 +3,12 @@ package spatial
 import (
 	"container/list"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"math"
 	"mime"
+	"net"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -17,19 +19,24 @@ import (
 )
 
 const (
-	bcGovMapsHostBase         = "https://maps.gov.bc.ca"
-	bcGovOpenMapsHostBase     = "https://openmaps.gov.bc.ca"
-	bcGovProxyTimeout         = 15 * time.Second
-	bcGovProxyMaxBodyBytes    = 8 * 1024 * 1024 // 8 MiB per tile/WMS image
-	bcGovProxyUserAgent       = "VPro/2.0 (BC Ministry of Forests BEC Desktop)"
-	bcGovWebMercatorMax       = 20037509.0
-	bcGovProxyCacheMaxEntries = 512
-	bcGovProxyCacheMaxBytes   = 32 * 1024 * 1024 // 32 MiB bounded in-memory tile LRU ceiling
-	bcGovProxyCacheTTL        = 30 * time.Minute
+	bcGovMapsHostBase           = "https://maps.gov.bc.ca"
+	bcGovOpenMapsHostBase       = "https://openmaps.gov.bc.ca"
+	bcGovProxyTimeout           = 15 * time.Second
+	bcGovProxyMaxBodyBytes      = 8 * 1024 * 1024 // 8 MiB per tile/WMS image
+	bcGovProxyUserAgent         = "VPro/2.0 (BC Ministry of Forests BEC Desktop)"
+	bcGovWebMercatorOriginShift = 20037508.342789244
+	bcGovWebMercatorMax         = 20037509.0
+	bcGovProxyCacheMaxEntries   = 512
+	bcGovProxyCacheMaxBytes     = 32 * 1024 * 1024 // 32 MiB bounded in-memory tile LRU ceiling
+	bcGovProxyCacheTTL          = 30 * time.Minute
+	bcGovProxyMaxRetries        = 2
+	bcGovProxyRetryBaseDelay    = 120 * time.Millisecond
+	bcGovProxyRetryMaxDelay     = 1 * time.Second
 )
 
 const (
 	BCGovWMSLayerParks         = "pub:WHSE_TANTALIS.TA_PARK_ECORES_PA_SVW"
+	BCGovWMSLayerRoads         = "pub:WHSE_BASEMAPPING.DRA_DGTL_ROAD_ATLAS_MPAR_SP"
 	BCGovWMSLayerPaintedRelief = "hillshade_bc_bc_xc50m_bcalb_painted_relief"
 	BCGovWMSLayerOrtho10m      = "bc_bc_bc_xc10m_bcalb_20070115"
 	BCGovWMSLayerHillshadeBW   = "hillshade_bc_bcalb_hillshade_bw_315"
@@ -37,6 +44,7 @@ const (
 
 var bcGovAllowedOWSLayers = map[string]struct{}{
 	BCGovWMSLayerParks: {},
+	BCGovWMSLayerRoads: {},
 }
 
 var bcGovAllowedImageXLayers = map[string]struct{}{
@@ -58,6 +66,8 @@ type bcGovProxyConfig struct {
 	client          *http.Client
 	maxBodyBytes    int64
 	cache           *bcGovProxyCache
+	maxRetries      int
+	retryBaseDelay  time.Duration
 }
 
 type bcGovProxyTileEntry struct {
@@ -300,15 +310,145 @@ func (c *bcGovProxyCache) doSingleflight(
 
 var defaultBCGovProxyCache = newBCGovProxyCache(bcGovProxyCacheMaxEntries, bcGovProxyCacheMaxBytes, bcGovProxyCacheTTL)
 
+func newSpatialResilientTransport(responseHeaderTimeout time.Duration) *http.Transport {
+	return &http.Transport{
+		Proxy: http.ProxyFromEnvironment,
+		DialContext: (&net.Dialer{
+			Timeout:   8 * time.Second,
+			KeepAlive: 30 * time.Second,
+		}).DialContext,
+		TLSHandshakeTimeout:   8 * time.Second,
+		ResponseHeaderTimeout: responseHeaderTimeout,
+		ExpectContinueTimeout: 1 * time.Second,
+		MaxIdleConns:          32,
+		MaxIdleConnsPerHost:   16,
+		MaxConnsPerHost:       24,
+		IdleConnTimeout:       60 * time.Second,
+		ForceAttemptHTTP2:     true,
+	}
+}
+
+func isRetryableTileHTTPStatus(statusCode int) bool {
+	switch statusCode {
+	case http.StatusTooManyRequests,
+		http.StatusBadGateway,
+		http.StatusServiceUnavailable,
+		http.StatusGatewayTimeout:
+		return true
+	default:
+		return false
+	}
+}
+
+func isRetryableTileTransportError(ctx context.Context, err error) bool {
+	if err == nil || (ctx != nil && ctx.Err() != nil) {
+		return false
+	}
+	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) || errors.Is(err, http.ErrUseLastResponse) {
+		return false
+	}
+	msg := strings.ToLower(err.Error())
+	if strings.Contains(msg, "redirect blocked") || strings.Contains(msg, "exceeded maximum redirect") {
+		return false
+	}
+	return true
+}
+
+func tileRetryDelay(base time.Duration, attempt int) time.Duration {
+	if base <= 0 {
+		base = bcGovProxyRetryBaseDelay
+	}
+	shift := attempt
+	if shift < 0 {
+		shift = 0
+	}
+	if shift > 4 {
+		shift = 4
+	}
+	delay := base << uint(shift)
+	if delay > bcGovProxyRetryMaxDelay {
+		delay = bcGovProxyRetryMaxDelay
+	}
+	return delay
+}
+
+func sleepWithContext(ctx context.Context, delay time.Duration) error {
+	if ctx != nil {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+	}
+	if delay <= 0 {
+		return nil
+	}
+	timer := time.NewTimer(delay)
+	defer timer.Stop()
+	if ctx == nil {
+		<-timer.C
+		return nil
+	}
+	select {
+	case <-timer.C:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
+// retryingTileRoundTripper wraps an http.RoundTripper with bounded exponential backoff
+// on transient transport failures and retryable 429/502/503/504 upstream responses for
+// idempotent bodyless GET/HEAD tile requests.
+type retryingTileRoundTripper struct {
+	base       http.RoundTripper
+	maxRetries int
+	baseDelay  time.Duration
+}
+
+func (rt *retryingTileRoundTripper) RoundTrip(req *http.Request) (*http.Response, error) {
+	base := rt.base
+	if base == nil {
+		base = http.DefaultTransport
+	}
+	if req == nil || (req.Method != http.MethodGet && req.Method != http.MethodHead) || req.Body != nil || rt.maxRetries <= 0 {
+		return base.RoundTrip(req)
+	}
+	ctx := req.Context()
+	for attempt := 0; ; attempt++ {
+		cloned := req.Clone(ctx)
+		resp, err := base.RoundTrip(cloned)
+		if err != nil {
+			if attempt < rt.maxRetries && isRetryableTileTransportError(ctx, err) {
+				if sleepErr := sleepWithContext(ctx, tileRetryDelay(rt.baseDelay, attempt)); sleepErr != nil {
+					return nil, sleepErr
+				}
+				continue
+			}
+			return nil, err
+		}
+		if attempt < rt.maxRetries && isRetryableTileHTTPStatus(resp.StatusCode) {
+			_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))
+			_ = resp.Body.Close()
+			if sleepErr := sleepWithContext(ctx, tileRetryDelay(rt.baseDelay, attempt)); sleepErr != nil {
+				return nil, sleepErr
+			}
+			continue
+		}
+		return resp, nil
+	}
+}
+
+func (rt *retryingTileRoundTripper) CloseIdleConnections() {
+	if rt == nil || rt.base == nil {
+		return
+	}
+	if closer, ok := rt.base.(interface{ CloseIdleConnections() }); ok {
+		closer.CloseIdleConnections()
+	}
+}
+
 var defaultBCGovHTTPClient = &http.Client{
-	Timeout: bcGovProxyTimeout,
-	Transport: &http.Transport{
-		Proxy:               http.ProxyFromEnvironment,
-		MaxIdleConns:        32,
-		MaxIdleConnsPerHost: 16,
-		IdleConnTimeout:     60 * time.Second,
-		ForceAttemptHTTP2:   true,
-	},
+	Timeout:   bcGovProxyTimeout,
+	Transport: newSpatialResilientTransport(12 * time.Second),
 	CheckRedirect: func(*http.Request, []*http.Request) error {
 		return http.ErrUseLastResponse
 	},
@@ -321,6 +461,8 @@ func defaultBCGovProxyConfig() bcGovProxyConfig {
 		client:          defaultBCGovHTTPClient,
 		maxBodyBytes:    bcGovProxyMaxBodyBytes,
 		cache:           defaultBCGovProxyCache,
+		maxRetries:      bcGovProxyMaxRetries,
+		retryBaseDelay:  bcGovProxyRetryBaseDelay,
 	}
 }
 
@@ -398,6 +540,34 @@ func parseWMSDimension(raw string, fallback int) (int, bool) {
 	return v, true
 }
 
+// xyzTileToEPSG3857BBox converts slippy-map XYZ tile coordinates (z, x=col, y=row)
+// into a WMS EPSG:3857 bounding box formatted as "minX,minY,maxX,maxY".
+func xyzTileToEPSG3857BBox(z, x, y int) string {
+	n := float64(uint64(1) << uint(z))
+	tileSpan := (2.0 * bcGovWebMercatorOriginShift) / n
+	minX := -bcGovWebMercatorOriginShift + float64(x)*tileSpan
+	maxX := -bcGovWebMercatorOriginShift + float64(x+1)*tileSpan
+	maxY := bcGovWebMercatorOriginShift - float64(y)*tileSpan
+	minY := bcGovWebMercatorOriginShift - float64(y+1)*tileSpan
+	return fmt.Sprintf("%.6f,%.6f,%.6f,%.6f", minX, minY, maxX, maxY)
+}
+
+func buildBCGovWMSGetMapURL(endpoint, layer, bbox string, width, height int) string {
+	params := url.Values{}
+	params.Set("service", "WMS")
+	params.Set("version", "1.3.0")
+	params.Set("request", "GetMap")
+	params.Set("layers", layer)
+	params.Set("styles", "")
+	params.Set("crs", "EPSG:3857")
+	params.Set("bbox", bbox)
+	params.Set("width", strconv.Itoa(width))
+	params.Set("height", strconv.Itoa(height))
+	params.Set("format", "image/png")
+	params.Set("transparent", "true")
+	return endpoint + "?" + params.Encode()
+}
+
 func resolveBCGovProxyUpstreamURL(r *http.Request, cfg bcGovProxyConfig) (upstreamURL string, statusCode int, errMsg string) {
 	rel := strings.TrimPrefix(r.URL.Path, "/maps/bc-proxy/")
 	if rel == r.URL.Path || rel == "" {
@@ -416,11 +586,15 @@ func resolveBCGovProxyUpstreamURL(r *http.Request, cfg bcGovProxyConfig) (upstre
 		return fmt.Sprintf("%s/arcgis/rest/services/province/web_mercator_cache/MapServer/tile/%d/%d/%d", mapsBase, z, y, x), 0, ""
 
 	case strings.HasPrefix(rel, "roads/"):
+		// Frontend requests /maps/bc-proxy/roads/{z}/{y}/{x} (row=y, col=x).
+		// Translate into a transparent PNG WMS GetMap request against BC OpenMaps DRA roads
+		// so road vectors overlay Satellite Hybrid & BGC without an opaque JPEG basemap.
 		z, y, x, ok := parseXYZTilePath(strings.TrimPrefix(rel, "roads/"), 23)
 		if !ok {
 			return "", http.StatusBadRequest, "invalid BC Gov roads tile coordinates"
 		}
-		return fmt.Sprintf("%s/arcgis/rest/services/province/roads_wm/MapServer/tile/%d/%d/%d", mapsBase, z, y, x), 0, ""
+		bbox := xyzTileToEPSG3857BBox(z, x, y)
+		return buildBCGovWMSGetMapURL(openMapsBase+"/geo/pub/ows", BCGovWMSLayerRoads, bbox, 256, 256), 0, ""
 
 	case rel == "wms/ows" || rel == "wms/imagex":
 		q := r.URL.Query()
@@ -446,96 +620,173 @@ func resolveBCGovProxyUpstreamURL(r *http.Request, cfg bcGovProxyConfig) (upstre
 		if !ok {
 			return "", http.StatusBadRequest, "invalid WMS tile height"
 		}
-		params := url.Values{}
-		params.Set("service", "WMS")
-		params.Set("version", "1.3.0")
-		params.Set("request", "GetMap")
-		params.Set("layers", layer)
-		params.Set("styles", "")
-		params.Set("crs", "EPSG:3857")
-		params.Set("bbox", bbox)
-		params.Set("width", strconv.Itoa(width))
-		params.Set("height", strconv.Itoa(height))
-		params.Set("format", "image/png")
-		params.Set("transparent", "true")
-
 		if rel == "wms/ows" {
-			return openMapsBase + "/geo/pub/ows?" + params.Encode(), 0, ""
+			return buildBCGovWMSGetMapURL(openMapsBase+"/geo/pub/ows", layer, bbox, width, height), 0, ""
 		}
-		return openMapsBase + "/imagex/ecw_wms.dll?" + params.Encode(), 0, ""
+		return buildBCGovWMSGetMapURL(openMapsBase+"/imagex/ecw_wms.dll", layer, bbox, width, height), 0, ""
 
 	default:
 		return "", http.StatusNotFound, "unknown BC Gov map proxy route"
 	}
 }
 
+func isTimeoutError(err error) bool {
+	if err == nil {
+		return false
+	}
+	if errors.Is(err, context.DeadlineExceeded) {
+		return true
+	}
+	var netErr net.Error
+	return errors.As(err, &netErr) && netErr.Timeout()
+}
+
 func fetchBCGovUpstreamTile(ctx context.Context, client *http.Client, upstreamURL string, maxBytes int64) bcGovProxyFetchOutcome {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, upstreamURL, nil)
-	if err != nil {
-		return bcGovProxyFetchOutcome{
-			statusCode: http.StatusInternalServerError,
-			errMsg:     "failed to construct upstream request",
-		}
-	}
-	req.Header.Set("User-Agent", bcGovProxyUserAgent)
-	req.Header.Set("Accept", "image/png,image/jpeg,image/webp,*/*;q=0.1")
+	return fetchBCGovUpstreamTileWithRetry(ctx, client, upstreamURL, maxBytes, bcGovProxyMaxRetries, bcGovProxyRetryBaseDelay)
+}
 
-	resp, err := client.Do(req)
-	if err != nil {
-		return bcGovProxyFetchOutcome{
-			statusCode: http.StatusBadGateway,
-			errMsg:     "upstream BC Gov map service unreachable",
-		}
+func fetchBCGovUpstreamTileWithRetry(
+	ctx context.Context,
+	client *http.Client,
+	upstreamURL string,
+	maxBytes int64,
+	maxRetries int,
+	retryBaseDelay time.Duration,
+) bcGovProxyFetchOutcome {
+	if maxRetries < 0 {
+		maxRetries = 0
 	}
-	defer resp.Body.Close()
+	for attempt := 0; ; attempt++ {
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, upstreamURL, nil)
+		if err != nil {
+			return bcGovProxyFetchOutcome{
+				statusCode: http.StatusInternalServerError,
+				errMsg:     "failed to construct upstream request",
+			}
+		}
+		req.Header.Set("User-Agent", bcGovProxyUserAgent)
+		req.Header.Set("Accept", "image/png,image/jpeg,image/webp,*/*;q=0.1")
 
-	if resp.StatusCode == http.StatusNotFound {
-		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))
-		return bcGovProxyFetchOutcome{statusCode: http.StatusNotFound}
-	}
-	if resp.StatusCode != http.StatusOK {
-		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))
-		return bcGovProxyFetchOutcome{
-			statusCode: http.StatusBadGateway,
-			errMsg:     fmt.Sprintf("upstream BC Gov map service returned HTTP %d", resp.StatusCode),
+		resp, err := client.Do(req)
+		if err != nil {
+			if attempt < maxRetries && isRetryableTileTransportError(ctx, err) {
+				if sleepErr := sleepWithContext(ctx, tileRetryDelay(retryBaseDelay, attempt)); sleepErr != nil {
+					if isTimeoutError(sleepErr) {
+						return bcGovProxyFetchOutcome{
+							statusCode: http.StatusGatewayTimeout,
+							errMsg:     "upstream BC Gov map service timed out",
+						}
+					}
+					return bcGovProxyFetchOutcome{
+						statusCode: http.StatusBadGateway,
+						errMsg:     "upstream BC Gov map service unreachable",
+					}
+				}
+				continue
+			}
+			if isTimeoutError(err) {
+				return bcGovProxyFetchOutcome{
+					statusCode: http.StatusGatewayTimeout,
+					errMsg:     "upstream BC Gov map service timed out",
+				}
+			}
+			return bcGovProxyFetchOutcome{
+				statusCode: http.StatusBadGateway,
+				errMsg:     "upstream BC Gov map service unreachable",
+			}
 		}
-	}
 
-	mediaType, _, err := mime.ParseMediaType(resp.Header.Get("Content-Type"))
-	if err != nil {
-		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))
-		return bcGovProxyFetchOutcome{
-			statusCode: http.StatusBadGateway,
-			errMsg:     "upstream returned invalid content type",
+		if resp.StatusCode == http.StatusNotFound {
+			_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))
+			_ = resp.Body.Close()
+			return bcGovProxyFetchOutcome{statusCode: http.StatusNotFound}
 		}
-	}
-	safeMIME, allowed := bcGovAllowedImageMIME[strings.ToLower(mediaType)]
-	if !allowed {
-		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))
-		return bcGovProxyFetchOutcome{
-			statusCode: http.StatusBadGateway,
-			errMsg:     "upstream returned non-image response",
+		if attempt < maxRetries && isRetryableTileHTTPStatus(resp.StatusCode) {
+			_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))
+			_ = resp.Body.Close()
+			if sleepErr := sleepWithContext(ctx, tileRetryDelay(retryBaseDelay, attempt)); sleepErr != nil {
+				if isTimeoutError(sleepErr) {
+					return bcGovProxyFetchOutcome{
+						statusCode: http.StatusGatewayTimeout,
+						errMsg:     "upstream BC Gov map service timed out",
+					}
+				}
+				return bcGovProxyFetchOutcome{
+					statusCode: http.StatusBadGateway,
+					errMsg:     "upstream BC Gov map service unreachable",
+				}
+			}
+			continue
 		}
-	}
+		if resp.StatusCode != http.StatusOK {
+			_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))
+			_ = resp.Body.Close()
+			return bcGovProxyFetchOutcome{
+				statusCode: http.StatusBadGateway,
+				errMsg:     fmt.Sprintf("upstream BC Gov map service returned HTTP %d", resp.StatusCode),
+			}
+		}
 
-	body, err := io.ReadAll(io.LimitReader(resp.Body, maxBytes+1))
-	if err != nil {
-		return bcGovProxyFetchOutcome{
-			statusCode: http.StatusBadGateway,
-			errMsg:     "failed reading upstream map tile",
+		mediaType, _, err := mime.ParseMediaType(resp.Header.Get("Content-Type"))
+		if err != nil {
+			_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))
+			_ = resp.Body.Close()
+			return bcGovProxyFetchOutcome{
+				statusCode: http.StatusBadGateway,
+				errMsg:     "upstream returned invalid content type",
+			}
 		}
-	}
-	if int64(len(body)) > maxBytes {
-		return bcGovProxyFetchOutcome{
-			statusCode: http.StatusBadGateway,
-			errMsg:     "upstream map tile exceeded maximum allowed size",
+		safeMIME, allowed := bcGovAllowedImageMIME[strings.ToLower(mediaType)]
+		if !allowed {
+			_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))
+			_ = resp.Body.Close()
+			return bcGovProxyFetchOutcome{
+				statusCode: http.StatusBadGateway,
+				errMsg:     "upstream returned non-image response",
+			}
 		}
-	}
 
-	return bcGovProxyFetchOutcome{
-		statusCode:  http.StatusOK,
-		contentType: safeMIME,
-		body:        body,
+		body, readErr := io.ReadAll(io.LimitReader(resp.Body, maxBytes+1))
+		_ = resp.Body.Close()
+		if readErr != nil {
+			if attempt < maxRetries && isRetryableTileTransportError(ctx, readErr) {
+				if sleepErr := sleepWithContext(ctx, tileRetryDelay(retryBaseDelay, attempt)); sleepErr != nil {
+					if isTimeoutError(sleepErr) {
+						return bcGovProxyFetchOutcome{
+							statusCode: http.StatusGatewayTimeout,
+							errMsg:     "upstream BC Gov map service timed out",
+						}
+					}
+					return bcGovProxyFetchOutcome{
+						statusCode: http.StatusBadGateway,
+						errMsg:     "failed reading upstream map tile",
+					}
+				}
+				continue
+			}
+			if isTimeoutError(readErr) {
+				return bcGovProxyFetchOutcome{
+					statusCode: http.StatusGatewayTimeout,
+					errMsg:     "upstream BC Gov map service timed out",
+				}
+			}
+			return bcGovProxyFetchOutcome{
+				statusCode: http.StatusBadGateway,
+				errMsg:     "failed reading upstream map tile",
+			}
+		}
+		if int64(len(body)) > maxBytes {
+			return bcGovProxyFetchOutcome{
+				statusCode: http.StatusBadGateway,
+				errMsg:     "upstream map tile exceeded maximum allowed size",
+			}
+		}
+
+		return bcGovProxyFetchOutcome{
+			statusCode:  http.StatusOK,
+			contentType: safeMIME,
+			body:        body,
+		}
 	}
 }
 
@@ -569,6 +820,16 @@ func serveBCGovMapProxy(w http.ResponseWriter, r *http.Request, cfg bcGovProxyCo
 	if maxBytes <= 0 {
 		maxBytes = bcGovProxyMaxBodyBytes
 	}
+	maxRetries := cfg.maxRetries
+	if maxRetries == 0 {
+		maxRetries = bcGovProxyMaxRetries
+	} else if maxRetries < 0 {
+		maxRetries = 0
+	}
+	retryBaseDelay := cfg.retryBaseDelay
+	if retryBaseDelay <= 0 {
+		retryBaseDelay = bcGovProxyRetryBaseDelay
+	}
 
 	if cfg.cache != nil {
 		if contentType, body, hit := cfg.cache.get(upstreamURL); hit {
@@ -586,7 +847,7 @@ func serveBCGovMapProxy(w http.ResponseWriter, r *http.Request, cfg bcGovProxyCo
 	if cfg.cache != nil {
 		var err error
 		outcome, err = cfg.cache.doSingleflight(r.Context(), upstreamURL, func(fetchCtx context.Context) bcGovProxyFetchOutcome {
-			return fetchBCGovUpstreamTile(fetchCtx, client, upstreamURL, maxBytes)
+			return fetchBCGovUpstreamTileWithRetry(fetchCtx, client, upstreamURL, maxBytes, maxRetries, retryBaseDelay)
 		})
 		if err != nil {
 			http.Error(w, "upstream BC Gov map service unreachable", http.StatusBadGateway)
@@ -595,7 +856,7 @@ func serveBCGovMapProxy(w http.ResponseWriter, r *http.Request, cfg bcGovProxyCo
 	} else {
 		ctx, cancel := context.WithTimeout(r.Context(), bcGovProxyTimeout)
 		defer cancel()
-		outcome = fetchBCGovUpstreamTile(ctx, client, upstreamURL, maxBytes)
+		outcome = fetchBCGovUpstreamTileWithRetry(ctx, client, upstreamURL, maxBytes, maxRetries, retryBaseDelay)
 	}
 
 	switch outcome.statusCode {

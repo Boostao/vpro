@@ -72,6 +72,8 @@ const (
 	bgcTileCachePruneInterval = 64
 	bgcTileCacheUserAgent     = "VPro/2.0 (BC Ministry of Forests BEC Tile Cache)"
 	bgcTileCacheMaxRedirects  = 5
+	bgcTileCacheMaxRetries    = 2
+	bgcTileCacheRetryDelay    = 120 * time.Millisecond
 )
 
 // BCProvincialBounds holds the verified geographic bounding box [minLon, minLat, maxLon, maxLat] for BC_BGC_v13_26.
@@ -462,16 +464,22 @@ func validateBGCTileHTTPURL(raw string) (*url.URL, error) {
 }
 
 func newBGCTileCacheHTTPClient() *http.Client {
-	transport := &http.Transport{
-		Proxy:               http.ProxyFromEnvironment,
-		MaxIdleConns:        32,
-		MaxIdleConnsPerHost: 16,
-		IdleConnTimeout:     60 * time.Second,
-		ForceAttemptHTTP2:   true,
+	return newBGCTileCacheHTTPClientWithRetry(bgcTileCacheMaxRetries, bgcTileCacheRetryDelay)
+}
+
+func newBGCTileCacheHTTPClientWithRetry(maxRetries int, baseDelay time.Duration) *http.Client {
+	transport := newSpatialResilientTransport(8 * time.Second)
+	var rt http.RoundTripper = transport
+	if maxRetries > 0 {
+		rt = &retryingTileRoundTripper{
+			base:       transport,
+			maxRetries: maxRetries,
+			baseDelay:  baseDelay,
+		}
 	}
 	return &http.Client{
 		Timeout:   BGCTileFetchTimeout,
-		Transport: transport,
+		Transport: rt,
 		CheckRedirect: func(req *http.Request, via []*http.Request) error {
 			if len(via) >= bgcTileCacheMaxRedirects {
 				return fmt.Errorf("BGC tile fetch exceeded maximum redirect limit (%d)", bgcTileCacheMaxRedirects)

@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -70,6 +71,14 @@ type RRuntimeStatus struct {
 	DiagnosticMessage  string           `json:"diagnosticMessage,omitempty"`
 }
 
+// RscriptTestResult reports the outcome of validating a candidate or auto-detected Rscript executable.
+type RscriptTestResult struct {
+	OK           bool   `json:"ok"`
+	ResolvedPath string `json:"resolvedPath"`
+	Version      string `json:"version"`
+	Message      string `json:"message"`
+}
+
 func effectiveOptions(opts ...RuntimeOptions) RuntimeOptions {
 	var out RuntimeOptions
 	if len(opts) > 0 {
@@ -92,67 +101,332 @@ func isExecutableRegularFile(p string) bool {
 	return true
 }
 
+// normalizeExplicitRscriptPath resolves user-supplied R installation directories or sibling R
+// executables (e.g. R.exe, Rgui.exe, Rterm.exe, R) to the matching Rscript binary when present.
+func normalizeExplicitRscriptPath(raw string) string {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return ""
+	}
+	info, err := os.Stat(trimmed)
+	if err != nil {
+		return trimmed
+	}
+	if info.IsDir() {
+		dirCandidates := []string{
+			filepath.Join(trimmed, "bin", "x64", "Rscript.exe"),
+			filepath.Join(trimmed, "bin", "Rscript.exe"),
+			filepath.Join(trimmed, "x64", "Rscript.exe"),
+			filepath.Join(trimmed, "Rscript.exe"),
+			filepath.Join(trimmed, "bin", "Rscript"),
+			filepath.Join(trimmed, "Rscript"),
+		}
+		for _, c := range dirCandidates {
+			if isExecutableRegularFile(c) {
+				return c
+			}
+		}
+		return trimmed
+	}
+	baseLower := strings.ToLower(filepath.Base(trimmed))
+	switch baseLower {
+	case "r.exe", "rgui.exe", "rterm.exe", "r":
+		dir := filepath.Dir(trimmed)
+		for _, name := range []string{"Rscript.exe", "Rscript"} {
+			candidate := filepath.Join(dir, name)
+			if isExecutableRegularFile(candidate) {
+				return candidate
+			}
+		}
+	}
+	return trimmed
+}
+
+func windowsRInstallRoots(lookupEnv func(string) (string, bool)) []string {
+	var rawRoots []string
+	rawRoots = append(rawRoots, `C:\Program Files\R`)
+	if lookupEnv != nil {
+		if localAppData, ok := lookupEnv("LOCALAPPDATA"); ok && strings.TrimSpace(localAppData) != "" {
+			rawRoots = append(rawRoots, filepath.Join(strings.TrimSpace(localAppData), "Programs", "R"))
+		}
+		if userProfile, ok := lookupEnv("USERPROFILE"); ok && strings.TrimSpace(userProfile) != "" {
+			rawRoots = append(rawRoots, filepath.Join(strings.TrimSpace(userProfile), "AppData", "Local", "Programs", "R"))
+		}
+	} else if home, err := os.UserHomeDir(); err == nil && strings.TrimSpace(home) != "" {
+		rawRoots = append(rawRoots, filepath.Join(strings.TrimSpace(home), "AppData", "Local", "Programs", "R"))
+	}
+	rawRoots = append(rawRoots, `C:\Users\Public\R`)
+
+	seen := make(map[string]struct{}, len(rawRoots))
+	out := make([]string, 0, len(rawRoots))
+	for _, root := range rawRoots {
+		cleaned := strings.TrimSpace(root)
+		if cleaned == "" {
+			continue
+		}
+		key := strings.ToLower(filepath.Clean(cleaned))
+		if _, dup := seen[key]; dup {
+			continue
+		}
+		seen[key] = struct{}{}
+		out = append(out, cleaned)
+	}
+	return out
+}
+
+func parseRVersionTuple(candidate string) []int {
+	parts := strings.Split(filepath.ToSlash(candidate), "/")
+	for _, seg := range parts {
+		if strings.HasPrefix(seg, "R-") && len(seg) > 2 {
+			verStr := seg[2:]
+			chunks := strings.Split(verStr, ".")
+			nums := make([]int, 0, len(chunks))
+			for _, ch := range chunks {
+				n, err := strconv.Atoi(ch)
+				if err != nil {
+					break
+				}
+				nums = append(nums, n)
+			}
+			if len(nums) > 0 {
+				return nums
+			}
+		}
+	}
+	return nil
+}
+
+func sortRVersionMatchesDescending(matches []string) {
+	sort.Slice(matches, func(i, j int) bool {
+		vi := parseRVersionTuple(matches[i])
+		vj := parseRVersionTuple(matches[j])
+		if len(vi) > 0 && len(vj) > 0 {
+			maxLen := len(vi)
+			if len(vj) > maxLen {
+				maxLen = len(vj)
+			}
+			for k := 0; k < maxLen; k++ {
+				var a, b int
+				if k < len(vi) {
+					a = vi[k]
+				}
+				if k < len(vj) {
+					b = vj[k]
+				}
+				if a != b {
+					return a > b
+				}
+			}
+		}
+		return matches[i] > matches[j]
+	})
+}
+
+func discoverRscriptCandidates(goOS string, lookupEnv func(string) (string, bool)) []string {
+	var candidates []string
+	if goOS == "windows" {
+		for _, root := range windowsRInstallRoots(lookupEnv) {
+			matchesX64, _ := filepath.Glob(filepath.Join(root, "R-*", "bin", "x64", "Rscript.exe"))
+			sortRVersionMatchesDescending(matchesX64)
+			candidates = append(candidates, matchesX64...)
+			matchesGeneric, _ := filepath.Glob(filepath.Join(root, "R-*", "bin", "Rscript.exe"))
+			sortRVersionMatchesDescending(matchesGeneric)
+			candidates = append(candidates, matchesGeneric...)
+		}
+		return candidates
+	}
+	candidates = append(candidates,
+		"/usr/bin/Rscript",
+		"/usr/local/bin/Rscript",
+		"/opt/homebrew/bin/Rscript",
+	)
+	optMatches, _ := filepath.Glob("/opt/R/*/bin/Rscript")
+	sortRVersionMatchesDescending(optMatches)
+	candidates = append(candidates, optMatches...)
+	return candidates
+}
+
+func lookPathRscript(goOS string, opts RuntimeOptions, customLookup bool) string {
+	if customLookup && opts.LookupEnv != nil {
+		if pathVal, ok := opts.LookupEnv("PATH"); ok {
+			names := []string{"Rscript"}
+			if goOS == "windows" {
+				names = []string{"Rscript.exe", "Rscript"}
+			}
+			for _, dir := range filepath.SplitList(pathVal) {
+				if strings.TrimSpace(dir) == "" {
+					continue
+				}
+				for _, name := range names {
+					candidate := filepath.Join(dir, name)
+					info, err := os.Stat(candidate)
+					if err != nil || !info.Mode().IsRegular() {
+						continue
+					}
+					if goOS != "windows" && info.Mode()&0o111 == 0 {
+						continue
+					}
+					return candidate
+				}
+			}
+			return ""
+		}
+	}
+	if lp, err := exec.LookPath("Rscript"); err == nil && isExecutableRegularFile(lp) {
+		return lp
+	}
+	return ""
+}
+
 func resolveRscriptBinary(opts RuntimeOptions) (string, bool, error) {
+	return resolveRscriptBinaryForOS(runtime.GOOS, opts, opts.LookupEnv != nil)
+}
+
+func resolveRscriptBinaryForOS(goOS string, opts RuntimeOptions, hasExplicitLookup bool) (string, bool, error) {
+	lookupEnv := opts.LookupEnv
+	if lookupEnv == nil {
+		lookupEnv = os.LookupEnv
+	}
 	if explicit := strings.TrimSpace(opts.RscriptPath); explicit != "" {
 		if strings.EqualFold(explicit, "none") || strings.EqualFold(explicit, "disabled") {
 			return "", true, fmt.Errorf("Rscript disabled via explicit configuration (%q)", explicit)
 		}
-		if !isExecutableRegularFile(explicit) {
+		normalized := normalizeExplicitRscriptPath(explicit)
+		if !isExecutableRegularFile(normalized) {
 			return "", true, fmt.Errorf("configured Rscript binary was not found at %q", explicit)
 		}
-		abs, err := filepath.Abs(explicit)
+		abs, err := filepath.Abs(normalized)
 		if err != nil {
-			return explicit, true, nil
+			return normalized, true, nil
 		}
 		return abs, true, nil
 	}
 
-	if envVal, ok := opts.LookupEnv("VPRO_RSCRIPT_PATH"); ok && strings.TrimSpace(envVal) != "" {
+	if envVal, ok := lookupEnv("VPRO_RSCRIPT_PATH"); ok && strings.TrimSpace(envVal) != "" {
 		trimmed := strings.TrimSpace(envVal)
 		if strings.EqualFold(trimmed, "none") || strings.EqualFold(trimmed, "disabled") {
 			return "", true, fmt.Errorf("Rscript disabled via VPRO_RSCRIPT_PATH=%q", trimmed)
 		}
-		if !isExecutableRegularFile(trimmed) {
+		normalized := normalizeExplicitRscriptPath(trimmed)
+		if !isExecutableRegularFile(normalized) {
 			return "", true, fmt.Errorf("VPRO_RSCRIPT_PATH binary was not found at %q", trimmed)
 		}
-		abs, err := filepath.Abs(trimmed)
+		abs, err := filepath.Abs(normalized)
 		if err != nil {
-			return trimmed, true, nil
+			return normalized, true, nil
 		}
 		return abs, true, nil
 	}
 
-	if lp, err := exec.LookPath("Rscript"); err == nil && isExecutableRegularFile(lp) {
+	if lp := lookPathRscript(goOS, RuntimeOptions{LookupEnv: lookupEnv}, hasExplicitLookup); lp != "" {
 		return lp, false, nil
 	}
 
-	var candidates []string
-	if runtime.GOOS == "windows" {
-		for _, root := range []string{`C:\Program Files\R`, `C:\Users\Public\R`} {
-			matches, _ := filepath.Glob(filepath.Join(root, "R-*", "bin", "x64", "Rscript.exe"))
-			sort.Sort(sort.Reverse(sort.StringSlice(matches)))
-			candidates = append(candidates, matches...)
-			matchesGeneric, _ := filepath.Glob(filepath.Join(root, "R-*", "bin", "Rscript.exe"))
-			sort.Sort(sort.Reverse(sort.StringSlice(matchesGeneric)))
-			candidates = append(candidates, matchesGeneric...)
-		}
-	} else {
-		candidates = append(candidates,
-			"/usr/bin/Rscript",
-			"/usr/local/bin/Rscript",
-			"/opt/homebrew/bin/Rscript",
-		)
-		optMatches, _ := filepath.Glob("/opt/R/*/bin/Rscript")
-		sort.Sort(sort.Reverse(sort.StringSlice(optMatches)))
-		candidates = append(candidates, optMatches...)
-	}
-
+	candidates := discoverRscriptCandidates(goOS, lookupEnv)
 	for _, c := range candidates {
 		if isExecutableRegularFile(c) {
 			return c, false, nil
 		}
 	}
 	return "", false, errors.New("Rscript was not found on PATH or in standard R installation directories")
+}
+
+// DetectRscriptPath auto-detects an installed Rscript binary from opts.RscriptPath,
+// VPRO_RSCRIPT_PATH, PATH, or standard OS installation directories (including Windows
+// %LOCALAPPDATA%\Programs\R\R-*\bin\[x64\]Rscript.exe). Returns "" if none is found.
+func DetectRscriptPath(opts ...RuntimeOptions) string {
+	var raw RuntimeOptions
+	if len(opts) > 0 {
+		raw = opts[0]
+	}
+	hasExplicitLookup := raw.LookupEnv != nil
+	p, _, err := resolveRscriptBinaryForOS(runtime.GOOS, raw, hasExplicitLookup)
+	if err != nil {
+		return ""
+	}
+	return p
+}
+
+// TestRscriptPath validates a candidate Rscript path (or auto-detects when path is empty)
+// by executing `Rscript --version` with a bounded timeout.
+func TestRscriptPath(path string, opts ...RuntimeOptions) RscriptTestResult {
+	return TestRscriptPathContext(context.Background(), path, opts...)
+}
+
+// TestRscriptPathContext validates a candidate Rscript path (or auto-detects when path is empty)
+// by executing `Rscript --version` under ctx with a bounded 10-second timeout.
+func TestRscriptPathContext(ctx context.Context, path string, opts ...RuntimeOptions) RscriptTestResult {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	if err := ctx.Err(); err != nil {
+		return RscriptTestResult{OK: false, Message: err.Error()}
+	}
+	if !utf8.ValidString(path) || strings.ContainsRune(path, 0) {
+		return RscriptTestResult{OK: false, Message: "Rscript path contains invalid characters"}
+	}
+
+	var raw RuntimeOptions
+	if len(opts) > 0 {
+		raw = opts[0]
+	}
+	hasExplicitLookup := raw.LookupEnv != nil
+	if trimmed := strings.TrimSpace(path); trimmed != "" {
+		raw.RscriptPath = trimmed
+	}
+
+	resolved, _, err := resolveRscriptBinaryForOS(runtime.GOOS, raw, hasExplicitLookup)
+	if err != nil {
+		return RscriptTestResult{OK: false, Message: err.Error()}
+	}
+
+	runCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+
+	cmd := exec.CommandContext(runCtx, resolved, "--version")
+	cmd.WaitDelay = 2 * time.Second
+	var combined bytes.Buffer
+	cmd.Stdout = &combined
+	cmd.Stderr = &combined
+	runErr := cmd.Run()
+	if ctxErr := ctx.Err(); ctxErr != nil {
+		return RscriptTestResult{OK: false, ResolvedPath: resolved, Message: ctxErr.Error()}
+	}
+
+	firstLine := ""
+	for _, line := range strings.Split(combined.String(), "\n") {
+		if trimmed := strings.TrimSpace(line); trimmed != "" {
+			firstLine = trimmed
+			break
+		}
+	}
+	if runErr != nil {
+		msg := firstLine
+		if msg == "" {
+			msg = runErr.Error()
+		}
+		return RscriptTestResult{
+			OK:           false,
+			ResolvedPath: resolved,
+			Message:      fmt.Sprintf("failed running Rscript --version: %s", msg),
+		}
+	}
+
+	lower := strings.ToLower(firstLine)
+	if firstLine == "" || (!strings.Contains(lower, "rscript") && !strings.Contains(lower, "r scripting") && !strings.Contains(lower, "r version")) {
+		return RscriptTestResult{
+			OK:           false,
+			ResolvedPath: resolved,
+			Message:      "executable did not report a recognized R / Rscript version",
+		}
+	}
+
+	return RscriptTestResult{
+		OK:           true,
+		ResolvedPath: resolved,
+		Version:      firstLine,
+		Message:      firstLine,
+	}
 }
 
 func preferWindowsQuartoExe(p string) string {
@@ -321,8 +595,8 @@ func defaultSetupInstructions(missingR bool, missingQuarto bool, missingPkgs []s
 	var steps []string
 	if missingR {
 		steps = append(steps,
-			"Install R (4.3 or newer) from https://cloud.r-project.org/ so Rscript is available on PATH or under C:\\Program Files\\R\\.",
-			"Alternatively set VPRO_RSCRIPT_PATH to the full path of Rscript / Rscript.exe.",
+			"Install R (4.3 or newer) from https://cloud.r-project.org/ so Rscript is available on PATH, under C:\\Program Files\\R\\, or under %LOCALAPPDATA%\\Programs\\R\\.",
+			"Alternatively configure System.RExeLocation in Settings or set VPRO_RSCRIPT_PATH to the full path of Rscript / Rscript.exe.",
 		)
 	}
 	if len(missingPkgs) > 0 {

@@ -3,10 +3,13 @@ package spatial
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
+	"math"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -26,10 +29,6 @@ func TestBCGovMapProxy_RoutesAndValidation(t *testing.T) {
 			w.Header().Set("Content-Type", "image/jpeg")
 			w.Header().Set("Set-Cookie", "session=secret")
 			w.Header().Set("Access-Control-Allow-Credentials", "true")
-			w.WriteHeader(http.StatusOK)
-			_, _ = w.Write(jpegBytes)
-		case "/arcgis/rest/services/province/roads_wm/MapServer/tile/8/85/40":
-			w.Header().Set("Content-Type", "image/jpeg")
 			w.WriteHeader(http.StatusOK)
 			_, _ = w.Write(jpegBytes)
 		case "/arcgis/rest/services/province/web_mercator_cache/MapServer/tile/6/0/0":
@@ -100,15 +99,40 @@ func TestBCGovMapProxy_RoutesAndValidation(t *testing.T) {
 		}
 	})
 
-	t.Run("roads tile proxies cleanly", func(t *testing.T) {
+	t.Run("roads tile translates XYZ to transparent PNG BC OpenMaps WMS", func(t *testing.T) {
+		lastOpenMapsPath = ""
+		lastOpenMapsQuery = nil
 		req := httptest.NewRequest(http.MethodGet, "/maps/bc-proxy/roads/8/85/40", nil)
 		rec := httptest.NewRecorder()
 		proxyHandler.ServeHTTP(rec, req)
 		if rec.Code != http.StatusOK {
-			t.Fatalf("status = %d, want 200", rec.Code)
+			t.Fatalf("status = %d, want 200 (body=%q)", rec.Code, rec.Body.String())
 		}
-		if lastMapsReqPath != "/arcgis/rest/services/province/roads_wm/MapServer/tile/8/85/40" {
-			t.Fatalf("unexpected roads upstream path: %q", lastMapsReqPath)
+		if lastOpenMapsPath != "/geo/pub/ows" {
+			t.Fatalf("roads upstream path = %q, want /geo/pub/ows", lastOpenMapsPath)
+		}
+		if got := lastOpenMapsQuery.Get("layers"); got != BCGovWMSLayerRoads {
+			t.Fatalf("roads WMS layers = %q, want %q", got, BCGovWMSLayerRoads)
+		}
+		if lastOpenMapsQuery.Get("service") != "WMS" ||
+			lastOpenMapsQuery.Get("version") != "1.3.0" ||
+			lastOpenMapsQuery.Get("request") != "GetMap" ||
+			lastOpenMapsQuery.Get("crs") != "EPSG:3857" ||
+			lastOpenMapsQuery.Get("format") != "image/png" ||
+			lastOpenMapsQuery.Get("transparent") != "true" ||
+			lastOpenMapsQuery.Get("width") != "256" ||
+			lastOpenMapsQuery.Get("height") != "256" {
+			t.Fatalf("unexpected roads WMS params: %v", lastOpenMapsQuery)
+		}
+		wantBBox := xyzTileToEPSG3857BBox(8, 40, 85)
+		if got := lastOpenMapsQuery.Get("bbox"); got != wantBBox {
+			t.Fatalf("roads WMS bbox = %q, want %q", got, wantBBox)
+		}
+		if got := rec.Header().Get("Content-Type"); got != "image/png" {
+			t.Fatalf("roads Content-Type = %q, want image/png", got)
+		}
+		if !bytes.Equal(rec.Body.Bytes(), pngBytes) {
+			t.Fatalf("unexpected roads PNG payload")
 		}
 	})
 
@@ -181,7 +205,7 @@ func TestBCGovMapProxy_RoutesAndValidation(t *testing.T) {
 			{"/maps/bc-proxy/basemap/6/21/10/extra", http.StatusBadRequest},
 			{"/maps/bc-proxy/basemap/-1/0/0", http.StatusBadRequest},
 			{"/maps/bc-proxy/roads/24/0/0", http.StatusBadRequest},
-			{"/maps/bc-proxy/wms/ows?layers=pub:WHSE_BASEMAPPING.DRA_DGTL_ROAD_ATLAS_MPAR_SP&bbox=-13775786,6261721,-13149614,6887893", http.StatusBadRequest},
+			{"/maps/bc-proxy/wms/ows?layers=pub:WHSE_ADMIN.DISALLOWED_LAYER&bbox=-13775786,6261721,-13149614,6887893", http.StatusBadRequest},
 			{"/maps/bc-proxy/wms/imagex?layers=arbitrary_layer&bbox=-13775786,6261721,-13149614,6887893", http.StatusBadRequest},
 			{"/maps/bc-proxy/wms/ows?layers=" + url.QueryEscape(BCGovWMSLayerParks) + "&bbox=100,100,50,200", http.StatusBadRequest},
 			{"/maps/bc-proxy/wms/ows?layers=" + url.QueryEscape(BCGovWMSLayerParks) + "&bbox=not,a,valid,bbox", http.StatusBadRequest},
@@ -277,10 +301,6 @@ func TestBCGovMapProxy_LRUCacheSingleflightTTLEvictionAndIsolation(t *testing.T)
 			basemapHits.Add(1)
 			w.Header().Set("Content-Type", "image/jpeg")
 			_, _ = w.Write(jpegBytes)
-		case "/arcgis/rest/services/province/roads_wm/MapServer/tile/8/85/40":
-			roadsHits.Add(1)
-			w.Header().Set("Content-Type", "image/png")
-			_, _ = w.Write(roadsBytes)
 		case "/arcgis/rest/services/province/web_mercator_cache/MapServer/tile/7/30/15":
 			sfHits.Add(1)
 			<-sfGate
@@ -312,6 +332,12 @@ func TestBCGovMapProxy_LRUCacheSingleflightTTLEvictionAndIsolation(t *testing.T)
 	defer mapsSrv.Close()
 
 	openMapsSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/geo/pub/ows" && r.URL.Query().Get("layers") == BCGovWMSLayerRoads {
+			roadsHits.Add(1)
+			w.Header().Set("Content-Type", "image/png")
+			_, _ = w.Write(roadsBytes)
+			return
+		}
 		wmsHits.Add(1)
 		w.Header().Set("Content-Type", "image/png")
 		_, _ = w.Write(pngBytes)
@@ -515,4 +541,270 @@ func TestBCGovMapProxy_LRUCacheSingleflightTTLEvictionAndIsolation(t *testing.T)
 		}(g)
 	}
 	raceWg.Wait()
+}
+
+func TestBCGovMapProxy_XYZToEPSG3857BBox(t *testing.T) {
+	parseBBox := func(t *testing.T, raw string) [4]float64 {
+		t.Helper()
+		parts := strings.Split(raw, ",")
+		if len(parts) != 4 {
+			t.Fatalf("bbox %q does not have 4 parts", raw)
+		}
+		var out [4]float64
+		for i, p := range parts {
+			v, err := strconv.ParseFloat(p, 64)
+			if err != nil {
+				t.Fatalf("parse bbox part %q: %v", p, err)
+			}
+			out[i] = v
+		}
+		return out
+	}
+
+	// z=0, x=0, y=0 covers the full Web Mercator extent [-origin, -origin, +origin, +origin].
+	z0 := parseBBox(t, xyzTileToEPSG3857BBox(0, 0, 0))
+	if math.Abs(z0[0]+bcGovWebMercatorOriginShift) > 1e-3 ||
+		math.Abs(z0[1]+bcGovWebMercatorOriginShift) > 1e-3 ||
+		math.Abs(z0[2]-bcGovWebMercatorOriginShift) > 1e-3 ||
+		math.Abs(z0[3]-bcGovWebMercatorOriginShift) > 1e-3 {
+		t.Fatalf("z0 bbox = %v, want full Web Mercator bounds", z0)
+	}
+
+	// z=1, x=0, y=0 is the NW quadrant [-origin, 0, 0, +origin].
+	nw := parseBBox(t, xyzTileToEPSG3857BBox(1, 0, 0))
+	if math.Abs(nw[0]+bcGovWebMercatorOriginShift) > 1e-3 ||
+		math.Abs(nw[1]) > 1e-3 ||
+		math.Abs(nw[2]) > 1e-3 ||
+		math.Abs(nw[3]-bcGovWebMercatorOriginShift) > 1e-3 {
+		t.Fatalf("z1 NW bbox = %v, want [-origin, 0, 0, +origin]", nw)
+	}
+
+	// z=8, x=40, y=85 lies squarely inside British Columbia (EPSG:3857).
+	bc := parseBBox(t, xyzTileToEPSG3857BBox(8, 40, 85))
+	if !(bc[0] < bc[2] && bc[1] < bc[3]) {
+		t.Fatalf("BC tile bbox not monotonic: %v", bc)
+	}
+	if bc[0] < -14000000 || bc[2] > -13000000 || bc[1] < 6000000 || bc[3] > 7000000 {
+		t.Fatalf("z=8/y=85/x=40 bbox outside expected BC corridor: %v", bc)
+	}
+	// Output must pass strict WMS bbox validator.
+	if _, ok := parseStrictWMSBBox(xyzTileToEPSG3857BBox(8, 40, 85)); !ok {
+		t.Fatalf("xyzTileToEPSG3857BBox output rejected by parseStrictWMSBBox")
+	}
+}
+
+type stubRoundTripper func(*http.Request) (*http.Response, error)
+
+func (f stubRoundTripper) RoundTrip(r *http.Request) (*http.Response, error) {
+	return f(r)
+}
+
+func TestBCGovMapProxy_RetryBackoffAndStatusReporting(t *testing.T) {
+	pngBytes := []byte{0x89, 'P', 'N', 'G', 0x0d, 0x0a, 0x1a, 0x0a, 'O', 'K'}
+
+	// 1. Default transport wires http.ProxyFromEnvironment & keep-alive pooling.
+	tr, ok := defaultBCGovHTTPClient.Transport.(*http.Transport)
+	if !ok || tr.Proxy == nil {
+		t.Fatalf("defaultBCGovHTTPClient must configure *http.Transport with ProxyFromEnvironment")
+	}
+	if tr.MaxIdleConns < 16 || tr.MaxIdleConnsPerHost < 8 {
+		t.Fatalf("defaultBCGovHTTPClient transport missing keep-alive pooling: %+v", tr)
+	}
+
+	// 2. Transient 503 x2 -> 200 PNG recovers and caches.
+	var transientHits atomic.Int32
+	var permanent503Hits atomic.Int32
+	var permanent500Hits atomic.Int32
+	var notFoundHits atomic.Int32
+	var redirectHits atomic.Int32
+
+	openMapsSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		bbox := r.URL.Query().Get("bbox")
+		switch bbox {
+		case xyzTileToEPSG3857BBox(8, 40, 85):
+			if transientHits.Add(1) <= 2 {
+				w.WriteHeader(http.StatusServiceUnavailable)
+				_, _ = w.Write([]byte("busy"))
+				return
+			}
+			w.Header().Set("Content-Type", "image/png")
+			w.WriteHeader(http.StatusOK)
+			_, _ = w.Write(pngBytes)
+		case xyzTileToEPSG3857BBox(8, 41, 85):
+			permanent503Hits.Add(1)
+			w.WriteHeader(http.StatusServiceUnavailable)
+			_, _ = w.Write([]byte("still down"))
+		case xyzTileToEPSG3857BBox(8, 42, 85):
+			permanent500Hits.Add(1)
+			w.WriteHeader(http.StatusInternalServerError)
+		case xyzTileToEPSG3857BBox(8, 43, 85):
+			notFoundHits.Add(1)
+			http.NotFound(w, r)
+		case xyzTileToEPSG3857BBox(8, 44, 85):
+			redirectHits.Add(1)
+			http.Redirect(w, r, "http://127.0.0.1/evil", http.StatusFound)
+		default:
+			w.Header().Set("Content-Type", "image/png")
+			_, _ = w.Write(pngBytes)
+		}
+	}))
+	defer openMapsSrv.Close()
+
+	handler := newBCGovMapProxyHandler(bcGovProxyConfig{
+		mapsBaseURL:     openMapsSrv.URL,
+		openMapsBaseURL: openMapsSrv.URL,
+		client: &http.Client{
+			CheckRedirect: func(*http.Request, []*http.Request) error {
+				return http.ErrUseLastResponse
+			},
+		},
+		maxBodyBytes:   bcGovProxyMaxBodyBytes,
+		maxRetries:     2,
+		retryBaseDelay: 5 * time.Millisecond,
+	})
+
+	// Recover on 3rd attempt (2 retries) and verify subsequent request hits cache.
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/maps/bc-proxy/roads/8/85/40", nil))
+	if rec.Code != http.StatusOK || rec.Header().Get("Content-Type") != "image/png" || !bytes.Equal(rec.Body.Bytes(), pngBytes) {
+		t.Fatalf("expected recovery after transient 503s, got code=%d ct=%q body=%q", rec.Code, rec.Header().Get("Content-Type"), rec.Body.String())
+	}
+	if transientHits.Load() != 3 {
+		t.Fatalf("expected 3 upstream attempts for 2x 503 + 200, got %d", transientHits.Load())
+	}
+	recCached := httptest.NewRecorder()
+	handler.ServeHTTP(recCached, httptest.NewRequest(http.MethodGet, "/maps/bc-proxy/roads/8/85/40", nil))
+	if recCached.Code != http.StatusOK || transientHits.Load() != 3 {
+		t.Fatalf("expected cached hit after recovery: code=%d hits=%d", recCached.Code, transientHits.Load())
+	}
+
+	// Persistent 503 exhausts retries (3 attempts total) and reports upstream HTTP 503 cleanly.
+	rec503 := httptest.NewRecorder()
+	handler.ServeHTTP(rec503, httptest.NewRequest(http.MethodGet, "/maps/bc-proxy/roads/8/85/41", nil))
+	if rec503.Code != http.StatusBadGateway || !strings.Contains(rec503.Body.String(), "HTTP 503") {
+		t.Fatalf("expected 502 with HTTP 503 message, got code=%d body=%q", rec503.Code, rec503.Body.String())
+	}
+	if permanent503Hits.Load() != 3 {
+		t.Fatalf("expected 3 attempts on persistent 503, got %d", permanent503Hits.Load())
+	}
+
+	// Non-retryable 500, 404, and 302 redirect fail immediately on attempt 1 (zero retries).
+	rec500 := httptest.NewRecorder()
+	handler.ServeHTTP(rec500, httptest.NewRequest(http.MethodGet, "/maps/bc-proxy/roads/8/85/42", nil))
+	if rec500.Code != http.StatusBadGateway || permanent500Hits.Load() != 1 {
+		t.Fatalf("HTTP 500 must not retry: code=%d hits=%d", rec500.Code, permanent500Hits.Load())
+	}
+	rec404 := httptest.NewRecorder()
+	handler.ServeHTTP(rec404, httptest.NewRequest(http.MethodGet, "/maps/bc-proxy/roads/8/85/43", nil))
+	if rec404.Code != http.StatusNotFound || notFoundHits.Load() != 1 {
+		t.Fatalf("HTTP 404 must not retry: code=%d hits=%d", rec404.Code, notFoundHits.Load())
+	}
+	recRedir := httptest.NewRecorder()
+	handler.ServeHTTP(recRedir, httptest.NewRequest(http.MethodGet, "/maps/bc-proxy/roads/8/85/44", nil))
+	if recRedir.Code != http.StatusBadGateway || redirectHits.Load() != 1 {
+		t.Fatalf("HTTP 302 redirect must not retry: code=%d hits=%d", recRedir.Code, redirectHits.Load())
+	}
+
+	// 3. Transient transport error recovers cleanly; timeout reports 504.
+	var rtAttempts atomic.Int32
+	flakyClient := &http.Client{
+		Transport: stubRoundTripper(func(r *http.Request) (*http.Response, error) {
+			if rtAttempts.Add(1) == 1 {
+				return nil, errors.New("connection reset by peer")
+			}
+			rec := httptest.NewRecorder()
+			rec.Header().Set("Content-Type", "image/png")
+			rec.WriteHeader(http.StatusOK)
+			_, _ = rec.Write(pngBytes)
+			return rec.Result(), nil
+		}),
+	}
+	out := fetchBCGovUpstreamTileWithRetry(context.Background(), flakyClient, "https://openmaps.gov.bc.ca/geo/pub/ows", 1024, 2, 2*time.Millisecond)
+	if out.statusCode != http.StatusOK || !bytes.Equal(out.body, pngBytes) || rtAttempts.Load() != 2 {
+		t.Fatalf("transient transport recovery failed: out=%+v attempts=%d", out, rtAttempts.Load())
+	}
+
+	timeoutClient := &http.Client{
+		Transport: stubRoundTripper(func(r *http.Request) (*http.Response, error) {
+			return nil, context.DeadlineExceeded
+		}),
+	}
+	timeoutOut := fetchBCGovUpstreamTileWithRetry(context.Background(), timeoutClient, "https://openmaps.gov.bc.ca/geo/pub/ows", 1024, 2, 2*time.Millisecond)
+	if timeoutOut.statusCode != http.StatusGatewayTimeout || !strings.Contains(timeoutOut.errMsg, "timed out") {
+		t.Fatalf("expected 504 timed out status, got %+v", timeoutOut)
+	}
+}
+
+func TestBGCTileCache_HTTPRetryAndResilience(t *testing.T) {
+	t.Setenv(BGCTileServerURLEnvVar, "")
+
+	// Default client wraps a ProxyFromEnvironment transport with retryingTileRoundTripper.
+	defClient := newBGCTileCacheHTTPClient()
+	rt, ok := defClient.Transport.(*retryingTileRoundTripper)
+	if !ok {
+		t.Fatalf("expected *retryingTileRoundTripper on default BGC tile cache client, got %T", defClient.Transport)
+	}
+	baseTr, ok := rt.base.(*http.Transport)
+	if !ok || baseTr.Proxy == nil {
+		t.Fatalf("expected underlying *http.Transport with ProxyFromEnvironment, got %T", rt.base)
+	}
+
+	gzTile := makeSyntheticBGCLiveTile(t, "CWHvm1", true)
+	var flakyAttempts atomic.Int32
+	var perm500Attempts atomic.Int32
+	var perm503Attempts atomic.Int32
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/data/BC_BGC_v13_26/5/4/10.pbf":
+			if flakyAttempts.Add(1) <= 2 {
+				w.WriteHeader(http.StatusBadGateway)
+				return
+			}
+			w.Header().Set("Content-Type", "application/x-protobuf")
+			w.Header().Set("Content-Encoding", "gzip")
+			_, _ = w.Write(gzTile)
+		case "/data/BC_BGC_v13_26/5/4/11.pbf":
+			perm500Attempts.Add(1)
+			w.WriteHeader(http.StatusInternalServerError)
+		case "/data/BC_BGC_v13_26/5/5/10.pbf":
+			perm503Attempts.Add(1)
+			w.WriteHeader(http.StatusServiceUnavailable)
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer srv.Close()
+
+	cache, err := NewBGCTileCache(t.TempDir(), srv.URL+"/data/BC_BGC_v13_26/{z}/{x}/{y}.pbf")
+	if err != nil {
+		t.Fatalf("NewBGCTileCache: %v", err)
+	}
+	defer cache.Close()
+	cache.httpClient = newBGCTileCacheHTTPClientWithRetry(2, 5*time.Millisecond)
+
+	// 1. Transient 502 x2 -> 200 recovers and caches locally.
+	data, empty, err := cache.GetOrFetchTile(context.Background(), 5, 4, 10)
+	if err != nil || empty || !bytes.Equal(data, gzTile) {
+		t.Fatalf("expected BGC tile retry recovery, got len=%d empty=%v err=%v", len(data), empty, err)
+	}
+	if flakyAttempts.Load() != 3 {
+		t.Fatalf("expected 3 attempts for 2x 502 + 200, got %d", flakyAttempts.Load())
+	}
+
+	// 2. Non-retryable HTTP 500 fails on first attempt without retrying.
+	if _, _, err := cache.GetOrFetchTile(context.Background(), 5, 4, 11); err == nil {
+		t.Fatal("expected HTTP 500 to return an error")
+	}
+	if perm500Attempts.Load() != 1 {
+		t.Fatalf("HTTP 500 should not retry, got %d attempts", perm500Attempts.Load())
+	}
+
+	// 3. Persistent HTTP 503 exhausts retries cleanly (3 total attempts).
+	if _, _, err := cache.GetOrFetchTile(context.Background(), 5, 5, 10); err == nil || !strings.Contains(err.Error(), "HTTP 503") {
+		t.Fatalf("expected HTTP 503 error after retries exhausted, got %v", err)
+	}
+	if perm503Attempts.Load() != 3 {
+		t.Fatalf("expected 3 total attempts for persistent 503, got %d", perm503Attempts.Load())
+	}
 }

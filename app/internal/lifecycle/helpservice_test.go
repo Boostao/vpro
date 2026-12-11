@@ -4,9 +4,11 @@ import (
 	"bytes"
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -412,5 +414,42 @@ func TestResetWorkspaceToSampleRestoresPristineSampleWithoutDeletingUserProjects
 	}
 	if _, err := os.Stat(filepath.Join(dataDir, ".sample-reset-staging")); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("expected temporary staging directory to be cleaned up, stat err=%v", err)
+	}
+}
+
+func TestAboutInfoIncludesOSAndArchDiagnostics(t *testing.T) {
+	dataDir := t.TempDir()
+	configDir := t.TempDir()
+	prefs, err := vprocore.OpenDesktopConfig(dataDir, configDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	svc, err := NewHelpService(prefs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	svc.SetDataDir(dataDir)
+
+	about, err := svc.GetAboutInfo(context.Background())
+	if err != nil {
+		t.Fatalf("GetAboutInfo failed: %v", err)
+	}
+	if about.OS != runtime.GOOS {
+		t.Fatalf("AboutInfo.OS = %q, want %q", about.OS, runtime.GOOS)
+	}
+	if about.Arch != runtime.GOARCH {
+		t.Fatalf("AboutInfo.Arch = %q, want %q", about.Arch, runtime.GOARCH)
+	}
+
+	raw, err := json.Marshal(about)
+	if err != nil {
+		t.Fatalf("json.Marshal(AboutInfo): %v", err)
+	}
+	var decoded map[string]any
+	if err := json.Unmarshal(raw, &decoded); err != nil {
+		t.Fatalf("json.Unmarshal(AboutInfo): %v", err)
+	}
+	if decoded["os"] != runtime.GOOS || decoded["arch"] != runtime.GOARCH {
+		t.Fatalf("unexpected JSON os/arch fields: os=%v arch=%v", decoded["os"], decoded["arch"])
 	}
 }

@@ -775,15 +775,24 @@ func TestBGCTileCacheRedirectSecurity(t *testing.T) {
 func TestBGCTileCacheMemLRUHotHitsCopySafetyTTLBoundsAndInvalidation(t *testing.T) {
 	t.Setenv(BGCTileServerURLEnvVar, "")
 
-	// 1. Verify bumped HTTP/2 connection pool sizing
+	// 1. Verify bumped HTTP/2 connection pool sizing & retry wrapper
 	client := newBGCTileCacheHTTPClient()
-	tr, ok := client.Transport.(*http.Transport)
-	if !ok {
-		t.Fatalf("expected *http.Transport, got %T", client.Transport)
+	var tr *http.Transport
+	switch wrapped := client.Transport.(type) {
+	case *http.Transport:
+		tr = wrapped
+	case *retryingTileRoundTripper:
+		var ok bool
+		tr, ok = wrapped.base.(*http.Transport)
+		if !ok {
+			t.Fatalf("expected *http.Transport inside retryingTileRoundTripper, got %T", wrapped.base)
+		}
+	default:
+		t.Fatalf("expected *http.Transport or *retryingTileRoundTripper, got %T", client.Transport)
 	}
-	if tr.MaxIdleConns != 32 || tr.MaxIdleConnsPerHost != 16 || !tr.ForceAttemptHTTP2 {
-		t.Fatalf("unexpected HTTP transport pool config: MaxIdleConns=%d MaxIdleConnsPerHost=%d ForceAttemptHTTP2=%v",
-			tr.MaxIdleConns, tr.MaxIdleConnsPerHost, tr.ForceAttemptHTTP2)
+	if tr.MaxIdleConns != 32 || tr.MaxIdleConnsPerHost != 16 || !tr.ForceAttemptHTTP2 || tr.Proxy == nil {
+		t.Fatalf("unexpected HTTP transport pool config: MaxIdleConns=%d MaxIdleConnsPerHost=%d ForceAttemptHTTP2=%v ProxySet=%v",
+			tr.MaxIdleConns, tr.MaxIdleConnsPerHost, tr.ForceAttemptHTTP2, tr.Proxy != nil)
 	}
 
 	dataDir := t.TempDir()
