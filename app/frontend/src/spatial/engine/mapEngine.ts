@@ -57,6 +57,9 @@ export const DEFAULT_ENGINE_MIN_ZOOM = 3;
 export const DEFAULT_ENGINE_MAX_ZOOM = 19;
 export const DEFAULT_MAX_PARALLEL_IMAGE_REQUESTS = 16;
 export const DEFAULT_MAX_TILE_CACHE_SIZE = 512;
+export const LIVE_BGC_ERROR_THRESHOLD = 3;
+export const LIVE_BGC_ERROR_WINDOW_MS = 15_000;
+export const LIVE_BGC_RETRY_DELAY_MS = 1_200;
 
 export interface MapCursorReadout {
   lat: number;
@@ -99,6 +102,7 @@ export interface CreateMapEngineOptions {
   isWeb?: boolean;
   includeAdminLayers?: boolean;
   liveBgcTileUrl?: string;
+  liveBgcErrorThreshold?: number;
   preferLocalPmtiles?: boolean;
   glyphsUrl?: string;
   minZoom?: number;
@@ -134,6 +138,7 @@ export interface VProMapEngine {
   setOpacity(opacity: Partial<MapLayerOpacity>): void;
   setWmsLayer(wmsLayer: BCOpenMapsWMSLayerId): void;
   promoteOverviewFallback(enabled: boolean): boolean;
+  retryLiveBgc(): boolean;
   setPlots(plots: readonly MapPlotPoint[]): void;
   setActivePlot(plotNumber: string | null): void;
   setMatchedPlotIds(ids: ReadonlySet<string> | readonly string[] | null, opts?: { dimUnmatched?: boolean }): void;
@@ -303,10 +308,19 @@ export function queryBgcFeatureAtPoint(
 function isLiveBgcTileError(evt: unknown): boolean {
   if (!evt || typeof evt !== 'object') return false;
   const rec = evt as Record<string, unknown>;
+  const errObj = rec.error as Record<string, unknown> | Error | undefined;
+  const status =
+    typeof (errObj as Record<string, unknown> | undefined)?.status === 'number'
+      ? Number((errObj as Record<string, unknown>).status)
+      : typeof rec.status === 'number'
+        ? Number(rec.status)
+        : 0;
+  // Ignore benign empty-tile / out-of-bounds 204/404 responses so they never trip offline fallback.
+  if (status === 204 || status === 404) return false;
+  const msg = errObj instanceof Error ? errObj.message : typeof errObj?.message === 'string' ? errObj.message : '';
+  if (/\b(?:status\s*[:=]?\s*)?(?:204|404)\b/i.test(msg)) return false;
   const sourceId = typeof rec.sourceId === 'string' ? rec.sourceId : '';
   if (sourceId === MAP_SOURCE_IDS.bgcLive) return true;
-  const errObj = rec.error as Record<string, unknown> | Error | undefined;
-  const msg = errObj instanceof Error ? errObj.message : typeof errObj?.message === 'string' ? errObj.message : '';
   const url =
     typeof (errObj as Record<string, unknown> | undefined)?.url === 'string'
       ? String((errObj as Record<string, unknown>).url)
@@ -334,6 +348,11 @@ export function createMapEngine(options: CreateMapEngineOptions): VProMapEngine 
   let currentWmsLayer: BCOpenMapsWMSLayerId = options.wmsLayer ?? DEFAULT_BC_WMS_LAYER;
   let currentGoogleHybrid: GoogleHybridConfig | null | undefined = options.googleHybrid;
   let liveBgcFallbackActive = false;
+  const liveBgcErrorThreshold = Math.max(1, Math.floor(options.liveBgcErrorThreshold ?? LIVE_BGC_ERROR_THRESHOLD));
+  let liveBgcErrorCount = 0;
+  let liveBgcFirstErrorAt = 0;
+  let liveBgcRetryTimer: ReturnType<typeof setTimeout> | null = null;
+  let liveBgcRetryAttempted = false;
   let interactionSuppressed = false;
   let alive = true;
   let loaded = false;
@@ -595,13 +614,61 @@ export function createMapEngine(options: CreateMapEngineOptions): VProMapEngine 
   map.on('rotate', emitViewport);
   map.on('pitch', emitViewport);
 
+  function clearLiveBgcRetryTimer(): void {
+    if (liveBgcRetryTimer !== null) {
+      clearTimeout(liveBgcRetryTimer);
+      liveBgcRetryTimer = null;
+    }
+  }
+
+  function resetLiveBgcErrorStreak(): void {
+    liveBgcErrorCount = 0;
+    liveBgcFirstErrorAt = 0;
+    liveBgcRetryAttempted = false;
+    clearLiveBgcRetryTimer();
+  }
+
+  function refreshLiveBgcTiles(): void {
+    const liveSrc = map.getSource?.(MAP_SOURCE_IDS.bgcLive) as
+      { tiles?: string[]; setTiles?: (tiles: string[]) => void } | undefined;
+    if (liveSrc && typeof liveSrc.setTiles === 'function' && Array.isArray(liveSrc.tiles) && liveSrc.tiles.length > 0) {
+      liveSrc.setTiles([...liveSrc.tiles]);
+    }
+  }
+
+  map.on('sourcedata', (evt: unknown) => {
+    if (!alive || !evt || typeof evt !== 'object') return;
+    const rec = evt as { sourceId?: string; isSourceLoaded?: boolean; tile?: { state?: string } };
+    if (rec.sourceId === MAP_SOURCE_IDS.bgcLive && (rec.isSourceLoaded || rec.tile?.state === 'loaded')) {
+      resetLiveBgcErrorStreak();
+    }
+  });
+
   map.on('error', (evt: unknown) => {
     if (!alive) return;
     if (!liveBgcFallbackActive && isLiveBgcTileError(evt)) {
-      const promoted = promoteOverviewBgcFallback(styleHost, true, currentVisibility);
-      if (promoted) {
-        liveBgcFallbackActive = true;
-        options.onLiveBgcFallback?.(true);
+      const now = Date.now();
+      if (liveBgcFirstErrorAt === 0 || now - liveBgcFirstErrorAt > LIVE_BGC_ERROR_WINDOW_MS) {
+        liveBgcFirstErrorAt = now;
+        liveBgcErrorCount = 1;
+      } else {
+        liveBgcErrorCount += 1;
+      }
+      if (liveBgcErrorCount >= liveBgcErrorThreshold) {
+        clearLiveBgcRetryTimer();
+        const promoted = promoteOverviewBgcFallback(styleHost, true, currentVisibility);
+        if (promoted) {
+          liveBgcFallbackActive = true;
+          options.onLiveBgcFallback?.(true);
+        }
+      } else if (!liveBgcRetryAttempted && liveBgcRetryTimer === null) {
+        // Transient single tile hiccup right after boot: retry briefly before ever tripping offline fallback.
+        liveBgcRetryAttempted = true;
+        liveBgcRetryTimer = setTimeout(() => {
+          liveBgcRetryTimer = null;
+          if (!alive || liveBgcFallbackActive || liveBgcErrorCount === 0) return;
+          refreshLiveBgcTiles();
+        }, LIVE_BGC_RETRY_DELAY_MS);
       }
     }
     options.onMapError?.(evt);
@@ -690,11 +757,24 @@ export function createMapEngine(options: CreateMapEngineOptions): VProMapEngine 
     },
 
     promoteOverviewFallback(enabled) {
+      if (!enabled) resetLiveBgcErrorStreak();
+      else clearLiveBgcRetryTimer();
       const ok = promoteOverviewBgcFallback(styleHost, enabled, currentVisibility);
       if (ok) {
         liveBgcFallbackActive = enabled;
         options.onLiveBgcFallback?.(enabled);
       }
+      return ok;
+    },
+
+    retryLiveBgc() {
+      resetLiveBgcErrorStreak();
+      const ok = promoteOverviewBgcFallback(styleHost, false, currentVisibility);
+      if (ok) {
+        liveBgcFallbackActive = false;
+        options.onLiveBgcFallback?.(false);
+      }
+      refreshLiveBgcTiles();
       return ok;
     },
 
@@ -809,6 +889,7 @@ export function createMapEngine(options: CreateMapEngineOptions): VProMapEngine 
     destroy() {
       if (!alive) return;
       alive = false;
+      clearLiveBgcRetryTimer();
       if (resizeRafId !== null && typeof cancelAnimationFrame === 'function') {
         cancelAnimationFrame(resizeRafId);
         resizeRafId = null;

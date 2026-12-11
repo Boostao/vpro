@@ -316,7 +316,7 @@
           type="button"
           class="vmo-pill-btn"
           disabled={exportDisabled}
-          title="Export map plots to GeoPackage"
+          title="Export map plots (Google Earth KML or GeoPackage)"
           onclick={onExport}
           data-map-export-btn
         >

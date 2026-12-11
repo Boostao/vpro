@@ -304,6 +304,9 @@
   export function reloadBgcLayer(nextCacheVersion?: string) {
     runtime.reloadBgcLayer(nextCacheVersion);
   }
+  export function retryLiveBgc(): boolean {
+    return runtime.retryLiveBgc();
+  }
   export function getDrawState(): draw.DrawControllerState {
     return runtime.getDrawState();
   }
@@ -431,8 +434,21 @@
       {#if stageWarning || p.alertOverlay}
         <div class="vmo-stage-alert-slot">
           {#if stageWarning}
-            <div class="vmo-stage-warning" role="status">
+            <div class="vmo-stage-warning" role="status" data-stage-warning-banner>
               <span class="vmo-stage-warning-text">{stageWarning}</span>
+              {#if liveBgcFallbackActive && !isOffline}
+                <button
+                  type="button"
+                  class="vmo-stage-warning-retry"
+                  data-stage-retry-live-bgc
+                  onclick={() => {
+                    stageWarning = '';
+                    runtime.retryLiveBgc();
+                  }}
+                >
+                  Retry
+                </button>
+              {/if}
               <button
                 type="button"
                 class="vmo-stage-warning-dismiss"
@@ -558,3 +574,23 @@
     />
   {/if}
 </div>
+
+<style>
+  .vmo-stage-warning-retry {
+    padding: 2px 7px;
+    border: 1px solid var(--vpro-warning-border);
+    border-radius: var(--vpro-radius-xs, 3px);
+    background: var(--vpro-surface);
+    color: var(--vpro-navy);
+    font-size: 11px;
+    font-weight: 700;
+    line-height: 1.2;
+    cursor: pointer;
+    flex-shrink: 0;
+    white-space: nowrap;
+  }
+  .vmo-stage-warning-retry:hover {
+    background: var(--vpro-navy-tint);
+    border-color: var(--vpro-navy);
+  }
+</style>

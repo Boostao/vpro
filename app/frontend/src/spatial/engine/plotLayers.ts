@@ -113,6 +113,19 @@ const EMPTY_FEATURE_COLLECTION: GeoJSON.FeatureCollection = Object.freeze({
   features: [],
 });
 
+const EMPTY_POINT_COLLECTION: GeoJSON.FeatureCollection<GeoJSON.Point> = Object.freeze({
+  type: 'FeatureCollection',
+  features: [],
+});
+
+function sameStringSet(a: ReadonlySet<string>, b: ReadonlySet<string>): boolean {
+  if (a.size !== b.size) return false;
+  for (const item of a) {
+    if (!b.has(item)) return false;
+  }
+  return true;
+}
+
 export function getSiteUnitColor(siteUnit: string | null | undefined): string {
   const key = (siteUnit ?? '').trim().toUpperCase();
   if (!key) return UNASSIGNED_SITE_UNIT_COLOR;
@@ -387,12 +400,15 @@ export function createPlotLayersController(
   let showUtmVectors = initialOptions?.showUtmVectors ?? true;
 
   let cachedPlots: readonly MapPlotPoint[] = [];
-  let cachedPlotsGeoJSON: GeoJSON.FeatureCollection<GeoJSON.Point> = { type: 'FeatureCollection', features: [] };
+  let cachedPlotsGeoJSON: GeoJSON.FeatureCollection<GeoJSON.Point> = EMPTY_POINT_COLLECTION;
   let plotsById = new Map<string, MapPlotPoint>();
+  let featuresById = new Map<string, GeoJSON.Feature<GeoJSON.Point>>();
   let activePlotNumber: string | null = null;
   let matchedIds: Set<string> = new Set();
   let hasExplicitMatchedIds = false;
   let dimUnmatched = false;
+  let lastAppliedDimUnmatched: boolean | null = null;
+  let matchedSourceUploadedOnce = false;
   let cachedUtmSegments: readonly MapUTMVectorSegment[] = [];
 
   function addPlotSourceAndDependentLayers(data: GeoJSON.FeatureCollection<GeoJSON.Point>): void {
@@ -545,24 +561,37 @@ export function createPlotLayersController(
   }
 
   function buildMatchedGeoJSON(): GeoJSON.FeatureCollection<GeoJSON.Point> {
-    if (matchedIds.size === 0) return { type: 'FeatureCollection', features: [] };
-    const subset: MapPlotPoint[] = [];
+    if (matchedIds.size === 0) return EMPTY_POINT_COLLECTION;
+    const features: Array<GeoJSON.Feature<GeoJSON.Point>> = [];
     for (const id of matchedIds) {
+      const cached = featuresById.get(id);
+      if (cached) {
+        features.push(cached);
+        continue;
+      }
       const pt = plotsById.get(id);
-      if (pt) subset.push(pt);
+      if (pt) {
+        const built = buildPlotsFeatureCollection([pt]).features[0];
+        if (built) features.push(built);
+      }
     }
-    return buildPlotsFeatureCollection(subset);
+    if (features.length === 0) return EMPTY_POINT_COLLECTION;
+    return { type: 'FeatureCollection', features };
   }
 
   function buildActiveGeoJSON(): GeoJSON.FeatureCollection<GeoJSON.Point> {
-    if (!activePlotNumber) return { type: 'FeatureCollection', features: [] };
+    if (!activePlotNumber) return EMPTY_POINT_COLLECTION;
+    const cached = featuresById.get(activePlotNumber);
+    if (cached) return { type: 'FeatureCollection', features: [cached] };
     const pt = plotsById.get(activePlotNumber);
-    if (!pt) return { type: 'FeatureCollection', features: [] };
+    if (!pt) return EMPTY_POINT_COLLECTION;
     return buildPlotsFeatureCollection([pt]);
   }
 
-  function syncPointsDimPaint(): void {
+  function syncPointsDimPaint(force = false): void {
     if (!map.getLayer(PLOT_LAYER_IDS.points)) return;
+    if (!force && lastAppliedDimUnmatched === dimUnmatched) return;
+    lastAppliedDimUnmatched = dimUnmatched;
     map.setPaintProperty(PLOT_LAYER_IDS.points, 'circle-opacity', dimUnmatched ? 0.34 : 0.88);
     map.setPaintProperty(PLOT_LAYER_IDS.points, 'circle-stroke-width', dimUnmatched ? 0.6 : 1.4);
     map.setPaintProperty(PLOT_LAYER_IDS.points, 'circle-stroke-opacity', dimUnmatched ? 0.45 : 0.92);
@@ -578,7 +607,12 @@ export function createPlotLayersController(
       if (pt.matched && pt.plotNumber) inlineMatched.add(pt.plotNumber);
       if (pt.dimmed) hasInlineDimmed = true;
     }
-    cachedPlotsGeoJSON = buildPlotsFeatureCollection(plots);
+    cachedPlotsGeoJSON = plots.length > 0 ? buildPlotsFeatureCollection(plots) : EMPTY_POINT_COLLECTION;
+    featuresById = new Map<string, GeoJSON.Feature<GeoJSON.Point>>();
+    for (const feat of cachedPlotsGeoJSON.features) {
+      const id = typeof feat.properties?.plotNumber === 'string' ? feat.properties.plotNumber : '';
+      if (id) featuresById.set(id, feat);
+    }
 
     ensureMounted();
     const plotsSrc = map.getSource(PLOT_SOURCE_IDS.plots) as GeoJSONSourceLike | undefined;
@@ -590,7 +624,8 @@ export function createPlotLayersController(
     }
     const matchedSrc = map.getSource(PLOT_SOURCE_IDS.matched) as GeoJSONSourceLike | undefined;
     matchedSrc?.setData(buildMatchedGeoJSON());
-    syncPointsDimPaint();
+    matchedSourceUploadedOnce = true;
+    syncPointsDimPaint(true);
 
     if (activePlotNumber) {
       const activeSrc = map.getSource(PLOT_SOURCE_IDS.active) as GeoJSONSourceLike | undefined;
@@ -611,13 +646,26 @@ export function createPlotLayersController(
     ids: ReadonlySet<string> | readonly string[] | null,
     opts?: { dimUnmatched?: boolean }
   ): void {
-    hasExplicitMatchedIds = ids !== null;
-    matchedIds = ids ? new Set(ids) : new Set();
-    dimUnmatched = typeof opts?.dimUnmatched === 'boolean' ? opts.dimUnmatched : matchedIds.size > 0;
+    const nextExplicit = ids !== null;
+    const nextSet = ids ? new Set(ids) : new Set<string>();
+    const nextDim = typeof opts?.dimUnmatched === 'boolean' ? opts.dimUnmatched : nextSet.size > 0;
+    const idsChanged =
+      !matchedSourceUploadedOnce || nextExplicit !== hasExplicitMatchedIds || !sameStringSet(matchedIds, nextSet);
+    const dimChanged = nextDim !== dimUnmatched;
+
+    hasExplicitMatchedIds = nextExplicit;
+    matchedIds = nextSet;
+    dimUnmatched = nextDim;
     ensureMounted();
-    const matchedSrc = map.getSource(PLOT_SOURCE_IDS.matched) as GeoJSONSourceLike | undefined;
-    matchedSrc?.setData(buildMatchedGeoJSON());
-    syncPointsDimPaint();
+
+    if (idsChanged) {
+      const matchedSrc = map.getSource(PLOT_SOURCE_IDS.matched) as GeoJSONSourceLike | undefined;
+      matchedSrc?.setData(buildMatchedGeoJSON());
+      matchedSourceUploadedOnce = true;
+    }
+    if (dimChanged || lastAppliedDimUnmatched === null) {
+      syncPointsDimPaint();
+    }
   }
 
   function setPlotAppearance(opts: PlotAppearanceOptions): void {

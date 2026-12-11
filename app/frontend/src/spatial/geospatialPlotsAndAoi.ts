@@ -145,6 +145,7 @@ export function filterWorkbenchPlots(
 ): WorkbenchPlotPoint[] {
   const zf = zoneFilter.trim().toUpperCase();
   const sq = plotSearch.trim().toLowerCase();
+  if (!zf && !sq) return plotPoints;
   return plotPoints.filter((pt) => {
     if (zf && pt.zone.toUpperCase() !== zf && !pt.gisBgc.toUpperCase().startsWith(zf)) {
       return false;

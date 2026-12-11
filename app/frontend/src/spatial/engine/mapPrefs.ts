@@ -14,6 +14,7 @@ import {
 } from '../geospatialBasemaps';
 
 export const MAP_PREFS_STORAGE_KEY = 'vpro.map.prefs.v1';
+export const MAP_PREFS_SCHEMA_VERSION = 2;
 
 export type PlotColorMode = 'status' | 'zone' | 'siteUnit';
 
@@ -126,12 +127,44 @@ export function loadMapPrefs(options?: {
     const raw = store.getItem(MAP_PREFS_STORAGE_KEY);
     if (!raw) return defaults;
     const parsed = JSON.parse(raw) as unknown;
-    const sanitized = sanitizeMapPrefs(parsed, defaults);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      try {
+        store.removeItem?.(MAP_PREFS_STORAGE_KEY);
+      } catch {
+        // Ignore storage cleanup errors
+      }
+      return defaults;
+    }
+    const obj = parsed as Record<string, unknown>;
+    const storedVersion = typeof obj.version === 'number' && Number.isFinite(obj.version) ? obj.version : 1;
+    let sanitized = sanitizeMapPrefs(parsed, defaults);
+
+    // Migrate legacy v1 prefs where BC Roads was backed by an opaque JPEG basemap cache
+    // that blanketed Satellite Hybrid across reloads.
+    if (storedVersion < MAP_PREFS_SCHEMA_VERSION && sanitized.visibility.bcGovRoads) {
+      sanitized = {
+        ...sanitized,
+        visibility: { ...sanitized.visibility, bcGovRoads: false },
+      };
+      if (typeof store.setItem === 'function') {
+        try {
+          store.setItem(MAP_PREFS_STORAGE_KEY, JSON.stringify({ version: MAP_PREFS_SCHEMA_VERSION, ...sanitized }));
+        } catch {
+          // Ignore storage quota or restricted WebView write failures
+        }
+      }
+    }
+
     if (options?.isOnline === false && getMapBasemapOption(sanitized.basemap).online) {
       return { ...sanitized, basemap: 'offline-neutral' };
     }
     return sanitized;
   } catch {
+    try {
+      store.removeItem?.(MAP_PREFS_STORAGE_KEY);
+    } catch {
+      // Ignore storage cleanup errors
+    }
     return defaults;
   }
 }
@@ -153,7 +186,7 @@ export function saveMapPrefs(
   );
   if (store && typeof store.setItem === 'function') {
     try {
-      store.setItem(MAP_PREFS_STORAGE_KEY, JSON.stringify(merged));
+      store.setItem(MAP_PREFS_STORAGE_KEY, JSON.stringify({ version: MAP_PREFS_SCHEMA_VERSION, ...merged }));
     } catch {
       // Ignore storage quota or restricted WebView write failures
     }

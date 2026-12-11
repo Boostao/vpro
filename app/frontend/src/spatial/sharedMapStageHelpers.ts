@@ -104,6 +104,7 @@ export interface SharedMapStageHandle {
   setVisibility(next: Partial<base.MapLayerVisibility>, opts?: { wmsLayer?: base.BCOpenMapsWMSLayerId }): void;
   evictPMTilesCache(archiveName?: string): number;
   reloadBgcLayer(nextCacheVersion?: string): void;
+  retryLiveBgc?(): boolean;
   getDrawState(): draw.DrawControllerState;
 }
 

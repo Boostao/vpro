@@ -185,24 +185,19 @@
                 onclick={() => onSelectBasemap(opt.id)}
                 data-basemap-option={opt.id}
               >
-                <span
-                  class="vmo-basemap-swatch"
-                  class:is-dark={opt.darkTheme}
-                  style={`background:${opt.swatchBg};`}
-                  aria-hidden="true"
-                >
-                  <span class="vmo-swatch-stripe" style={`background:${opt.swatchAccent};`}></span>
+                <span class="vmo-basemap-swatch" class:is-dark={opt.darkTheme} style={`background:${opt.swatchBg};`}>
+                  <span class="vmo-swatch-stripe" style={`background:${opt.swatchAccent};`} aria-hidden="true"></span>
+                  {#if !opt.online}
+                    <span class="vmo-mini-badge vmo-mini-badge-forest vmo-swatch-badge">Offline</span>
+                  {:else if opt.requiresConfig}
+                    <span class="vmo-mini-badge vmo-swatch-badge">Custom</span>
+                  {/if}
                   {#if selected}
-                    <span class="vmo-swatch-check"><Check size={11} /></span>
+                    <span class="vmo-swatch-check" aria-hidden="true"><Check size={11} /></span>
                   {/if}
                 </span>
                 <span class="vmo-basemap-meta">
                   <span class="vmo-basemap-name">{opt.shortLabel ?? opt.label}</span>
-                  {#if !opt.online}
-                    <span class="vmo-mini-badge vmo-mini-badge-forest">Offline</span>
-                  {:else if opt.requiresConfig}
-                    <span class="vmo-mini-badge">Custom</span>
-                  {/if}
                 </span>
               </button>
             {/each}
@@ -413,3 +408,26 @@
     </div>
   {/if}
 </div>
+
+<style>
+  .vmo-layers-popover {
+    width: min(360px, calc(100vw - 24px));
+  }
+  .vmo-swatch-badge {
+    position: absolute;
+    top: 3px;
+    left: 3px;
+    line-height: 1.15;
+    box-shadow: 0 1px 2px rgba(0, 34, 68, 0.18);
+  }
+  .vmo-basemap-meta {
+    align-items: flex-start;
+  }
+  .vmo-basemap-name {
+    white-space: normal;
+    overflow: visible;
+    text-overflow: clip;
+    line-height: 1.2;
+    word-break: break-word;
+  }
+</style>
