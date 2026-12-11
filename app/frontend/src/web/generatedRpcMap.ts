@@ -468,6 +468,7 @@ export const WEB_RPC_BY_ID: Readonly<Record<number, WebRpcEntry>> = Object.freez
     kind: 'rpc',
   }),
   1288861724: Object.freeze({ id: 1288861724, service: 'PlotEntryService', method: 'GetAllLists', kind: 'rpc' }),
+  1323890328: Object.freeze({ id: 1323890328, service: 'ContextService', method: 'ListPlotCatalog', kind: 'rpc' }),
   1325029615: Object.freeze({
     id: 1325029615,
     service: 'PlotEntryService',
@@ -1311,6 +1312,7 @@ export const WEB_RPC_BY_ID: Readonly<Record<number, WebRpcEntry>> = Object.freez
     method: 'GetLongEnvironmentPreferences',
     kind: 'prefs',
   }),
+  3627963400: Object.freeze({ id: 3627963400, service: 'ContextService', method: 'ListAllPlotNumbers', kind: 'rpc' }),
   3630445689: Object.freeze({
     id: 3630445689,
     service: 'EnvironmentReportService',
@@ -1564,9 +1566,11 @@ export const WEB_RPC_BY_NAME: Readonly<Record<string, WebRpcEntry>> = Object.fre
   'ContextService.GetSIVIVegetation': WEB_RPC_BY_ID[2362715051],
   'ContextService.GetState': WEB_RPC_BY_ID[1033432855],
   'ContextService.GetVegetationReadAvailability': WEB_RPC_BY_ID[2293660121],
+  'ContextService.ListAllPlotNumbers': WEB_RPC_BY_ID[3627963400],
   'ContextService.ListHumusRecords': WEB_RPC_BY_ID[295703714],
   'ContextService.ListMineralRecords': WEB_RPC_BY_ID[4018995846],
   'ContextService.ListOtherRecords': WEB_RPC_BY_ID[989824098],
+  'ContextService.ListPlotCatalog': WEB_RPC_BY_ID[1323890328],
   'ContextService.ListPlotProfileSources': WEB_RPC_BY_ID[4245035728],
   'ContextService.ListPlots': WEB_RPC_BY_ID[3378718882],
   'ContextService.ListProjectMetadataFields': WEB_RPC_BY_ID[4089336027],

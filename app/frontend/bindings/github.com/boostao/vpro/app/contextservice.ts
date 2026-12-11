@@ -104,6 +104,10 @@ export function ConfirmPasswordReset(email: string, code: string, newPassword: s
     return $Call.ByID(2852353338, email, code, newPassword);
 }
 
+export function CopyPlot(contextID: string, sourcePlot: string, targetPlot: string): $CancellablePromise<vprocore$0.FS882Header | null> {
+    return $Call.ByID(1971199828, contextID, sourcePlot, targetPlot);
+}
+
 export function CreateBECMasterSnapshot(contextID: string, req: cloudsync$0.CreateSnapshotRequest): $CancellablePromise<cloudsync$0.SnapshotRecord> {
     return $Call.ByID(3978276606, contextID, req);
 }
@@ -326,6 +330,10 @@ export function InspectExternalSQLiteFile(contextID: string, path: string): $Can
     return $Call.ByID(3680650959, contextID, path);
 }
 
+export function ListAllPlotNumbers(contextID: string): $CancellablePromise<string[] | null> {
+    return $Call.ByID(3627963400, contextID);
+}
+
 export function ListAuditEntries(contextID: string, plot: string): $CancellablePromise<vprocore$0.AuditEntry[] | null> {
     return $Call.ByID(2687960619, contextID, plot);
 }
@@ -363,6 +371,10 @@ export function ListMineralRecords(contextID: string, plot: string): $Cancellabl
 
 export function ListOtherRecords(contextID: string, plot: string): $CancellablePromise<vprocore$0.OtherRecord[] | null> {
     return $Call.ByID(989824098, contextID, plot);
+}
+
+export function ListPlotCatalog(contextID: string, limit: number): $CancellablePromise<$models.PlotPage> {
+    return $Call.ByID(1323890328, contextID, limit);
 }
 
 export function ListPlotProfileSources(contextID: string, path: string): $CancellablePromise<vprocore$0.PlotProfileSourceInfo[] | null> {

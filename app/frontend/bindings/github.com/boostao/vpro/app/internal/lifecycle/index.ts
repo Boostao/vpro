@@ -23,5 +23,6 @@ export type {
     StartupRecoveryRequest,
     StartupState,
     UserLogReview,
+    UserSettings,
     WhatsNewStatus
 } from "./models.js";

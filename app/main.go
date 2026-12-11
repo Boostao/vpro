@@ -116,10 +116,7 @@ func newWailsServiceGraphWithAuthLock(
 		log.Printf("Warning: invalid %s (%v); falling back to default BGC tile server", spatialpkg.BGCTileServerURLEnvVar, tileCacheErr)
 		bgcTileCache, _ = NewBGCTileCache(dataDir, spatialpkg.DefaultBGCTileServerURL)
 	}
-	initialAttributor := NewPMTilesAttributor(dataDir, spatialExtraDirs...)
-	initialAttributor.SetBGCTileCache(bgcTileCache)
 	initialBundle := &runtimeBundle{
-		attributor:     initialAttributor,
 		context:        &ContextService{cloud: cloudSyncManager},
 		plotEntry:      &PlotEntryService{},
 		datasheet:      &DatasheetService{},
@@ -131,7 +128,6 @@ func newWailsServiceGraphWithAuthLock(
 		spatial: &SpatialService{
 			dataDir:      dataDir,
 			extraDirs:    append([]string(nil), spatialExtraDirs...),
-			attributor:   initialAttributor,
 			bgcTileCache: bgcTileCache,
 		},
 		pictures: &PictureService{},
@@ -141,6 +137,9 @@ func newWailsServiceGraphWithAuthLock(
 
 	lifecycleService := NewLifecycleService(nil, closeService, nil)
 	lifecycleService.runtime = runtimeTracker
+	lifecycleService.dataDir = dataDir
+	lifecycleService.configDir = configDir
+	lifecycleService.lookupEnv = lookupEnv
 	lifecycleService.onShutdown = func() {
 		runtimeTracker.shutdown(refs, cloudSyncManager)
 		if bgcTileCache != nil {
@@ -249,6 +248,20 @@ func newWailsServiceGraphWithAuthLock(
 	}
 
 	lifecycleService.startup = newStartupServiceWithInitialActivation(dataDir, configDir, activateRuntime)
+	// Only construct a fallback PMTilesAttributor when cold-boot activation entered recovery mode,
+	// avoiding duplicate attributor initialization on the normal startup path.
+	if !lifecycleService.startup.GetState().Ready {
+		fallbackAttributor := NewPMTilesAttributor(dataDir, spatialExtraDirs...)
+		fallbackAttributor.SetBGCTileCache(bgcTileCache)
+		runtimeTracker.mu.Lock()
+		if runtimeTracker.current == initialBundle {
+			initialBundle.attributor = fallbackAttributor
+			initialBundle.spatial.attributor = fallbackAttributor
+		} else {
+			_ = fallbackAttributor.Close()
+		}
+		runtimeTracker.mu.Unlock()
+	}
 
 	return wailsServiceGraph{
 		lifecycle:      lifecycleService,

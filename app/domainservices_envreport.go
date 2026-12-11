@@ -5,6 +5,7 @@ import (
 	"errors"
 
 	envreportpkg "github.com/boostao/vpro/app/internal/envreport"
+	lifecyclepkg "github.com/boostao/vpro/app/internal/lifecycle"
 	rsidecarpkg "github.com/boostao/vpro/app/internal/rsidecar"
 )
 
@@ -15,6 +16,7 @@ type QuickSubzoneMatrixRequest = envreportpkg.QuickSubzoneMatrixRequest
 
 type RPackageStatus = rsidecarpkg.RPackageStatus
 type RRuntimeStatus = rsidecarpkg.RRuntimeStatus
+type RscriptTestResult = rsidecarpkg.RscriptTestResult
 type PlotClimateRow = rsidecarpkg.PlotClimateRow
 type EdatopicGridCell = rsidecarpkg.EdatopicGridCell
 type EdatopicGridMatrix = rsidecarpkg.EdatopicGridMatrix
@@ -92,10 +94,18 @@ func buildEnvironmentReportService(contexts *ContextService, dataDir string) (En
 }
 
 func (s *EnvironmentReportService) rRuntimeOptions() []rsidecarpkg.RuntimeOptions {
-	if s == nil || s.dataDir == "" {
+	if s == nil {
 		return nil
 	}
-	return []rsidecarpkg.RuntimeOptions{{DataDir: s.dataDir}}
+	var opts rsidecarpkg.RuntimeOptions
+	opts.DataDir = s.dataDir
+	if core := unwrapContextService(s.contexts); core != nil && core.Projects != nil && core.Projects.Preferences != nil {
+		opts.RscriptPath = lifecyclepkg.ReadConfiguredRscriptPath(core.Projects.Preferences)
+	}
+	if opts.DataDir == "" && opts.RscriptPath == "" {
+		return nil
+	}
+	return []rsidecarpkg.RuntimeOptions{opts}
 }
 
 func (s *EnvironmentReportService) GetLongEnvironmentOptions(ctx context.Context, contextID string) (LongEnvironmentOptions, error) {

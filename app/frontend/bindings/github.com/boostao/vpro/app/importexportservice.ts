@@ -107,6 +107,18 @@ export function ImportAccessProject(contextID: string, request: $models.AccessPr
     return $Call.ByID(2786781818, contextID, request);
 }
 
+export function ImportAccessStandaloneHierarchy(contextID: string, request: $models.AccessStandaloneHierarchyImportRequest): $CancellablePromise<$models.AccessStandaloneHierarchyImportResult> {
+    return $Call.ByID(2559315789, contextID, request);
+}
+
+export function ImportAccessStandaloneMensuration(contextID: string, request: $models.AccessStandaloneMensurationImportRequest): $CancellablePromise<$models.AccessStandaloneMensurationImportResult> {
+    return $Call.ByID(4258984485, contextID, request);
+}
+
+export function ImportAccessStandaloneSU(contextID: string, request: $models.AccessStandaloneSUImportRequest): $CancellablePromise<$models.AccessStandaloneSUImportResult> {
+    return $Call.ByID(3380088090, contextID, request);
+}
+
 export function ImportTurboVeg(contextID: string, request: interchange$0.TurboVegImportRequest): $CancellablePromise<interchange$0.TurboVegImportOutcome> {
     return $Call.ByID(2356577269, contextID, request);
 }

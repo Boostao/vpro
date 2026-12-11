@@ -3,12 +3,18 @@
 
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
+import * as accessimport$0 from "../accessimport/models.js";
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore: Unused imports
 import * as vprocore$0 from "../vprocore/models.js";
 
 export interface AccessDatabaseInspection {
     "sourcePath": string;
     "sourceSha256": string;
     "projects": AccessProjectCandidate[] | null;
+    "standaloneSUs"?: AccessStandaloneSUInfo[] | null;
+    "standaloneHierarchies"?: AccessStandaloneHierarchyInfo[] | null;
+    "mensuration"?: accessimport$0.MensurationSourceCandidate[] | null;
 }
 
 export interface AccessImportProgress {
@@ -78,6 +84,102 @@ export interface AccessProjectImportResult {
     "importedSUs": string[] | null;
     "activated": boolean;
     "state"?: vprocore$0.ProjectState | null;
+}
+
+/**
+ * AccessStandaloneHierarchyImportRequest configures converting a standalone *_Hierarchy table
+ * inside an Access .accdb/.mdb database (with or without _Env) into a VP08-compatible SQLite .db file.
+ */
+export interface AccessStandaloneHierarchyImportRequest {
+    "sourcePath": string;
+    "sourceHierarchyName"?: string;
+    "targetHierarchyName"?: string;
+    "destinationPath"?: string;
+}
+
+/**
+ * AccessStandaloneHierarchyImportResult summarizes a standalone Access *_Hierarchy -> SQLite conversion.
+ */
+export interface AccessStandaloneHierarchyImportResult {
+    "sourcePath": string;
+    "sourceTable": string;
+    "sourceHierarchyName": string;
+    "targetHierarchyName": string;
+    "description": string;
+    "destinationPath": string;
+    "destinationSha256": string;
+    "rowCount": number;
+    "quarantinedMalformedRows": number;
+}
+
+export interface AccessStandaloneHierarchyInfo {
+    "name": string;
+    "sourceTable": string;
+    "description": string;
+    "rowCount": number;
+    "suggestedDestPath"?: string;
+}
+
+/**
+ * AccessStandaloneMensurationImportRequest configures importing _TreePlot / _Trees tables
+ * from a standalone tree-only (or full) Access .accdb/.mdb database into the active SQLite project.
+ */
+export interface AccessStandaloneMensurationImportRequest {
+    "sourcePath": string;
+    "sourceProject"?: string;
+    "replaceExisting": boolean;
+    "requireExistingEnvPlots"?: boolean | null;
+}
+
+/**
+ * AccessStandaloneMensurationImportResult summarizes a standalone Access mensuration import
+ * into an existing VPro SQLite project database.
+ */
+export interface AccessStandaloneMensurationImportResult {
+    "sourcePath": string;
+    "sourceProject": string;
+    "targetProject": string;
+    "standaloneTreeOnly": boolean;
+    "treePlotSourceTable"?: string;
+    "treesSourceTable"?: string;
+    "treePlotRowsImported": number;
+    "treesRowsImported": number;
+    "quarantinedMalformedRows": number;
+    "quarantinedOrphanRows": number;
+}
+
+/**
+ * AccessStandaloneSUImportRequest configures converting a standalone *_SU table inside an
+ * Access .accdb/.mdb database (with or without _Env) into a VP08-compatible SQLite .db file.
+ */
+export interface AccessStandaloneSUImportRequest {
+    "sourcePath": string;
+    "sourceSuName"?: string;
+    "targetSuName"?: string;
+    "destinationPath"?: string;
+}
+
+/**
+ * AccessStandaloneSUImportResult summarizes a standalone Access *_SU -> SQLite conversion.
+ */
+export interface AccessStandaloneSUImportResult {
+    "sourcePath": string;
+    "sourceTable": string;
+    "sourceSuName": string;
+    "targetSuName": string;
+    "description": string;
+    "destinationPath": string;
+    "destinationSha256": string;
+    "rowCount": number;
+    "quarantinedMalformedRows": number;
+}
+
+export interface AccessStandaloneSUInfo {
+    "name": string;
+    "sourceTable": string;
+    "description": string;
+    "rowCount": number;
+    "suggestedDestPath"?: string;
 }
 
 export interface CSVExportOutcome {

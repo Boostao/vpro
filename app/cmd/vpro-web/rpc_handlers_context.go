@@ -133,6 +133,42 @@ func (r *RPCRouter) registerContextHandlers() {
 		return lease.Context.Projects.ListPlots(c.ctx, offset, limit)
 	})
 
+	r.register(svc, "ListPlotCatalog", "rpc", true, func(c *rpcCall) (any, error) {
+		if err := c.requireArgCount(2); err != nil {
+			return nil, err
+		}
+		contextID, err := decodeArg[string](c, 0)
+		if err != nil {
+			return nil, err
+		}
+		limit, err := decodeArg[int](c, 1)
+		if err != nil {
+			return nil, err
+		}
+		lease, err := c.acquireByContextID(contextID)
+		if err != nil {
+			return nil, err
+		}
+		defer lease.Release()
+		return lease.Context.ListPlotCatalog(c.ctx, contextID, limit)
+	})
+
+	r.register(svc, "ListAllPlotNumbers", "rpc", true, func(c *rpcCall) (any, error) {
+		if err := c.requireArgCount(1); err != nil {
+			return nil, err
+		}
+		contextID, err := decodeArg[string](c, 0)
+		if err != nil {
+			return nil, err
+		}
+		lease, err := c.acquireByContextID(contextID)
+		if err != nil {
+			return nil, err
+		}
+		defer lease.Release()
+		return lease.Context.ListAllPlotNumbers(c.ctx, contextID)
+	})
+
 	r.register(svc, "GetHierarchyNodes", "rpc", false, func(c *rpcCall) (any, error) {
 		if err := c.requireArgCount(0); err != nil {
 			return nil, err

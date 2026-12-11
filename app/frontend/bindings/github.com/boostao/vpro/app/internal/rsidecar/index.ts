@@ -22,5 +22,6 @@ export type {
     QuartoGuideResult,
     QuartoVegSummaryRow,
     RPackageStatus,
-    RRuntimeStatus
+    RRuntimeStatus,
+    RscriptTestResult
 } from "./models.js";

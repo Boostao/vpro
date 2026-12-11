@@ -85,7 +85,24 @@ func (s *ContextService) InspectAttachableFile(ctx context.Context, contextID, p
 			return AttachableFileInspection{}, sanitizeImportExportError(err)
 		}
 		projects := make([]vprocorepkg.ProjectInfo, 0, len(insp.Projects))
-		sus := make([]vprocorepkg.SUInfo, 0)
+		sus := make([]vprocorepkg.SUInfo, 0, len(insp.StandaloneSUs))
+		seenSU := make(map[string]struct{}, len(insp.StandaloneSUs))
+		for _, su := range insp.StandaloneSUs {
+			key := strings.ToLower(strings.TrimSpace(su.Name))
+			if key == "" {
+				continue
+			}
+			if _, dup := seenSU[key]; dup {
+				continue
+			}
+			seenSU[key] = struct{}{}
+			sus = append(sus, vprocorepkg.SUInfo{
+				Name:       su.Name,
+				Kind:       "ordinary",
+				Compatible: true,
+				Path:       insp.SourcePath,
+			})
+		}
 		for _, cand := range insp.Projects {
 			projects = append(projects, vprocorepkg.ProjectInfo{
 				Name:       cand.SourceProject,
@@ -95,6 +112,14 @@ func (s *ContextService) InspectAttachableFile(ctx context.Context, contextID, p
 				Path:       insp.SourcePath,
 			})
 			for _, suName := range cand.OptionalSUs {
+				key := strings.ToLower(strings.TrimSpace(suName))
+				if key == "" {
+					continue
+				}
+				if _, dup := seenSU[key]; dup {
+					continue
+				}
+				seenSU[key] = struct{}{}
 				sus = append(sus, vprocorepkg.SUInfo{
 					Name:       suName,
 					Kind:       "ordinary",
@@ -103,13 +128,32 @@ func (s *ContextService) InspectAttachableFile(ctx context.Context, contextID, p
 				})
 			}
 		}
+		hierarchies := make([]vprocorepkg.HierarchyInfo, 0, len(insp.StandaloneHierarchies))
+		seenHier := make(map[string]struct{}, len(insp.StandaloneHierarchies))
+		for _, h := range insp.StandaloneHierarchies {
+			key := strings.ToLower(strings.TrimSpace(h.Name))
+			if key == "" {
+				continue
+			}
+			if _, dup := seenHier[key]; dup {
+				continue
+			}
+			seenHier[key] = struct{}{}
+			hierarchies = append(hierarchies, vprocorepkg.HierarchyInfo{
+				Name:       h.Name,
+				File:       filepath.Base(insp.SourcePath),
+				Version:    h.Description,
+				Compatible: true,
+				Path:       insp.SourcePath,
+			})
+		}
 		return AttachableFileInspection{
 			SelectedPath:     insp.SourcePath,
 			FileKind:         "access",
 			RequiresConvert:  true,
 			Projects:         projects,
 			SUs:              sus,
-			Hierarchies:      []vprocorepkg.HierarchyInfo{},
+			Hierarchies:      hierarchies,
 			AccessInspection: &insp,
 		}, nil
 	}
@@ -162,13 +206,117 @@ func (s *ContextService) AttachWorkspaceResource(ctx context.Context, contextID 
 		return s.core.AttachWorkspaceResource(ctx, contextID, req)
 	}
 
+	attachKind := strings.ToLower(strings.TrimSpace(req.Kind))
+	if attachKind == "" {
+		attachKind = vprocorepkg.WorkspaceResourceProject
+	}
+	switch attachKind {
+	case vprocorepkg.WorkspaceResourceProject, vprocorepkg.WorkspaceResourceSU, vprocorepkg.WorkspaceResourceHierarchy:
+	default:
+		return AttachWorkspaceResourceResult{}, fmt.Errorf("unsupported workspace resource kind %q (expected project, su, or hierarchy)", req.Kind)
+	}
+
+	if _, err := vprocorepkg.WithContextPlotRequest(ctx, s.core, contextID, func(plots *vprocorepkg.PlotService) (struct{}, error) {
+		if plots.Projects.Sqlite != nil && plots.Projects.Sqlite.ReadOnly {
+			return struct{}{}, vprocorepkg.ErrReadOnlyContext
+		}
+		return struct{}{}, nil
+	}); err != nil {
+		return AttachWorkspaceResourceResult{}, err
+	}
+
 	// Auto-convert Access .accdb/.mdb -> SQLite VP08 .db via Layer-2 interchange.
 	insp, err := interchange.InspectAccessDatabase(s.core, withWailsAccessImportProgress(ctx, contextID, "inspect"), contextID, req.Path)
 	if err != nil {
 		return AttachWorkspaceResourceResult{}, sanitizeImportExportError(err)
 	}
-	var chosen *interchange.AccessProjectCandidate
 	requestedName := strings.TrimSpace(req.Name)
+
+	switch attachKind {
+	case vprocorepkg.WorkspaceResourceSU:
+		var chosenSU *interchange.AccessStandaloneSUInfo
+		for i := range insp.StandaloneSUs {
+			cand := &insp.StandaloneSUs[i]
+			if requestedName == "" || strings.EqualFold(cand.Name, requestedName) || strings.EqualFold(cand.SourceTable, requestedName) {
+				chosenSU = cand
+				break
+			}
+		}
+		if chosenSU == nil {
+			if requestedName != "" {
+				return AttachWorkspaceResourceResult{}, fmt.Errorf("compatible Site Unit %q was not found inside the selected Access database", requestedName)
+			}
+			return AttachWorkspaceResourceResult{}, errors.New("no compatible Site Unit (*_SU) table was found inside the selected Access database")
+		}
+		progressCtx := withWailsAccessImportProgress(ctx, contextID, "import")
+		emitWailsAccessImportProgress(interchange.AccessImportProgress{
+			ContextID: contextID,
+			Operation: "import",
+			Phase:     "starting",
+			Message:   fmt.Sprintf("Converting Access Site Unit %s…", chosenSU.Name),
+		})
+		suRes, err := interchange.ImportAccessStandaloneSU(s.core, progressCtx, contextID, interchange.AccessStandaloneSUImportRequest{
+			SourcePath:   insp.SourcePath,
+			SourceSUName: chosenSU.Name,
+		})
+		if err != nil {
+			return AttachWorkspaceResourceResult{}, sanitizeImportExportError(err)
+		}
+		res, err := s.core.AttachWorkspaceResource(ctx, contextID, AttachWorkspaceResourceRequest{
+			Kind:     vprocorepkg.WorkspaceResourceSU,
+			Path:     suRes.DestinationPath,
+			Name:     suRes.TargetSUName,
+			Activate: req.Activate,
+		})
+		if err != nil {
+			return AttachWorkspaceResourceResult{}, err
+		}
+		res.Converted = true
+		return res, nil
+
+	case vprocorepkg.WorkspaceResourceHierarchy:
+		var chosenHier *interchange.AccessStandaloneHierarchyInfo
+		for i := range insp.StandaloneHierarchies {
+			cand := &insp.StandaloneHierarchies[i]
+			if requestedName == "" || strings.EqualFold(cand.Name, requestedName) || strings.EqualFold(cand.SourceTable, requestedName) {
+				chosenHier = cand
+				break
+			}
+		}
+		if chosenHier == nil {
+			if requestedName != "" {
+				return AttachWorkspaceResourceResult{}, fmt.Errorf("compatible Hierarchy %q was not found inside the selected Access database", requestedName)
+			}
+			return AttachWorkspaceResourceResult{}, errors.New("no compatible Hierarchy (*_Hierarchy) table was found inside the selected Access database")
+		}
+		progressCtx := withWailsAccessImportProgress(ctx, contextID, "import")
+		emitWailsAccessImportProgress(interchange.AccessImportProgress{
+			ContextID: contextID,
+			Operation: "import",
+			Phase:     "starting",
+			Message:   fmt.Sprintf("Converting Access Hierarchy %s…", chosenHier.Name),
+		})
+		hierRes, err := interchange.ImportAccessStandaloneHierarchy(s.core, progressCtx, contextID, interchange.AccessStandaloneHierarchyImportRequest{
+			SourcePath:          insp.SourcePath,
+			SourceHierarchyName: chosenHier.Name,
+		})
+		if err != nil {
+			return AttachWorkspaceResourceResult{}, sanitizeImportExportError(err)
+		}
+		res, err := s.core.AttachWorkspaceResource(ctx, contextID, AttachWorkspaceResourceRequest{
+			Kind:     vprocorepkg.WorkspaceResourceHierarchy,
+			Path:     hierRes.DestinationPath,
+			Name:     hierRes.TargetHierarchyName,
+			Activate: req.Activate,
+		})
+		if err != nil {
+			return AttachWorkspaceResourceResult{}, err
+		}
+		res.Converted = true
+		return res, nil
+	}
+
+	var chosen *interchange.AccessProjectCandidate
 	for i := range insp.Projects {
 		cand := &insp.Projects[i]
 		if !cand.Compatible {
@@ -218,24 +366,10 @@ func (s *ContextService) AttachWorkspaceResource(ctx context.Context, contextID 
 		return AttachWorkspaceResourceResult{}, sanitizeImportExportError(err)
 	}
 
-	attachName := importRes.TargetProject
-	attachKind := strings.ToLower(strings.TrimSpace(req.Kind))
-	if attachKind == "" {
-		attachKind = vprocorepkg.WorkspaceResourceProject
-	}
-	if attachKind == vprocorepkg.WorkspaceResourceSU {
-		if requestedName != "" {
-			attachName = requestedName
-		} else if len(importRes.ImportedSUs) > 0 {
-			attachName = importRes.ImportedSUs[0]
-		} else {
-			attachName = ""
-		}
-	}
 	res, err := s.core.AttachWorkspaceResource(ctx, contextID, AttachWorkspaceResourceRequest{
-		Kind:     attachKind,
+		Kind:     vprocorepkg.WorkspaceResourceProject,
 		Path:     importRes.DestinationPath,
-		Name:     attachName,
+		Name:     importRes.TargetProject,
 		Activate: req.Activate,
 	})
 	if err != nil {
