@@ -64,6 +64,18 @@ export type AccessProjectImportRequest = interchange$0.AccessProjectImportReques
 
 export type AccessProjectImportResult = interchange$0.AccessProjectImportResult;
 
+export type AccessStandaloneHierarchyImportRequest = interchange$0.AccessStandaloneHierarchyImportRequest;
+
+export type AccessStandaloneHierarchyImportResult = interchange$0.AccessStandaloneHierarchyImportResult;
+
+export type AccessStandaloneMensurationImportRequest = interchange$0.AccessStandaloneMensurationImportRequest;
+
+export type AccessStandaloneMensurationImportResult = interchange$0.AccessStandaloneMensurationImportResult;
+
+export type AccessStandaloneSUImportRequest = interchange$0.AccessStandaloneSUImportRequest;
+
+export type AccessStandaloneSUImportResult = interchange$0.AccessStandaloneSUImportResult;
+
 export type ApplySpatialAttributesRequest = spatial$0.ApplySpatialAttributesRequest;
 
 export type ApplySpatialAttributesResult = spatial$0.ApplySpatialAttributesResult;
@@ -556,6 +568,8 @@ export type RestoreTwoPageVegetationRequest = twopage$0.RestoreTwoPageVegetation
 
 export type RestoreTwoPageVegetationResult = twopage$0.RestoreTwoPageVegetationResult;
 
+export type RscriptTestResult = rsidecar$0.RscriptTestResult;
+
 export type SIVICoverWriteResult = sivi$0.SIVICoverWriteResult;
 
 export type SIVICreationResult = sivi$0.SIVICreationResult;
@@ -789,6 +803,8 @@ export type UpsertUserSiteUnitRequest = classification$0.UpsertUserSiteUnitReque
 export type UserAccreditation = vprocore$0.UserAccreditation;
 
 export type UserLogReview = lifecycle$0.UserLogReview;
+
+export type UserSettings = lifecycle$0.UserSettings;
 
 export type UserSiteUnitEntry = classification$0.UserSiteUnitEntry;
 

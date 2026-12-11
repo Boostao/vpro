@@ -156,6 +156,24 @@ func (s *ContextService) ListPlots(ctx context.Context, offset, limit int) (Plot
 	return s.core.Projects.ListPlots(ctx, offset, limit)
 }
 
+func (s *ContextService) ListPlotCatalog(ctx context.Context, contextID string, limit int) (PlotPage, error) {
+	s, release := s.acquire()
+	defer release()
+	if s == nil || s.core == nil {
+		return PlotPage{}, errors.New("project context is unavailable")
+	}
+	return s.core.ListPlotCatalog(ctx, contextID, limit)
+}
+
+func (s *ContextService) ListAllPlotNumbers(ctx context.Context, contextID string) ([]string, error) {
+	s, release := s.acquire()
+	defer release()
+	if s == nil || s.core == nil {
+		return nil, errors.New("project context is unavailable")
+	}
+	return s.core.ListAllPlotNumbers(ctx, contextID)
+}
+
 func (s *ContextService) GetHierarchyNodes(ctx context.Context) ([]HierarchyNode, error) {
 	s, release := s.acquire()
 	defer release()
@@ -352,6 +370,15 @@ func (s *ContextService) CreatePlot(ctx context.Context, contextID string, heade
 
 func (s *ContextService) UpdatePlot(ctx context.Context, contextID string, header vprocorepkg.FS882Header) error {
 	return s.editPlot(ctx, contextID, func(plots *vprocorepkg.PlotService) error { return plots.UpdatePlot(header) })
+}
+
+func (s *ContextService) CopyPlot(ctx context.Context, contextID, sourcePlot, targetPlot string) (*vprocorepkg.FS882Header, error) {
+	s, release := s.acquire()
+	defer release()
+	if s == nil || s.core == nil {
+		return nil, errors.New("project context is unavailable")
+	}
+	return s.core.CopyPlot(ctx, contextID, sourcePlot, targetPlot)
 }
 
 func (s *ContextService) SaveVegRecord(ctx context.Context, contextID string, record vprocorepkg.VegRecord) error {

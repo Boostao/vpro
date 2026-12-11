@@ -188,6 +188,57 @@ func (s *ImportExportService) ImportAccessProject(ctx context.Context, contextID
 	return res, sanitizeImportExportError(err)
 }
 
+func (s *ImportExportService) ImportAccessStandaloneMensuration(ctx context.Context, contextID string, request AccessStandaloneMensurationImportRequest) (AccessStandaloneMensurationImportResult, error) {
+	s, release := s.acquire()
+	defer release()
+	if s == nil || unwrapContextService(s.contexts) == nil {
+		return AccessStandaloneMensurationImportResult{}, errors.New("import/export context is unavailable")
+	}
+	progressCtx := withWailsAccessImportProgress(ctx, contextID, "import")
+	emitWailsAccessImportProgress(interchange.AccessImportProgress{
+		ContextID: contextID,
+		Operation: "import",
+		Phase:     "starting",
+		Message:   "Verifying Access mensuration tables…",
+	})
+	res, err := interchange.ImportAccessStandaloneMensuration(unwrapContextService(s.contexts), progressCtx, contextID, request)
+	return res, sanitizeImportExportError(err)
+}
+
+func (s *ImportExportService) ImportAccessStandaloneSU(ctx context.Context, contextID string, request AccessStandaloneSUImportRequest) (AccessStandaloneSUImportResult, error) {
+	s, release := s.acquire()
+	defer release()
+	if s == nil || unwrapContextService(s.contexts) == nil {
+		return AccessStandaloneSUImportResult{}, errors.New("import/export context is unavailable")
+	}
+	progressCtx := withWailsAccessImportProgress(ctx, contextID, "import")
+	emitWailsAccessImportProgress(interchange.AccessImportProgress{
+		ContextID: contextID,
+		Operation: "import",
+		Phase:     "starting",
+		Message:   "Converting Access Site Unit table…",
+	})
+	res, err := interchange.ImportAccessStandaloneSU(unwrapContextService(s.contexts), progressCtx, contextID, request)
+	return res, sanitizeImportExportError(err)
+}
+
+func (s *ImportExportService) ImportAccessStandaloneHierarchy(ctx context.Context, contextID string, request AccessStandaloneHierarchyImportRequest) (AccessStandaloneHierarchyImportResult, error) {
+	s, release := s.acquire()
+	defer release()
+	if s == nil || unwrapContextService(s.contexts) == nil {
+		return AccessStandaloneHierarchyImportResult{}, errors.New("import/export context is unavailable")
+	}
+	progressCtx := withWailsAccessImportProgress(ctx, contextID, "import")
+	emitWailsAccessImportProgress(interchange.AccessImportProgress{
+		ContextID: contextID,
+		Operation: "import",
+		Phase:     "starting",
+		Message:   "Converting Access Hierarchy table…",
+	})
+	res, err := interchange.ImportAccessStandaloneHierarchy(unwrapContextService(s.contexts), progressCtx, contextID, request)
+	return res, sanitizeImportExportError(err)
+}
+
 func (s *ImportExportService) GetProjectTableCSVReview(ctx context.Context, contextID, table string) (*ProjectTableCSVReview, error) {
 	s, release := s.acquire()
 	defer release()

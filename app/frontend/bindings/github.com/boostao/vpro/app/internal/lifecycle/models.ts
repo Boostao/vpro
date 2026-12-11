@@ -13,6 +13,8 @@ export interface AboutInfo {
     "buildMode": string;
     "gitCommit": string;
     "buildDate": string;
+    "os": string;
+    "arch": string;
     "isPrerelease": boolean;
     "unsignedNotice": boolean;
     "schemaVersion": string;
@@ -208,6 +210,21 @@ export interface UserLogReview {
     "limit": number;
     "total": number;
     "table": vprocore$0.ProjectMetadataTable;
+}
+
+/**
+ * UserSettings reports user-configurable workstation paths persisted in config.yml
+ * alongside OS defaults, auto-detected binaries, and effective runtime values.
+ */
+export interface UserSettings {
+    "dataDir": string;
+    "defaultDataDir": string;
+    "effectiveDataDir": string;
+    "dataDirOverrideActive": boolean;
+    "rscriptPath": string;
+    "detectedRscriptPath": string;
+    "effectiveRscriptPath": string;
+    "restartRequired": boolean;
 }
 
 export interface WhatsNewStatus {

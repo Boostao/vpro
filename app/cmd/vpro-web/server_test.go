@@ -209,13 +209,13 @@ func TestAllowlist100PercentCoverageAnd403Rejection(t *testing.T) {
 			}
 		}
 	}
-	if total != 306 {
-		t.Fatalf("expected 306 allowlisted methods, got %d", total)
+	if total != 308 {
+		t.Fatalf("expected 308 allowlisted methods, got %d", total)
 	}
 	if srv.router.RegisteredCount() != total {
 		t.Fatalf("registered count %d != allowlist total %d", srv.router.RegisteredCount(), total)
 	}
-	if counts["rpc"] != 229 || counts["prefs"] != 50 || counts["download"] != 27 {
+	if counts["rpc"] != 231 || counts["prefs"] != 50 || counts["download"] != 27 {
 		t.Fatalf("unexpected kind breakdown: %+v", counts)
 	}
 
@@ -296,6 +296,18 @@ func TestAllowlist100PercentCoverageAnd403Rejection(t *testing.T) {
 		{"VegetationReportService", "OpenReportInSpreadsheet"},
 		{"EnvironmentReportService", "SetSpreadsheetAppPreference"},
 		{"EnvironmentReportService", "OpenReportInSpreadsheet"},
+		// Newly landed Wave 2A mutating & desktop-only RPCs (strictly excluded)
+		{"ContextService", "CopyPlot"},
+		{"ImportExportService", "ImportAccessStandaloneMensuration"},
+		{"ImportExportService", "ImportAccessStandaloneSU"},
+		{"ImportExportService", "ImportAccessStandaloneHierarchy"},
+		{"LifecycleService", "GetUserSettings"},
+		{"LifecycleService", "SaveUserSettings"},
+		{"LifecycleService", "DetectRscriptPath"},
+		{"LifecycleService", "TestRscriptPath"},
+		{"LifecycleService", "ChooseDirectory"},
+		{"LifecycleService", "OpenFileInDefaultApp"},
+		{"LifecycleService", "OpenFileWithOSDefault"},
 	}
 
 	for _, pair := range forbiddenRPCs {
@@ -1133,5 +1145,36 @@ func TestDownloadStoreHEADPreservesSingleUseTokenAndFile(t *testing.T) {
 		if rec.Code != http.StatusNotFound {
 			t.Fatalf("%s after GET consumption expected 404, got %d", method, rec.Code)
 		}
+	}
+}
+
+func TestWebRPCListPlotCatalogAndListAllPlotNumbers(t *testing.T) {
+	t.Parallel()
+	srv := sharedTestDevSampleServer(t)
+	pub := srv.PublicHandler()
+
+	stateRec := doRPC(t, pub, "catalog-sess", "ContextService", "GetState")
+	state := decodeRPCResult[struct {
+		ContextID string `json:"contextId"`
+	}](t, stateRec)
+	if state.ContextID == "" {
+		t.Fatal("expected non-empty contextId")
+	}
+
+	catRec := doRPC(t, pub, "catalog-sess", "ContextService", "ListPlotCatalog", state.ContextID, 2000)
+	cat := decodeRPCResult[struct {
+		Total int `json:"total"`
+		Plots []struct {
+			PlotNumber string `json:"plotNumber"`
+		} `json:"plots"`
+	}](t, catRec)
+	if cat.Total == 0 || len(cat.Plots) != cat.Total {
+		t.Fatalf("unexpected ListPlotCatalog result: total=%d len=%d", cat.Total, len(cat.Plots))
+	}
+
+	allRec := doRPC(t, pub, "catalog-sess", "ContextService", "ListAllPlotNumbers", state.ContextID)
+	allPlots := decodeRPCResult[[]string](t, allRec)
+	if len(allPlots) != cat.Total {
+		t.Fatalf("ListAllPlotNumbers len=%d, want %d", len(allPlots), cat.Total)
 	}
 }

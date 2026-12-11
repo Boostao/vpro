@@ -13,12 +13,27 @@ export function CancelClose(requestID: string): $CancellablePromise<void> {
     return $Call.ByID(2550327629, requestID);
 }
 
+/**
+ * ChooseDirectory opens a cross-OS native folder picker dialog. Returns ("", nil) if canceled.
+ */
+export function ChooseDirectory(title: string, initialDir: string): $CancellablePromise<string> {
+    return $Call.ByID(862639847, title, initialDir);
+}
+
 export function ChooseStartupDatabaseFile(): $CancellablePromise<string> {
     return $Call.ByID(1256822246);
 }
 
 export function ConfirmClose(requestID: string): $CancellablePromise<void> {
     return $Call.ByID(2359863265, requestID);
+}
+
+/**
+ * DetectRscriptPath auto-detects an installed Rscript binary from VPRO_RSCRIPT_PATH, PATH,
+ * or standard OS installation directories. Returns "" if no Rscript binary is found.
+ */
+export function DetectRscriptPath(): $CancellablePromise<string> {
+    return $Call.ByID(4221709240);
 }
 
 export function GetPendingCloseRequest(): $CancellablePromise<string> {
@@ -33,10 +48,48 @@ export function GetUserLogReview(contextID: string, mode: number, offset: number
     return $Call.ByID(2416761778, contextID, mode, offset, limit);
 }
 
+/**
+ * GetUserSettings inspects configured System.DataDir and System.RExeLocation alongside OS defaults,
+ * environment overrides, auto-detected Rscript, and whether a restart is required.
+ */
+export function GetUserSettings(): $CancellablePromise<$models.UserSettings | null> {
+    return $Call.ByID(2863719653);
+}
+
+/**
+ * OpenFileInDefaultApp validates a safe local non-executable file (such as an exported .kml file)
+ * and opens it with the operating system's default application.
+ */
+export function OpenFileInDefaultApp(path: string): $CancellablePromise<void> {
+    return $Call.ByID(1694427268, path);
+}
+
+/**
+ * OpenFileWithOSDefault is a compatibility alias for OpenFileInDefaultApp used by spatial KML export handoff.
+ */
+export function OpenFileWithOSDefault(path: string): $CancellablePromise<void> {
+    return $Call.ByID(3577208678, path);
+}
+
 export function RecoverStartupWithPaths(request: $models.StartupRecoveryRequest): $CancellablePromise<$models.StartupState> {
     return $Call.ByID(1869568060, request);
 }
 
 export function ResetStartupToSample(): $CancellablePromise<$models.StartupState> {
     return $Call.ByID(3276973486);
+}
+
+/**
+ * SaveUserSettings validates and atomically persists System.DataDir and System.RExeLocation in config.yml.
+ * Empty strings reset the respective setting to its OS or auto-detected default.
+ */
+export function SaveUserSettings(dataDir: string, rscriptPath: string): $CancellablePromise<$models.UserSettings | null> {
+    return $Call.ByID(3835589698, dataDir, rscriptPath);
+}
+
+/**
+ * TestRscriptPath validates a candidate Rscript path (or auto-detects when empty) by executing `Rscript --version`.
+ */
+export function TestRscriptPath(path: string): $CancellablePromise<$models.RscriptTestResult | null> {
+    return $Call.ByID(1358720189, path);
 }

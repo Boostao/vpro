@@ -478,3 +478,13 @@ export interface RRuntimeStatus {
     "setupInstructions": string[] | null;
     "diagnosticMessage"?: string;
 }
+
+/**
+ * RscriptTestResult reports the outcome of validating a candidate or auto-detected Rscript executable.
+ */
+export interface RscriptTestResult {
+    "ok": boolean;
+    "resolvedPath": string;
+    "version": string;
+    "message": string;
+}

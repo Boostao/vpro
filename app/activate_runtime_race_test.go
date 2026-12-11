@@ -557,6 +557,7 @@ func TestAllTwelveWailsServicesSafeAcrossEveryExportedRPCInRecoveryAndShutdown(t
 		"ServiceShutdown":         true,
 		"ConfirmClose":            true,
 		"CancelClose":             true,
+		"SaveUserSettings":        true,
 	}
 
 	sweepAllMethods := func(phase string) int {
@@ -572,7 +573,9 @@ func TestAllTwelveWailsServicesSafeAcrossEveryExportedRPCInRecoveryAndShutdown(t
 				}
 				useCancelled := strings.HasPrefix(m.Name, "Choose") ||
 					strings.HasPrefix(m.Name, "Reveal") ||
+					strings.HasPrefix(m.Name, "OpenFile") ||
 					strings.Contains(m.Name, "RRuntime") ||
+					strings.Contains(m.Name, "Rscript") ||
 					strings.Contains(m.Name, "Quarto") ||
 					strings.Contains(m.Name, "Clustering") ||
 					strings.Contains(m.Name, "Climate") ||
