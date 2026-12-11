@@ -1,5 +1,5 @@
 import { releasesURL, reviewDevManifest } from '../src/downloads.mjs';
-import { escapeHtml, ICONS, repoURL, webExplorerURL } from './shared.mjs';
+import { escapeHtml, feedbackChooseURL, ICONS, repoURL, webExplorerURL } from './shared.mjs';
 
 export function formatDevTimestamp(iso) {
   const match = String(iso || '').match(/^(\d{4}-\d{2}-\d{2})(?:T(\d{2}:\d{2}))?/);
@@ -23,6 +23,11 @@ export function renderDevPortalHtml({
 }) {
   const reviewed = reviewDevManifest(devManifest);
   const cssHref = assetVersions.css ? `../styles.css?v=${encodeURIComponent(assetVersions.css)}` : '../styles.css';
+  const downloadsSrc = assetVersions.downloads ? `../downloads.mjs?v=${encodeURIComponent(assetVersions.downloads)}` : '../downloads.mjs';
+  const latestBuild = reviewed.builds[0] || null;
+  const devFeedbackAttrs = latestBuild
+    ? ` data-feedback-tag="${escapeHtml(latestBuild.tag)}" data-feedback-version="${escapeHtml(latestBuild.version)}"`
+    : '';
 
   const rowsHtml = reviewed.builds.map((build, idx) => {
     const commitUrl = `${repoURL}/commit/${build.commit}`;
@@ -120,6 +125,7 @@ export function renderDevPortalHtml({
         <a href="../#changelog">Release History</a>
         <a href="https://www.for.gov.bc.ca/hre/becweb/" target="_blank" rel="noopener noreferrer">BECWeb</a>
         <a href="${escapeHtml(repoURL)}" target="_blank" rel="noopener noreferrer">${ICONS.github} GitHub</a>
+        <a id="nav-feedback-link" class="nav-feedback-btn" href="${escapeHtml(feedbackChooseURL)}" target="_blank" rel="noopener noreferrer" data-portal-feedback-link${devFeedbackAttrs}>${ICONS.feedback}<span>Send Feedback</span></a>
       </nav>
     </div>
   </header>
@@ -145,9 +151,15 @@ export function renderDevPortalHtml({
           <p>Each line lists one verified nightly or on-demand build with direct 64-bit x64 download links and its <code>SHA256SUMS.txt</code> file at the end of the row.</p>
         </div>
 
-        <div class="advisory-box">
-          <span class="alert-note">Development Build Notice:</span>
-          These installers are unsigned pre-release builds meant for test-driving upcoming features. Always test on a copy of your project file—use an <a href="../#downloads">official stable release</a> for production <code>BECMaster</code> work.
+        <div class="advisory-box advisory-box-with-action">
+          <div class="advisory-box-copy">
+            <span class="alert-note">Development Build Notice:</span>
+            These installers are unsigned pre-release builds meant for test-driving upcoming features. Always test on a copy of your project file—use an <a href="../#downloads">official stable release</a> for production <code>BECMaster</code> work.
+          </div>
+          <a id="dev-notice-feedback-link" class="feedback-cta-btn" href="${escapeHtml(feedbackChooseURL)}" target="_blank" rel="noopener noreferrer" data-portal-feedback-link${devFeedbackAttrs}>
+            ${ICONS.feedback}
+            <span>Send Feedback</span>
+          </a>
         </div>
 
         <div id="card-web-explorer-dev" class="card web-explorer-card web-explorer-card-dev">
@@ -229,6 +241,8 @@ sudo dnf install ./vpro-linux-amd64.rpm</pre>
       </div>
     </div>
   </footer>
+
+  <script type="module" src="${downloadsSrc}"></script>
 </body>
 </html>
 `;

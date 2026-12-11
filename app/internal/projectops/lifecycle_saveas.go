@@ -189,6 +189,9 @@ func SaveProjectAs(s *vprocore.ContextService, ctx context.Context, contextID st
 		if !item.companion && (tag == "" || item.suffix == "Env") {
 			tag = "VP08"
 			hasTag = true
+		} else if (item.suffix == vprocore.MensurationTreePlotSuffix || item.suffix == vprocore.MensurationTreesSuffix) && (!hasTag || tag == "") {
+			tag = "VP08"
+			hasTag = true
 		}
 
 		specs = append(specs, tableCopySpec{

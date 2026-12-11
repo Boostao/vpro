@@ -410,6 +410,30 @@ export const Dialogs = {
   },
 };
 
+function isSafeExternalHttpUrl(rawUrl: string): boolean {
+  const trimmed = rawUrl.trim();
+  if (!trimmed) return false;
+  try {
+    const parsed = new URL(trimmed);
+    return (parsed.protocol === 'https:' || parsed.protocol === 'http:') && Boolean(parsed.host);
+  } catch {
+    return false;
+  }
+}
+
+export const Browser = {
+  OpenURL(url: string | URL): Promise<void> {
+    const href = typeof url === 'string' ? url.trim() : url.toString().trim();
+    if (!isSafeExternalHttpUrl(href)) {
+      return Promise.resolve();
+    }
+    if (typeof globalThis.window !== 'undefined' && typeof globalThis.window.open === 'function') {
+      globalThis.window.open(href, '_blank', 'noopener,noreferrer');
+    }
+    return Promise.resolve();
+  },
+};
+
 export class WailsEvent<T = unknown> {
   name: string;
   data: T;

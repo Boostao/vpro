@@ -1,11 +1,13 @@
 <script lang="ts">
   import { onDestroy, onMount, untrack } from 'svelte';
   import { ReadRequests, formatError } from '../shared/readRequests';
+  import { IS_WEB_READONLY } from '../web/runtimeMode';
   import * as gridLib from './universalDatasheetGrid';
   import type {
     DatasheetBackendPort,
     DatasheetCellEdit,
     DatasheetColumnMeta,
+    DatasheetDensity,
     DatasheetFilterSpec,
     DatasheetFindReplacePreview,
     DatasheetPage,
@@ -48,10 +50,10 @@
     error: string;
   };
 
-  const IS_WEB_READONLY = typeof __VPRO_WEB_READONLY__ !== 'undefined' && __VPRO_WEB_READONLY__ === true;
   const reads = new ReadRequests();
   const draftKey = (rowId: string, column: string) => `${rowId}::${column}`;
 
+  let density = $state<DatasheetDensity>(gridLib.loadDatasheetDensity());
   let tables = $state.raw<DatasheetTableInfo[]>([]);
   let activeTableKey = $state<DatasheetTableKey>(untrack(() => initialTableKey));
   let page = $state.raw<DatasheetPage | null>(null);
@@ -461,6 +463,7 @@
       bind:scopeToActiveSU
       bind:globalSearch
       bind:findDrawerOpen
+      bind:density
       {insertDrawerOpen}
       {busy}
       {saving}
@@ -476,6 +479,10 @@
       onDiscard={discardDrafts}
       onSave={() => void saveDrafts()}
       onSelectTable={selectTable}
+      onDensityChange={(next) => {
+        density = next;
+        gridLib.saveDatasheetDensity(next);
+      }}
     />
   </div>
 
@@ -526,6 +533,8 @@
       {drafts}
       bind:activeCell
       bind:pageSize
+      {density}
+      tableReadOnly={activeTableReadOnly}
       {offset}
       {busy}
       draftCount={draftEntries.length}

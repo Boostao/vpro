@@ -336,9 +336,9 @@ export function metadataRowSummary(
   const table = master ? review?.masterTemplates : review?.projectRecords;
   const index = table?.columns?.findIndex((column) => column.name === 'ProjectTitle') ?? -1;
   const value = row.cells?.[index];
-  if (value?.storage === 'null') return 'NULL title';
-  if (value?.text === '') return 'Empty title';
-  return value ? metadataCellText(value) : 'Unavailable title';
+  if (!value || value.storage === 'null') return 'Untitled Metadata Record';
+  const text = metadataCellText(value).trim();
+  return text || 'Untitled Metadata Record';
 }
 
 export function buildMetadataCloseState(
@@ -346,26 +346,45 @@ export function buildMetadataCloseState(
   restorationCloseState: EditorCloseState | undefined,
   busy: boolean,
   error: string | null,
-  blocked: boolean
+  blocked: boolean,
+  dirty = false,
+  canSave = false
 ): EditorCloseState {
   if (restorationOpen) {
     return (
       restorationCloseState ?? {
-        unsaved: true,
+        unsaved: Boolean(blocked),
         busy,
         canSave: false,
         error,
-        saveReason: 'Finish or dismiss metadata restoration before closing.',
+        blocked,
+        saveReason: 'Finish or dismiss metadata restoration before leaving.',
       }
     );
   }
+  const hasUnsaved = Boolean(dirty || blocked);
+  if (!hasUnsaved) {
+    return {
+      unsaved: false,
+      busy,
+      canSave: false,
+      error,
+      blocked: false,
+      saveReason: '',
+    };
+  }
+  const allowSave = Boolean(canSave && dirty && !busy && !blocked);
   return {
     unsaved: true,
     busy,
-    canSave: false,
+    canSave: allowSave,
     error,
     blocked,
-    saveReason: 'Save or Undo metadata explicitly, then close metadata review before saving or closing the plot.',
+    saveReason: allowSave
+      ? ''
+      : blocked
+        ? 'Resolve metadata validation errors or reload the saved record before leaving.'
+        : 'Save or discard your project metadata changes before leaving.',
   };
 }
 

@@ -11,6 +11,7 @@ export {
 export type { LatLonCoord, NAD83UTMCoord, ParsedCoordinateQuery } from './nad83Utm';
 
 export {
+  MAP_PREFS_SCHEMA_VERSION,
   MAP_PREFS_STORAGE_KEY,
   createDefaultMapPrefs,
   loadMapPrefs,
@@ -22,6 +23,8 @@ export type { MapPrefsStorageLike, MapUserPreferences, PlotColorMode } from './m
 
 export {
   BEC_ZONE_PALETTE,
+  BGC_LABELS_MIN_ZOOM,
+  BGC_LABEL_TEXT_PADDING,
   BGC_OVERVIEW_FALLBACK_MAX_ZOOM,
   BGC_OVERVIEW_HANDOFF_ZOOM,
   MAP_LAYER_IDS,
@@ -72,6 +75,9 @@ export {
   DEFAULT_ENGINE_MIN_ZOOM,
   DEFAULT_MAX_PARALLEL_IMAGE_REQUESTS,
   DEFAULT_MAX_TILE_CACHE_SIZE,
+  LIVE_BGC_ERROR_THRESHOLD,
+  LIVE_BGC_ERROR_WINDOW_MS,
+  LIVE_BGC_RETRY_DELAY_MS,
   computePlotExtentBounds,
   createMapEngine,
   evictSharedPMTilesCache,

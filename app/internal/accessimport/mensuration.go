@@ -21,22 +21,26 @@ var mensurationProjectPattern = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_]{0,30}$
 // MensurationSourceCandidate describes a discovered <Source>_TreePlot / <Source>_Trees
 // table pair (or single table) inside an Access .accdb/.mdb database.
 type MensurationSourceCandidate struct {
-	SourceProject      string `json:"sourceProject"`
-	TreePlotTable      string `json:"treePlotTable,omitempty"`
-	TreesTable         string `json:"treesTable,omitempty"`
-	HasTreePlot        bool   `json:"hasTreePlot"`
-	HasTrees           bool   `json:"hasTrees"`
-	HasEnvTable        bool   `json:"hasEnvTable"`
-	StandaloneTreeOnly bool   `json:"standaloneTreeOnly"`
+	SourceProject       string `json:"sourceProject"`
+	TreePlotTable       string `json:"treePlotTable,omitempty"`
+	TreePlotDescription string `json:"treePlotDescription,omitempty"`
+	TreesTable          string `json:"treesTable,omitempty"`
+	TreesDescription    string `json:"treesDescription,omitempty"`
+	HasTreePlot         bool   `json:"hasTreePlot"`
+	HasTrees            bool   `json:"hasTrees"`
+	HasEnvTable         bool   `json:"hasEnvTable"`
+	StandaloneTreeOnly  bool   `json:"standaloneTreeOnly"`
 }
 
 // ImportMensurationOptions configures auto-detected mensuration import from Access into SQLite.
 type ImportMensurationOptions struct {
-	SourceProject         string
-	TargetProject         string
-	CreateTablesIfMissing bool
-	ReplaceExisting       bool
-	RecordQuarantine      bool
+	SourceProject              string
+	TargetProject              string
+	CreateTablesIfMissing      bool
+	ReplaceExisting            bool
+	RecordQuarantine           bool
+	UseUnifiedImportQuarantine bool
+	ValidEnvPlots              map[string]struct{}
 }
 
 // ImportMensurationResult summarizes an Access mensuration import operation.
@@ -51,8 +55,10 @@ type ImportMensurationResult struct {
 	TreesTargetTable      string `json:"treesTargetTable,omitempty"`
 	TreePlotRowsImported  int    `json:"treePlotRowsImported"`
 	TreePlotMalformedRows int    `json:"treePlotMalformedRows"`
+	TreePlotOrphanRows    int    `json:"treePlotOrphanRows,omitempty"`
 	TreesRowsImported     int    `json:"treesRowsImported"`
 	TreesMalformedRows    int    `json:"treesMalformedRows"`
+	TreesOrphanRows       int    `json:"treesOrphanRows,omitempty"`
 }
 
 var treePlotUTF16Limits = map[string]int{
@@ -167,6 +173,7 @@ func DiscoverMensurationTables(db *accessreader.DB) ([]MensurationSourceCandidat
 			if ok {
 				c := getOrCreate(prefix)
 				c.TreePlotTable = tbl.Name
+				c.TreePlotDescription = strings.TrimSpace(tbl.Description)
 				c.HasTreePlot = true
 			}
 		case len(tbl.Name) > len("_Trees") && strings.HasSuffix(upper, "_TREES"):
@@ -180,6 +187,7 @@ func DiscoverMensurationTables(db *accessreader.DB) ([]MensurationSourceCandidat
 			if ok {
 				c := getOrCreate(prefix)
 				c.TreesTable = tbl.Name
+				c.TreesDescription = strings.TrimSpace(tbl.Description)
 				c.HasTrees = true
 			}
 		}
@@ -324,6 +332,10 @@ func createTreesDDL(project string) (string, []string) {
 }
 
 func ensureTargetMensurationTable(ctx context.Context, tx *sql.Tx, project, suffix string) error {
+	return ensureTargetMensurationTableWithDesc(ctx, tx, project, suffix, "VP08")
+}
+
+func ensureTargetMensurationTableWithDesc(ctx context.Context, tx *sql.Tx, project, suffix, description string) error {
 	var (
 		ddl     string
 		indexes []string
@@ -341,6 +353,10 @@ func ensureTargetMensurationTable(ctx context.Context, tx *sql.Tx, project, suff
 			return err
 		}
 	}
+	desc := strings.TrimSpace(description)
+	if desc == "" {
+		desc = "VP08"
+	}
 	var hasMeta bool
 	if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='_table_metadata')`).Scan(&hasMeta); err != nil {
 		return err
@@ -352,7 +368,11 @@ func ensureTargetMensurationTable(ctx context.Context, tx *sql.Tx, project, suff
 			return err
 		}
 		if !exists {
-			if _, err := tx.ExecContext(ctx, `INSERT INTO "_table_metadata" ("table_name","description") VALUES (?, 'VP08')`, tblName); err != nil {
+			if _, err := tx.ExecContext(ctx, `INSERT INTO "_table_metadata" ("table_name","description") VALUES (?, ?)`, tblName, desc); err != nil {
+				return err
+			}
+		} else if strings.TrimSpace(description) != "" {
+			if _, err := tx.ExecContext(ctx, `UPDATE "_table_metadata" SET "description"=? WHERE "table_name"=?`, desc, tblName); err != nil {
 				return err
 			}
 		}
@@ -406,8 +426,23 @@ func streamMensurationSourceIntoSQLite(
 	sourceTable, targetTable string,
 	utf16Limits map[string]int,
 ) (imported int, malformed int, err error) {
+	imported, malformed, _, err = streamMensurationSourceIntoSQLiteFiltered(
+		ctx, source, tx, quarantineStmt, sourceTable, targetTable, utf16Limits, nil,
+	)
+	return imported, malformed, err
+}
+
+func streamMensurationSourceIntoSQLiteFiltered(
+	ctx context.Context,
+	source mensurationRowSource,
+	tx *sql.Tx,
+	quarantineStmt *sql.Stmt,
+	sourceTable, targetTable string,
+	utf16Limits map[string]int,
+	validEnvPlots map[string]struct{},
+) (imported int, malformed int, orphan int, err error) {
 	if err := ctx.Err(); err != nil {
-		return 0, 0, err
+		return 0, 0, 0, err
 	}
 	source.EnableRowQuarantine()
 	cols := source.ColumnsList()
@@ -417,11 +452,11 @@ func streamMensurationSourceIntoSQLite(
 	}
 	colPlan, err := PlanColumns(ctx, srcCols)
 	if err != nil {
-		return 0, 0, err
+		return 0, 0, 0, err
 	}
 	dstCols, err := queryTargetColumns(ctx, tx, targetTable)
 	if err != nil {
-		return 0, 0, err
+		return 0, 0, 0, err
 	}
 
 	var (
@@ -450,7 +485,7 @@ func streamMensurationSourceIntoSQLite(
 		sourceIndices = append(sourceIndices, i)
 	}
 	if len(sourceIndices) == 0 {
-		return 0, 0, fmt.Errorf("source table %s shares no columns with target table %s", sourceTable, targetTable)
+		return 0, 0, 0, fmt.Errorf("source table %s shares no columns with target table %s", sourceTable, targetTable)
 	}
 
 	marks := make([]string, len(targetQuoted))
@@ -461,7 +496,7 @@ func streamMensurationSourceIntoSQLite(
 		`INSERT INTO `+quoteIdent(targetTable)+` (`+strings.Join(targetQuoted, ", ")+`) VALUES (`+strings.Join(marks, ", ")+`)`,
 	)
 	if err != nil {
-		return 0, 0, fmt.Errorf("prepare insert into %s: %w", targetTable, err)
+		return 0, 0, 0, fmt.Errorf("prepare insert into %s: %w", targetTable, err)
 	}
 	defer stmt.Close()
 
@@ -486,7 +521,7 @@ func streamMensurationSourceIntoSQLite(
 		rowOrdinal++
 		if rowOrdinal&1023 == 0 {
 			if err := ctx.Err(); err != nil {
-				return imported, malformed, err
+				return imported, malformed, orphan, err
 			}
 		}
 		rawRow := source.Row()
@@ -530,6 +565,13 @@ func streamMensurationSourceIntoSQLite(
 				plotKey = s
 			}
 		}
+		if validEnvPlots != nil {
+			if _, ok := validEnvPlots[plotKey]; !ok {
+				orphan++
+				recordQuarantine(rowOrdinal, plotKey, "orphan_missing_env_plot", adapted)
+				continue
+			}
+		}
 		if violation != "" {
 			malformed++
 			recordQuarantine(rowOrdinal, plotKey, "utf16_length_bound: "+violation, adapted)
@@ -549,13 +591,13 @@ func streamMensurationSourceIntoSQLite(
 		imported++
 	}
 	if err := source.Err(); err != nil {
-		return imported, malformed, fmt.Errorf("read Access table %s: %w", sourceTable, err)
+		return imported, malformed, orphan, fmt.Errorf("read Access table %s: %w", sourceTable, err)
 	}
 	for _, q := range source.QuarantinedRows() {
 		malformed++
 		recordQuarantine(q.RowNumber, "", "access_decode: "+q.Reason, nil)
 	}
-	return imported, malformed, nil
+	return imported, malformed, orphan, nil
 }
 
 // ImportMensurationIntoTx auto-detects and imports <Source>_TreePlot and/or <Source>_Trees
@@ -600,18 +642,33 @@ func ImportMensurationIntoTx(
 
 	var quarantineStmt *sql.Stmt
 	if opts.RecordQuarantine {
-		if _, err := tx.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS "__VPRO_Quarantine" (
-			"ID" INTEGER PRIMARY KEY AUTOINCREMENT,
-			"SourceTable" TEXT NOT NULL,
-			"RowOrdinal" INTEGER NOT NULL,
-			"PlotNumber" TEXT,
-			"Reason" TEXT NOT NULL,
-			"RawJSON" TEXT NOT NULL
-		)`); err != nil {
-			return res, fmt.Errorf("ensure quarantine table: %w", err)
+		if opts.UseUnifiedImportQuarantine {
+			if _, err := tx.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS "__VPRO_ImportQuarantine" (
+				"ID" INTEGER PRIMARY KEY AUTOINCREMENT,
+				"SourceTable" TEXT NOT NULL,
+				"SourceRow" INTEGER NOT NULL,
+				"PlotNumber" TEXT NOT NULL,
+				"Reason" TEXT NOT NULL,
+				"PayloadJSON" TEXT NOT NULL
+			)`); err != nil {
+				return res, fmt.Errorf("ensure import quarantine table: %w", err)
+			}
+			quarantineStmt, err = tx.PrepareContext(ctx,
+				`INSERT INTO "__VPRO_ImportQuarantine" ("SourceTable","SourceRow","PlotNumber","Reason","PayloadJSON") VALUES (?,?,?,?,?)`)
+		} else {
+			if _, err := tx.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS "__VPRO_Quarantine" (
+				"ID" INTEGER PRIMARY KEY AUTOINCREMENT,
+				"SourceTable" TEXT NOT NULL,
+				"RowOrdinal" INTEGER NOT NULL,
+				"PlotNumber" TEXT,
+				"Reason" TEXT NOT NULL,
+				"RawJSON" TEXT NOT NULL
+			)`); err != nil {
+				return res, fmt.Errorf("ensure quarantine table: %w", err)
+			}
+			quarantineStmt, err = tx.PrepareContext(ctx,
+				`INSERT INTO "__VPRO_Quarantine" ("SourceTable","RowOrdinal","PlotNumber","Reason","RawJSON") VALUES (?,?,?,?,?)`)
 		}
-		quarantineStmt, err = tx.PrepareContext(ctx,
-			`INSERT INTO "__VPRO_Quarantine" ("SourceTable","RowOrdinal","PlotNumber","Reason","RawJSON") VALUES (?,?,?,?,?)`)
 		if err != nil {
 			return res, err
 		}
@@ -622,7 +679,7 @@ func ImportMensurationIntoTx(
 		res.TreePlotSourceTable = candidate.TreePlotTable
 		res.TreePlotTargetTable = targetProject + "_TreePlot"
 		if opts.CreateTablesIfMissing {
-			if err := ensureTargetMensurationTable(ctx, tx, targetProject, "TreePlot"); err != nil {
+			if err := ensureTargetMensurationTableWithDesc(ctx, tx, targetProject, "TreePlot", candidate.TreePlotDescription); err != nil {
 				return res, err
 			}
 		}
@@ -635,9 +692,9 @@ func ImportMensurationIntoTx(
 		if err != nil {
 			return res, fmt.Errorf("open %s: %w", candidate.TreePlotTable, err)
 		}
-		imported, malformed, streamErr := streamMensurationSourceIntoSQLite(
+		imported, malformed, orphan, streamErr := streamMensurationSourceIntoSQLiteFiltered(
 			ctx, readerSourceAdapter{reader}, tx, quarantineStmt,
-			candidate.TreePlotTable, res.TreePlotTargetTable, treePlotUTF16Limits,
+			candidate.TreePlotTable, res.TreePlotTargetTable, treePlotUTF16Limits, opts.ValidEnvPlots,
 		)
 		closeErr := reader.Close()
 		if streamErr != nil {
@@ -648,13 +705,14 @@ func ImportMensurationIntoTx(
 		}
 		res.TreePlotRowsImported = imported
 		res.TreePlotMalformedRows = malformed
+		res.TreePlotOrphanRows = orphan
 	}
 
 	if candidate.HasTrees {
 		res.TreesSourceTable = candidate.TreesTable
 		res.TreesTargetTable = targetProject + "_Trees"
 		if opts.CreateTablesIfMissing {
-			if err := ensureTargetMensurationTable(ctx, tx, targetProject, "Trees"); err != nil {
+			if err := ensureTargetMensurationTableWithDesc(ctx, tx, targetProject, "Trees", candidate.TreesDescription); err != nil {
 				return res, err
 			}
 		}
@@ -667,9 +725,9 @@ func ImportMensurationIntoTx(
 		if err != nil {
 			return res, fmt.Errorf("open %s: %w", candidate.TreesTable, err)
 		}
-		imported, malformed, streamErr := streamMensurationSourceIntoSQLite(
+		imported, malformed, orphan, streamErr := streamMensurationSourceIntoSQLiteFiltered(
 			ctx, readerSourceAdapter{reader}, tx, quarantineStmt,
-			candidate.TreesTable, res.TreesTargetTable, treesUTF16Limits,
+			candidate.TreesTable, res.TreesTargetTable, treesUTF16Limits, opts.ValidEnvPlots,
 		)
 		closeErr := reader.Close()
 		if streamErr != nil {
@@ -680,6 +738,7 @@ func ImportMensurationIntoTx(
 		}
 		res.TreesRowsImported = imported
 		res.TreesMalformedRows = malformed
+		res.TreesOrphanRows = orphan
 	}
 
 	return res, nil

@@ -24,6 +24,13 @@
     type ValidatedGoogleEarthFields,
     type ValidatedGoogleEarthReview,
   } from './googleEarthReview';
+  import {
+    buildDefaultKmlFilename,
+    chooseSpatialSaveFile,
+    extractParentDirectory,
+    runOneStepKmlExport,
+    type OneStepKmlExportResult,
+  } from './spatialExportDialogs';
 
   let {
     contextId,
@@ -32,6 +39,8 @@
     su,
     suPath,
     onBusyChange,
+    onOpenMapExport,
+    onOpenKmlFile,
   }: {
     contextId: string;
     project: string;
@@ -39,7 +48,12 @@
     su: string;
     suPath: string;
     onBusyChange: (busy: boolean) => void;
+    onOpenMapExport?: () => void;
+    onOpenKmlFile?: (path: string) => Promise<boolean> | Promise<void> | void;
   } = $props();
+
+  let quickExporting = $state(false);
+  let quickOutcome = $state<OneStepKmlExportResult | null>(null);
 
   let fields = $state<ValidatedGoogleEarthFields | null>(null);
   let selectedField = $state('');
@@ -64,11 +78,12 @@
   selectedField = initialPreferences.draft.descriptionField;
 
   const preferenceLocked = $derived(!!preferences && (preferences.busy || preferences.blocked));
-  const locked = $derived(busy || publication.busy || publication.blocked || preferenceLocked);
+  const locked = $derived(busy || quickExporting || publication.busy || publication.blocked || preferenceLocked);
 
   function updateBusy() {
     onBusyChange(
       busy ||
+        quickExporting ||
         publication.busy ||
         publication.blocked ||
         (!!preferences && (preferences.busy || preferences.blocked || !!preferences.draftError))
@@ -413,6 +428,67 @@
     }
   }
 
+  async function browseKmlDestination() {
+    if (locked || IS_WEB_READONLY) return;
+    const chosen = await chooseSpatialSaveFile({
+      title: 'Export Google Earth KML',
+      defaultFilename: buildDefaultKmlFilename(project, su, new Date()),
+      defaultExt: '.kml',
+      filterDisplayName: 'Google Earth KML (*.kml)',
+      filterPattern: '*.kml',
+      directory: extractParentDirectory(destination) || extractParentDirectory(projectPath) || undefined,
+    });
+    if (chosen) {
+      destination = chosen;
+    }
+  }
+
+  async function quickExportKml(openAfterExport: boolean) {
+    if (locked) return;
+    const webReadOnly = typeof IS_WEB_READONLY !== 'undefined' && IS_WEB_READONLY;
+    const meta = { category: 'reports' as const, source: 'Google Earth KML', contextTag: project || undefined };
+    quickExporting = true;
+    quickOutcome = null;
+    updateBusy();
+    try {
+      const res = await runOneStepKmlExport({
+        contextId,
+        project,
+        su,
+        isWebReadOnly: webReadOnly,
+        placeName: title.trim() || undefined,
+        descriptionField: selectedField.trim() || undefined,
+        defaultDirectory: extractParentDirectory(destination) || extractParentDirectory(projectPath) || undefined,
+        openAfterExport,
+        port: {
+          getPreferences: (cid) => SpatialService.GetGoogleEarthPreferences(cid),
+          getDescriptionFields: (cid) => SpatialService.GetGoogleEarthDescriptionFields(cid),
+          getExportReview: (cid, req) => SpatialService.GetGoogleEarthKMLExportReview(cid, req),
+          exportReviewedKML: (cid, req) => SpatialService.ExportReviewedGoogleEarthKML(cid, req),
+          chooseSaveFile: chooseSpatialSaveFile,
+          openFile: onOpenKmlFile,
+        },
+      });
+      if (res.status === 'cancelled') return;
+      quickOutcome = res;
+      if (res.status === 'exported') {
+        if (res.path && !webReadOnly) destination = res.path;
+        notifications.success(
+          webReadOnly ? 'Google Earth KML downloaded' : 'Google Earth KML exported',
+          webReadOnly
+            ? `Downloaded ${res.placemarkCount} placemarks (${res.path}).`
+            : `Exported ${res.placemarkCount} placemarks to ${res.path}.${res.note ? ` ${res.note}` : ''}`,
+          meta
+        );
+      } else {
+        notifications.error('Google Earth KML export failed', res.errorMessage, meta);
+      }
+    } finally {
+      quickExporting = false;
+      updateBusy();
+    }
+  }
+
   function acknowledgePublication() {
     publicationSession.acknowledge();
     [approval, kml] = [null, null];
@@ -428,7 +504,51 @@
     class="sticky top-0 z-20 bg-white/95 backdrop-blur-xs py-2 border-b border-vpro-border"
     data-workbench-sticky-bar
   >
-    <h1>Google Earth location preparation</h1>
+    <h1>Google Earth KML Export</h1>
+    <div class="map-handoff-banner" data-google-earth-map-handoff>
+      <div class="map-handoff-copy">
+        <strong>1-step KML export is now in the Map Export toolbar.</strong>
+        <span>
+          Export all plotted coordinates in
+          <strong>{su && su !== 'None' ? `Site Unit ${su}` : `Project ${project}`}</strong>
+          directly from the Map, or use the quick export button below.
+        </span>
+      </div>
+      <div class="map-handoff-actions">
+        <button
+          type="button"
+          class="btn-primary"
+          data-google-earth-quick-export
+          disabled={locked}
+          onclick={() => void quickExportKml(false)}
+        >
+          {quickExporting ? 'Exporting KML...' : IS_WEB_READONLY ? 'Download KML (.kml)' : 'Quick Export KML...'}
+        </button>
+        {#if !IS_WEB_READONLY}
+          <button
+            type="button"
+            class="btn-gold"
+            data-google-earth-quick-export-open
+            disabled={locked}
+            onclick={() => void quickExportKml(true)}
+          >
+            Export &amp; Open in Google Earth
+          </button>
+        {/if}
+        {#if onOpenMapExport}
+          <button type="button" data-google-earth-open-map-export onclick={onOpenMapExport}>
+            Open Map Export Toolbar
+          </button>
+        {/if}
+      </div>
+    </div>
+    {#if quickOutcome && quickOutcome.status === 'exported'}
+      <p class="quick-status" role="status" data-google-earth-quick-status>
+        Exported {quickOutcome.placemarkCount} placemarks to <span class="mono">{quickOutcome.path}</span>.
+        {#if quickOutcome.note}
+          {quickOutcome.note}{/if}
+      </p>
+    {/if}
     <div class="actions">
       <button type="button" data-google-earth-fields disabled={locked} onclick={loadFields}>
         Load description fields
@@ -488,6 +608,7 @@
     {publication}
     onChangeTitle={changeTitle}
     onChangeField={changeField}
+    onBrowseDestination={browseKmlDestination}
     onAcknowledgePublication={acknowledgePublication}
   />
 
@@ -534,5 +655,56 @@
   }
   button:disabled {
     opacity: 0.5;
+  }
+  .map-handoff-banner {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 0.65rem 0.85rem;
+    margin: 0.5rem 0 0.75rem;
+    background: var(--vpro-canvas);
+    border: 1px solid var(--vpro-border-strong);
+    border-left: 4px solid var(--vpro-gold);
+    border-radius: 0.35rem;
+  }
+  .map-handoff-copy {
+    display: flex;
+    flex-direction: column;
+    gap: 0.2rem;
+    font-size: 0.85rem;
+    min-width: 0;
+  }
+  .map-handoff-copy strong {
+    color: var(--vpro-navy);
+  }
+  .map-handoff-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    align-items: center;
+  }
+  .btn-primary {
+    background: var(--vpro-navy);
+    color: var(--vpro-surface);
+    border-color: var(--vpro-navy);
+  }
+  .btn-gold {
+    background: var(--vpro-gold);
+    color: var(--vpro-navy);
+    border-color: var(--vpro-gold);
+  }
+  .quick-status {
+    margin: 0.35rem 0;
+    padding: 0.45rem 0.65rem;
+    background: var(--vpro-forest-surface);
+    border: 1px solid var(--vpro-forest-border);
+    border-radius: 0.25rem;
+    color: var(--vpro-forest);
+    font-size: 0.82rem;
+  }
+  .mono {
+    font-family: var(--vpro-font-mono);
   }
 </style>

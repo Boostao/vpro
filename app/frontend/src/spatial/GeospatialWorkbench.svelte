@@ -9,6 +9,7 @@
 <script lang="ts">
   import { onDestroy, onMount } from 'svelte';
   import {
+    ContextService,
     ImportExportService,
     SpatialService,
     type BGCMapSyncResult,
@@ -29,6 +30,7 @@
     summarizePMTilesManifestWarnings,
   } from './geospatialWorkbench';
   import GeospatialSidebarDrawer from './GeospatialSidebarDrawer.svelte';
+  import { buildPlotQuickSummary, type PlotQuickSummary } from './plotQuickSummary';
   import SharedMapStage from './SharedMapStage.svelte';
   import {
     createEmptyDrawState,
@@ -36,6 +38,12 @@
     type SharedMapStageHandle,
     type SharedMapVisualState,
   } from './sharedMapStageHelpers';
+  import {
+    chooseSpatialSaveFile,
+    extractParentDirectory,
+    runOneStepKmlExport,
+    type OneStepKmlExportResult,
+  } from './spatialExportDialogs';
 
   type DesktopToolTabId = 'inspector' | 'aoi' | 'qa' | 'layers' | 'export';
 
@@ -43,23 +51,29 @@
     contextId,
     project,
     su,
+    focusPlotNumber = null,
     onBusyChange,
     onContextChanged,
     onOpenPlot,
+    onOpenKmlFile,
   }: {
     contextId: string;
     project: string;
     su: string;
+    focusPlotNumber?: string | null;
     onBusyChange?: (busy: boolean) => void;
     onContextChanged?: () => Promise<void> | void;
     onOpenPlot?: (plotNumber: string) => void;
+    onOpenKmlFile?: (path: string) => Promise<boolean> | Promise<void> | void;
   } = $props();
 
   let stageRef = $state<SharedMapStageHandle | undefined>(undefined);
   let alive = true;
   let initialFitDone = false;
+  let lastFocusedKey = '';
   let unregisterBoundsGetter: (() => void) | null = null;
   let [loadGeneration, qaGeneration, inspectorGeneration, syncStatusGeneration] = [0, 0, 0, 0];
+  const plotSummaryCache = new Map<string, PlotQuickSummary>();
 
   let loading = $state(false);
   let mutating = $state(false);
@@ -96,6 +110,8 @@
   let selectedPlot = $state<geoOps.WorkbenchPlotPoint | null>(null);
   let selectedSuggestion = $state<Awaited<ReturnType<typeof SpatialService.SuggestSpatialAttributes>> | null>(null);
   let suggestionBusy = $state(false);
+  let selectedPlotSummary = $state<PlotQuickSummary | null>(null);
+  let plotSummaryBusy = $state(false);
 
   let drawState = $state.raw<DrawControllerState>(createEmptyDrawState());
   let aoiPolygons = $state.raw<Array<Array<[number, number]>>>([]);
@@ -111,8 +127,11 @@
   let gpkgExporting = $state(false);
   let gpkgDestPath = $state('');
   let gpkgOutcome = $state.raw<GeoPackageExportOutcome | null>(null);
+  let kmlExporting = $state(false);
+  let kmlOutcome = $state.raw<OneStepKmlExportResult | null>(null);
 
   const aoiMatchedSet = $derived(new Set(aoiPreview?.plotNumbers ?? []));
+  const allStagePlots = $derived(geoOps.toMapPlotPoints(plotPoints));
   const filteredPoints = $derived.by(() => {
     const base = geoOps.filterWorkbenchPlots(plotPoints, zoneFilter, plotSearch);
     if (IS_WEB_READONLY && aoiFilterActive && aoiMatchedSet.size > 0) {
@@ -120,7 +139,11 @@
     }
     return base;
   });
-  const stagePlots = $derived(geoOps.toMapPlotPoints(filteredPoints));
+  const stagePlots = $derived.by(() => {
+    if (filteredPoints === plotPoints) return allStagePlots;
+    const allowed = new Set(filteredPoints.map((pt) => pt.plotNumber));
+    return allStagePlots.filter((pt) => allowed.has(pt.plotNumber));
+  });
   const stageUtmVectors = $derived(geoOps.toMapUtmVectors(discrepancySegments));
   const initialView = $derived(geoOps.computePayloadInitialView(payload));
   const distinctZones = $derived(geoOps.extractDistinctZones(plotPoints));
@@ -181,6 +204,7 @@
       if (wb?.projectPath && (!gpkgDestPath.trim() || !isAbsoluteFilesystemPath(gpkgDestPath))) {
         gpkgDestPath = buildDefaultGeoPackageExportPath(wb.project || project, wb.projectPath);
       }
+      if (typeof plotSummaryCache !== 'undefined') plotSummaryCache.clear();
       const mat = materializeWorkbenchPlots(wb?.geoArrow);
       [plotPoints, discrepancySegments, flatGeobufCount] = [
         mat.points,
@@ -192,12 +216,18 @@
         aoiTargetMode = 'create_project_su';
         if (!aoiSUName) aoiSUName = `${project}_AOI`;
       }
-      if (!initialFitDone && wb) {
-        initialFitDone = true;
-        fitStageToPayload(wb, false);
-      }
-      if (plotPoints.length > 0 && !selectedPlot) {
-        void inspectPlotPin(plotPoints[0], false, false);
+      const focusedRequested =
+        typeof applyFocusPlotIfNeeded === 'function' && typeof focusPlotNumber !== 'undefined'
+          ? applyFocusPlotIfNeeded(focusPlotNumber, mat.points)
+          : false;
+      if (!focusedRequested) {
+        if (!initialFitDone && wb) {
+          initialFitDone = true;
+          fitStageToPayload(wb, false);
+        }
+        if (plotPoints.length > 0 && !selectedPlot) {
+          void inspectPlotPin(plotPoints[0], false, false);
+        }
       }
     } catch (cause) {
       if (alive && gen === loadGeneration) {
@@ -211,39 +241,114 @@
     } finally {
       if (alive && gen === loadGeneration) {
         loading = false;
-        setBusyState(mutating || gpkgExporting);
+        setBusyState(mutating || gpkgExporting || (typeof kmlExporting !== 'undefined' && kmlExporting));
       }
     }
   }
 
-  async function inspectPlotPin(pt: geoOps.WorkbenchPlotPoint, fly = true, openSheet = true) {
+  function applyFocusPlotIfNeeded(
+    rawFocus: string | null | undefined,
+    points: readonly geoOps.WorkbenchPlotPoint[]
+  ): boolean {
+    const targetId = (rawFocus ?? '').trim();
+    if (!targetId || points.length === 0) return false;
+    const key = `${contextId}\u0000${targetId}`;
+    if (key === lastFocusedKey) return false;
+    lastFocusedKey = key;
+    const target = points.find((pt) => pt.plotNumber === targetId);
+    if (!target) {
+      notifications.info(
+        `Plot ${targetId} not on map`,
+        `Plot ${targetId} does not have valid map coordinates in this scope yet.`,
+        {
+          category: 'entry',
+          source: '3D Map',
+          contextTag: project || undefined,
+        }
+      );
+      return false;
+    }
+    if (zoneFilter || plotSearch) {
+      const visible = geoOps.filterWorkbenchPlots([target], zoneFilter, plotSearch).length > 0;
+      if (!visible) {
+        zoneFilter = '';
+        plotSearch = '';
+      }
+    }
+    initialFitDone = true;
+    void inspectPlotPin(target, true, true, 12);
+    return true;
+  }
+
+  $effect(() => {
+    const targetId = (focusPlotNumber ?? '').trim();
+    if (!targetId || loading || plotPoints.length === 0) return;
+    applyFocusPlotIfNeeded(targetId, plotPoints);
+  });
+
+  async function inspectPlotPin(pt: geoOps.WorkbenchPlotPoint, fly = true, openSheet = true, flyZoom = 10) {
+    const cachedSummary =
+      typeof plotSummaryCache !== 'undefined' ? (plotSummaryCache.get(pt.plotNumber) ?? null) : null;
     [selectedPlot, selectedSuggestion] = [pt, null];
+    if (typeof selectedPlotSummary !== 'undefined') selectedPlotSummary = cachedSummary;
     if (openSheet) {
       activePanel = 'inspector';
       drawerOpen = true;
     }
-    if (fly) stageRef?.flyToPlot(pt.plotNumber, 10);
+    if (fly) stageRef?.flyToPlot(pt.plotNumber, flyZoom);
     const gen = ++inspectorGeneration;
     suggestionBusy = true;
-    try {
-      const sug = await SpatialService.SuggestSpatialAttributes(pt.lat, pt.lon);
-      if (alive && gen === inspectorGeneration) {
-        selectedSuggestion = sug;
-        if (fly) {
-          const desc = sug?.gisBgc
-            ? `Overlay BGC: ${sug.gisBgc}; field: ${pt.fieldBgc || 'blank'}.`
-            : `Lat ${pt.lat.toFixed(5)}, Lon ${pt.lon.toFixed(5)}.`;
-          notifications.info(`Inspected plot ${pt.plotNumber}`, desc, {
-            category: 'entry',
-            source: '3D Map',
-            contextTag: project || undefined,
-          });
-        }
+    const shouldFetchBundle =
+      !cachedSummary &&
+      Boolean(contextId) &&
+      typeof ContextService !== 'undefined' &&
+      typeof ContextService?.GetPlotBundle === 'function' &&
+      typeof buildPlotQuickSummary === 'function';
+    if (typeof plotSummaryBusy !== 'undefined') plotSummaryBusy = shouldFetchBundle;
+
+    const suggestionPromise = SpatialService.SuggestSpatialAttributes(pt.lat, pt.lon);
+    const bundlePromise = shouldFetchBundle
+      ? ContextService.GetPlotBundle(contextId, pt.plotNumber, false)
+      : Promise.resolve(null);
+
+    const [sugResult, bundleResult] = await Promise.allSettled([suggestionPromise, bundlePromise]);
+    if (!alive || gen !== inspectorGeneration) return;
+
+    if (sugResult.status === 'fulfilled') {
+      const sug = sugResult.value;
+      selectedSuggestion = sug;
+      if (fly) {
+        const desc = sug?.gisBgc
+          ? `Overlay BGC: ${sug.gisBgc}; field: ${pt.fieldBgc || 'blank'}.`
+          : `Lat ${pt.lat.toFixed(5)}, Lon ${pt.lon.toFixed(5)}.`;
+        notifications.info(`Inspected plot ${pt.plotNumber}`, desc, {
+          category: 'entry',
+          source: '3D Map',
+          contextTag: project || undefined,
+        });
       }
-    } catch {
-      if (alive && gen === inspectorGeneration) selectedSuggestion = null;
-    } finally {
-      if (alive && gen === inspectorGeneration) suggestionBusy = false;
+    } else {
+      selectedSuggestion = null;
+    }
+    suggestionBusy = false;
+
+    if (shouldFetchBundle) {
+      if (bundleResult.status === 'fulfilled' && bundleResult.value) {
+        const summary = buildPlotQuickSummary(bundleResult.value, pt);
+        if (summary) {
+          plotSummaryCache.set(pt.plotNumber, summary);
+          selectedPlotSummary = summary;
+        }
+      } else if (typeof buildPlotQuickSummary === 'function') {
+        selectedPlotSummary = buildPlotQuickSummary(null, pt);
+      }
+      plotSummaryBusy = false;
+    } else if (
+      !cachedSummary &&
+      typeof buildPlotQuickSummary === 'function' &&
+      typeof selectedPlotSummary !== 'undefined'
+    ) {
+      selectedPlotSummary = buildPlotQuickSummary(null, pt);
     }
   }
 
@@ -310,7 +415,9 @@
   }
 
   function handleStageWarning(msg: string) {
-    const bgOpt = { category: 'background' as const, source: '3D Map', contextTag: project || undefined, toast: true };
+    // SharedMapStage already renders a single dismissible top-left status banner for stage warnings.
+    // Record silently in notification history (toast: false) to avoid duplicate simultaneous notices.
+    const bgOpt = { category: 'background' as const, source: '3D Map', contextTag: project || undefined, toast: false };
     if (/wms/i.test(msg)) {
       if (msg !== wmsOfflineWarning) notifications.warning('BC OpenMaps WMS offline', msg, bgOpt);
       wmsOfflineWarning = msg;
@@ -458,7 +565,65 @@
     } finally {
       if (alive) {
         gpkgExporting = false;
-        setBusyState(loading || mutating);
+        setBusyState(loading || mutating || (typeof kmlExporting !== 'undefined' && kmlExporting));
+      }
+    }
+  }
+
+  async function exportKmlShortcut(opts: { placeName: string; descriptionField: string; openAfterExport: boolean }) {
+    if (!contextId || kmlExporting || gpkgExporting || mutating || loading) return;
+    const webReadOnly = typeof IS_WEB_READONLY !== 'undefined' && IS_WEB_READONLY;
+    const meta = { category: 'entry' as const, source: '3D Map', contextTag: project || undefined };
+    [kmlExporting, errorMsg, statusMsg] = [true, '', ''];
+    setBusyState(true);
+    try {
+      const defaultDirectory =
+        extractParentDirectory(gpkgDestPath) || extractParentDirectory(payload?.projectPath) || undefined;
+      const result = await runOneStepKmlExport({
+        contextId,
+        project,
+        su,
+        isWebReadOnly: webReadOnly,
+        placeName: opts.placeName,
+        descriptionField: opts.descriptionField,
+        defaultDirectory,
+        openAfterExport: opts.openAfterExport,
+        port: {
+          getPreferences: (cid) => SpatialService.GetGoogleEarthPreferences(cid),
+          getDescriptionFields: (cid) => SpatialService.GetGoogleEarthDescriptionFields(cid),
+          getExportReview: (cid, req) => SpatialService.GetGoogleEarthKMLExportReview(cid, req),
+          exportReviewedKML: (cid, req) => SpatialService.ExportReviewedGoogleEarthKML(cid, req),
+          chooseSaveFile: chooseSpatialSaveFile,
+          openFile: onOpenKmlFile,
+        },
+      });
+      if (!alive || result.status === 'cancelled') return;
+      kmlOutcome = result;
+      if (result.status === 'exported') {
+        statusMsg = webReadOnly
+          ? `Downloaded Google Earth KML (${result.placemarkCount} placemarks).`
+          : `Exported ${result.placemarkCount} Google Earth placemarks to ${result.path}.${result.note ? ` ${result.note}` : ''}`;
+        notifications.success(
+          webReadOnly ? 'Google Earth KML downloaded' : 'Google Earth KML exported',
+          statusMsg,
+          meta
+        );
+      } else {
+        errorMsg = result.errorMessage || 'Google Earth KML export failed.';
+        notifications.error('Google Earth KML export failed', errorMsg, meta);
+      }
+    } catch (cause) {
+      if (alive) {
+        errorMsg =
+          webReadOnly && typeof formatWebDownloadFeedback === 'function'
+            ? formatWebDownloadFeedback(cause, 'Google Earth KML download')
+            : `Google Earth KML export failed: ${formatError(cause)}`;
+        notifications.error('Google Earth KML export failed', errorMsg, meta);
+      }
+    } finally {
+      if (alive) {
+        kmlExporting = false;
+        setBusyState(loading || mutating || gpkgExporting);
       }
     }
   }
@@ -631,8 +796,8 @@
     bind:zoneFilter
     bind:plotSearch
     applySelectionLabel={IS_WEB_READONLY ? 'Filter Map to Selection' : 'Assign to SU...'}
-    exportLabel={IS_WEB_READONLY ? 'Download .gpkg' : 'Export .gpkg'}
-    exportDisabled={loading || mutating || gpkgExporting || !contextId}
+    exportLabel={IS_WEB_READONLY ? 'Download KML / .gpkg' : 'Export KML / .gpkg'}
+    exportDisabled={loading || mutating || gpkgExporting || kmlExporting || !contextId}
     refreshing={loading}
     initialBounds={initialView.initialBounds}
     initialCenter={initialView.initialCenter}
@@ -690,6 +855,8 @@
         {selectedPlot}
         {selectedSuggestion}
         {suggestionBusy}
+        plotSummary={selectedPlotSummary}
+        {plotSummaryBusy}
         {filteredPoints}
         {qaReport}
         bind:qaSelectedPlots
@@ -698,6 +865,8 @@
         bind:gpkgDestPath
         {gpkgExporting}
         {gpkgOutcome}
+        {kmlExporting}
+        {kmlOutcome}
         {loading}
         {mutating}
         {onOpenPlot}
@@ -717,6 +886,8 @@
         onRefreshBgcSyncStatus={loadBgcMapSyncStatus}
         onSyncLatestBgcMap={syncLatestBgcMap}
         onExportGpkg={exportGeoPackageShortcut}
+        onExportKml={exportKmlShortcut}
+        {onOpenKmlFile}
         onToggleAoiFilter={(active) => {
           aoiFilterActive = active;
         }}

@@ -29,18 +29,22 @@ type accessCompanionSourceTable struct {
 }
 
 type accessSourceInventory struct {
-	sourceProject     string
-	version           string
-	envActualName     string
-	vegActualName     string
-	otherActualName   string
-	humusActualName   string
-	mineralActualName string
-	auditActualName   string
-	metaActualName    string
-	adminActualName   string
-	suSourceTables    []accessSourceSUEntry
-	companionTables   []accessCompanionSourceTable
+	sourceProject       string
+	version             string
+	envActualName       string
+	vegActualName       string
+	otherActualName     string
+	humusActualName     string
+	mineralActualName   string
+	auditActualName     string
+	metaActualName      string
+	adminActualName     string
+	treePlotActualName  string
+	treePlotDescription string
+	treesActualName     string
+	treesDescription    string
+	suSourceTables      []accessSourceSUEntry
+	companionTables     []accessCompanionSourceTable
 }
 
 type accessStagedMetrics struct {
@@ -52,6 +56,8 @@ type accessStagedMetrics struct {
 	auditM         streamTableMetrics
 	metaM          streamTableMetrics
 	adminM         streamTableMetrics
+	treePlotM      streamTableMetrics
+	treesM         streamTableMetrics
 	importedSUs    []string
 	totalMalformed int
 	totalOrphan    int
@@ -194,8 +200,32 @@ func inspectAccessSourceInventory(resolvedSource, rawSourceProject string) (*acc
 	if err := resolveRequiredAccessTableNames(byLower, &inv); err != nil {
 		return nil, inv, err
 	}
+	resolveOptionalAccessMensurationTables(db, byLower, &inv)
 	inv.suSourceTables, inv.companionTables = discoverAccessCompanions(db, tables)
 	return db, inv, nil
+}
+
+func resolveOptionalAccessMensurationTables(db *accessreader.DB, byLower map[string]accessreader.Table, inv *accessSourceInventory) {
+	if tpTbl, ok := byLower[strings.ToLower(inv.sourceProject+"_"+vprocore.MensurationTreePlotSuffix)]; ok {
+		if r, err := db.Scan(tpTbl.Name); err == nil {
+			valid := hasAllAccessColumnsCI(r.Columns, "PlotNumber", "SubPlot", "MeasurementID")
+			_ = r.Close()
+			if valid {
+				inv.treePlotActualName = tpTbl.Name
+				inv.treePlotDescription = strings.TrimSpace(tpTbl.Description)
+			}
+		}
+	}
+	if tTbl, ok := byLower[strings.ToLower(inv.sourceProject+"_"+vprocore.MensurationTreesSuffix)]; ok {
+		if r, err := db.Scan(tTbl.Name); err == nil {
+			valid := hasAllAccessColumnsCI(r.Columns, "PlotNumber")
+			_ = r.Close()
+			if valid {
+				inv.treesActualName = tTbl.Name
+				inv.treesDescription = strings.TrimSpace(tTbl.Description)
+			}
+		}
+	}
 }
 
 func resolveRequiredAccessTableNames(byLower map[string]accessreader.Table, inv *accessSourceInventory) error {

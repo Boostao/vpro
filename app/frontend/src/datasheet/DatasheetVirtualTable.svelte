@@ -2,14 +2,19 @@
   import {
     computeNextGridCell,
     computeVirtualWindow,
+    DATASHEET_DENSITY_PRESETS,
+    DEFAULT_DATASHEET_DENSITY,
     formatCellForEditor,
+    formatDatasheetColumnTooltip,
     formatTSVRange,
     isCellInRange,
     isColumnEditable,
+    isReadOnlyDatasheetTable,
     normalizeGridRange,
     parseTSVClipboard,
     shouldNavigateOnArrowKey,
     type DatasheetColumnMeta,
+    type DatasheetDensity,
     type DatasheetPage,
     type DatasheetSortSpec,
     type GridSelectionRange,
@@ -21,8 +26,6 @@
     error: string;
   }
 
-  const ROW_HEIGHT = 34;
-
   let {
     page,
     orderedColumns,
@@ -31,6 +34,8 @@
     drafts = {},
     activeCell = $bindable<{ row: number; col: number } | null>(null),
     pageSize = $bindable(250),
+    density = DEFAULT_DATASHEET_DENSITY ?? 'compact',
+    tableReadOnly = false,
     offset = 0,
     busy = false,
     draftCount = 0,
@@ -49,6 +54,8 @@
     drafts?: Record<string, CellDraftView>;
     activeCell?: { row: number; col: number } | null;
     pageSize?: number;
+    density?: DatasheetDensity;
+    tableReadOnly?: boolean;
     offset?: number;
     busy?: boolean;
     draftCount?: number;
@@ -68,6 +75,11 @@
   let viewportHeight = $state(520);
   let viewportEl = $state<HTMLDivElement | null>(null);
 
+  const rowHeight = $derived(DATASHEET_DENSITY_PRESETS?.[density]?.rowHeight ?? 26);
+  const effectiveReadOnly = $derived(
+    IS_WEB_READONLY || tableReadOnly || isReadOnlyDatasheetTable(page.tableKey, page.readOnly)
+  );
+
   $effect(() => {
     void page.tableKey;
     selectionAnchor = null;
@@ -76,7 +88,7 @@
     scrollTop = 0;
   });
 
-  const virtualSlice = $derived(computeVirtualWindow(scrollTop, viewportHeight, ROW_HEIGHT, page.rows.length, 8));
+  const virtualSlice = $derived(computeVirtualWindow(scrollTop, viewportHeight, rowHeight, page.rows.length, 10));
   const visibleRows = $derived(page.rows.slice(virtualSlice.startIndex, virtualSlice.endIndex));
 
   function focusGridInput(rowIdx: number, colIdx: number, extendSelection = false) {
@@ -84,10 +96,10 @@
     selectionAnchor = extendSelection && selectionAnchor ? selectionAnchor : { row: rowIdx, col: colIdx };
     selectionRange = { startRow: selectionAnchor.row, endRow: rowIdx, startCol: selectionAnchor.col, endCol: colIdx };
     if (viewportEl) {
-      const topTarget = rowIdx * ROW_HEIGHT;
+      const topTarget = rowIdx * rowHeight;
       if (topTarget < viewportEl.scrollTop) viewportEl.scrollTop = topTarget;
-      else if (topTarget + ROW_HEIGHT > viewportEl.scrollTop + viewportEl.clientHeight - 40) {
-        viewportEl.scrollTop = topTarget + ROW_HEIGHT - viewportEl.clientHeight + 48;
+      else if (topTarget + rowHeight > viewportEl.scrollTop + viewportEl.clientHeight - 40) {
+        viewportEl.scrollTop = topTarget + rowHeight - viewportEl.clientHeight + 48;
       }
     }
     queueMicrotask(() => {
@@ -99,7 +111,47 @@
     });
   }
 
+  function hasPartialInputSelection(target: EventTarget | null): boolean {
+    if (!(target instanceof HTMLInputElement)) return false;
+    const start = target.selectionStart;
+    const end = target.selectionEnd;
+    if (start === null || end === null || start === end) return false;
+    return start > 0 || end < target.value.length;
+  }
+
+  function clearRangeCells(norm: GridSelectionRange): { cleared: number; skippedReadOnly: number } {
+    let cleared = 0;
+    let skippedReadOnly = 0;
+    for (let r = norm.startRow; r <= norm.endRow && r < page.rows.length; r++) {
+      for (let c = norm.startCol; c <= norm.endCol && c < orderedColumns.length; c++) {
+        if (!isColumnEditable(page.tableKey, orderedColumns[c].meta, page.canEditMaster)) {
+          skippedReadOnly++;
+          continue;
+        }
+        onSetCellDraft(r, c, '');
+        cleared++;
+      }
+    }
+    return { cleared, skippedReadOnly };
+  }
+
   function handleCellKeyDown(event: KeyboardEvent, rowIdx: number, colIdx: number) {
+    if ((event.key === 'Delete' || event.key === 'Backspace') && selectionRange) {
+      const norm = normalizeGridRange(selectionRange);
+      if (norm.endRow > norm.startRow || norm.endCol > norm.startCol) {
+        event.preventDefault();
+        if (effectiveReadOnly) {
+          onBannerInfo('Read-only table', `${page.tableName} is read-only and cannot be modified.`);
+          return;
+        }
+        const { cleared, skippedReadOnly } = clearRangeCells(norm);
+        onBannerInfo(
+          'Cleared datasheet range',
+          `Cleared ${cleared} editable cell(s)${skippedReadOnly > 0 ? ` (${skippedReadOnly} protected/read-only skipped)` : ''}. Click Save Edits to apply.`
+        );
+        return;
+      }
+    }
     if (event.key === 'Enter' || event.key === 'Tab') {
       const next = computeNextGridCell(
         { row: rowIdx, col: colIdx },
@@ -151,20 +203,25 @@
     }
   }
 
-  function handleCopySelection(event: ClipboardEvent) {
-    if (!selectionRange || !event.clipboardData) return;
-    const norm = normalizeGridRange(selectionRange);
-    if (norm.startRow === norm.endRow && norm.startCol === norm.endCol) return;
+  function buildRangeTSV(norm: GridSelectionRange): string {
     const projectedRows = page.rows.map((r) => ({
       rowId: r.rowId,
       cells: orderedColumns.map((c) => r.cells[c.originalIndex]),
     }));
-    const tsv = formatTSVRange(
+    return formatTSVRange(
       projectedRows,
       orderedColumns.map((c) => c.meta),
       norm,
       (rowId, colName) => drafts[`${rowId}::${colName}`]?.rawText
     );
+  }
+
+  function handleCopySelection(event: ClipboardEvent) {
+    if (!selectionRange || !event.clipboardData) return;
+    const norm = normalizeGridRange(selectionRange);
+    const isMulti = norm.endRow > norm.startRow || norm.endCol > norm.startCol;
+    if (!isMulti && hasPartialInputSelection(event.target)) return;
+    const tsv = buildRangeTSV(norm);
     event.preventDefault();
     event.clipboardData.setData('text/plain', tsv);
     onBannerInfo(
@@ -173,18 +230,70 @@
     );
   }
 
+  function handleCutSelection(event: ClipboardEvent) {
+    if (!selectionRange || !event.clipboardData) return;
+    const norm = normalizeGridRange(selectionRange);
+    const isMulti = norm.endRow > norm.startRow || norm.endCol > norm.startCol;
+    if (!isMulti && hasPartialInputSelection(event.target)) return;
+    const tsv = buildRangeTSV(norm);
+    event.preventDefault();
+    event.clipboardData.setData('text/plain', tsv);
+    if (effectiveReadOnly) {
+      onBannerInfo('Copied (read-only)', `Copied selection; ${page.tableName} is read-only so cells were not cleared.`);
+      return;
+    }
+    const { cleared, skippedReadOnly } = clearRangeCells(norm);
+    onBannerInfo(
+      'Cut datasheet cells',
+      `Cut ${cleared} editable cell(s) to clipboard${skippedReadOnly > 0 ? ` (${skippedReadOnly} protected/read-only preserved)` : ''}. Click Save Edits to apply.`
+    );
+  }
+
   function handlePasteIntoCell(event: ClipboardEvent, anchorRow: number, anchorCol: number) {
-    if (typeof IS_WEB_READONLY !== 'undefined' && IS_WEB_READONLY) return;
     if (!event.clipboardData) return;
+    if (effectiveReadOnly) {
+      event.preventDefault();
+      onBannerInfo('Read-only table', `${page.tableName} is read-only; paste is disabled.`);
+      return;
+    }
     const text = event.clipboardData.getData('text/plain');
-    if (!text.includes('\t') && !text.includes('\n')) return;
-    const matrix = parseTSVClipboard(text);
-    if (matrix.length === 0) return;
+    if (!text) return;
+    const hasTabular = text.includes('\t') || text.includes('\n') || text.includes('\r');
+    const norm = selectionRange ? normalizeGridRange(selectionRange) : null;
+    const isMultiSelection = norm !== null && (norm.endRow > norm.startRow || norm.endCol > norm.startCol);
+
+    if (!hasTabular && !isMultiSelection) return;
+
     event.preventDefault();
     let applied = 0;
+    let skippedReadOnly = 0;
+
+    if (!hasTabular && isMultiSelection && norm) {
+      for (let r = norm.startRow; r <= norm.endRow && r < page.rows.length; r++) {
+        for (let c = norm.startCol; c <= norm.endCol && c < orderedColumns.length; c++) {
+          if (!isColumnEditable(page.tableKey, orderedColumns[c].meta, page.canEditMaster)) {
+            skippedReadOnly++;
+            continue;
+          }
+          onSetCellDraft(r, c, text);
+          applied++;
+        }
+      }
+      onBannerInfo(
+        'Filled datasheet range',
+        `Pasted value into ${applied} cell(s)${skippedReadOnly > 0 ? ` (${skippedReadOnly} protected/read-only skipped)` : ''}. Review and click Save Edits to apply.`
+      );
+      return;
+    }
+
+    const matrix = parseTSVClipboard(text);
+    if (matrix.length === 0) return;
     for (let rOff = 0; rOff < matrix.length && anchorRow + rOff < page.rows.length; rOff++) {
       for (let cOff = 0; cOff < matrix[rOff].length && anchorCol + cOff < orderedColumns.length; cOff++) {
-        if (!isColumnEditable(page.tableKey, orderedColumns[anchorCol + cOff].meta, page.canEditMaster)) continue;
+        if (!isColumnEditable(page.tableKey, orderedColumns[anchorCol + cOff].meta, page.canEditMaster)) {
+          skippedReadOnly++;
+          continue;
+        }
         onSetCellDraft(anchorRow + rOff, anchorCol + cOff, matrix[rOff][cOff]);
         applied++;
       }
@@ -197,7 +306,7 @@
     };
     onBannerInfo(
       'Pasted datasheet cells',
-      `Pasted ${applied} cell(s) from spreadsheet (tab-separated) clipboard. Review and click Save Edits to apply.`
+      `Pasted ${applied} cell(s) from clipboard${skippedReadOnly > 0 ? ` (${skippedReadOnly} protected/read-only skipped)` : ''}. Review and click Save Edits to apply.`
     );
   }
 </script>
@@ -205,10 +314,12 @@
 <svelte:window onmouseup={() => (isMouseSelecting = false)} />
 
 <div
-  class="vpro-ds-viewport"
+  class={`vpro-ds-viewport density-${density}`}
+  data-datasheet-density={density}
   bind:this={viewportEl}
   bind:clientHeight={viewportHeight}
   oncopy={handleCopySelection}
+  oncut={handleCutSelection}
   onscroll={(e) => {
     scrollTop = e.currentTarget.scrollTop;
   }}
@@ -265,12 +376,12 @@
 
       {#each visibleRows as row, localIdx (row.rowId)}
         {@const rowIdx = virtualSlice.startIndex + localIdx}
-        <tr class="vpro-ds-row" style={`height:${ROW_HEIGHT}px;`}>
+        <tr class="vpro-ds-row" style={`height:${rowHeight}px;`}>
           {#each orderedColumns as colEntry, colIdx (colEntry.meta.name)}
             {@const colMeta = colEntry.meta}
             {@const cell = row.cells[colEntry.originalIndex]}
             {@const draft = drafts[`${row.rowId}::${colMeta.name}`]}
-            {@const cellEditable = !IS_WEB_READONLY && isColumnEditable(page.tableKey, colMeta, page.canEditMaster)}
+            {@const cellEditable = !effectiveReadOnly && isColumnEditable(page.tableKey, colMeta, page.canEditMaster)}
             {@const cellSelected = isCellInRange(rowIdx, colIdx, selectionRange)}
             {@const displayVal = draft ? draft.rawText : formatCellForEditor(cell, colMeta)}
             <td
@@ -281,7 +392,7 @@
               class:invalid={!!draft?.error}
               class:readonly={!cellEditable}
             >
-              <div class="vpro-ds-cell-wrap">
+              <div class="vpro-ds-cell-wrap" style={`height:${rowHeight - 1}px;`}>
                 <input
                   type="text"
                   class="vpro-ds-cell-input"
@@ -292,8 +403,7 @@
                   value={displayVal}
                   readonly={!cellEditable}
                   aria-invalid={draft?.error ? 'true' : undefined}
-                  title={draft?.error ||
-                    `${colMeta.name} (${colMeta.declaredType || colMeta.kind})${colMeta.protected ? ' [Protected]' : ''}`}
+                  title={draft?.error || formatDatasheetColumnTooltip(colMeta)}
                   onfocus={() => {
                     activeCell = { row: rowIdx, col: colIdx };
                     if (!selectionAnchor) selectionAnchor = { row: rowIdx, col: colIdx };
@@ -328,11 +438,27 @@
                 {#if colMeta.pinned && onOpenPlot && (page.tableKey === 'Env' || page.tableKey === 'Admin') && displayVal}
                   <button
                     type="button"
-                    class="vpro-ds-open-plot"
-                    title={`Open Plot ${displayVal} in Form`}
+                    class="vpro-ds-open-plot vpro-ds-open-plot-icon"
+                    aria-label={`Open Plot ${displayVal} in FS882 Form`}
+                    title={`Open Plot ${displayVal} in FS882 Form`}
                     onclick={() => onOpenPlot(displayVal)}
                   >
-                    Form
+                    <svg
+                      width="12"
+                      height="12"
+                      viewBox="0 0 16 16"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="1.6"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                      aria-hidden="true"
+                    >
+                      <rect x="2.5" y="2" width="11" height="12" rx="1.5" />
+                      <line x1="5" y1="5.5" x2="11" y2="5.5" />
+                      <line x1="5" y1="8.5" x2="11" y2="8.5" />
+                      <line x1="5" y1="11.5" x2="8.5" y2="11.5" />
+                    </svg>
                   </button>
                 {/if}
               </div>
@@ -395,3 +521,84 @@
     </button>
   </div>
 </footer>
+
+<style>
+  .vpro-ds-viewport.density-compact {
+    height: min(620px, calc(100dvh - 215px));
+  }
+
+  .vpro-ds-viewport.density-ultra {
+    height: min(650px, calc(100dvh - 205px));
+  }
+
+  .vpro-ds-viewport.density-compact .vpro-ds-grid {
+    font-size: 0.76rem;
+  }
+
+  .vpro-ds-viewport.density-ultra .vpro-ds-grid {
+    font-size: 0.72rem;
+  }
+
+  .vpro-ds-viewport.density-compact .vpro-ds-header-row th {
+    min-width: 92px;
+  }
+
+  .vpro-ds-viewport.density-ultra .vpro-ds-header-row th {
+    min-width: 78px;
+  }
+
+  .vpro-ds-viewport.density-compact .vpro-ds-sort-btn {
+    padding: 0.28rem 0.4rem;
+    font-size: 0.73rem;
+  }
+
+  .vpro-ds-viewport.density-ultra .vpro-ds-sort-btn {
+    padding: 0.2rem 0.3rem;
+    font-size: 0.7rem;
+  }
+
+  .vpro-ds-viewport.density-compact .vpro-ds-filter-row th {
+    padding: 2px 3px;
+  }
+
+  .vpro-ds-viewport.density-ultra .vpro-ds-filter-row th {
+    padding: 1px 2px;
+  }
+
+  .vpro-ds-viewport.density-compact .vpro-ds-col-filter {
+    padding: 0.12rem 0.28rem;
+    font-size: 0.72rem;
+  }
+
+  .vpro-ds-viewport.density-ultra .vpro-ds-col-filter {
+    padding: 0.08rem 0.22rem;
+    font-size: 0.69rem;
+  }
+
+  .vpro-ds-viewport.density-compact .vpro-ds-cell-input {
+    padding: 0 0.32rem;
+    font-size: 0.76rem;
+  }
+
+  .vpro-ds-viewport.density-ultra .vpro-ds-cell-input {
+    padding: 0 0.24rem;
+    font-size: 0.72rem;
+  }
+
+  .vpro-ds-open-plot-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 19px;
+    height: 19px;
+    padding: 0;
+    margin-right: 2px;
+    border-radius: 3px;
+    cursor: pointer;
+  }
+
+  .vpro-ds-viewport.density-ultra .vpro-ds-open-plot-icon {
+    width: 17px;
+    height: 17px;
+  }
+</style>

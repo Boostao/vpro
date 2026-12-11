@@ -711,6 +711,7 @@ test('UniversalDatasheetGrid routes save, find/replace, delete, and Ctrl+S actio
         if (name === 'svelte/internal/init-operations') return {};
         if (name.startsWith('svelte/')) return require(name);
         if (name.endsWith('/readRequests')) return { ReadRequests: class { track(p) { return p; } cancelAll() {} }, formatError: e => (e instanceof Error ? e.message : String(e)) };
+        if (name.endsWith('/runtimeMode')) return { IS_WEB_READONLY: false };
         if (name.endsWith('/notificationService.svelte')) return { notifications: notifCtrl };
         if (name.endsWith('/universalDatasheetGrid')) return gridMod;
         throw new Error(`Unexpected module ${name}`);

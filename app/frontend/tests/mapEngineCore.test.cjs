@@ -366,6 +366,21 @@ test('mapPrefs: safely persists vpro.map.prefs.v1, migrates legacy basemaps, and
   assert.equal(offlineReloaded.clusterPlots, true);
   assert.equal(offlineReloaded.colorBy, 'zone');
 
+  // Legacy v1 prefs (missing version) with bcGovRoads: true migrate cleanly to bcGovRoads: false
+  // so the old opaque-JPEG roads cache never keeps Satellite Hybrid occluded across upgrades
+  mem.set(
+    prefs.MAP_PREFS_STORAGE_KEY,
+    JSON.stringify({
+      basemap: 'esri-hybrid',
+      visibility: { ...basemaps.INITIAL_LAYER_VISIBILITY, bcGovRoads: true, ecosections: true },
+    })
+  );
+  const migratedRoads = prefs.loadMapPrefs({ storage, isOnline: true });
+  assert.equal(migratedRoads.basemap, 'esri-hybrid');
+  assert.equal(migratedRoads.visibility.bcGovRoads, false, 'legacy v1 bcGovRoads:true must reset to false on migration');
+  assert.equal(migratedRoads.visibility.ecosections, true, 'other valid layer toggles survive v1 -> v2 migration');
+  assert.equal(JSON.parse(mem.get(prefs.MAP_PREFS_STORAGE_KEY)).version, prefs.MAP_PREFS_SCHEMA_VERSION);
+
   // Legacy basemap IDs migrate cleanly
   mem.set(
     prefs.MAP_PREFS_STORAGE_KEY,
@@ -376,9 +391,10 @@ test('mapPrefs: safely persists vpro.map.prefs.v1, migrates legacy basemaps, and
   assert.equal(migrated.colorBy, 'status');
   assert.equal(migrated.clusterPlots, false);
 
-  // Corrupt JSON and throwing storage never crash
+  // Corrupt JSON is cleared cleanly and never crashes
   mem.set(prefs.MAP_PREFS_STORAGE_KEY, '{corrupt json');
   assert.equal(prefs.loadMapPrefs({ storage, isOnline: true }).basemap, 'esri-hybrid');
+  assert.equal(mem.has(prefs.MAP_PREFS_STORAGE_KEY), false, 'corrupt map prefs entry should be removed');
 
   const brokenStorage = {
     getItem() {
@@ -421,14 +437,18 @@ test('mapStyleBuilder: 2-tier BGC stack (z3..z5 overview + z5+ live), offline gl
 
   assert.equal(overviewFill.maxzoom, 5);
   assert.equal(overviewOutline.maxzoom, 5);
-  assert.equal(overviewLabels.minzoom, 6);
-  assert.equal(overviewLabels.maxzoom, 6);
+  assert.equal(overviewLabels.minzoom, styleBuilder.BGC_LABELS_MIN_ZOOM);
+  assert.equal(overviewLabels.maxzoom, styleBuilder.BGC_LABELS_MIN_ZOOM);
+  assert.ok(overviewLabels.minzoom >= 8, 'BGC overview labels must stay hidden at province-wide zoom z6.2');
   assert.equal(overviewLabels.layout.visibility, 'none');
-  assert.equal(overviewLabels.layout['text-padding'], 12);
+  assert.equal(overviewLabels.layout['text-padding'], styleBuilder.BGC_LABEL_TEXT_PADDING);
+  assert.equal(overviewLabels.layout['symbol-avoid-edges'], true);
   assert.equal(liveFill.minzoom, 5);
   assert.equal(liveOutline.minzoom, 5);
-  assert.equal(liveLabels.minzoom, 6);
-  assert.equal(liveLabels.layout['text-padding'], 12);
+  assert.equal(liveLabels.minzoom, styleBuilder.BGC_LABELS_MIN_ZOOM);
+  assert.ok(liveLabels.minzoom >= 8, 'BGC unit labels must stay hidden at province-wide zoom z6.2');
+  assert.equal(liveLabels.layout['text-padding'], styleBuilder.BGC_LABEL_TEXT_PADDING);
+  assert.equal(liveLabels.layout['symbol-avoid-edges'], true);
   assert.deepEqual(plain(liveLabels.layout['text-font']), ['VPro-Sans-Bold']);
 
   // Web 2-tier style uses /pmtiles/bc-overview.pmtiles + tileserver.thebeczone.ca (z5..z17)
@@ -532,6 +552,21 @@ test('mapStyleBuilder: zero-setStyle incremental basemap swap, lazy overlay togg
   assert.equal(map.getLayer('ecosections-outline').layout.visibility, 'visible');
   assert.equal(map.getLayer('bc-gov-roads-layer').paint['raster-opacity'], 0.8);
 
+  // Verify BC Roads overlay stacking stays cleanly above basemap base & BGC fills and below reference labels & plots across basemap swaps
+  const orderWithRoads = map.getLayerOrder();
+  assert.ok(orderWithRoads.indexOf('vpro-basemap-base-layer') < orderWithRoads.indexOf('bc-gov-roads-layer'));
+  assert.ok(orderWithRoads.indexOf('bgc-zones-fill') < orderWithRoads.indexOf('bc-gov-roads-layer'));
+  assert.ok(orderWithRoads.indexOf('bc-gov-roads-layer') < orderWithRoads.indexOf('vpro-basemap-reference-layer'));
+  assert.ok(orderWithRoads.indexOf('bc-gov-roads-layer') < orderWithRoads.indexOf('vpro-plots-points'));
+  styleBuilder.swapBasemapIncremental(map, 'bc-gov-topo');
+  styleBuilder.swapBasemapIncremental(map, 'esri-hybrid');
+  const orderAfterSwap = map.getLayerOrder();
+  assert.equal(map.getLayer('vpro-basemap-base-layer').layout.visibility, 'visible');
+  assert.equal(map.getLayer('vpro-basemap-base-layer').paint['raster-opacity'], 1);
+  assert.equal(map.getLayer('bc-gov-roads-layer').layout.visibility, 'visible');
+  assert.ok(orderAfterSwap.indexOf('vpro-basemap-base-layer') < orderAfterSwap.indexOf('bc-gov-roads-layer'));
+  assert.ok(orderAfterSwap.indexOf('bc-gov-roads-layer') < orderAfterSwap.indexOf('vpro-basemap-reference-layer'));
+
   // Switch WMS sub-layer incrementally without setStyle()
   styleBuilder.syncOverlaysIncremental(
     map,
@@ -541,20 +576,23 @@ test('mapStyleBuilder: zero-setStyle incremental basemap swap, lazy overlay togg
   assert.match(map.getSource('bc_openmaps_wms').tiles[0], /painted_relief/);
   assert.equal(map.getLayer('bc-gov-roads-layer').layout.visibility, 'none');
 
-  // 3. Offline BGC fallback dynamically promotes overview layers to maxzoom 22 (labels at z6+) and hides failing live layers
+  // 3. Offline BGC fallback dynamically promotes overview layers to maxzoom 22 (labels strictly z8+ so z6.2 never explodes) and hides failing live layers
   const promoted = styleBuilder.promoteOverviewBgcFallback(map, true, { bgcFill: true, bgcLabels: true });
   assert.equal(promoted, true);
   assert.deepEqual(map.getZoomRange('bgc-overview-fill'), [0, 22]);
   assert.deepEqual(map.getZoomRange('bgc-overview-outline'), [0, 22]);
-  assert.deepEqual(map.getZoomRange('bgc-overview-labels'), [6, 22]);
+  assert.deepEqual(map.getZoomRange('bgc-overview-labels'), [styleBuilder.BGC_LABELS_MIN_ZOOM, 22]);
   assert.equal(map.getLayer('bgc-overview-labels').layout.visibility, 'visible');
   assert.equal(map.getLayer('bgc-zones-fill').layout.visibility, 'none');
   assert.equal(map.getLayer('bgc-unit-labels').layout.visibility, 'none');
 
-  // Recovery restores z5 fill handoff and returns z6+ labels to live BGC
+  // Recovery restores z5 fill handoff and returns z8+ labels to live BGC
   styleBuilder.promoteOverviewBgcFallback(map, false, { bgcFill: true, bgcLabels: true });
   assert.deepEqual(map.getZoomRange('bgc-overview-fill'), [0, 5]);
-  assert.deepEqual(map.getZoomRange('bgc-overview-labels'), [6, 6]);
+  assert.deepEqual(map.getZoomRange('bgc-overview-labels'), [
+    styleBuilder.BGC_LABELS_MIN_ZOOM,
+    styleBuilder.BGC_LABELS_MIN_ZOOM,
+  ]);
   assert.equal(map.getLayer('bgc-overview-labels').layout.visibility, 'none');
   assert.equal(map.getLayer('bgc-zones-fill').layout.visibility, 'visible');
   assert.equal(map.getLayer('bgc-unit-labels').layout.visibility, 'visible');
@@ -588,6 +626,19 @@ test('plotLayers: decoupled uploads, color-by expressions, clustering expansion,
   // Active plot selection, matched IDs, and appearance toggles NEVER re-upload full vpro-plots-source!
   ctrl.setActivePlot('00338');
   ctrl.setMatchedPlotIds(['00337', '00338']);
+  const matchedUploadsAfterFirst = map.getSetDataCount('vpro-plots-matched-source');
+  // Calling setMatchedPlotIds again with identical IDs skips redundant setData rebuild/upload!
+  ctrl.setMatchedPlotIds(new Set(['00338', '00337']));
+  assert.equal(
+    map.getSetDataCount('vpro-plots-matched-source'),
+    matchedUploadsAfterFirst,
+    'Identical matched plot set must not trigger redundant GeoJSON setData upload'
+  );
+  // Cached Feature references from setPlotData are reused directly in matched & active overlays
+  const baseFirstFeature = map.getSource('vpro-plots-source').data.features[0];
+  const matchedFirstFeature = map.getSource('vpro-plots-matched-source').data.features[0];
+  assert.equal(matchedFirstFeature, baseFirstFeature, 'Matched overlay should reuse cached GeoJSON Feature objects');
+
   ctrl.setPlotAppearance({ colorBy: 'zone' });
   ctrl.setPlotAppearance({ colorBy: 'siteUnit' });
   assert.equal(map.getSetDataCount('vpro-plots-source'), 1, 'Full plot GeoJSON must NOT re-upload on select/match/color');
@@ -801,11 +852,28 @@ test('mapEngine: single-shot bounds, parallel requests, PMTiles eviction, Resize
   assert.equal(bgcClicks.length, 1);
   assert.equal(bgcClicks[0].bgcUnit, 'CWHvm1');
 
-  // Live BGC error automatically promotes overview fallback with ZERO setStyle calls
+  // Live BGC error fallback requires multiple consecutive failures (ignores single transient hiccup & 404s)
+  mockMapRef.emit('error', { sourceId: 'bc_bgc_live', error: Object.assign(new Error('HTTP 404'), { status: 404 }) });
   mockMapRef.emit('error', { sourceId: 'bc_bgc_live', error: new Error('Failed to fetch /bgc-tiles/6/10/20.pbf') });
+  assert.deepEqual(fallbackEvents, [], 'Single transient tile error must not immediately trip offline fallback');
+
+  // Successful live tile load resets consecutive error streak
+  mockMapRef.emit('sourcedata', { sourceId: 'bc_bgc_live', isSourceLoaded: true });
+  mockMapRef.emit('error', { sourceId: 'bc_bgc_live', error: new Error('Failed to fetch /bgc-tiles/6/10/21.pbf') });
+  mockMapRef.emit('error', { sourceId: 'bc_bgc_live', error: new Error('Failed to fetch /bgc-tiles/6/10/22.pbf') });
+  assert.deepEqual(fallbackEvents, [], 'Two errors below threshold must not trip offline fallback yet');
+
+  // Third consecutive error promotes overview fallback cleanly with ZERO setStyle calls
+  mockMapRef.emit('error', { sourceId: 'bc_bgc_live', error: new Error('Failed to fetch /bgc-tiles/6/10/23.pbf') });
   assert.deepEqual(fallbackEvents, [true]);
   assert.deepEqual(mockMapRef.getZoomRange('bgc-overview-fill'), [0, 22]);
+  assert.deepEqual(mockMapRef.getZoomRange('bgc-overview-labels'), [styleBuilder.BGC_LABELS_MIN_ZOOM, 22]);
   assert.equal(mockMapRef.getSetStyleCalls(), 0);
+
+  // Explicit retryLiveBgc() restores live BGC cleanly
+  assert.equal(engine.retryLiveBgc(), true);
+  assert.deepEqual(fallbackEvents, [true, false]);
+  assert.deepEqual(mockMapRef.getZoomRange('bgc-overview-fill'), [0, 5]);
 
   // ResizeObserver & destroy cleanup
   resizeCallback();

@@ -34,6 +34,20 @@ type summaryWorkbookMode struct {
 	sheet           string
 }
 
+type summaryOrderColumnPolishCtxKey struct{}
+
+func withSummaryOrderColumnPolish(ctx context.Context) context.Context {
+	return context.WithValue(ctx, summaryOrderColumnPolishCtxKey{}, true)
+}
+
+func summaryOrderColumnPolishFromContext(ctx context.Context) bool {
+	if ctx == nil {
+		return false
+	}
+	v, _ := ctx.Value(summaryOrderColumnPolishCtxKey{}).(bool)
+	return v
+}
+
 func prepareSummaryVegetationWorkbook(ctx context.Context, input summaryVegetationWorkbookInput) (summaryVegetationWorkbook, error) {
 	return prepareSummaryVegetationWorkbookWithSheets(ctx, input, input, nil)
 }
@@ -59,20 +73,29 @@ func prepareSummaryVegetationWorkbookWithSheets(ctx context.Context, input summa
 		return summaryVegetationWorkbook{}, err
 	}
 	realOrderFromRow, realOrderColumn := 0, 0
+	numericTextOrderFromRow, numericTextOrderColumn := 0, 0
+	orderColWidth := 0.0
 	if mode.grouped && preview.Display == 6 {
 		realOrderFromRow, realOrderColumn = first, leading
 	}
+	if summaryOrderColumnPolishFromContext(ctx) {
+		numericTextOrderFromRow, numericTextOrderColumn = first, leading
+		orderColWidth = 14
+	}
 	data, err := renderSummaryWorkbookWithSheets(ctx, provenance, summaryWorkbookLayout{
-		Sheet:            mode.sheet,
-		Title:            input.Title,
-		LastRow:          first + len(preview.Rows) - 1,
-		LastColumn:       leading + len(preview.Columns),
-		SeparatorRow:     separator,
-		ItalicFromRow:    first,
-		RealOrderFromRow: realOrderFromRow,
-		RealOrderColumn:  realOrderColumn,
-		HeaderRows:       []int{1, headerRow},
-		Cells:            cells,
+		Sheet:                   mode.sheet,
+		Title:                   input.Title,
+		LastRow:                 first + len(preview.Rows) - 1,
+		LastColumn:              leading + len(preview.Columns),
+		SeparatorRow:            separator,
+		ItalicFromRow:           first,
+		RealOrderFromRow:        realOrderFromRow,
+		RealOrderColumn:         realOrderColumn,
+		NumericTextOrderFromRow: numericTextOrderFromRow,
+		NumericTextOrderColumn:  numericTextOrderColumn,
+		OrderColWidth:           orderColWidth,
+		HeaderRows:              []int{1, headerRow},
+		Cells:                   cells,
 	}, writeSheets)
 	if err != nil {
 		return summaryVegetationWorkbook{}, err

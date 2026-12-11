@@ -9,7 +9,7 @@ new_wave2c_scratch_dir <- function(prefix = "w2c") {
 
 clone_sample_wal_workspace <- function(scratch_dir) {
   db_path <- file.path(scratch_dir, "Sample.db")
-  src_ws <- vpro_connect("Sample")
+  src_ws <- vpro_connect("Sample", data_dir = scratch_dir, config_dir = scratch_dir)
   file.copy(src_ws$project_path, db_path, overwrite = TRUE)
 
   rw <- DBI::dbConnect(RSQLite::SQLite(), db_path, flags = RSQLite::SQLITE_RW)
@@ -114,7 +114,9 @@ test_that("vpro_climate, __VPRO_PlotClimate round-trip cache hit, and vpro_asmr 
   expect_equal(hydric$aSMR, 8.0)
 
   # Bundled Sample.db skips auto-writing to package extdata and refuses explicit vpro_cache_climate
-  ws_sample <- vpro_connect("Sample")
+  empty_ws_dir <- new_wave2c_scratch_dir("bundled")
+  on.exit(unlink(empty_ws_dir, recursive = TRUE, force = TRUE), add = TRUE)
+  ws_sample <- vpro_connect("Sample", data_dir = empty_ws_dir, config_dir = empty_ws_dir)
   clim_sample <- vpro_climate(ws_sample, scope = "su", cache = TRUE, force_offline = TRUE)
   expect_gt(nrow(clim_sample), 30L)
   expect_error(vpro_cache_climate(ws_sample, clim_sample), "read-only installed")
@@ -245,7 +247,12 @@ test_that("writeback enforces refusal guards, confirmation flags, provenance, le
   )
 
   # 1. Hard database refusal guards (bundled Sample.db and VLists.db)
-  expect_error(vpro_write_su(vpro_connect("Sample"), cand_df, candidate = TRUE), "read-only installed")
+  empty_ro_dir <- new_wave2c_scratch_dir("bundled-ro")
+  on.exit(unlink(empty_ro_dir, recursive = TRUE, force = TRUE), add = TRUE)
+  expect_error(
+    vpro_write_su(vpro_connect("Sample", data_dir = empty_ro_dir, config_dir = empty_ro_dir), cand_df, candidate = TRUE),
+    "read-only installed"
+  )
   ws_vlists <- ws
   ws_vlists$project_path <- ws$vlists_path
   expect_error(vpro_write_su(ws_vlists, cand_df, candidate = TRUE), "protected VPro system")

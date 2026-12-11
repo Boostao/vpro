@@ -3,6 +3,7 @@
   import ClassificationHierarchyNodePanel from './ClassificationHierarchyNodePanel.svelte';
   import ClassificationLeftTreePane from './ClassificationLeftTreePane.svelte';
   import ClassificationPlotInspectorPane from './ClassificationPlotInspectorPane.svelte';
+  import FlatSUTable from './FlatSUTable.svelte';
   import type {
     ClassificationBackendPort,
     ExplorerMode,
@@ -26,6 +27,8 @@
     mode,
     flatDraftRows = $bindable(),
     flatDirty = $bindable(),
+    flatSuDirty = $bindable(false),
+    activeSuLabel = 'None',
     flatValidationError,
     onSaveFlatRows,
     treeRowHeight,
@@ -67,11 +70,18 @@
     onMutatingChange,
     onError,
     onStatus,
+    onActivated,
     onReloadHierarchy,
+    onAddSiteUnit,
+    onRenameSiteUnit,
+    onUnassignSiteUnit,
+    onSelectUnitPlots,
   }: {
     mode: ExplorerMode;
     flatDraftRows: FlatHierarchyRow[];
     flatDirty: boolean;
+    flatSuDirty?: boolean;
+    activeSuLabel?: string;
     flatValidationError: string;
     onSaveFlatRows: () => Promise<void>;
     treeRowHeight: number;
@@ -113,11 +123,32 @@
     onMutatingChange: (v: boolean) => void;
     onError: (msg: string) => void;
     onStatus: (msg: string) => void;
+    onActivated?: (cid: string, st: unknown) => void;
     onReloadHierarchy: () => Promise<void>;
+    onAddSiteUnit?: (unitCode: string, assignSelected: boolean, overridePlots?: string[]) => void;
+    onRenameSiteUnit?: (oldUnitCode: string, newUnitCode: string) => void;
+    onUnassignSiteUnit?: (unitCode: string) => void;
+    onSelectUnitPlots?: (unitCode: string) => void;
   } = $props();
 </script>
 
-{#if mode === 'hierarchy_flat'}
+{#if mode === 'su_flat'}
+  <FlatSUTable
+    {effectiveContextId}
+    {suTree}
+    {activeSuLabel}
+    {port}
+    {mutating}
+    bind:dirty={flatSuDirty}
+    onOpenDialog={(d) => onOpenDialog(d)}
+    {onMutatingChange}
+    {onError}
+    {onStatus}
+    onActivated={(cid, st) => onActivated?.(cid, st)}
+    onReloadSU={onLoadSUTree}
+    {onOpenPlot}
+  />
+{:else if mode === 'hierarchy_flat'}
   <ClassificationFlatRankTab
     bind:flatDraftRows
     bind:flatDirty
@@ -163,6 +194,10 @@
         reparentTargetId = pid === null ? '' : String(pid);
       }}
       {onToggleBreak}
+      {onAddSiteUnit}
+      {onRenameSiteUnit}
+      {onUnassignSiteUnit}
+      {onSelectUnitPlots}
     />
 
     <section class="vpro-cls-right-pane" aria-label="Inspector and Editors">

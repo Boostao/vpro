@@ -155,3 +155,71 @@ func TestSummaryVegetationWorkbookRefusalsAndCancellation(t *testing.T) {
 		}
 	}
 }
+
+func TestSummaryVegetationWorkbookQuickPolishNumericOrderAndWidth(t *testing.T) {
+	t.Parallel()
+	input := summaryVegetationWorkbookFixture()
+	null := vprocore.ProjectMetadataCell{Storage: "null"}
+	input.Vegetation.Rows = []SummaryVegetationRow{
+		{
+			Layer: vprotest.MetadataText("1"), Species: vprotest.MetadataText("Alpha"), Order: vprotest.MetadataText("100"),
+			Covers:    []vprocore.ProjectMetadataCell{vprotest.MetadataText("100"), null},
+			Witnesses: []SummaryVegetationWitness{{StageRowID: "1", MembershipID: "1", Unit: "A", Cover: null}},
+		},
+		{
+			Layer: vprotest.MetadataText("1"), Species: vprotest.MetadataText("Beta"), Order: vprotest.MetadataText("1.00"),
+			Covers:    []vprocore.ProjectMetadataCell{vprotest.MetadataText("1.00 - 10.00"), null},
+			Witnesses: []SummaryVegetationWitness{{StageRowID: "2", MembershipID: "1", Unit: "A", Cover: null}},
+		},
+		{
+			Layer: vprotest.MetadataText("2"), Species: vprotest.MetadataText("Delta"), Order: vprotest.MetadataText("0.14"),
+			Covers:    []vprocore.ProjectMetadataCell{vprotest.MetadataText("0.14 - 0.29"), null},
+			Witnesses: []SummaryVegetationWitness{{StageRowID: "3", MembershipID: "5", Unit: "B", Cover: null}},
+		},
+		{
+			Layer: vprotest.MetadataText("2"), Species: vprotest.MetadataText("Gamma"), Order: vprotest.MetadataText("1 - 2 - 3"),
+			Covers:    []vprocore.ProjectMetadataCell{vprotest.MetadataText("1 - 2 - 3"), null},
+			Witnesses: []SummaryVegetationWitness{{StageRowID: "4", MembershipID: "5", Unit: "B", Cover: null}},
+		},
+	}
+
+	result, err := prepareSummaryVegetationWorkbook(withSummaryOrderColumnPolish(t.Context()), input)
+	if err != nil {
+		t.Fatalf("prepareSummaryVegetationWorkbook with polish failed: %v", err)
+	}
+	book := openSummaryEnvironmentalWorkbook(t, summaryEnvironmentalWorkbook{Bytes: result.Bytes})
+
+	colWidth, err := book.GetColWidth(result.Sheet, "C")
+	if err != nil || colWidth < 14 {
+		t.Fatalf("expected generous Order column C width >= 14, got %v (%v)", colWidth, err)
+	}
+
+	// Row 6: integer "100" must be written as real numeric cell (NOT shared string).
+	if kind, err := book.GetCellType(result.Sheet, "C6"); err != nil || kind == excelize.CellTypeSharedString || kind == excelize.CellTypeInlineString {
+		t.Fatalf("expected numeric cell type for integer Order C6=100, got kind=%v err=%v", kind, err)
+	}
+	if val, err := book.GetCellValue(result.Sheet, "C6"); err != nil || val != "100" {
+		t.Fatalf("expected formatted C6='100', got %q (%v)", val, err)
+	}
+
+	// Row 7: decimal "1.00" must be numeric and format as "1.00".
+	if kind, err := book.GetCellType(result.Sheet, "C7"); err != nil || kind == excelize.CellTypeSharedString || kind == excelize.CellTypeInlineString {
+		t.Fatalf("expected numeric cell type for decimal Order C7=1.00, got kind=%v err=%v", kind, err)
+	}
+	if val, err := book.GetCellValue(result.Sheet, "C7"); err != nil || val != "1.00" {
+		t.Fatalf("expected formatted C7='1.00', got %q (%v)", val, err)
+	}
+
+	// Row 8: decimal "0.14" must be numeric and format as "0.14".
+	if kind, err := book.GetCellType(result.Sheet, "C8"); err != nil || kind == excelize.CellTypeSharedString || kind == excelize.CellTypeInlineString {
+		t.Fatalf("expected numeric cell type for decimal Order C8=0.14, got kind=%v err=%v", kind, err)
+	}
+	if val, err := book.GetCellValue(result.Sheet, "C8"); err != nil || val != "0.14" {
+		t.Fatalf("expected formatted C8='0.14', got %q (%v)", val, err)
+	}
+
+	// Row 9: non-numeric "1 - 2 - 3" must stay shared string text.
+	if kind, err := book.GetCellType(result.Sheet, "C9"); err != nil || kind != excelize.CellTypeSharedString {
+		t.Fatalf("expected shared string type for non-numeric Order C9, got kind=%v err=%v", kind, err)
+	}
+}

@@ -247,11 +247,12 @@ func readSQLiteStorageRowsScoped(ctx context.Context, db ProjectMetadataQueryer,
 	if filterColumn != "" {
 		column := QuoteHeaderIdentifier(filterColumn)
 		if literalText {
-			query += " WHERE typeof(" + column + ")='text' AND CAST(" + column + " AS BLOB)=CAST(? AS BLOB)"
+			query += " WHERE " + ExactTextPlotPredicate(column)
+			arguments = append(arguments, filterValue, filterValue)
 		} else {
 			query += " WHERE " + column + " COLLATE BINARY IS ?"
+			arguments = append(arguments, filterValue)
 		}
-		arguments = append(arguments, filterValue)
 	}
 	query += " ORDER BY "
 	if orderColumn != "" {

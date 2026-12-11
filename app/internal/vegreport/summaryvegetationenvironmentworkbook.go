@@ -7,8 +7,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"reflect"
 	"strconv"
+	"strings"
 
 	"github.com/boostao/vpro/app/internal/reports/reportcore"
 	"github.com/boostao/vpro/app/internal/vprocore"
@@ -29,12 +31,74 @@ type summaryEnvironmentalWorkbook struct {
 }
 
 type summaryWorkbookLayout struct {
-	Sheet, Title                      string
-	LastRow, LastColumn               int
-	SeparatorRow, ItalicFromRow       int
-	RealOrderFromRow, RealOrderColumn int
-	HeaderRows                        []int
-	Cells                             []summaryEnvironmentalHeaderCell
+	Sheet, Title                                    string
+	LastRow, LastColumn                             int
+	SeparatorRow, ItalicFromRow                     int
+	RealOrderFromRow, RealOrderColumn               int
+	NumericTextOrderFromRow, NumericTextOrderColumn int
+	OrderColWidth                                   float64
+	HeaderRows                                      []int
+	Cells                                           []summaryEnvironmentalHeaderCell
+}
+
+// parseSummaryOrderNumeric parses a canonical numeric Order text cell into an exact Excel
+// integer or float without stripping intentional leading zeroes (e.g. "007") or altering
+// non-numeric strings (e.g. "1 - 2 - 3", "I - 1").
+func parseSummaryOrderNumeric(raw string) (isInt bool, intVal int64, isFloat bool, floatVal float64, decimals int) {
+	if raw == "" || strings.TrimSpace(raw) != raw {
+		return false, 0, false, 0, 0
+	}
+	dotIdx := strings.IndexByte(raw, '.')
+	if dotIdx < 0 {
+		// Reject leading zeros on multi-digit integers ("00", "01", "-01").
+		digits := raw
+		if strings.HasPrefix(digits, "-") {
+			digits = digits[1:]
+		}
+		if len(digits) == 0 || (len(digits) > 1 && digits[0] == '0') {
+			return false, 0, false, 0, 0
+		}
+		for i := 0; i < len(digits); i++ {
+			if digits[i] < '0' || digits[i] > '9' {
+				return false, 0, false, 0, 0
+			}
+		}
+		v, err := strconv.ParseInt(raw, 10, 64)
+		if err != nil || v < -999999999999999 || v > 999999999999999 {
+			return false, 0, false, 0, 0
+		}
+		return true, v, false, 0, 0
+	}
+	// Require canonical decimal notation with digits on both sides (e.g. "0.14", "1.00").
+	if strings.LastIndexByte(raw, '.') != dotIdx {
+		return false, 0, false, 0, 0
+	}
+	intPart := raw[:dotIdx]
+	fracPart := raw[dotIdx+1:]
+	if len(fracPart) == 0 {
+		return false, 0, false, 0, 0
+	}
+	if strings.HasPrefix(intPart, "-") {
+		intPart = intPart[1:]
+	}
+	if len(intPart) == 0 || (len(intPart) > 1 && intPart[0] == '0') {
+		return false, 0, false, 0, 0
+	}
+	for i := 0; i < len(intPart); i++ {
+		if intPart[i] < '0' || intPart[i] > '9' {
+			return false, 0, false, 0, 0
+		}
+	}
+	for i := 0; i < len(fracPart); i++ {
+		if fracPart[i] < '0' || fracPart[i] > '9' {
+			return false, 0, false, 0, 0
+		}
+	}
+	f, err := strconv.ParseFloat(raw, 64)
+	if err != nil || math.IsNaN(f) || math.IsInf(f, 0) {
+		return false, 0, false, 0, 0
+	}
+	return false, 0, true, f, len(fracPart)
 }
 
 func renderSummaryWorkbookWithSheets(ctx context.Context, input any, layout summaryWorkbookLayout,
@@ -117,6 +181,21 @@ func renderSummaryWorkbookWithSheets(ctx context.Context, input any, layout summ
 	if err != nil {
 		return result, err
 	}
+	var orderDecimalStyle, orderIntStyle int
+	if layout.NumericTextOrderFromRow > 0 {
+		orderDecimalStyle, err = book.NewStyle(&excelize.Style{Font: &excelize.Font{Family: "Arial", Size: 8},
+			NumFmt:    2, // "0.00"
+			Alignment: &excelize.Alignment{WrapText: true, Vertical: "top", Horizontal: "right"}})
+		if err != nil {
+			return result, err
+		}
+		orderIntStyle, err = book.NewStyle(&excelize.Style{Font: &excelize.Font{Family: "Arial", Size: 8},
+			NumFmt:    1, // "0"
+			Alignment: &excelize.Alignment{WrapText: true, Vertical: "top", Horizontal: "right"}})
+		if err != nil {
+			return result, err
+		}
+	}
 	last, err := excelize.CoordinatesToCellName(layout.LastColumn, layout.LastRow)
 	if err != nil {
 		return result, err
@@ -128,10 +207,14 @@ func renderSummaryWorkbookWithSheets(ctx context.Context, input any, layout summ
 	if err != nil {
 		return result, err
 	}
+	colCWidth := 12.0
+	if layout.OrderColWidth > 0 {
+		colCWidth = layout.OrderColWidth
+	}
 	for _, width := range []struct {
 		first, last string
 		value       float64
-	}{{"A", "A", 18}, {"B", "B", 32}, {"C", lastColumn, 12}} {
+	}{{"A", "A", 18}, {"B", "B", 32}, {"C", lastColumn, colCWidth}} {
 		if err := book.SetColWidth(sheet, width.first, width.last, width.value); err != nil {
 			return result, err
 		}
@@ -157,8 +240,32 @@ func renderSummaryWorkbookWithSheets(ctx context.Context, input any, layout summ
 			switch cell.Storage {
 			case "null":
 			case "text":
-				if err := reportcore.SetReportWorkbookText(book, sheet, address, *cell.Text); err != nil {
-					return result, fmt.Errorf("Summary environmental workbook %s: %w", address, err)
+				wroteNumericOrder := false
+				if layout.NumericTextOrderFromRow > 0 && placed.Row >= layout.NumericTextOrderFromRow && placed.Column == layout.NumericTextOrderColumn {
+					if isInt, intVal, isFloat, floatVal, decimals := parseSummaryOrderNumeric(*cell.Text); isInt {
+						if err := book.SetCellInt(sheet, address, intVal); err != nil {
+							return result, err
+						}
+						if err := book.SetCellStyle(sheet, address, address, orderIntStyle); err != nil {
+							return result, err
+						}
+						wroteNumericOrder = true
+					} else if isFloat {
+						if err := book.SetCellFloat(sheet, address, floatVal, -1, 64); err != nil {
+							return result, err
+						}
+						if decimals == 2 {
+							if err := book.SetCellStyle(sheet, address, address, orderDecimalStyle); err != nil {
+								return result, err
+							}
+						}
+						wroteNumericOrder = true
+					}
+				}
+				if !wroteNumericOrder {
+					if err := reportcore.SetReportWorkbookText(book, sheet, address, *cell.Text); err != nil {
+						return result, fmt.Errorf("Summary environmental workbook %s: %w", address, err)
+					}
 				}
 			case "integer":
 				value, err := strconv.ParseInt(*cell.Integer, 10, 64)

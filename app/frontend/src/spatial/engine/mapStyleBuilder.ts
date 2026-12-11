@@ -38,7 +38,8 @@ export const VPRO_FONT_REGULAR = 'VPro-Sans-Regular';
 export const VPRO_FONT_BOLD = 'VPro-Sans-Bold';
 export const BGC_OVERVIEW_HANDOFF_ZOOM = 5;
 export const BGC_OVERVIEW_FALLBACK_MAX_ZOOM = 22;
-const BGC_LABELS_MIN_ZOOM = 6;
+export const BGC_LABELS_MIN_ZOOM = 8;
+export const BGC_LABEL_TEXT_PADDING = 30;
 
 export const MAP_SOURCE_IDS = Object.freeze({
   graticule: 'vpro_offline_graticule',
@@ -228,11 +229,12 @@ function makeRasterSource(tiles: string[], attribution: string, maxZoom?: number
   };
 }
 
-function makeRasterLayer(id: string, source: string, opacity: number): LayerSpecification {
+function makeRasterLayer(id: string, source: string, opacity: number, visible = true): LayerSpecification {
   return {
     id,
     type: 'raster',
     source,
+    layout: { visibility: visible ? 'visible' : 'none' },
     paint: { 'raster-opacity': opacity, 'raster-fade-duration': 0 },
   };
 }
@@ -305,11 +307,14 @@ function makeBgcSymbolLayer(params: {
       visibility: params.visible ? 'visible' : 'none',
       'text-field': textFields as unknown as ExpressionSpecification,
       'text-font': [VPRO_FONT_BOLD],
-      'text-size': ['interpolate', ['linear'], ['zoom'], 4, 10, 8, 12, 12, 13.5],
+      'text-size': ['interpolate', ['linear'], ['zoom'], 8, 11, 10, 12.5, 13, 13.5],
       'text-letter-spacing': 0.03,
       'text-max-width': 8,
       'text-allow-overlap': false,
-      'text-padding': 12,
+      'text-ignore-placement': false,
+      'text-optional': true,
+      'text-padding': BGC_LABEL_TEXT_PADDING,
+      'symbol-avoid-edges': true,
       'symbol-placement': 'point',
     },
     paint: {
@@ -667,7 +672,8 @@ export function swapBasemapIncremental(
       makeRasterSource(basemapOpt.baseTiles, basemapOpt.attribution, basemapOpt.maxZoom, basemapOpt.tileSize ?? 256)
     );
     const baseBeforeId = findLayerIdAfter(map, MAP_LAYER_IDS.graticuleLines, BASEMAP_BASE_BEFORE_CANDIDATES);
-    map.addLayer(makeRasterLayer(MAP_LAYER_IDS.basemapBase, MAP_SOURCE_IDS.basemapBase, 1), baseBeforeId);
+    map.addLayer(makeRasterLayer(MAP_LAYER_IDS.basemapBase, MAP_SOURCE_IDS.basemapBase, 1, true), baseBeforeId);
+    setLayerVisibilityIfPresent(map, MAP_LAYER_IDS.basemapBase, true);
   }
 
   if (basemapOpt.online && basemapOpt.referenceTiles?.length) {
@@ -681,7 +687,11 @@ export function swapBasemapIncremental(
       )
     );
     const refBeforeId = findFirstExistingLayerId(map, REFERENCE_BEFORE_LABELS_CANDIDATES);
-    map.addLayer(makeRasterLayer(MAP_LAYER_IDS.basemapReference, MAP_SOURCE_IDS.basemapReference, 0.92), refBeforeId);
+    map.addLayer(
+      makeRasterLayer(MAP_LAYER_IDS.basemapReference, MAP_SOURCE_IDS.basemapReference, 0.92, true),
+      refBeforeId
+    );
+    setLayerVisibilityIfPresent(map, MAP_LAYER_IDS.basemapReference, true);
   }
 
   return { basemap: basemapOpt, darkSurface };
@@ -748,9 +758,12 @@ export function syncOverlaysIncremental(
         makeRasterSource([BC_GOV_ROADS_TILE_URL], BC_GOV_ROADS_ATTRIBUTION, BC_GOV_ROADS_MAX_ZOOM)
       );
       const beforeId = findFirstExistingLayerId(map, OVERLAY_BEFORE_REFERENCE_CANDIDATES);
-      map.addLayer(makeRasterLayer(MAP_LAYER_IDS.bcGovRoads, MAP_SOURCE_IDS.bcGovRoads, roadsOpacity), beforeId);
+      map.addLayer(makeRasterLayer(MAP_LAYER_IDS.bcGovRoads, MAP_SOURCE_IDS.bcGovRoads, roadsOpacity, true), beforeId);
     } else {
       setLayerVisibilityIfPresent(map, MAP_LAYER_IDS.bcGovRoads, true);
+      if (map.getLayer(MAP_LAYER_IDS.bcGovRoads)) {
+        map.setPaintProperty(MAP_LAYER_IDS.bcGovRoads, 'raster-opacity', roadsOpacity);
+      }
     }
   } else {
     setLayerVisibilityIfPresent(map, MAP_LAYER_IDS.bcGovRoads, false);

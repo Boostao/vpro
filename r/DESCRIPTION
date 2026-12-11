@@ -77,6 +77,7 @@ Collate:
     'plot_soil_hierarchy.R'
     'read_plots.R'
     'read_veg.R'
+    'read_mensuration.R'
     'import_access_schema.R'
     'import_access.R'
     'lmh25_keys.R'

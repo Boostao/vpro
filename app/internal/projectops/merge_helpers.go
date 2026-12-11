@@ -42,7 +42,13 @@ func hashLoadedProjectSnapshot(snap *loadedProjectSnapshot) string {
 	writeDigestString(h, snap.project)
 	writeDigestString(h, snap.path)
 
-	for _, suffix := range compareTableSuffixes {
+	digestSuffixes := append([]string(nil), compareTableSuffixes...)
+	for _, opt := range optionalMensurationSuffixes {
+		if snap.hasMensuration[opt] {
+			digestSuffixes = append(digestSuffixes, opt)
+		}
+	}
+	for _, suffix := range digestSuffixes {
 		writeDigestString(h, suffix)
 		cols := snap.columns[suffix]
 		writeDigestUint64(h, uint64(len(cols)))
@@ -340,6 +346,14 @@ func validateMergedCell(suffix, col string, cell rawSQLiteCell) error {
 			if maxLen, ok := vprocore.OtherTextMaximum[col]; ok {
 				return sqlutil.ValidateUTF16Bound("Other."+col, txt, maxLen)
 			}
+		case vprocore.MensurationTreePlotSuffix:
+			if maxLen, ok := vprocore.TreePlotTextMaximum[col]; ok && maxLen > 0 {
+				return sqlutil.ValidateUTF16Bound("TreePlot."+col, txt, maxLen)
+			}
+		case vprocore.MensurationTreesSuffix:
+			if maxLen, ok := vprocore.TreesTextMaximum[col]; ok && maxLen > 0 {
+				return sqlutil.ValidateUTF16Bound("Trees."+col, txt, maxLen)
+			}
 		}
 	}
 	isCoverCol := (suffix == "Veg" && slices.Contains(vegCoverCols, col)) ||
@@ -358,6 +372,12 @@ func validateMergedCell(suffix, col string, cell rawSQLiteCell) error {
 }
 
 func normalizeMergedParam(suffix, col string, cell rawSQLiteCell) any {
+	if suffix == vprocore.MensurationTreePlotSuffix && vprocore.TreePlotBooleanColumns[col] {
+		if cell.storage == "integer" && cell.intVal != 0 {
+			return int64(-1)
+		}
+		return int64(0)
+	}
 	if cell.storage == "integer" {
 		isBool := col == "Flag" ||
 			(suffix == "Env" && (col == "SpeciesListComplete" || col == "SV_FloodPlain")) ||

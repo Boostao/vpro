@@ -20,6 +20,7 @@
     publication,
     onChangeTitle,
     onChangeField,
+    onBrowseDestination,
     onAcknowledgePublication,
   }: {
     project: string;
@@ -35,6 +36,7 @@
     publication: PublicationView;
     onChangeTitle: (event: Event) => void;
     onChangeField: (event: Event) => void;
+    onBrowseDestination?: () => Promise<void> | void;
     onAcknowledgePublication: () => void;
   } = $props();
 </script>
@@ -78,13 +80,26 @@
   {#if !IS_WEB_READONLY}
     <div class="field">
       <label for="google-earth-kml-destination">New output file:</label>
-      <input
-        id="google-earth-kml-destination"
-        type="text"
-        placeholder="/path/to/plots.kml"
-        disabled={locked}
-        bind:value={destination}
-      />
+      <div class="destination-picker">
+        <input
+          id="google-earth-kml-destination"
+          type="text"
+          placeholder="Choose a destination .kml file..."
+          disabled={locked}
+          bind:value={destination}
+        />
+        {#if onBrowseDestination}
+          <button
+            type="button"
+            class="browse-btn"
+            data-google-earth-kml-browse
+            disabled={locked}
+            onclick={() => void onBrowseDestination?.()}
+          >
+            Browse...
+          </button>
+        {/if}
+      </div>
     </div>
   {/if}
   <div class="field" data-google-earth-kml-controls>
@@ -140,6 +155,20 @@
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
     gap: 1rem;
+  }
+  .destination-picker {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    min-width: 0;
+  }
+  .destination-picker input {
+    flex: 1 1 0%;
+    min-width: 0;
+  }
+  .browse-btn {
+    flex-shrink: 0;
+    white-space: nowrap;
   }
   label,
   dt {

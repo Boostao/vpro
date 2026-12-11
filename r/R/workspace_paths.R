@@ -117,6 +117,47 @@ vpro_abs_path <- function(
   vpro_lexical_clean_path(p, convert_backslash = is_windows)
 }
 
+vpro_read_config_data_dir <- function(config_dir) {
+  if (
+    is.null(config_dir) ||
+      !is.character(config_dir) ||
+      length(config_dir) != 1L ||
+      is.na(config_dir) ||
+      !nzchar(trimws(config_dir))
+  ) {
+    return("")
+  }
+  cfg_path <- file.path(config_dir, "config.yml")
+  if (!file.exists(cfg_path) || dir.exists(cfg_path)) {
+    return("")
+  }
+  parsed <- suppressWarnings(tryCatch(
+    yaml::read_yaml(
+      cfg_path,
+      readLines.warn = FALSE,
+      eval.expr = FALSE,
+      handlers = list(expr = function(x) NULL)
+    ),
+    error = function(e) NULL
+  ))
+  if (!is.list(parsed)) {
+    return("")
+  }
+  sys_cfg <- parsed[["System"]]
+  if (!is.list(sys_cfg)) {
+    return("")
+  }
+  val <- sys_cfg[["DataDir"]]
+  if (!is.character(val) || length(val) != 1L || is.na(val)) {
+    return("")
+  }
+  s <- trimws(val)
+  if (!nzchar(s) || grepl("[\r\n]", s)) {
+    return("")
+  }
+  s
+}
+
 vpro_resolve_data_dir <- function(
   os = Sys.info()[["sysname"]],
   opt = getOption("vpro.data_dir"),
@@ -124,7 +165,8 @@ vpro_resolve_data_dir <- function(
   localappdata = Sys.getenv("LOCALAPPDATA", unset = ""),
   userprofile = Sys.getenv("USERPROFILE", unset = ""),
   xdg_data = Sys.getenv("XDG_DATA_HOME", unset = ""),
-  home = Sys.getenv("HOME", unset = "")
+  home = Sys.getenv("HOME", unset = ""),
+  config_dir = NULL
 ) {
   os_low <- tolower(as.character(os))
   is_win <- grepl("windows|mingw", os_low)
@@ -132,6 +174,16 @@ vpro_resolve_data_dir <- function(
   override <- vpro_first_nonempty(opt, env_data)
   if (nzchar(override)) {
     return(vpro_abs_path(override, home = eff_home, expand_tilde = TRUE, is_windows = is_win))
+  }
+  cfg_data_dir <- vpro_read_config_data_dir(config_dir)
+  if (nzchar(cfg_data_dir)) {
+    resolved_cfg <- tryCatch(
+      vpro_abs_path(cfg_data_dir, home = eff_home, expand_tilde = TRUE, is_windows = is_win),
+      error = function(e) ""
+    )
+    if (nzchar(resolved_cfg)) {
+      return(resolved_cfg)
+    }
   }
   if (is_win) {
     if (nzchar(localappdata)) {
@@ -233,15 +285,22 @@ vpro_resolve_config_dir <- function(
 
 #' Locate the `VPro` desktop user data directory
 #'
-#' Matches VPro Desktop's user data directory byte-for-byte across Windows
-#' (`%LOCALAPPDATA%/vpro`), macOS (`~/Library/Application Support/vpro`), and
-#' Linux (`$XDG_DATA_HOME/vpro` or `~/.local/share/vpro`), honoring
-#' `getOption("vpro.data_dir")` and `VPRO_DATA_DIR` overrides first.
+#' Resolves VPro Desktop's user data folder in the same order across Windows,
+#' macOS, and Linux:
+#' 1. `getOption("vpro.data_dir")` (when non-empty)
+#' 2. `VPRO_DATA_DIR` environment variable (when non-empty)
+#' 3. `System.DataDir` configured in `file.path(vpro_config_dir(), "config.yml")`
+#'    (when present and valid)
+#' 4. Platform default (`%LOCALAPPDATA%/vpro` on Windows,
+#'    `~/Library/Application Support/vpro` on macOS, or
+#'    `$XDG_DATA_HOME/vpro` / `~/.local/share/vpro` on Linux).
 #'
 #' @return Normalized path string (`/` separators).
 #' @export
 vpro_data_dir <- function() {
-  vpro_resolve_data_dir()
+  vpro_resolve_data_dir(
+    config_dir = tryCatch(vpro_config_dir(), error = function(e) NULL)
+  )
 }
 
 #' Locate the `VPro` desktop user configuration directory

@@ -11,6 +11,7 @@
     flattenVisibleSUTree,
     UNASSIGNED_BUCKET_ID,
     validateFlatHierarchyRows,
+    validateNewSiteUnitCode,
     type ClassificationBackendPort,
     type ExplorerMode,
     type FlatHierarchyRow,
@@ -62,6 +63,7 @@
       prevPropContextId = contextId;
       if (contextId !== effectiveContextId) {
         effectiveContextId = contextId;
+        stagedSiteUnits = [];
         void reloadActivePane();
       }
     }
@@ -71,6 +73,7 @@
   let suTree = $state.raw<SUPlotTree | null>(null);
   let suFilterText = $state('');
   let expandedSUIds = $state<string[]>([UNASSIGNED_BUCKET_ID]);
+  let stagedSiteUnits = $state<string[]>([]);
   let selectedPlots = $state<string[]>([]);
   let lastClickedPlot = $state('');
   let lastHistoryId = $state(0);
@@ -101,9 +104,10 @@
   let renameDraft = $state('');
   let reparentTargetId = $state<string>('');
 
-  // Wide Flat Phytosociological Rank Editor state
+  // Wide Flat Phytosociological Rank Editor & Flat SU Table state
   let flatDraftRows = $state<FlatHierarchyRow[]>([]);
   let flatDirty = $state(false);
+  let flatSuDirty = $state(false);
 
   let busy = $state(false);
   let mutating = $state(false);
@@ -112,7 +116,7 @@
 
   let generation = 0;
 
-  const flatSUItems = $derived(flattenVisibleSUTree(suTree, new Set(expandedSUIds)));
+  const flatSUItems = $derived(flattenVisibleSUTree(suTree, new Set(expandedSUIds), stagedSiteUnits));
   const suVirtualSlice = $derived(
     computeVirtualWindow(treeScrollTop, treeViewportHeight, TREE_ROW_HEIGHT, flatSUItems.length, 8)
   );
@@ -134,8 +138,9 @@
   );
 
   $effect(() => {
-    onBusyChange?.(busy || mutating || flatDirty || !!flatValidationError || exclusionBusy);
-    onDirtyChange?.(!busy && !mutating && flatDirty);
+    const anyDirty = flatDirty || flatSuDirty;
+    onBusyChange?.(busy || mutating || anyDirty || !!flatValidationError || exclusionBusy);
+    onDirtyChange?.(!busy && !mutating && anyDirty);
   });
 
   function formatExplorerError(cause: unknown): string {
@@ -146,7 +151,7 @@
 
   async function reloadActivePane() {
     if (!effectiveContextId) return;
-    if (mode === 'su_tree') {
+    if (mode === 'su_tree' || mode === 'su_flat') {
       await loadSUTreeAndPicker();
     } else {
       await loadHierarchy();
@@ -161,9 +166,12 @@
     busy = true;
     errorMessage = '';
     try {
-      const tree = await reads.track(port.getSUPlotTree(effectiveContextId, suFilterText));
+      const effectiveFilter = mode === 'su_flat' ? '' : suFilterText;
+      const tree = await reads.track(port.getSUPlotTree(effectiveContextId, effectiveFilter));
       if (reqGen !== generation) return;
       suTree = tree;
+      const persistedLower = new Set(tree.units.map((u) => u.siteUnit.toLowerCase()));
+      stagedSiteUnits = stagedSiteUnits.filter((u) => !persistedLower.has(u.toLowerCase()));
       if (expandedSUIds.length <= 1 && tree.units.length > 0) {
         expandedSUIds = [UNASSIGNED_BUCKET_ID, ...tree.units.slice(0, 5).map((u) => `unit::${u.siteUnit}`)];
       }
@@ -305,6 +313,89 @@
     }
     if (batch.length === 0) batch = selectedPlots;
     if (batch.length > 0) void assignPlots(batch, targetUnit);
+  }
+
+  function handleAddSiteUnit(rawCode: string, assignSelected: boolean, overridePlots?: string[]) {
+    if (typeof IS_WEB_READONLY !== 'undefined' && IS_WEB_READONLY) return;
+    const validationErr = validateNewSiteUnitCode(rawCode);
+    if (validationErr) {
+      errorMessage = validationErr;
+      return;
+    }
+    const code = rawCode.trim();
+    errorMessage = '';
+    const folderId = `unit::${code}`;
+    if (!expandedSUIds.includes(folderId)) {
+      expandedSUIds = [...expandedSUIds, folderId];
+    }
+    const plotsToAssign = overridePlots ?? selectedPlots;
+    if (assignSelected && plotsToAssign.length > 0) {
+      void assignPlots(plotsToAssign, code);
+      return;
+    }
+    const existsInTree = (suTree?.units ?? []).some((u) => u.siteUnit.toLowerCase() === code.toLowerCase());
+    const existsInStaged = stagedSiteUnits.some((u) => u.toLowerCase() === code.toLowerCase());
+    if (!existsInTree && !existsInStaged) {
+      stagedSiteUnits = [...stagedSiteUnits, code];
+    }
+    statusBanner = `Added Site Unit "${code}". Drag plots onto it or select plots and click Move Here.`;
+  }
+
+  function handleRenameSiteUnit(oldUnitCode: string, rawNewCode: string) {
+    if (typeof IS_WEB_READONLY !== 'undefined' && IS_WEB_READONLY) return;
+    const validationErr = validateNewSiteUnitCode(rawNewCode);
+    if (validationErr) {
+      errorMessage = validationErr;
+      return;
+    }
+    const newCode = rawNewCode.trim();
+    if (newCode === oldUnitCode) return;
+    errorMessage = '';
+    const bucket = suTree?.units.find((u) => u.siteUnit === oldUnitCode);
+    if (bucket && bucket.plots.length > 0) {
+      const folderId = `unit::${newCode}`;
+      if (!expandedSUIds.includes(folderId)) {
+        expandedSUIds = [...expandedSUIds, folderId];
+      }
+      void assignPlots(
+        bucket.plots.map((p) => p.plotNumber),
+        newCode
+      );
+      return;
+    }
+    if (stagedSiteUnits.some((u) => u === oldUnitCode)) {
+      stagedSiteUnits = stagedSiteUnits.map((u) => (u === oldUnitCode ? newCode : u));
+      statusBanner = `Renamed Site Unit "${oldUnitCode}" to "${newCode}".`;
+    }
+  }
+
+  function handleUnassignSiteUnit(unitCode: string) {
+    if (typeof IS_WEB_READONLY !== 'undefined' && IS_WEB_READONLY) return;
+    const bucket = suTree?.units.find((u) => u.siteUnit === unitCode);
+    if (bucket && bucket.plots.length > 0) {
+      void assignPlots(
+        bucket.plots.map((p) => p.plotNumber),
+        null
+      );
+      return;
+    }
+    if (stagedSiteUnits.some((u) => u === unitCode)) {
+      stagedSiteUnits = stagedSiteUnits.filter((u) => u !== unitCode);
+      statusBanner = `Removed empty Site Unit "${unitCode}".`;
+    }
+  }
+
+  function handleSelectUnitPlots(unitCode: string) {
+    const bucket = suTree?.units.find((u) => u.siteUnit === unitCode);
+    if (!bucket || bucket.plots.length === 0) return;
+    const plots = bucket.plots.map((p) => p.plotNumber);
+    selectedPlots = plots;
+    lastClickedPlot = plots[0];
+    const folderId = `unit::${unitCode}`;
+    if (!expandedSUIds.includes(folderId)) {
+      expandedSUIds = [...expandedSUIds, folderId];
+    }
+    void inspectPlot(plots[0]);
   }
 
   function toggleHierarchyExpand(nodeId: number) {
@@ -449,8 +540,8 @@
     bind:seedFromUserSU
     onSwitchMode={(nextMode) => {
       mode = nextMode;
-      if (nextMode !== 'hierarchy_flat') treeScrollTop = 0;
-      if (nextMode === 'su_tree') void loadSUTreeAndPicker();
+      if (nextMode !== 'hierarchy_flat' && nextMode !== 'su_flat') treeScrollTop = 0;
+      if (nextMode === 'su_tree' || nextMode === 'su_flat') void loadSUTreeAndPicker();
       else void loadHierarchy();
     }}
     onCloseDialog={() => (activeDialog = 'none')}
@@ -470,6 +561,8 @@
     {mode}
     bind:flatDraftRows
     bind:flatDirty
+    bind:flatSuDirty
+    activeSuLabel={suTree?.su || su}
     {flatValidationError}
     onSaveFlatRows={submitSaveFlatRows}
     treeRowHeight={TREE_ROW_HEIGHT}
@@ -513,7 +606,16 @@
     onMutatingChange={(v) => (mutating = v)}
     onError={(msg) => (errorMessage = formatExplorerError(msg))}
     onStatus={(msg) => (statusBanner = msg)}
+    onActivated={(cid, st) => {
+      effectiveContextId = cid;
+      stagedSiteUnits = [];
+      onContextChanged?.(cid, st);
+    }}
     onReloadHierarchy={loadHierarchy}
+    onAddSiteUnit={handleAddSiteUnit}
+    onRenameSiteUnit={handleRenameSiteUnit}
+    onUnassignSiteUnit={handleUnassignSiteUnit}
+    onSelectUnitPlots={handleSelectUnitPlots}
   />
 
   {#if effectiveContextId}

@@ -1,5 +1,5 @@
 import { reviewManifest } from '../src/downloads.mjs';
-import { deriveStandardsSummary, escapeHtml, ICONS, repoURL, webExplorerURL } from './shared.mjs';
+import { deriveStandardsSummary, escapeHtml, feedbackChooseURL, ICONS, repoURL, webExplorerURL } from './shared.mjs';
 import { renderDownloadsSection, renderInstallationSection } from './renderDownloadsSection.mjs';
 import { renderDocumentationSection } from './renderDocsSection.mjs';
 
@@ -195,6 +195,7 @@ export function renderPortalHtml({
         <a href="#changelog">Release History</a>
         <a href="https://www.for.gov.bc.ca/hre/becweb/" target="_blank" rel="noopener noreferrer">BECWeb</a>
         <a href="${escapeHtml(repoURL)}" target="_blank" rel="noopener noreferrer">${ICONS.github} GitHub</a>
+        <a id="nav-feedback-link" class="nav-feedback-btn" href="${escapeHtml(feedbackChooseURL)}" target="_blank" rel="noopener noreferrer" data-portal-feedback-link>${ICONS.feedback}<span>Send Feedback</span></a>
       </nav>
     </div>
   </header>

@@ -206,10 +206,20 @@ class SharedMapStageRuntime {
     const warmFn = this.host.getWarmDesktopBgcCache();
     if (!this.host.getIsWebMode() && !this.desktopWarmTriggered && warmFn && !this.host.getState().isOffline) {
       this.desktopWarmTriggered = true;
-      this.warmTimer = setTimeout(() => {
-        this.warmTimer = null;
-        if (this.alive && !this.host.getState().isOffline) void Promise.resolve(warmFn()).catch(() => {});
-      }, 600);
+      let warmStarted = false;
+      const runWarm = () => {
+        if (warmStarted || !this.alive) return;
+        warmStarted = true;
+        if (this.warmTimer) {
+          clearTimeout(this.warmTimer);
+          this.warmTimer = null;
+        }
+        if (!this.host.getState().isOffline) void Promise.resolve(warmFn()).catch(() => {});
+      };
+      if (typeof loaded.map.once === 'function') {
+        loaded.map.once('idle', runWarm);
+      }
+      this.warmTimer = setTimeout(runWarm, 2500);
     }
   }
 
@@ -328,6 +338,9 @@ class SharedMapStageRuntime {
   }
   promoteOverviewFallback(enabled: boolean): void {
     this.engine?.promoteOverviewFallback(enabled);
+  }
+  retryLiveBgc(): boolean {
+    return this.engine?.retryLiveBgc() ?? false;
   }
   zoomIn(): void {
     this.engine?.zoomIn();

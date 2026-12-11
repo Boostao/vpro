@@ -37,6 +37,57 @@
     onUnitDragLeave,
     onUnitDrop,
   }: Props = $props();
+
+  type MatrixSpeciesRow = SpeciesMatrixSection['rows'][number];
+  type VirtualMatrixRow =
+    | { kind: 'section'; key: string; section: SpeciesMatrixSection }
+    | { kind: 'species'; key: string; sp: MatrixSpeciesRow };
+
+  const ROW_HEIGHT = 32;
+  const OVERSCAN = 12;
+
+  let containerEl = $state<HTMLDivElement | null>(null);
+  let scrollTop = $state(0);
+  let viewportHeight = $state(560);
+
+  const flatMatrixRows = $derived.by(() => {
+    const out: VirtualMatrixRow[] = [];
+    for (const section of matrixSections) {
+      out.push({ kind: 'section', key: `sec::${section.key}`, section });
+      for (const sp of section.rows) {
+        out.push({ kind: 'species', key: `sp::${section.key}::${sp.species}`, sp });
+      }
+    }
+    return out;
+  });
+
+  $effect(() => {
+    const maxScroll = Math.max(0, flatMatrixRows.length * ROW_HEIGHT - viewportHeight);
+    if (scrollTop > maxScroll) {
+      scrollTop = 0;
+      if (containerEl) containerEl.scrollTop = 0;
+    }
+  });
+
+  const virtualSlice = $derived.by(() => {
+    const total = flatMatrixRows.length;
+    if (total === 0) {
+      return { startIndex: 0, endIndex: 0, topSpacerPx: 0, bottomSpacerPx: 0 };
+    }
+    const safeScroll = Math.max(0, scrollTop);
+    const visibleCount = Math.max(1, Math.ceil(Math.max(ROW_HEIGHT, viewportHeight) / ROW_HEIGHT));
+    const rawStart = Math.floor(safeScroll / ROW_HEIGHT);
+    const startIndex = Math.max(0, Math.min(total - 1, rawStart - OVERSCAN));
+    const endIndex = Math.min(total, rawStart + visibleCount + OVERSCAN);
+    return {
+      startIndex,
+      endIndex,
+      topSpacerPx: startIndex * ROW_HEIGHT,
+      bottomSpacerPx: Math.max(0, (total - endIndex) * ROW_HEIGHT),
+    };
+  });
+
+  const visibleMatrixRows = $derived(flatMatrixRows.slice(virtualSlice.startIndex, virtualSlice.endIndex));
 </script>
 
 <div class="syn-legend-bar">
@@ -71,13 +122,21 @@
   </div>
 {/if}
 
-<div class="syn-table-container">
+<div
+  class="syn-table-container"
+  bind:this={containerEl}
+  bind:clientHeight={viewportHeight}
+  onscroll={(e) => {
+    scrollTop = e.currentTarget.scrollTop;
+  }}
+>
   {#if !snapshot || snapshot.units.length === 0}
     <div class="syn-empty">
       {loading ? 'Computing BEC synthesis snapshot...' : 'No classified Site Units available in the current scope.'}
     </div>
   {:else}
-    <table class="syn-matrix-table">
+    {@const totalColSpan = 4 + snapshot.units.length}
+    <table class="syn-matrix-table" aria-rowcount={flatMatrixRows.length}>
       <thead>
         <tr>
           <th class="sticky-col col-code">Code</th>
@@ -101,18 +160,27 @@
           {/each}
         </tr>
       </thead>
-      <tbody>
-        {#each matrixSections as section (section.key)}
-          <tr class="syn-section-row">
-            <td colspan={4 + snapshot.units.length}>
-              <strong>{section.title}</strong>
-              {#if section.subtitle}
-                <span class="syn-section-sub">{section.subtitle}</span>
-              {/if}
-            </td>
+      <tbody data-virtual-rendered={visibleMatrixRows.length} data-virtual-total={flatMatrixRows.length}>
+        {#if virtualSlice.topSpacerPx > 0}
+          <tr class="syn-virtual-spacer" aria-hidden="true" style={`height:${virtualSlice.topSpacerPx}px;`}>
+            <td colspan={totalColSpan}></td>
           </tr>
-          {#each section.rows as sp (sp.species)}
-            <tr>
+        {/if}
+
+        {#each visibleMatrixRows as vrow (vrow.key)}
+          {#if vrow.kind === 'section'}
+            {@const section = vrow.section}
+            <tr class="syn-section-row" style={`height:${ROW_HEIGHT}px;`}>
+              <td colspan={totalColSpan}>
+                <strong>{section.title}</strong>
+                {#if section.subtitle}
+                  <span class="syn-section-sub">{section.subtitle}</span>
+                {/if}
+              </td>
+            </tr>
+          {:else}
+            {@const sp = vrow.sp}
+            <tr class="syn-data-row" style={`height:${ROW_HEIGHT}px;`}>
               <td class="sticky-col col-code mono-cell">
                 {sp.species}
                 {#if sp.sourceSpecies && sp.sourceSpecies.length > 0}
@@ -158,8 +226,14 @@
                 </td>
               {/each}
             </tr>
-          {/each}
+          {/if}
         {/each}
+
+        {#if virtualSlice.bottomSpacerPx > 0}
+          <tr class="syn-virtual-spacer" aria-hidden="true" style={`height:${virtualSlice.bottomSpacerPx}px;`}>
+            <td colspan={totalColSpan}></td>
+          </tr>
+        {/if}
       </tbody>
     </table>
   {/if}
@@ -204,6 +278,24 @@
 
   .col-diag {
     max-width: 135px;
+  }
+
+  .syn-virtual-spacer td {
+    padding: 0;
+    border: 0;
+    background: transparent;
+  }
+
+  .syn-data-row td {
+    box-sizing: border-box;
+    padding-top: 0.2rem;
+    padding-bottom: 0.2rem;
+    white-space: nowrap;
+  }
+
+  .syn-data-row td.col-sci {
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
   @media (max-width: 1200px) {

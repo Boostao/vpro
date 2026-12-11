@@ -285,6 +285,7 @@ test('UniversalDatasheetGrid preserves statusBanner across post-commit refreshTa
         if (name === 'svelte/internal/init-operations') return {};
         if (name.startsWith('svelte/')) return require(name);
         if (name.endsWith('/readRequests')) return { ReadRequests: class { track(p) { return p; } cancelAll() {} } };
+        if (name.endsWith('/runtimeMode')) return { IS_WEB_READONLY: false };
         if (name.endsWith('/universalDatasheetGrid')) return grid;
         throw new Error(`Unexpected module ${name}`);
       },
@@ -362,4 +363,87 @@ test('UniversalDatasheetGrid preserves statusBanner across post-commit refreshTa
   } finally {
     dispose();
   }
+});
+
+test('Meeting #9: Datasheet defaults to Compact density, formats clean YYYY-MM-DD dates, shows plain BEC tooltips, supports Cut/Copy/Paste, and imports IS_WEB_READONLY', () => {
+  assert.equal(grid.DEFAULT_DATASHEET_DENSITY, 'compact');
+  assert.equal(grid.DATASHEET_DENSITY_PRESETS.ultra.rowHeight, 22);
+  assert.equal(grid.DATASHEET_DENSITY_PRESETS.compact.rowHeight, 26);
+  assert.equal(grid.DATASHEET_DENSITY_PRESETS.comfortable.rowHeight, 34);
+  assert.equal(grid.loadDatasheetDensity(), 'compact');
+
+  // Clean YYYY-MM-DD formatting and semantic equality for midnight timestamps
+  const dateCol = {
+    name: 'Date',
+    declaredType: 'VARCHAR',
+    kind: 'text',
+    pinned: false,
+    editable: true,
+    protected: false,
+    maxUtf16: 25,
+    isCoverSingle: false,
+    isBoolean: false,
+  };
+  assert.equal(grid.isDateLikeColumn(dateCol), true);
+  assert.equal(grid.stripMidnightTimestamp('2000-09-19 00:00:00'), '2000-09-19');
+  assert.equal(grid.formatCellForEditor({ storage: 'text', text: '2000-09-19 00:00:00' }, dateCol), '2000-09-19');
+  assert.equal(
+    grid.cellsSemanticallyEqual(
+      { storage: 'text', text: '2000-09-19 00:00:00' },
+      { storage: 'text', text: '2000-09-19' },
+      dateCol
+    ),
+    true
+  );
+
+  // Plain BEC tooltips — zero raw SQL type names (VARCHAR/SINGLE/INTEGER/REAL/BOOLEAN)
+  const regionCol = {
+    name: 'FSRegionDistrict',
+    declaredType: 'VARCHAR',
+    kind: 'text',
+    pinned: false,
+    editable: true,
+    protected: false,
+    maxUtf16: 12,
+    isCoverSingle: false,
+    isBoolean: false,
+  };
+  const tooltip = grid.formatDatasheetColumnTooltip(regionCol);
+  assert.match(tooltip, /Forest Region \/ District/);
+  assert.doesNotMatch(tooltip, /VARCHAR|SINGLE|INTEGER|REAL|BOOLEAN/);
+
+  // UniversalDatasheetGrid imports IS_WEB_READONLY from ../web/runtimeMode (no duplicate declaration)
+  const gridSrc = readFileSync(srcPath('datasheet/UniversalDatasheetGrid.svelte'), 'utf8');
+  assert.match(gridSrc, /import \{ IS_WEB_READONLY \} from '\.\.\/web\/runtimeMode'/);
+  assert.doesNotMatch(gridSrc, /const IS_WEB_READONLY\s*=/);
+
+  // DatasheetVirtualTable wires oncut, oncopy, onpaste and compact icon-only plot form button
+  const vtSrc = readFileSync(srcPath('datasheet/DatasheetVirtualTable.svelte'), 'utf8');
+  assert.equal(/\p{Extended_Pictographic}/u.test(vtSrc), false);
+  assert.match(vtSrc, /oncut=\{handleCutSelection\}/);
+  assert.match(vtSrc, /oncopy=\{handleCopySelection\}/);
+  assert.match(vtSrc, /onpaste=\{\(e\) => handlePasteIntoCell/);
+  assert.match(vtSrc, /vpro-ds-open-plot-icon/);
+
+  // Header renders density switcher with Compact active by default
+  const hdrSrc = readFileSync(srcPath('datasheet/DatasheetHeader.svelte'), 'utf8');
+  assert.equal(/\p{Extended_Pictographic}/u.test(hdrSrc), false);
+  const HeaderComp = serverComponent(hdrSrc, 'datasheet/DatasheetHeader.svelte', {
+    './universalDatasheetGrid': grid,
+  });
+  const hdrHtml = render(HeaderComp, {
+    props: {
+      activeTableKey: 'Env',
+      onApplyFilter: () => {},
+      onOpenInsert: () => {},
+      onRequestDelete: () => {},
+      onDiscard: () => {},
+      onSave: () => {},
+      onSelectTable: () => {},
+    },
+  }).body;
+  assert.match(hdrHtml, /data-datasheet-density-switcher/);
+  assert.match(hdrHtml, /Ultra/);
+  assert.match(hdrHtml, /Compact/);
+  assert.match(hdrHtml, /Comfortable/);
 });

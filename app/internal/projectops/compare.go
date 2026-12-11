@@ -61,6 +61,11 @@ type CompareProjectsResult struct {
 }
 
 var compareTableSuffixes = []string{"Env", "Admin", "Veg", "Humus", "Mineral", "Other"}
+var optionalMensurationSuffixes = []string{vprocore.MensurationTreePlotSuffix, vprocore.MensurationTreesSuffix}
+
+func isMensurationSuffix(suffix string) bool {
+	return suffix == vprocore.MensurationTreePlotSuffix || suffix == vprocore.MensurationTreesSuffix
+}
 
 func resolveProjectInDatabase(ctx context.Context, path, requestedProject string) (string, string, error) {
 	resolvedPath, err := vprocore.ExistingDatabasePath(path)
@@ -140,10 +145,13 @@ type loadedProjectSnapshot struct {
 	// raw typed cells for 3-way merge execution: tableSuffix -> plotNumber -> logicalRowKey -> colName -> rawSQLiteCell
 	rawCells map[string]map[string]map[string]map[string]rawSQLiteCell
 	// tableSuffix -> plotNumber -> logicalRowKey -> natural baseKey
-	baseKeys    map[string]map[string]map[string]string
-	metaColumns []string
-	metaRows    map[string]map[string]*string
-	metaRaw     map[string]map[string]rawSQLiteCell
+	baseKeys        map[string]map[string]map[string]string
+	hasMensuration  map[string]bool
+	mensurationMeta map[string]string
+	treeRowIDs      map[string]map[string]int64
+	metaColumns     []string
+	metaRows        map[string]map[string]*string
+	metaRaw         map[string]map[string]rawSQLiteCell
 }
 
 func loadProjectSnapshotForDiff(ctx context.Context, dbPath, project string) (*loadedProjectSnapshot, error) {
@@ -164,20 +172,63 @@ func loadProjectSnapshotForDiff(ctx context.Context, dbPath, project string) (*l
 
 func loadProjectSnapshotFromQueryer(ctx context.Context, tx sqliteQueryer, dbPath, project string) (*loadedProjectSnapshot, error) {
 	snap := &loadedProjectSnapshot{
-		project:  project,
-		path:     dbPath,
-		plots:    map[string]bool{},
-		cells:    map[string]map[string]map[string]map[string]*string{},
-		columns:  map[string][]string{},
-		rawCells: map[string]map[string]map[string]map[string]rawSQLiteCell{},
-		baseKeys: map[string]map[string]map[string]string{},
-		metaRows: map[string]map[string]*string{},
-		metaRaw:  map[string]map[string]rawSQLiteCell{},
+		project:         project,
+		path:            dbPath,
+		plots:           map[string]bool{},
+		cells:           map[string]map[string]map[string]map[string]*string{},
+		columns:         map[string][]string{},
+		rawCells:        map[string]map[string]map[string]map[string]rawSQLiteCell{},
+		baseKeys:        map[string]map[string]map[string]string{},
+		hasMensuration:  map[string]bool{},
+		mensurationMeta: map[string]string{},
+		treeRowIDs:      map[string]map[string]int64{},
+		metaRows:        map[string]map[string]*string{},
+		metaRaw:         map[string]map[string]rawSQLiteCell{},
 	}
 
-	for _, suffix := range compareTableSuffixes {
+	tableExists := func(name string) (bool, error) {
+		rows, err := tx.QueryContext(ctx, `SELECT 1 FROM sqlite_master WHERE type='table' AND name=? LIMIT 1`, name)
+		if err != nil {
+			return false, err
+		}
+		defer rows.Close()
+		exists := rows.Next()
+		return exists, rows.Err()
+	}
+
+	hasTableMeta, err := tableExists("_table_metadata")
+	if err != nil {
+		return nil, err
+	}
+
+	suffixesToLoad := append([]string(nil), compareTableSuffixes...)
+	for _, opt := range optionalMensurationSuffixes {
+		exists, err := tableExists(project + "_" + opt)
+		if err != nil {
+			return nil, err
+		}
+		if exists {
+			snap.hasMensuration[opt] = true
+			suffixesToLoad = append(suffixesToLoad, opt)
+			if hasTableMeta {
+				dRows, dErr := tx.QueryContext(ctx, `SELECT COALESCE(description, '') FROM "_table_metadata" WHERE table_name = ? LIMIT 1`, project+"_"+opt)
+				if dErr == nil {
+					if dRows.Next() {
+						var desc string
+						if scanErr := dRows.Scan(&desc); scanErr == nil && strings.TrimSpace(desc) != "" {
+							snap.mensurationMeta[opt] = strings.TrimSpace(desc)
+						}
+					}
+					_ = dRows.Close()
+				}
+			}
+		}
+	}
+
+	for _, suffix := range suffixesToLoad {
 		tblName := project + "_" + suffix
 		quotedTbl := vprocore.QuoteHeaderIdentifier(tblName)
+		isMensuration := isMensurationSuffix(suffix)
 
 		// Inspect declared boolean columns.
 		boolCols := map[string]bool{}
@@ -196,7 +247,8 @@ func loadProjectSnapshotFromQueryer(ctx context.Context, tx sqliteQueryer, dbPat
 					return err
 				}
 				upper := strings.ToUpper(cType)
-				if strings.Contains(upper, "BOOL") || strings.Contains(upper, "BIT") || cName == "Flag" {
+				if strings.Contains(upper, "BOOL") || strings.Contains(upper, "BIT") || cName == "Flag" ||
+					(suffix == vprocore.MensurationTreePlotSuffix && vprocore.TreePlotBooleanColumns[cName]) {
 					boolCols[cName] = true
 				}
 			}
@@ -205,7 +257,8 @@ func loadProjectSnapshotFromQueryer(ctx context.Context, tx sqliteQueryer, dbPat
 			return nil, err
 		}
 
-		cols, rows, rErr := readExactTableRows(ctx, tx, quotedTbl, "")
+		needRowID := suffix == vprocore.MensurationTreesSuffix
+		cols, rows, rowIDs, rErr := readExactTableRowsWithRowID(ctx, tx, quotedTbl, needRowID, "")
 		if rErr != nil {
 			return nil, rErr
 		}
@@ -228,22 +281,48 @@ func loadProjectSnapshotFromQueryer(ctx context.Context, tx sqliteQueryer, dbPat
 			return nil, fmt.Errorf("table %s is missing plot column %s", tblName, plotCol)
 		}
 
+		type indexedRow struct {
+			cells []rawSQLiteCell
+			rowID int64
+		}
+
 		// Group rows by plot first so multi-row child tables can receive deterministic logical keys.
-		byPlot := map[string][][]rawSQLiteCell{}
-		for _, r := range rows {
+		byPlot := map[string][]indexedRow{}
+		for rIdx, r := range rows {
 			pCell := r[pIdx]
 			if pCell.storage != "text" {
 				continue
 			}
 			plot := string(pCell.bytes)
+			if isMensuration && !snap.plots[plot] {
+				continue
+			}
 			snap.plots[plot] = true
-			byPlot[plot] = append(byPlot[plot], r)
+			var rid int64
+			if needRowID && rIdx < len(rowIDs) {
+				rid = rowIDs[rIdx]
+			}
+			byPlot[plot] = append(byPlot[plot], indexedRow{cells: r, rowID: rid})
+		}
+
+		cellText := func(r []rawSQLiteCell, name string) string {
+			idx, exists := colIndex[name]
+			if !exists {
+				return ""
+			}
+			if s := formatComparableCell(r[idx], false); s != nil {
+				return *s
+			}
+			return ""
 		}
 
 		for plot, plotRows := range byPlot {
 			snap.cells[suffix][plot] = map[string]map[string]*string{}
 			snap.rawCells[suffix][plot] = map[string]map[string]rawSQLiteCell{}
 			snap.baseKeys[suffix][plot] = map[string]string{}
+			if needRowID {
+				snap.treeRowIDs[plot] = map[string]int64{}
+			}
 
 			baseKeyFn := func(r []rawSQLiteCell) string {
 				switch suffix {
@@ -274,6 +353,11 @@ func loadProjectSnapshotFromQueryer(ctx context.Context, tx sqliteQueryer, dbPat
 						dn = string(r[idx].bytes)
 					}
 					return fmt.Sprintf("DataName=%s", dn)
+				case vprocore.MensurationTreePlotSuffix:
+					return fmt.Sprintf("SubPlot=%s|MeasurementID=%s", cellText(r, "SubPlot"), cellText(r, "MeasurementID"))
+				case vprocore.MensurationTreesSuffix:
+					return fmt.Sprintf("SubPlot=%s|MeasurementID=%s|TreeNum=%s|TreeSpp=%s",
+						cellText(r, "SubPlot"), cellText(r, "MeasurementID"), cellText(r, "TreeNum"), cellText(r, "TreeSpp"))
 				default:
 					return suffix
 				}
@@ -296,16 +380,17 @@ func loadProjectSnapshotFromQueryer(ctx context.Context, tx sqliteQueryer, dbPat
 				}
 				return strings.Join(parts, "\x1f")
 			}
-			slices.SortFunc(plotRows, func(a, b []rawSQLiteCell) int {
-				return strings.Compare(sortSig(a), sortSig(b))
+			slices.SortFunc(plotRows, func(a, b indexedRow) int {
+				return strings.Compare(sortSig(a.cells), sortSig(b.cells))
 			})
 
 			baseGroupCounts := map[string]int{}
-			for _, r := range plotRows {
-				baseGroupCounts[baseKeyFn(r)]++
+			for _, ir := range plotRows {
+				baseGroupCounts[baseKeyFn(ir.cells)]++
 			}
 			keyCounts := map[string]int{}
-			for _, r := range plotRows {
+			for _, ir := range plotRows {
+				r := ir.cells
 				baseKey := baseKeyFn(r)
 				keyCounts[baseKey]++
 				rowKey := baseKey
@@ -324,6 +409,9 @@ func loadProjectSnapshotFromQueryer(ctx context.Context, tx sqliteQueryer, dbPat
 				snap.cells[suffix][plot][rowKey] = colMap
 				snap.rawCells[suffix][plot][rowKey] = rawMap
 				snap.baseKeys[suffix][plot][rowKey] = baseKey
+				if needRowID {
+					snap.treeRowIDs[plot][rowKey] = ir.rowID
+				}
 			}
 		}
 	}
@@ -661,8 +749,14 @@ func diffRowGroupsCanonical(
 
 func diffSinglePlotSnapshots(srcSnap, tgtSnap *loadedProjectSnapshot, plot string, caseInsensitive bool) []FieldDiff {
 	skipPlotCols := map[string]bool{"ID": true, "PlotNumber": true, "Plot": true}
+	suffixes := append([]string(nil), compareTableSuffixes...)
+	for _, opt := range optionalMensurationSuffixes {
+		if srcSnap.hasMensuration[opt] || tgtSnap.hasMensuration[opt] {
+			suffixes = append(suffixes, opt)
+		}
+	}
 	var plotDiffs []FieldDiff
-	for _, suffix := range compareTableSuffixes {
+	for _, suffix := range suffixes {
 		srcRows := srcSnap.cells[suffix][plot]
 		tgtRows := tgtSnap.cells[suffix][plot]
 

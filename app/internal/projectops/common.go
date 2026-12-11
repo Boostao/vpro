@@ -183,22 +183,30 @@ type sqliteQueryer interface {
 }
 
 func readExactTableRows(ctx context.Context, db sqliteQueryer, qualifiedTable string, whereClause string, args ...any) ([]string, [][]rawSQLiteCell, error) {
+	cols, rows, _, err := readExactTableRowsWithRowID(ctx, db, qualifiedTable, false, whereClause, args...)
+	return cols, rows, err
+}
+
+func readExactTableRowsWithRowID(ctx context.Context, db sqliteQueryer, qualifiedTable string, includeRowID bool, whereClause string, args ...any) ([]string, [][]rawSQLiteCell, []int64, error) {
 	colRows, err := db.QueryContext(ctx, "SELECT * FROM "+qualifiedTable+" LIMIT 0")
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	cols, colErr := colRows.Columns()
 	closeErr := colRows.Close()
 	if colErr != nil {
-		return nil, nil, colErr
+		return nil, nil, nil, colErr
 	}
 	if closeErr != nil {
-		return nil, nil, closeErr
+		return nil, nil, nil, closeErr
 	}
 	if len(cols) == 0 {
-		return nil, nil, fmt.Errorf("table %s has no columns", qualifiedTable)
+		return nil, nil, nil, fmt.Errorf("table %s has no columns", qualifiedTable)
 	}
-	selectExprs := make([]string, 0, len(cols)*2)
+	selectExprs := make([]string, 0, len(cols)*2+1)
+	if includeRowID {
+		selectExprs = append(selectExprs, "rowid")
+	}
 	for _, col := range cols {
 		q := vprocore.QuoteHeaderIdentifier(col)
 		selectExprs = append(selectExprs,
@@ -212,23 +220,28 @@ func readExactTableRows(ctx context.Context, db sqliteQueryer, qualifiedTable st
 	}
 	rows, err := db.QueryContext(ctx, query, args...)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	defer rows.Close()
 
 	var out [][]rawSQLiteCell
+	var rowIDs []int64
 	for rows.Next() {
 		if err := ctx.Err(); err != nil {
-			return nil, nil, err
+			return nil, nil, nil, err
 		}
+		var rid int64
 		storages := make([]string, len(cols))
 		vals := make([]any, len(cols))
-		dest := make([]any, 0, len(cols)*2)
+		dest := make([]any, 0, len(cols)*2+1)
+		if includeRowID {
+			dest = append(dest, &rid)
+		}
 		for i := range cols {
 			dest = append(dest, &storages[i], &vals[i])
 		}
 		if err := rows.Scan(dest...); err != nil {
-			return nil, nil, err
+			return nil, nil, nil, err
 		}
 		rowCells := make([]rawSQLiteCell, len(cols))
 		for i := range cols {
@@ -247,26 +260,29 @@ func readExactTableRows(ctx context.Context, db sqliteQueryer, qualifiedTable st
 				switch b := vals[i].(type) {
 				case []byte:
 					if storages[i] == "text" && !utf8.Valid(b) {
-						return nil, nil, fmt.Errorf("table %s column %s contains malformed UTF-8", qualifiedTable, cols[i])
+						return nil, nil, nil, fmt.Errorf("table %s column %s contains malformed UTF-8", qualifiedTable, cols[i])
 					}
 					cell.bytes = append([]byte(nil), b...)
 				case string:
 					if storages[i] == "text" && !utf8.ValidString(b) {
-						return nil, nil, fmt.Errorf("table %s column %s contains malformed UTF-8", qualifiedTable, cols[i])
+						return nil, nil, nil, fmt.Errorf("table %s column %s contains malformed UTF-8", qualifiedTable, cols[i])
 					}
 					cell.bytes = []byte(b)
 				}
 			default:
-				return nil, nil, fmt.Errorf("unsupported SQLite storage class %q in %s.%s", storages[i], qualifiedTable, cols[i])
+				return nil, nil, nil, fmt.Errorf("unsupported SQLite storage class %q in %s.%s", storages[i], qualifiedTable, cols[i])
 			}
 			rowCells[i] = cell
 		}
 		out = append(out, rowCells)
+		if includeRowID {
+			rowIDs = append(rowIDs, rid)
+		}
 	}
 	if err := rows.Err(); err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
-	return cols, out, nil
+	return cols, out, rowIDs, nil
 }
 
 func insertExactTableRows(ctx context.Context, tx *sql.Tx, targetTable string, cols []string, rows [][]rawSQLiteCell) error {

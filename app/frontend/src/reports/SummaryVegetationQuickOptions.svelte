@@ -10,6 +10,14 @@
 
   let { draft, lumpTables, disabled = false, onChange }: Props = $props();
 
+  const UNIT_SCOPE_LABELS: Record<SummaryVegQuickDraft['unitScope'], string> = {
+    auto: 'Auto (Active SU or All Plots)',
+    su: 'Active Site Unit Table',
+    none: 'Whole Project (All Plots)',
+    field: 'Field-Derived Units',
+    hierarchy: 'Hierarchy Breakpoints (~)',
+  };
+
   function patch(partial: Partial<SummaryVegQuickDraft>) {
     onChange({ ...draft, ...partial });
   }
@@ -27,11 +35,12 @@
       oninput={(e) => patch({ title: e.currentTarget.value })}
     />
   </label>
-  <label>
+  <label class="field-scope">
     <span>Units Scope</span>
     <select
       data-quick-sv-scope
       value={draft.unitScope}
+      title={UNIT_SCOPE_LABELS[draft.unitScope] ?? draft.unitScope}
       {disabled}
       onchange={(e) => patch({ unitScope: e.currentTarget.value as SummaryVegQuickDraft['unitScope'] })}
     >
@@ -149,7 +158,7 @@
 <style>
   .vpro64-compact-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 245px), 1fr));
     gap: 0.6rem;
   }
   .vpro64-compact-grid label {
@@ -159,6 +168,9 @@
     font-weight: 600;
     color: var(--vpro-ink);
     min-width: 0;
+  }
+  .field-scope select {
+    min-width: min(100%, 235px);
   }
   .field-wide {
     grid-column: span 2;

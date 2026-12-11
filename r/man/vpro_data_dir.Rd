@@ -10,8 +10,15 @@ vpro_data_dir()
 Normalized path string (\code{/} separators).
 }
 \description{
-Matches VPro Desktop's user data directory byte-for-byte across Windows
-(\verb{\%LOCALAPPDATA\%/vpro}), macOS (\verb{~/Library/Application Support/vpro}), and
-Linux (\verb{$XDG_DATA_HOME/vpro} or \verb{~/.local/share/vpro}), honoring
-\code{getOption("vpro.data_dir")} and \code{VPRO_DATA_DIR} overrides first.
+Resolves VPro Desktop's user data folder in the same order across Windows,
+macOS, and Linux:
+\enumerate{
+\item \code{getOption("vpro.data_dir")} (when non-empty)
+\item \code{VPRO_DATA_DIR} environment variable (when non-empty)
+\item \code{System.DataDir} configured in \code{file.path(vpro_config_dir(), "config.yml")}
+(when present and valid)
+\item Platform default (\verb{\%LOCALAPPDATA\%/vpro} on Windows,
+\verb{~/Library/Application Support/vpro} on macOS, or
+\verb{$XDG_DATA_HOME/vpro} / \verb{~/.local/share/vpro} on Linux).
+}
 }

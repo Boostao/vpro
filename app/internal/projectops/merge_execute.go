@@ -362,6 +362,23 @@ func (e *sqliteMergeExecutor) applyHeaderFieldUpdate(plot, suffix string, item M
 }
 
 func (e *sqliteMergeExecutor) applyChildWildcardChange(plot, suffix string, item MergeConflictItem) error {
+	if isMensurationSuffix(suffix) {
+		if item.SourceVal != nil && item.TargetVal == nil {
+			sKey := item.srcRowKey
+			if sKey == "" {
+				sKey = item.Key
+			}
+			return e.insertPlotMensurationRow(suffix, plot, e.srcSnap.rawCells[suffix][plot][sKey])
+		}
+		if item.SourceVal == nil && item.TargetVal != nil {
+			tKey := item.tgtRowKey
+			if tKey == "" {
+				tKey = item.Key
+			}
+			return e.deletePlotMensurationRow(suffix, plot, tKey, e.tgtSnap.rawCells[suffix][plot][tKey])
+		}
+		return nil
+	}
 	if item.SourceVal != nil && item.TargetVal == nil {
 		sKey := item.srcRowKey
 		if sKey == "" {
@@ -416,6 +433,9 @@ func (e *sqliteMergeExecutor) deletePlotChildRow(suffix, plot string, tgtRow map
 }
 
 func (e *sqliteMergeExecutor) applyChildFieldUpdate(plot, suffix string, item MergeConflictItem) error {
+	if isMensurationSuffix(suffix) {
+		return e.applyMensurationFieldUpdate(plot, suffix, item)
+	}
 	idx := strings.LastIndex(item.Key, ".")
 	if idx <= 0 {
 		return fmt.Errorf("malformed child diff key %q", item.Key)
@@ -472,7 +492,16 @@ func (e *sqliteMergeExecutor) recordFieldAudit(plot, suffix, field string, targe
 }
 
 func (e *sqliteMergeExecutor) deleteWholePlotFromTarget(plot string) error {
-	// Reserve child IDs before deleting rows in FK order (children -> Admin -> Env).
+	// Reserve child IDs before deleting rows in FK order (mensuration -> children -> Admin -> Env).
+	for _, suffix := range []string{vprocore.MensurationTreesSuffix, vprocore.MensurationTreePlotSuffix} {
+		if !e.tgtSnap.hasMensuration[suffix] {
+			continue
+		}
+		qTbl := vprocore.QuoteHeaderIdentifier(e.tgtProj + "_" + suffix)
+		if _, err := e.tx.ExecContext(e.ctx, `DELETE FROM `+qTbl+` WHERE `+vprocore.ExactTextPlotPredicate(`"PlotNumber"`), plot, plot); err != nil {
+			return err
+		}
+	}
 	for _, suffix := range []string{"Other", "Mineral", "Humus", "Veg"} {
 		if err := e.reserveAndDeletePlotChildren(suffix, plot); err != nil {
 			return err
@@ -541,7 +570,234 @@ func (e *sqliteMergeExecutor) insertWholePlotFromSource(plot string) error {
 			}
 		}
 	}
+	for _, suffix := range optionalMensurationSuffixes {
+		srcMensRows := e.srcSnap.rawCells[suffix][plot]
+		if len(srcMensRows) == 0 {
+			continue
+		}
+		keys := make([]string, 0, len(srcMensRows))
+		for k := range srcMensRows {
+			keys = append(keys, k)
+		}
+		slices.Sort(keys)
+		for _, rk := range keys {
+			if err := e.insertPlotMensurationRow(suffix, plot, srcMensRows[rk]); err != nil {
+				return err
+			}
+		}
+	}
 	return nil
+}
+
+func (e *sqliteMergeExecutor) ensureTargetMensurationTable(suffix string) error {
+	if e.tgtSnap.hasMensuration[suffix] {
+		return nil
+	}
+	var (
+		ddl     string
+		indexes []string
+		cols    []string
+	)
+	if suffix == vprocore.MensurationTreePlotSuffix {
+		ddl = vprocore.CreateTreePlotTableDDL(e.tgtProj)
+		indexes = vprocore.CreateTreePlotIndexesDDL(e.tgtProj)
+		cols = append([]string(nil), vprocore.TreePlotColumns...)
+	} else {
+		ddl = vprocore.CreateTreesTableDDL(e.tgtProj)
+		indexes = vprocore.CreateTreesIndexesDDL(e.tgtProj)
+		cols = append([]string(nil), vprocore.TreesColumns...)
+	}
+	if _, err := e.tx.ExecContext(e.ctx, ddl); err != nil {
+		return fmt.Errorf("create target %s_%s: %w", e.tgtProj, suffix, err)
+	}
+	for _, idxSQL := range indexes {
+		if _, err := e.tx.ExecContext(e.ctx, idxSQL); err != nil {
+			return fmt.Errorf("create index on target %s_%s: %w", e.tgtProj, suffix, err)
+		}
+	}
+	var hasMeta bool
+	if err := e.tx.QueryRowContext(e.ctx, `SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='_table_metadata')`).Scan(&hasMeta); err != nil {
+		return err
+	}
+	if hasMeta {
+		desc := strings.TrimSpace(e.srcSnap.mensurationMeta[suffix])
+		if desc == "" {
+			desc = "VP08"
+		}
+		if _, err := e.tx.ExecContext(e.ctx, `INSERT OR REPLACE INTO "_table_metadata" ("table_name","description") VALUES (?, ?)`, e.tgtProj+"_"+suffix, desc); err != nil {
+			return err
+		}
+	}
+	e.tgtSnap.hasMensuration[suffix] = true
+	e.tgtSnap.columns[suffix] = cols
+	return nil
+}
+
+func (e *sqliteMergeExecutor) insertPlotMensurationRow(suffix, plot string, srcRaw map[string]rawSQLiteCell) error {
+	if err := e.ensureTargetMensurationTable(suffix); err != nil {
+		return err
+	}
+	cols := e.tgtSnap.columns[suffix]
+	if len(cols) == 0 {
+		cols = e.srcSnap.columns[suffix]
+	}
+	quotedCols := make([]string, len(cols))
+	marks := make([]string, len(cols))
+	args := make([]any, len(cols))
+	for i, col := range cols {
+		quotedCols[i] = vprocore.QuoteHeaderIdentifier(col)
+		marks[i] = "?"
+		if col == "PlotNumber" {
+			args[i] = plot
+			continue
+		}
+		cell := srcRaw[col]
+		if err := validateMergedCell(suffix, col, cell); err != nil {
+			return fmt.Errorf("plot %s %s.%s: %w", plot, suffix, col, err)
+		}
+		args[i] = normalizeMergedParam(suffix, col, cell)
+	}
+	insSQL := fmt.Sprintf("INSERT INTO %s (%s) VALUES (%s)",
+		vprocore.QuoteHeaderIdentifier(e.tgtProj+"_"+suffix),
+		strings.Join(quotedCols, ", "),
+		strings.Join(marks, ", "),
+	)
+	if _, err := e.tx.ExecContext(e.ctx, insSQL, args...); err != nil {
+		return err
+	}
+	var rowRefID any
+	if midCell := srcRaw["MeasurementID"]; midCell.storage == "integer" {
+		rowRefID = midCell.intVal
+	}
+	for _, col := range cols {
+		if col == "PlotNumber" {
+			continue
+		}
+		c := srcRaw[col]
+		if c.storage == "null" {
+			continue
+		}
+		if _, err := e.auditStmt.ExecContext(e.ctx, e.tgtProj, e.actor, plot, "_"+suffix, col, e.now, nil, auditTextForRawCell(c), rowRefID); err != nil {
+			return err
+		}
+		e.auditRows++
+	}
+	return nil
+}
+
+func (e *sqliteMergeExecutor) deletePlotMensurationRow(suffix, plot, tKey string, tgtRow map[string]rawSQLiteCell) error {
+	quotedTbl := vprocore.QuoteHeaderIdentifier(e.tgtProj + "_" + suffix)
+	var rowRefID any
+	if suffix == vprocore.MensurationTreePlotSuffix {
+		subCell := tgtRow["SubPlot"]
+		midCell := tgtRow["MeasurementID"]
+		if subCell.storage != "text" || midCell.storage != "integer" {
+			return fmt.Errorf("cannot delete target TreePlot row in plot %s without (SubPlot, MeasurementID) key", plot)
+		}
+		subPlot := string(subCell.bytes)
+		rowRefID = midCell.intVal
+		dRes, err := e.tx.ExecContext(e.ctx,
+			`DELETE FROM `+quotedTbl+` WHERE `+vprocore.ExactTextPlotPredicate(`"PlotNumber"`)+
+				` AND `+vprocore.ExactTextPlotPredicate(`"SubPlot"`)+` AND "MeasurementID" = ?`,
+			plot, plot, subPlot, subPlot, midCell.intVal)
+		if err != nil {
+			return err
+		}
+		if n, _ := dRes.RowsAffected(); n != 1 {
+			return fmt.Errorf("merge TreePlot delete (plot %s, SubPlot %q, MeasurementID %d) matched %d rows", plot, subPlot, midCell.intVal, n)
+		}
+	} else {
+		rid, ok := e.tgtSnap.treeRowIDs[plot][tKey]
+		if !ok || rid <= 0 {
+			return fmt.Errorf("cannot delete target Trees row %q in plot %s without SQLite rowid", tKey, plot)
+		}
+		rowRefID = rid
+		dRes, err := e.tx.ExecContext(e.ctx,
+			`DELETE FROM `+quotedTbl+` WHERE `+vprocore.ExactTextPlotPredicate(`"PlotNumber"`)+` AND rowid = ?`,
+			plot, plot, rid)
+		if err != nil {
+			return err
+		}
+		if n, _ := dRes.RowsAffected(); n != 1 {
+			return fmt.Errorf("merge Trees delete (plot %s, rowid %d) matched %d rows", plot, rid, n)
+		}
+	}
+	for _, col := range e.tgtSnap.columns[suffix] {
+		if col == "PlotNumber" {
+			continue
+		}
+		oldCell := tgtRow[col]
+		if oldCell.storage == "null" {
+			continue
+		}
+		if _, err := e.auditStmt.ExecContext(e.ctx, e.tgtProj, e.actor, plot, "_"+suffix, col, e.now, auditTextForRawCell(oldCell), nil, rowRefID); err != nil {
+			return err
+		}
+		e.auditRows++
+	}
+	return nil
+}
+
+func (e *sqliteMergeExecutor) applyMensurationFieldUpdate(plot, suffix string, item MergeConflictItem) error {
+	idx := strings.LastIndex(item.Key, ".")
+	if idx <= 0 {
+		return fmt.Errorf("malformed mensuration diff key %q", item.Key)
+	}
+	rowKey := item.Key[:idx]
+	sKey := item.srcRowKey
+	if sKey == "" {
+		sKey = rowKey
+	}
+	tKey := item.tgtRowKey
+	if tKey == "" {
+		tKey = rowKey
+	}
+	srcCell := e.srcSnap.rawCells[suffix][plot][sKey][item.Field]
+	tgtRow := e.tgtSnap.rawCells[suffix][plot][tKey]
+	if err := validateMergedCell(suffix, item.Field, srcCell); err != nil {
+		return fmt.Errorf("plot %s %s.%s: %w", plot, suffix, item.Field, err)
+	}
+	param := normalizeMergedParam(suffix, item.Field, srcCell)
+	quotedTbl := vprocore.QuoteHeaderIdentifier(e.tgtProj + "_" + suffix)
+	var refID *int64
+	if suffix == vprocore.MensurationTreePlotSuffix {
+		subCell := tgtRow["SubPlot"]
+		midCell := tgtRow["MeasurementID"]
+		if subCell.storage != "text" || midCell.storage != "integer" {
+			return fmt.Errorf("target TreePlot row in plot %s lacks (SubPlot, MeasurementID) key", plot)
+		}
+		subPlot := string(subCell.bytes)
+		mid := midCell.intVal
+		refID = &mid
+		uRes, err := e.tx.ExecContext(e.ctx,
+			`UPDATE `+quotedTbl+` SET `+vprocore.QuoteHeaderIdentifier(item.Field)+
+				` = ? WHERE `+vprocore.ExactTextPlotPredicate(`"PlotNumber"`)+
+				` AND `+vprocore.ExactTextPlotPredicate(`"SubPlot"`)+` AND "MeasurementID" = ?`,
+			param, plot, plot, subPlot, subPlot, mid)
+		if err != nil {
+			return err
+		}
+		if n, _ := uRes.RowsAffected(); n != 1 {
+			return fmt.Errorf("merge TreePlot update on %s.%s (plot %s, SubPlot %q, MeasurementID %d) matched %d rows", suffix, item.Field, plot, subPlot, mid, n)
+		}
+	} else {
+		rid, ok := e.tgtSnap.treeRowIDs[plot][tKey]
+		if !ok || rid <= 0 {
+			return fmt.Errorf("target Trees row %q in plot %s lacks SQLite rowid", tKey, plot)
+		}
+		refID = &rid
+		uRes, err := e.tx.ExecContext(e.ctx,
+			`UPDATE `+quotedTbl+` SET `+vprocore.QuoteHeaderIdentifier(item.Field)+
+				` = ? WHERE `+vprocore.ExactTextPlotPredicate(`"PlotNumber"`)+` AND rowid = ?`,
+			param, plot, plot, rid)
+		if err != nil {
+			return err
+		}
+		if n, _ := uRes.RowsAffected(); n != 1 {
+			return fmt.Errorf("merge Trees update on %s.%s (plot %s, rowid %d) matched %d rows", suffix, item.Field, plot, rid, n)
+		}
+	}
+	return e.recordFieldAudit(plot, suffix, item.Field, item.TargetVal, item.SourceVal, refID)
 }
 
 func (e *sqliteMergeExecutor) insertPlotHeaderTableRow(suffix, plot string) error {

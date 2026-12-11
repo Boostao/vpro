@@ -25,7 +25,7 @@
   let {
     client,
     contextId,
-    plot,
+    plot = '',
     onclosed,
     onbusy,
     oncommitted,
@@ -35,7 +35,7 @@
   }: {
     client: ReturnType<typeof bindContextPlots>;
     contextId: string;
-    plot: string;
+    plot?: string;
     onclosed: () => void;
     onbusy: (busy: boolean) => void;
     oncommitted: () => Promise<void>;
@@ -101,13 +101,23 @@
   }
 
   export function hasUnsavedChanges(): boolean {
-    return dirty || errors.length > 0 || committedFailure || restorationOpen;
+    if (restorationOpen) return Boolean(restorationEditor?.getCloseState?.().unsaved);
+    return dirty || errors.length > 0 || committedFailure;
   }
 
   export function getCloseState(): EditorCloseState {
-    const restFallback = metaEd.buildMetadataCloseState(true, undefined, busy, error, false);
+    const restFallback = metaEd.buildMetadataCloseState(true, undefined, busy, error, false, false, false);
     if (restorationOpen) return restorationEditor?.getCloseState() ?? restFallback;
-    return metaEd.buildMetadataCloseState(false, undefined, busy, error, committedFailure || errors.length > 0);
+    const canSaveNow = Boolean(ready && !busy && draft && dirty && !saveBlocked);
+    return metaEd.buildMetadataCloseState(
+      false,
+      undefined,
+      busy,
+      error,
+      committedFailure || errors.length > 0,
+      dirty,
+      canSaveNow
+    );
   }
 
   export function undo() {
@@ -265,6 +275,15 @@
     try {
       if (committedFailure) await oncommitted();
       if (request !== generation) return;
+      if (!plot.trim()) {
+        review = null;
+        fields = [];
+        draft = null;
+        ready = false;
+        standardPreview = false;
+        error = 'Create or select a plot in this project to link and edit Project Metadata.';
+        return;
+      }
       const [next, definitions] = await Promise.all([
         reads.track(client.ReviewProjectMetadata(plot)),
         reads.track(client.ListProjectMetadataFields()),
@@ -279,6 +298,13 @@
       committedFailure = false;
       ready = true;
       standardPreview = false;
+      if (next.projectRecords.rows.length === 1 && next.projectId) {
+        try {
+          draft = beginMetadataDraft(next, next.projectRecords.rows[0].rowId);
+        } catch {
+          // Leave record unselected if ProjectID/record identity cannot be opened cleanly.
+        }
+      }
     } catch (cause) {
       if (request === generation) {
         error = `Metadata review/references unavailable; no data changed: ${formatError(cause)}`;
@@ -338,7 +364,7 @@
     }
   }
 
-  async function save() {
+  export async function save() {
     if (!ready || !draft || busy || committedFailure) {
       error = 'Reload available metadata and references, then select an existing record before metadata Save.';
       notifyMetadata('error', 'Metadata save blocked', error);
@@ -404,15 +430,23 @@
 
 <section
   class="my-4 min-w-0 rounded-xl border border-vpro-border bg-white p-4 text-vpro-ink"
-  aria-label="Project metadata editor"
+  aria-label="Project Metadata"
   data-metadata-editor
 >
   <header>
-    <h2 class="text-xl font-semibold text-vpro-navy">Project metadata — {review?.project ?? 'loading'}</h2>
-    <p>
-      Plot {plot}; Project ID {review?.projectId === null
-        ? 'NULL (existing editing unavailable)'
-        : JSON.stringify(review?.projectId)}
+    <h2 class="text-xl font-semibold text-vpro-navy">
+      Project Metadata{review?.project ? ` — ${review.project}` : ''}
+    </h2>
+    <p class="text-sm text-vpro-ink-secondary">
+      Project ID:
+      <strong>
+        {review?.projectId === null
+          ? 'Not assigned (assign a Project ID on a plot to edit metadata)'
+          : (review?.projectId ?? 'Loading...')}
+      </strong>
+      {#if plot}
+        <span> · Reference Plot {plot}</span>
+      {/if}
     </p>
   </header>
   {#if error}<p class="text-vpro-error" role="alert">{error}</p>{/if}
@@ -421,7 +455,7 @@
       {#each errors as message}<li>{message}</li>{/each}
     </ul>{/if}
   {#if busy}<p role="status">
-      {saving ? 'Saving metadata transaction…' : 'Loading metadata records and source references…'}
+      {saving ? 'Saving project metadata…' : 'Loading project metadata…'}
     </p>{/if}
   {#if restorationOpen}
     <ProjectMetadataRestore
@@ -458,12 +492,10 @@
             success = null;
           }}
         >
-          Review typed metadata restoration
+          Edit History &amp; Restore
         </button>
       {/if}
-      <button type="button" class={BTN_CLS} onclick={reload} disabled={busy || dirty}>
-        Reload metadata and references
-      </button>
+      <button type="button" class={BTN_CLS} onclick={reload} disabled={busy || dirty}> Reload Metadata </button>
       {#if !IS_WEB_READONLY}
         {#if draft}<button
             type="button"
@@ -475,7 +507,7 @@
             Populate Standard (LMH25 NAD83)
           </button>{/if}
         <button type="button" class={BTN_CLS} onclick={undo} disabled={busy || committedFailure}>
-          Undo metadata drafts
+          Discard Changes
         </button>
         <button
           type="button"
@@ -483,7 +515,7 @@
           onclick={save}
           disabled={!ready || busy || !draft || !dirty || saveBlocked}
         >
-          Save metadata
+          Save Metadata
         </button>
       {/if}
       <button
@@ -492,7 +524,7 @@
         onclick={close}
         disabled={busy || dirty || errors.length > 0 || committedFailure}
       >
-        Close metadata review
+        Close
       </button>
     </div>
 
@@ -500,8 +532,8 @@
       class="my-4 min-w-0 rounded-lg border border-vpro-border p-4"
       disabled={!ready || busy || dirty || committedFailure}
     >
-      <legend class="px-1.5 font-semibold text-vpro-navy">Select an existing physical record explicitly</legend>
-      {#each rows as row (row.rowId)}
+      <legend class="px-1.5 font-semibold text-vpro-navy">Project Metadata Records</legend>
+      {#each rows as row, rowIdx (row.rowId)}
         <button
           type="button"
           class={BTN_CLS}
@@ -509,13 +541,13 @@
           aria-pressed={draft?.original.rowId === row.rowId}
           onclick={() => select(row.rowId)}
         >
-          Record {row.rowId}: {metaEd.metadataRowSummary(review, row)}
+          {metaEd.metadataRowSummary(review, row)}{rows.length > 1 ? ` (#${rowIdx + 1})` : ''}
         </button>
       {:else}
         <p>
-          No matching existing metadata records. {allowCreation || allowTemplateCreation
-            ? 'Review an explicitly enabled creation proposal below.'
-            : 'New/blank/template proposals remain unavailable.'}
+          No matching project metadata records found. {allowCreation || allowTemplateCreation
+            ? 'Use the options below to create a new metadata record.'
+            : 'Creating new records is unavailable in this view.'}
         </p>
       {/each}
     </fieldset>

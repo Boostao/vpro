@@ -30,9 +30,12 @@
     type WorkbenchPlotPoint,
   } from './geospatialWorkbench';
   import { createEmptyDrawState } from './sharedMapStageHelpers';
+  import type { PlotQuickSummary } from './plotQuickSummary';
+  import type { OneStepKmlExportResult } from './spatialExportDialogs';
   import SpatialAOILassoTab from './SpatialAOILassoTab.svelte';
   import SpatialAuto1QATab from './SpatialAuto1QATab.svelte';
   import SpatialGpkgExportPanel from './SpatialGpkgExportPanel.svelte';
+  import SpatialKmlExportCard from './SpatialKmlExportCard.svelte';
   import SpatialMapLayersSyncTab from './SpatialMapLayersSyncTab.svelte';
   import SpatialPlotInspectorTab from './SpatialPlotInspectorTab.svelte';
 
@@ -69,6 +72,8 @@
     selectedPlot = null,
     selectedSuggestion = null,
     suggestionBusy = false,
+    plotSummary = null,
+    plotSummaryBusy = false,
     filteredPoints = [],
     qaReport = null,
     qaSelectedPlots = $bindable<Record<string, boolean>>({}),
@@ -77,6 +82,8 @@
     gpkgDestPath = $bindable(''),
     gpkgExporting = false,
     gpkgOutcome = null,
+    kmlExporting = false,
+    kmlOutcome = null,
     loading = false,
     mutating = false,
     onOpenPlot,
@@ -96,6 +103,8 @@
     onRefreshBgcSyncStatus,
     onSyncLatestBgcMap,
     onExportGpkg,
+    onExportKml,
+    onOpenKmlFile,
     onToggleAoiFilter,
   }: {
     contextId: string;
@@ -127,6 +136,8 @@
     selectedPlot?: WorkbenchPlotPoint | null;
     selectedSuggestion?: SpatialAttributeSuggestion | null;
     suggestionBusy?: boolean;
+    plotSummary?: PlotQuickSummary | null;
+    plotSummaryBusy?: boolean;
     filteredPoints?: WorkbenchPlotPoint[];
     qaReport?: SpatialBatchAuditReport | null;
     qaSelectedPlots?: Record<string, boolean>;
@@ -135,6 +146,8 @@
     gpkgDestPath?: string;
     gpkgExporting?: boolean;
     gpkgOutcome?: GeoPackageExportOutcome | null;
+    kmlExporting?: boolean;
+    kmlOutcome?: OneStepKmlExportResult | null;
     loading?: boolean;
     mutating?: boolean;
     onOpenPlot?: (plotNumber: string) => void;
@@ -154,6 +167,12 @@
     onRefreshBgcSyncStatus?: () => Promise<void> | void;
     onSyncLatestBgcMap?: (sourceUrl: string, expectedSha256: string) => Promise<void> | void;
     onExportGpkg?: (opts: SpatialGpkgExportInput) => Promise<void> | void;
+    onExportKml?: (opts: {
+      placeName: string;
+      descriptionField: string;
+      openAfterExport: boolean;
+    }) => Promise<void> | void;
+    onOpenKmlFile?: (path: string) => Promise<boolean> | Promise<void> | void;
     onToggleAoiFilter?: (active: boolean) => void;
   } = $props();
 
@@ -169,7 +188,7 @@
     aoi: IS_WEB_READONLY ? 'Filter by Polygon' : 'AOI Selection -> Site Unit',
     qa: IS_WEB_READONLY ? 'Coordinate & BGC Audit' : 'Coordinate & BGC Stamp',
     layers: IS_WEB_READONLY ? 'Basemaps & Layers' : 'Offline Sync & Tile Settings',
-    export: IS_WEB_READONLY ? 'Download GeoPackage (.gpkg)' : 'Export GeoPackage (.gpkg)',
+    export: IS_WEB_READONLY ? 'Download KML & GeoPackage' : 'Export KML & GeoPackage',
   });
 
   function togglePanel(id: ToolPanelId) {
@@ -296,6 +315,8 @@
             {selectedPlot}
             {selectedSuggestion}
             {suggestionBusy}
+            {plotSummary}
+            {plotSummaryBusy}
             {filteredPoints}
             {onOpenPlot}
             {onInspectPlot}
@@ -369,17 +390,33 @@
             {onSyncLatestBgcMap}
           />
         {:else if activePanel === 'export'}
-          <SpatialGpkgExportPanel
-            bind:gpkgDestPath
-            {gpkgExporting}
-            {gpkgOutcome}
-            {loading}
-            {mutating}
-            onExport={(opts) => onExportGpkg?.(opts)}
-            onClose={() => {
-              drawerOpen = false;
-            }}
-          />
+          <div class="wb-panel-body wb-export-panel-stack" data-map-export-panel>
+            <SpatialKmlExportCard
+              {contextId}
+              {project}
+              {su}
+              plotCount={plotPoints.length}
+              exporting={kmlExporting}
+              outcome={kmlOutcome}
+              {loading}
+              {mutating}
+              {onExportKml}
+              {onOpenKmlFile}
+            />
+            <SpatialGpkgExportPanel
+              {project}
+              {su}
+              bind:gpkgDestPath
+              {gpkgExporting}
+              {gpkgOutcome}
+              {loading}
+              {mutating}
+              onExport={(opts) => onExportGpkg?.(opts)}
+              onClose={() => {
+                drawerOpen = false;
+              }}
+            />
+          </div>
         {/if}
       </div>
     </aside>
@@ -463,14 +500,14 @@
       class="wb-rail-btn"
       class:active={drawerOpen && activePanel === 'export'}
       aria-selected={drawerOpen && activePanel === 'export'}
-      aria-label={IS_WEB_READONLY ? 'Download GeoPackage' : 'Export GeoPackage'}
-      title={IS_WEB_READONLY ? 'Download GeoPackage (.gpkg)' : 'Export GeoPackage (.gpkg)'}
+      aria-label={IS_WEB_READONLY ? 'Download KML and GeoPackage' : 'Export KML and GeoPackage'}
+      title={IS_WEB_READONLY ? 'Download KML & GeoPackage (.gpkg)' : 'Export KML & GeoPackage (.gpkg)'}
       data-rail-tab="export"
       data-gpkg-export-shortcut
       onclick={() => togglePanel('export')}
     >
       <Download size={18} aria-hidden="true" />
-      <span class="sr-only">{IS_WEB_READONLY ? 'Download .gpkg' : 'Export .gpkg'}</span>
+      <span class="sr-only">{IS_WEB_READONLY ? 'Download .gpkg & KML' : 'Export .gpkg & KML'}</span>
     </button>
   </div>
 </div>

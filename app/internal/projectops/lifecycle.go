@@ -264,7 +264,11 @@ func CreateNewProject(s *vprocore.ContextService, ctx context.Context, contextID
 	return res, nil
 }
 
-var companionProjectSuffixes = []string{"SU", "Hierarchy", "Lump", "Profile", "Herbarium", "Theme"}
+var companionProjectSuffixes = []string{
+	vprocore.MensurationTreePlotSuffix,
+	vprocore.MensurationTreesSuffix,
+	"SU", "Hierarchy", "Lump", "Profile", "Herbarium", "Theme",
+}
 
 func rewriteProjectObjectSQL(originalSQL, oldPrefix, newPrefix, oldTable, newTable string) string {
 	unquotedCreate := regexp.MustCompile(`(?i)^(\s*CREATE\s+TABLE\s+)` + regexp.QuoteMeta(oldTable) + `(\b)`)
