@@ -38,37 +38,37 @@ const ready = () => ({
     ready: true, busy: false, error: null }
 });
 test('Shared reference engine keeps per-workflow acknowledgement stores isolated on the same draft', () => {
-  const region = load('regionCodeEditor.ts', { './referenceCodeEditor': reference });
-  const site = load('siteCodeEditor.ts', { './referenceCodeEditor': reference });
+  const geology = load('geologyCodeEditor.ts', { './referenceCodeEditor': reference });
+  const parentMod = load('parentCodeEditor.ts', { './referenceCodeEditor': reference });
+  const parentSite = parentMod.createParentCodeEditor('site');
   const draft = {
     ...codes({ soilClassGroup: 'raw', soilClassSubGroup: null }),
-    fsRegionDistrict: 'raw', ecosection: null,
-    siteDisturbance1: 'raw', siteDisturbance2: null, siteDisturbance3: null, exposure1: null, exposure2: null
+    bedrockGeology1: 'raw', bedrockGeology2: null, bedrockGeology3: null,
+    realmClass: 'raw',
   };
   editor.rememberSoilCodeAcknowledgement(draft, draft, true);
   assert.equal(editor.soilCodeAcknowledged(draft, draft), true);
-  assert.equal(region.regionCodeAcknowledged(draft, draft), false);
-  assert.equal(site.siteCodeAcknowledged(draft, draft), false);
-  region.rememberRegionCodeAcknowledgement(draft, draft, true);
-  site.rememberSiteCodeAcknowledgement(draft, draft, true);
+  assert.equal(geology.geologyCodeAcknowledged(draft, draft), false);
+  assert.equal(parentSite.acknowledged(draft, draft), false);
+  geology.rememberGeologyCodeAcknowledgement(draft, draft, true);
+  parentSite.rememberAcknowledgement(draft, draft, true);
   draft.soilClassGroup = 'RAW';
   assert.equal(editor.soilCodeAcknowledged(draft, draft), false);
-  assert.equal(region.regionCodeAcknowledged(draft, draft), true);
-  assert.equal(site.siteCodeAcknowledged(draft, draft), true);
-  draft.exposure2 = 'AT';
-  assert.equal(site.siteCodeAcknowledged(draft, draft), false);
-  assert.equal(region.regionCodeAcknowledged(draft, draft), true);
-  region.rememberRegionCodeAcknowledgement(draft, draft, false);
-  assert.equal(region.regionCodeAcknowledged(draft, draft), false);
+  assert.equal(geology.geologyCodeAcknowledged(draft, draft), true);
+  assert.equal(parentSite.acknowledged(draft, draft), true);
+  draft.realmClass = 'TERR';
+  assert.equal(parentSite.acknowledged(draft, draft), false);
+  assert.equal(geology.geologyCodeAcknowledged(draft, draft), true);
+  geology.rememberGeologyCodeAcknowledgement(draft, draft, false);
+  assert.equal(geology.geologyCodeAcknowledged(draft, draft), false);
 });
-test('Consolidation retains exact error strings, workflow validation ordering and strict Exposure membership', () => {
-  const region = load('regionCodeEditor.ts', { './referenceCodeEditor': reference });
-  const site = load('siteCodeEditor.ts', { './referenceCodeEditor': reference });
+test('Consolidation retains exact error strings and workflow validation ordering across surviving reference editors', () => {
+  const geology = load('geologyCodeEditor.ts', { './referenceCodeEditor': reference });
+  const parentMod = load('parentCodeEditor.ts', { './referenceCodeEditor': reference });
+  const parentSite = parentMod.createParentCodeEditor('site');
   for (const [error, key, label, limit] of [
-    [region.regionCodeValueError, 'fsRegionDistrict', 'Region/district', 7],
-    [region.regionCodeValueError, 'ecosection', 'Ecosection', 3],
-    [site.siteCodeValueError, 'siteDisturbance1', 'Site disturbance 1', 8],
-    [site.siteCodeValueError, 'exposure2', 'Exposure 2', 2],
+    [geology.geologyCodeValueError, 'bedrockGeology1', 'Bedrock type 1', 4],
+    [parentSite.valueError, 'realmClass', 'Realm class', 5],
     [editor.soilCodeValueError, 'soilClassGroup', 'Soil great group', 4],
     [editor.soilCodeValueError, 'soilClassSubGroup', 'Soil subgroup', 4]
   ]) {
@@ -78,21 +78,15 @@ test('Consolidation retains exact error strings, workflow validation ordering an
       `${label} must be at most ${limit} UTF-16 characters; the raw entry has not been truncated.`);
   }
   const pending = { choices: [], ready: false, busy: true, error: null };
-  const regionCodes = { fsRegionDistrict: 'new', ecosection: 'long' };
-  assert.equal(region.regionCodeValidation(regionCodes, null, { Region: pending, Ecosection: pending }, true),
-    'Wait for Region/district choices to finish refreshing.');
+  const geoCodes = { bedrockGeology1: 'B1', bedrockGeology2: null, bedrockGeology3: null };
+  assert.equal(geology.geologyCodeValidation(geoCodes, null, pending, true),
+    'Wait for changed bedrock choices to finish refreshing.');
   const soilCodes = codes({ soilClassGroup: 'new', soilClassSubGroup: 'longer' });
   assert.match(editor.soilCodeValidation(soilCodes, null, { SoilClassGroup: pending, SoilClassSubgroup: pending }, true),
     /^Soil subgroup must be at most 4/);
-  const siteCodes = { siteDisturbance1: 'new', siteDisturbance2: null, siteDisturbance3: null, exposure1: 'long', exposure2: null };
-  assert.match(site.siteCodeValidation(siteCodes, null, { SiteDisturbance: pending, Exposure: pending }, true),
-    /^Exposure 1 must be at most 2/);
-  siteCodes.siteDisturbance1 = null;
-  siteCodes.exposure1 = 'at';
-  const views = { SiteDisturbance: pending, Exposure: { choices: [row('1', 'Exposure', 'AT')], ready: true, busy: false, error: null } };
-  assert.match(site.siteCodeValidation(siteCodes, null, views, true), /must use an exact Item/);
-  siteCodes.exposure1 = 'AT';
-  assert.equal(site.siteCodeValidation(siteCodes, null, views, false), null);
+  const siteCodes = { realmClass: 'toolong' };
+  assert.match(parentSite.validation(siteCodes, null, { RealmClass: pending }, true),
+    /^Realm class must be at most 5/);
 });
 test('Shared reference grouping retains original typed row objects without normalizing codes or metadata', () => {
   const record = row('1', 'SoilClassGroup', "Q'x ", { note: '', itemOrder: -0 });

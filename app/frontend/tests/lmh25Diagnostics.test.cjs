@@ -83,14 +83,21 @@ test('normalizeDiagnosticsWire rejects malformed payloads and default port calls
   assert.equal(calls[1][0], 'main.PlotEntryService.EvaluateStoredPlotDiagnostics');
 });
 
-test('LMH25DiagnosticsBar.svelte compiles cleanly, contains zero emojis, and renders BC Gov banner', () => {
+test('LMH25DiagnosticsBar.svelte compiles cleanly, contains zero emojis, and renders on-demand Review Plots controls', () => {
   const source = readFileSync(srcPath('LMH25DiagnosticsBar.svelte'), 'utf8');
   assert.equal(/\p{Extended_Pictographic}/u.test(source), false);
   assert.match(source, /#003366|vpro-navy/);
   assert.match(source, /#fcba19|vpro-gold/i);
 
+  const bridge = loadTypeScript('diagnostics/lmh25DraftBridge.ts');
+  const Drawer = serverComponent(readFileSync(srcPath('diagnostics/LMH25ReviewDrawer.svelte'), 'utf8'), 'LMH25ReviewDrawer.svelte', {
+    './lmh25Diagnostics': diag,
+  });
   const Component = serverComponent(source, 'LMH25DiagnosticsBar.svelte', {
     './lmh25Diagnostics': diag,
+    './lmh25DraftBridge': bridge,
+    './LMH25ReviewDrawer.svelte': { default: Drawer },
+    '../../bindings/github.com/boostao/vpro/app': bindingsStub,
     '../shell/notificationService.svelte': { notifications: { push() {}, success() {}, info() {}, warning() {}, error() {} } },
   });
   const rendered = render(Component, {
@@ -101,5 +108,8 @@ test('LMH25DiagnosticsBar.svelte compiles cleanly, contains zero emojis, and ren
     },
   });
   assert.match(rendered.body, /LMH25 \(2023\)/);
-  assert.match(rendered.body, /Evaluate LMH25 Rules/);
+  assert.match(rendered.body, /Review Plot/);
+  assert.match(rendered.body, /Review Plots/);
+  assert.match(rendered.body, /data-lmh25-review-plot/);
+  assert.match(rendered.body, /data-lmh25-review-batch/);
 });

@@ -9,15 +9,11 @@ const { paper, presentation } = presentationHelpers();
 const read = file => readFileSync(srcPath(file), 'utf8');
 const bec = loadTypeScript('becEditor.ts');
 const quality = loadTypeScript('qualityEditor.ts', { './becEditor': bec });
-const reference = loadTypeScript('referenceCodeEditor.ts', { './becEditor': bec, './qualityEditor': quality });
 const modules = {
   './becEditor': bec,
   './qualityEditor': quality,
   './coordinateEditor': loadTypeScript('coordinateEditor.ts'),
   './workingUnitEditor': loadTypeScript('workingUnitEditor.ts', { './becEditor': bec }),
-  './substrateEditor': loadTypeScript('substrateEditor.ts', { './numericEditor': loadTypeScript('numericEditor.ts') }),
-  './siteCodeEditor': loadTypeScript('siteCodeEditor.ts', { './referenceCodeEditor': reference }),
-  './regionCodeEditor': loadTypeScript('regionCodeEditor.ts', { './referenceCodeEditor': reference }),
   './paperLayout': paper,
   './formPresentation': presentation
 };

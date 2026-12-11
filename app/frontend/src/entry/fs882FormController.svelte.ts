@@ -1,5 +1,6 @@
 import { onDestroy, tick, untrack } from 'svelte';
 import { ContextService, PlotEntryService, type FS882Header } from '../../bindings/github.com/boostao/vpro/app';
+import { registerLivePlotDiagnosticsProvider } from '../diagnostics/lmh25DraftBridge';
 import { bindContextPlots } from '../shared/contextPlots';
 import { formatError, ReadRequests } from '../shared/readRequests';
 import { IS_WEB_READONLY } from '../web/runtimeMode';
@@ -51,7 +52,7 @@ export function createFS882Controller(deps: FS882ControllerDeps) {
   let activeTab = $state<FS882TabId>('site');
   let layoutMode = $state<ClassicLayoutMode>('single');
   let splitLeftCard = $state<ClassicCardId>('site');
-  let splitRightCard = $state<ClassicCardId>('soils');
+  let splitRightCard = $state<ClassicCardId>('veg');
   let vegetationMode = $state<VegetationMode>('initial');
   let extendedShrubs = $state(false);
   let busy = $state(false);
@@ -59,6 +60,7 @@ export function createFS882Controller(deps: FS882ControllerDeps) {
   let dirty = $state(false);
   let mensurationDirty = $state(false);
   let mensurationBusy = $state(false);
+  let mensurationSaveHandler: (() => Promise<void>) | null = null;
   let headerValidation = $state<Record<string, string>>({});
   let capabilities = $state<Record<string, boolean | undefined>>({});
   let capabilitiesReady = $state(false);
@@ -354,16 +356,24 @@ export function createFS882Controller(deps: FS882ControllerDeps) {
     const loadedPlot = original?.plotNumber ?? '';
     const expected = deps.getPlotNumber() ?? '';
     const matches = Boolean(loadedPlot && (!expected || loadedPlot === expected));
+    const unregister = matches
+      ? registerLivePlotDiagnosticsProvider(siviContextId, loadedPlot, () => ({
+          header: toRecord($state.snapshot(draft)),
+          humus: mergeSoilDraftRows('Humus', children.humusList, children.soilDrafts, (r) =>
+            toRecord($state.snapshot(r))
+          ),
+          mineral: mergeSoilDraftRows('Mineral', children.mineralList, children.soilDrafts, (r) =>
+            toRecord($state.snapshot(r))
+          ),
+        }))
+      : () => {};
     deps.onDiagnosticsContextChange?.({
       plotNumber: matches ? loadedPlot : '',
-      header: matches ? toRecord($state.snapshot(draft)) : null,
-      humus: matches
-        ? mergeSoilDraftRows('Humus', children.humusList, children.soilDrafts, (r) => toRecord($state.snapshot(r)))
-        : [],
-      mineral: matches
-        ? mergeSoilDraftRows('Mineral', children.mineralList, children.soilDrafts, (r) => toRecord($state.snapshot(r)))
-        : [],
+      header: matches ? { plotNumber: loadedPlot } : null,
+      humus: [],
+      mineral: [],
     });
+    return unregister;
   });
   $effect(() => {
     const plot = deps.getPlotNumber();
@@ -406,27 +416,100 @@ export function createFS882Controller(deps: FS882ControllerDeps) {
     reads.cancelAll();
   });
 
+  function registerMensurationSave(handler: (() => Promise<void>) | null) {
+    mensurationSaveHandler = handler;
+  }
+
+  async function saveMensuration() {
+    if (!mensurationSaveHandler) return;
+    await mensurationSaveHandler();
+    if (!mensurationDirty) {
+      deps.setSuccess('Card 4 mensuration saved.', true);
+    }
+  }
+
   async function vegetationNotesTab() {
     activeTab = 'soils';
     await tick();
     document.querySelector<HTMLInputElement>('#header-soilSurveyor')?.focus();
   }
   function sourceEnter(event: KeyboardEvent) {
-    if ((event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey && event.key.toLowerCase() === 's') {
+    const mod = event.ctrlKey || event.metaKey;
+    const keyLower = event.key.toLowerCase();
+
+    if (mod && !event.altKey && !event.shiftKey && keyLower === 's') {
       if (subEditors.metadataOpen) return;
       event.preventDefault();
-      if (
-        !editLockState.authEditLocked &&
-        !draft.locked &&
-        !busy &&
-        !gates.headerWorkflowBusy &&
-        capabilitiesReady &&
-        (dirty || gates.childUnsaved)
-      )
-        void plotIO.save();
+      if (!editLockState.authEditLocked && !draft.locked && !busy && !mensurationBusy && capabilitiesReady) {
+        if (mensurationDirty && !dirty && !gates.nonParentChildUnsaved && !sivi.anyParentUnsaved) {
+          void saveMensuration();
+        } else if (!gates.headerWorkflowBusy && (dirty || gates.childUnsaved)) {
+          void plotIO.save();
+        }
+      }
       return;
     }
-    if (event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey && event.key.toLowerCase() === 'p') {
+
+    if (mod && !event.altKey && !event.shiftKey && keyLower === 'f') {
+      const searchInput = container?.querySelector<HTMLInputElement>('[data-record-search-input]');
+      if (searchInput && !searchInput.disabled) {
+        event.preventDefault();
+        searchInput.focus();
+        searchInput.select();
+        return;
+      }
+    }
+
+    if (mod && !event.altKey && !event.shiftKey && keyLower === 'g') {
+      const indexInput = container?.querySelector<HTMLInputElement>('[data-record-index-input]');
+      if (indexInput && !indexInput.disabled) {
+        event.preventDefault();
+        indexInput.focus();
+        indexInput.select();
+        return;
+      }
+    }
+
+    if (
+      (event.altKey && !mod && !event.shiftKey && event.key === 'ArrowLeft') ||
+      (event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey && event.key === 'PageUp')
+    ) {
+      if (!siviStandalone && deps.onStepPrevPlot) {
+        event.preventDefault();
+        deps.onStepPrevPlot();
+        return;
+      }
+    }
+
+    if (
+      (event.altKey && !mod && !event.shiftKey && event.key === 'ArrowRight') ||
+      (event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey && event.key === 'PageDown')
+    ) {
+      if (!siviStandalone && deps.onStepNextPlot) {
+        event.preventDefault();
+        deps.onStepNextPlot();
+        return;
+      }
+    }
+
+    if (event.altKey && !mod && !event.shiftKey && ['1', '2', '3', '4'].includes(event.key)) {
+      if (!siviStandalone && !standaloneTwoPage) {
+        const cardMap: Record<string, ClassicCardId> = {
+          '1': 'site',
+          '2': 'soils',
+          '3': 'veg',
+          '4': 'mensuration',
+        };
+        const targetCard = cardMap[event.key];
+        if (targetCard && deps.onSwitchClassicCard) {
+          event.preventDefault();
+          deps.onSwitchClassicCard(targetCard);
+          return;
+        }
+      }
+    }
+
+    if (event.altKey && !mod && !event.shiftKey && keyLower === 'p') {
       if (subEditors.twoPageOpen && subEditors.twoPageScope === 'entry') return;
       event.preventDefault();
       subEditors.fieldCardModalOpen = !subEditors.fieldCardModalOpen;
@@ -704,6 +787,8 @@ export function createFS882Controller(deps: FS882ControllerDeps) {
       applyDiagnosticHumusThickness,
       applyDiagnosticSMR,
       applyDiagnosticSNR,
+      registerMensurationSave,
+      saveMensuration,
       getCloseState,
     },
     gates,

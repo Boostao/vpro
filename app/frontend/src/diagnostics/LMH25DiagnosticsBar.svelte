@@ -1,7 +1,10 @@
 <script lang="ts">
   import { onDestroy } from 'svelte';
+  import { ContextService } from '../../bindings/github.com/boostao/vpro/app';
   import { formatError } from '../shared/readRequests';
   import { notifications } from '../shell/notificationService.svelte';
+  import LMH25ReviewDrawer, { type BatchPlotReviewEntry } from './LMH25ReviewDrawer.svelte';
+  import { readLivePlotDiagnosticsSnapshot } from './lmh25DraftBridge';
   import {
     countDiagnosticsBySeverity,
     defaultLMH25DiagnosticsPort,
@@ -38,16 +41,38 @@
   } = $props();
 
   let busy = $state(false);
+  let batchBusy = $state(false);
   let error = $state('');
   let diagnostics = $state.raw<PlotDiagnosticsResult | null>(null);
+  let batchEntries = $state.raw<BatchPlotReviewEntry[]>([]);
+  let batchTotal = $state(0);
   let detailsOpen = $state(false);
   let generation = 0;
+  let lastOwnerKey = '';
   let lastNotifiedSignature = '';
 
   function cancel() {
     generation++;
     busy = false;
+    batchBusy = false;
   }
+
+  // Clear stale review results when switching plot or project context — NEVER auto-run RPCs on keystrokes!
+  $effect(() => {
+    const ownerKey = `${contextId}\u0000${plotNumber}`;
+    if (ownerKey !== lastOwnerKey) {
+      lastOwnerKey = ownerKey;
+      generation++;
+      busy = false;
+      batchBusy = false;
+      error = '';
+      diagnostics = null;
+      batchEntries = [];
+      batchTotal = 0;
+      detailsOpen = false;
+      lastNotifiedSignature = '';
+    }
+  });
 
   const counts = $derived.by(() => countDiagnosticsBySeverity(diagnostics?.issues));
   const substratePct = $derived.by(() => substrateProgressPercent(diagnostics?.substrateSum ?? null));
@@ -62,6 +87,7 @@
       !diagnostics.snrDivergent &&
       (diagnostics.substratePopulated === 0 || diagnostics.substrateValid)
   );
+
   const matchingHeader = $derived.by(() => {
     if (!header) return null;
     if (waitForDraft && plotNumber) {
@@ -70,56 +96,47 @@
     }
     return header;
   });
-  const inputSignature = $derived.by(() => {
-    if (!matchingHeader) {
-      if (waitForDraft) return '';
-      return contextId && plotNumber ? `${contextId}|${plotNumber}||[]|[]` : '';
-    }
-    const hdr = JSON.stringify($state.snapshot(matchingHeader));
-    const hum = JSON.stringify($state.snapshot(humus));
-    const min = JSON.stringify($state.snapshot(mineral));
-    return `${contextId}|${plotNumber}|${hdr}|${hum}|${min}`;
-  });
 
-  $effect(() => {
-    const sig = inputSignature;
-    const hasHeader = !!matchingHeader;
-    const hasStored = !waitForDraft && !!(contextId && plotNumber);
-    if (!sig || (!hasHeader && !hasStored)) {
-      if (!waitForDraft || !contextId || !plotNumber) diagnostics = null;
-      return;
-    }
-    const timer = setTimeout(
-      () => {
-        void evaluateCurrent();
-      },
-      hasHeader ? 120 : 0
-    );
-    return () => clearTimeout(timer);
-  });
+  const canReviewCurrent = $derived(!busy && !batchBusy && Boolean((contextId && plotNumber) || matchingHeader));
 
-  async function evaluateCurrent() {
+  const canReviewBatch = $derived(
+    !busy && !batchBusy && Boolean(contextId) && typeof ContextService?.ListPlots === 'function'
+  );
+
+  const hasDrawerContent = $derived(Boolean(diagnostics || batchEntries.length > 0 || batchBusy));
+
+  export async function evaluateCurrent() {
     const reqGen = ++generation;
     const owner = contextId;
+    const targetPlot = plotNumber;
     error = '';
     busy = true;
     try {
       let raw: PlotDiagnosticsResult;
-      if (matchingHeader) {
+      const liveSnapshot = readLivePlotDiagnosticsSnapshot(owner, targetPlot);
+      if (liveSnapshot) {
+        raw = await port.evaluatePlotDiagnostics(liveSnapshot.header, liveSnapshot.humus, liveSnapshot.mineral);
+      } else if (matchingHeader && Object.keys(matchingHeader).length > 1) {
         const headerSnap = $state.snapshot(matchingHeader);
         const humusSnap = $state.snapshot(humus);
         const mineralSnap = $state.snapshot(mineral);
         raw = await port.evaluatePlotDiagnostics(headerSnap, humusSnap, mineralSnap);
-      } else if (!waitForDraft && owner && plotNumber) {
-        raw = await port.evaluateStoredPlotDiagnostics(owner, plotNumber);
+      } else if (owner && targetPlot) {
+        raw = await port.evaluateStoredPlotDiagnostics(owner, targetPlot);
+      } else if (matchingHeader) {
+        const headerSnap = $state.snapshot(matchingHeader);
+        raw = await port.evaluatePlotDiagnostics(headerSnap, $state.snapshot(humus), $state.snapshot(mineral));
       } else {
         busy = false;
         return;
       }
-      if (reqGen !== generation || owner !== contextId) return;
+      if (reqGen !== generation || owner !== contextId || targetPlot !== plotNumber) return;
       const validated = normalizeDiagnosticsWire(raw);
-      if (reqGen !== generation || owner !== contextId) return;
+      if (reqGen !== generation || owner !== contextId || targetPlot !== plotNumber) return;
       diagnostics = validated;
+      if (validated.issues.length > 0 || validated.smrDivergent || validated.snrDivergent) {
+        detailsOpen = true;
+      }
       if (
         validated.smrDivergent ||
         validated.snrDivergent ||
@@ -147,7 +164,7 @@
             severity: validated.issues.some((i) => i.severity === 'error') ? 'error' : 'warning',
             category: 'lmh25',
             source: `LMH25 · Plot ${validated.plotNumber}`,
-            title: `LMH25 edatopic/pedon advisory for Plot ${validated.plotNumber}`,
+            title: `LMH25 review notes for Plot ${validated.plotNumber}`,
             message: parts.join(' · '),
             toast: false,
           });
@@ -160,14 +177,58 @@
     }
   }
 
+  async function evaluateProjectBatch() {
+    if (!contextId || typeof ContextService?.ListPlots !== 'function') return;
+    const reqGen = ++generation;
+    const owner = contextId;
+    error = '';
+    batchBusy = true;
+    batchEntries = [];
+    batchTotal = 0;
+    detailsOpen = true;
+    try {
+      const page = await ContextService.ListPlots(0, 200);
+      if (reqGen !== generation || owner !== contextId) return;
+      const plots = (page?.plots ?? []).map((p) => p.plotNumber).filter(Boolean);
+      batchTotal = plots.length;
+      if (plots.length === 0) {
+        batchBusy = false;
+        return;
+      }
+      const collected: BatchPlotReviewEntry[] = [];
+      for (const pNum of plots) {
+        if (reqGen !== generation || owner !== contextId) return;
+        try {
+          const live = readLivePlotDiagnosticsSnapshot(owner, pNum);
+          const raw = live
+            ? await port.evaluatePlotDiagnostics(live.header, live.humus, live.mineral)
+            : await port.evaluateStoredPlotDiagnostics(owner, pNum);
+          if (reqGen !== generation || owner !== contextId) return;
+          collected.push({ plotNumber: pNum, result: normalizeDiagnosticsWire(raw), error: null });
+        } catch (cause) {
+          if (reqGen !== generation || owner !== contextId) return;
+          collected.push({ plotNumber: pNum, result: null, error: formatError(cause) });
+        }
+        batchEntries = collected.slice();
+      }
+    } catch (cause) {
+      if (reqGen === generation) error = formatError(cause);
+    } finally {
+      if (reqGen === generation) batchBusy = false;
+    }
+  }
+
   onDestroy(cancel);
 </script>
 
-<aside class="lmh25-bar" data-lmh25-diagnostics aria-label="LMH25 (2023) Edatopic and Pedon Rule Diagnostics">
+<aside class="lmh25-bar" data-lmh25-diagnostics aria-label="LMH25 (2023) On-Demand Plot Review">
   <div class="lmh25-summary-row">
     <div class="lmh25-brand">
       <span class="lmh25-tag">LMH25 (2023)</span>
-      <strong>Pedon &amp; Edatopic Co-Pilot</strong>
+      <strong>Plot Review</strong>
+      {#if !diagnostics && !batchBusy && batchEntries.length === 0}
+        <span class="lmh25-idle-hint">On-demand check — save incomplete plots anytime.</span>
+      {/if}
     </div>
 
     {#if diagnostics}
@@ -262,14 +323,39 @@
       <button
         type="button"
         class="bcgov-btn"
-        disabled={busy || (!matchingHeader && (waitForDraft || !contextId || !plotNumber))}
-        onclick={evaluateCurrent}
+        data-lmh25-review-plot
+        disabled={!canReviewCurrent}
+        onclick={() => void evaluateCurrent()}
       >
-        {busy ? 'Checking...' : 'Evaluate LMH25 Rules'}
+        {busy ? 'Reviewing Plot...' : 'Review Plot'}
       </button>
-      {#if diagnostics}
-        <button type="button" class="bcgov-btn-outline" onclick={() => (detailsOpen = !detailsOpen)}>
-          {detailsOpen ? 'Hide Trace' : `Issues (${counts.errors + counts.warnings}) & Key Trace`}
+      {#if batchBusy}
+        <button type="button" class="bcgov-btn-outline" data-lmh25-cancel-batch onclick={cancel}>
+          Stop Review ({batchEntries.length}/{batchTotal || '…'})
+        </button>
+      {:else if canReviewBatch}
+        <button
+          type="button"
+          class="bcgov-btn-outline"
+          data-lmh25-review-batch
+          onclick={() => void evaluateProjectBatch()}
+        >
+          Review Plots
+        </button>
+      {/if}
+      {#if hasDrawerContent}
+        <button
+          type="button"
+          class="bcgov-btn-outline"
+          data-lmh25-toggle-drawer
+          aria-expanded={detailsOpen}
+          onclick={() => (detailsOpen = !detailsOpen)}
+        >
+          {detailsOpen
+            ? 'Hide Review'
+            : diagnostics
+              ? `Issues (${counts.errors + counts.warnings}) & Key Trace`
+              : `Show Review (${batchEntries.length})`}
         </button>
       {/if}
     </div>
@@ -279,40 +365,8 @@
     <p class="error" role="alert">{error}</p>
   {/if}
 
-  {#if diagnostics && detailsOpen}
-    <div class="lmh25-drawer">
-      <div class="drawer-col">
-        <h4>Pedon, Horizon &amp; Substrate Findings ({diagnostics.issues.length})</h4>
-        {#if diagnostics.issues.length === 0}
-          <p class="ok-note">
-            All upland/wetland horizon depth signs, contiguity, von Post Table 2.23 bounds, and substrates pass LMH25
-            checks.
-          </p>
-        {:else}
-          <ul class="issue-list">
-            {#each diagnostics.issues as iss, idx (iss.code + ':' + idx)}
-              <li class={`sev-${iss.severity}`}>
-                <strong>[{iss.severity.toUpperCase()}] {iss.code}</strong>: {iss.message}
-                <span class="ref-cite">({iss.lmh25Ref})</span>
-              </li>
-            {/each}
-          </ul>
-        {/if}
-      </div>
-
-      <div class="drawer-col">
-        <h4>Keys 9.3, 9.4 (rSMR) &amp; 9.6 (rSNR) Decision Trace</h4>
-        <ul class="trace-list">
-          {#each [...diagnostics.smrTrace, ...diagnostics.snrTrace] as step, idx (step.key + ':' + idx)}
-            <li>
-              <span class="trace-key">Key {step.key}</span>
-              <strong>{step.step}:</strong>
-              {step.condition} -&gt; <strong>{step.outcome}</strong>
-            </li>
-          {/each}
-        </ul>
-      </div>
-    </div>
+  {#if hasDrawerContent && detailsOpen}
+    <LMH25ReviewDrawer {diagnostics} {batchEntries} {batchTotal} batchRunning={batchBusy} />
   {/if}
 </aside>
 
@@ -322,8 +376,8 @@
     border: 1px solid var(--vpro-border);
     border-left: 5px solid var(--vpro-navy);
     border-radius: 4px;
-    padding: 0.65rem 0.9rem;
-    margin-bottom: 0.85rem;
+    padding: 0.55rem 0.85rem;
+    margin-bottom: 0.65rem;
     color: var(--vpro-ink);
     min-width: 0;
   }
@@ -332,29 +386,34 @@
     flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
-    gap: 0.65rem;
+    gap: 0.6rem;
   }
   .lmh25-brand {
     display: inline-flex;
     align-items: center;
     flex-wrap: wrap;
-    gap: 0.5rem;
+    gap: 0.45rem;
     color: var(--vpro-navy);
-    font-size: 0.88rem;
+    font-size: 0.84rem;
+  }
+  .lmh25-idle-hint {
+    color: var(--vpro-ink-muted);
+    font-size: 0.76rem;
+    font-weight: 400;
   }
   .lmh25-tag {
     background: var(--vpro-navy);
     color: var(--vpro-gold);
-    padding: 0.15rem 0.45rem;
+    padding: 0.14rem 0.42rem;
     border-radius: 3px;
-    font-size: 0.72rem;
+    font-size: 0.7rem;
     font-weight: 700;
     letter-spacing: 0.04em;
   }
   .lmh25-chips {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.45rem;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), auto));
+    gap: 0.4rem;
     align-items: center;
     min-width: 0;
     font-variant-numeric: tabular-nums;
@@ -367,8 +426,8 @@
     background: var(--vpro-surface);
     border: 1px solid var(--vpro-border);
     border-radius: 4px;
-    padding: 0.25rem 0.55rem;
-    font-size: 0.8rem;
+    padding: 0.22rem 0.5rem;
+    font-size: 0.78rem;
     color: var(--vpro-ink);
     max-width: 100%;
   }
@@ -388,29 +447,29 @@
     color: var(--vpro-navy);
     padding: 0.05rem 0.35rem;
     border-radius: 3px;
-    font-size: 0.72rem;
+    font-size: 0.7rem;
   }
   .error-flag {
     background: var(--vpro-error);
     color: var(--vpro-surface);
     padding: 0.05rem 0.35rem;
     border-radius: 3px;
-    font-size: 0.72rem;
+    font-size: 0.7rem;
   }
   .verified-flag {
     background: var(--vpro-success);
     color: var(--vpro-surface);
     padding: 0.05rem 0.35rem;
     border-radius: 3px;
-    font-size: 0.72rem;
+    font-size: 0.7rem;
   }
   .chip-action {
     background: var(--vpro-navy);
     color: var(--vpro-surface);
     border: 0;
     border-radius: 3px;
-    padding: 0.15rem 0.45rem;
-    font-size: 0.73rem;
+    padding: 0.14rem 0.42rem;
+    font-size: 0.72rem;
     font-weight: 600;
     cursor: pointer;
   }
@@ -418,7 +477,7 @@
     background: var(--vpro-navy-dark);
   }
   .substrate-meter {
-    width: 56px;
+    width: 52px;
     height: 8px;
     background: var(--vpro-border);
     border-radius: 4px;
@@ -439,13 +498,13 @@
     gap: 0.4rem;
   }
   .bcgov-btn {
-    min-height: 2.25rem;
+    min-height: 2.1rem;
     background: var(--vpro-navy);
     color: var(--vpro-surface);
     border: 1px solid var(--vpro-navy);
     border-radius: 4px;
-    padding: 0.35rem 0.7rem;
-    font-size: 0.8rem;
+    padding: 0.3rem 0.68rem;
+    font-size: 0.78rem;
     font-weight: 600;
     cursor: pointer;
   }
@@ -458,69 +517,24 @@
     cursor: not-allowed;
   }
   .bcgov-btn-outline {
-    min-height: 2.25rem;
+    min-height: 2.1rem;
     background: var(--vpro-surface);
     color: var(--vpro-navy);
     border: 1px solid var(--vpro-navy);
     border-radius: 4px;
-    padding: 0.35rem 0.7rem;
-    font-size: 0.8rem;
+    padding: 0.3rem 0.68rem;
+    font-size: 0.78rem;
     font-weight: 600;
     cursor: pointer;
   }
   .bcgov-btn-outline:hover:not(:disabled) {
     background: var(--vpro-canvas);
   }
-  .lmh25-drawer {
-    margin-top: 0.75rem;
-    padding-top: 0.75rem;
-    border-top: 1px solid var(--vpro-border);
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
-    gap: 1rem;
-    font-size: 0.82rem;
-    min-width: 0;
-  }
-  .lmh25-drawer h4 {
-    margin: 0 0 0.45rem;
-    color: var(--vpro-navy);
-    font-size: 0.86rem;
-  }
-  .issue-list,
-  .trace-list {
-    margin: 0;
-    padding-left: 1.1rem;
-    display: grid;
-    gap: 0.3rem;
-  }
-  .sev-error,
   .error {
     color: var(--vpro-error-ink);
     font-weight: 600;
-  }
-  .sev-warning {
-    color: var(--vpro-warning-ink);
-  }
-  .sev-info {
-    color: var(--vpro-info);
-  }
-  .ref-cite {
-    color: var(--vpro-ink-muted);
-    font-size: 0.76rem;
-  }
-  .trace-key {
-    background: var(--vpro-navy-tint);
-    border: 1px solid var(--vpro-info);
-    color: var(--vpro-navy);
-    padding: 0.05rem 0.35rem;
-    border-radius: 3px;
-    font-weight: 600;
-    margin-right: 0.25rem;
-  }
-  .ok-note {
-    color: var(--vpro-success-ink);
-    margin: 0;
-    font-weight: 600;
+    margin: 0.45rem 0 0;
+    font-size: 0.8rem;
   }
   @media (pointer: coarse) {
     .bcgov-btn,

@@ -70,6 +70,8 @@ export interface FS882ControllerCoreFacade {
   applyDiagnosticHumusThickness: (v: number) => void;
   applyDiagnosticSMR: (smr: string) => void;
   applyDiagnosticSNR: (snr: string) => void;
+  registerMensurationSave: (handler: (() => Promise<void>) | null) => void;
+  saveMensuration: () => Promise<void>;
   getCloseState: () => EditorCloseState;
 }
 
@@ -503,6 +505,8 @@ export function buildFS882ControllerApi(
     applyDiagnosticHumusThickness: core.applyDiagnosticHumusThickness,
     applyDiagnosticSMR: core.applyDiagnosticSMR,
     applyDiagnosticSNR: core.applyDiagnosticSNR,
+    registerMensurationSave: core.registerMensurationSave,
+    saveMensuration: core.saveMensuration,
     refreshTwoPagePeers: subEditors.refreshTwoPagePeers,
     invalidateAfterSUTransfer: plotIO.invalidateAfterSUTransfer,
     invalidateAfterSpeciesCodeCheck: plotIO.invalidateAfterSpeciesCodeCheck,

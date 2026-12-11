@@ -46,6 +46,7 @@
     canUndoPlotDelete = false,
     onCopyPlotToNumber,
     onRemovePlotAction,
+    onGoToMap,
   }: FS882FormBaseProps & {
     entryForm?: 'fs882' | 'sivi' | 'fs882-twopage';
     profileSelection?: PlotProfileSelectionController;
@@ -110,6 +111,39 @@
     onSaved: (p) => onSaved?.(p),
     onBusyChange: (b) => onBusyChange?.(b),
     onDiagnosticsContextChange: (s) => onDiagnosticsContextChange?.(s),
+    onStepPrevPlot: () => {
+      if (totalRecordCount > 0 && currentRecordIndex > 1) {
+        void jumpToRecordIndex(currentRecordIndex - 1);
+      }
+    },
+    onStepNextPlot: () => {
+      if (totalRecordCount > 0 && currentRecordIndex < totalRecordCount) {
+        void jumpToRecordIndex(currentRecordIndex + 1);
+      }
+    },
+    onSwitchClassicCard: (card) => {
+      if (
+        ctrl.layoutMode === 'single' &&
+        ctrl.activeTab === 'mensuration' &&
+        card !== 'mensuration' &&
+        !guardMensurationUnmount(false, 'Save or discard unsaved Card 4 mensuration edits before switching cards.')
+      ) {
+        return;
+      }
+      if (ctrl.layoutMode !== 'single') {
+        const showsMensuration = card === 'mensuration';
+        if (
+          !guardMensurationUnmount(
+            showsMensuration,
+            'Save or discard unsaved Card 4 mensuration edits before switching cards.'
+          )
+        ) {
+          return;
+        }
+        ctrl.layoutMode = 'single';
+      }
+      ctrl.activeTab = card;
+    },
   });
 
   const draft = $derived(ctrl.draft);
@@ -352,6 +386,9 @@
     return ctrl.handleValidationJump(item);
   }
   function save() {
+    if (ctrl.mensurationDirty && !ctrl.dirty && !ctrl.nonParentChildUnsaved && !ctrl.sivi.anyParentUnsaved) {
+      return ctrl.saveMensuration();
+    }
     return ctrl.save();
   }
   function toggleLock() {
@@ -406,7 +443,7 @@
 <div
   bind:this={ctrl.container}
   data-tour="fs882-form-root"
-  class="fs882-container bg-white rounded-lg shadow border border-vpro-border flex flex-col h-full text-vpro-ink text-sm"
+  class="fs882-container bg-white rounded-lg shadow border border-vpro-border flex flex-col h-full overflow-hidden text-vpro-ink text-sm"
 >
   {#if ctrl.standaloneTwoPage && !effectivePlotNumber && ctrl.original === null}
     <FS882TwoPagePlotPrompt {availablePlots} {onClosed} {onSwitchTo6x4NewPlot} {onSelectPlotForTwoPage} />
@@ -415,6 +452,7 @@
       <FS882AccessRecordBar
         currentIndex={currentRecordIndex}
         totalCount={totalRecordCount}
+        currentPlotNumber={effectivePlotNumber ?? ctrl.original?.plotNumber ?? ''}
         isNewPlot={!effectivePlotNumber && ctrl.original === null}
         locked={ctrl.authEditLocked}
         busy={ctrl.busy || headerWorkflowBusy}
@@ -431,6 +469,7 @@
         onJumpToRecord={(idx) => void jumpToRecordIndex(idx)}
         onNewPlot={handleNewPlotRecord}
         onSearchPlot={(q) => void searchPlotByNumber(q)}
+        {onGoToMap}
         onLayoutModeChange={(mode) => {
           const showsMensuration =
             mode === 'top-down' ||
@@ -478,7 +517,9 @@
     <FS882Toolbar
       {ctrl}
       canManagePlot={Boolean(onCopyPlotToNumber || onRemovePlotAction)}
+      savedNotice={successMsg}
       {onFindPlot}
+      {onGoToMap}
       {onClosed}
       onToggleLock={() => void toggleLock()}
       onUndo={undo}
@@ -578,7 +619,7 @@
       aria-label={siviStandalone ? 'SIVI sections' : 'FS882 sections'}
       hidden={(ctrl.standaloneTwoPage && twoPageOpen && twoPageScope === 'entry') ||
         (!siviStandalone && ctrl.layoutMode !== 'single')}
-      class="fs882-tabs flex flex-wrap items-center gap-1 border-b border-vpro-border bg-vpro-surface-subtle px-2.5 py-1 text-xs font-medium"
+      class="fs882-tabs shrink-0 flex flex-wrap items-center gap-1 border-b border-vpro-border bg-vpro-surface-subtle px-2.5 py-1 text-xs font-medium"
     >
       {#each ctrl.visibleTabs as tab (tab.id)}
         <button

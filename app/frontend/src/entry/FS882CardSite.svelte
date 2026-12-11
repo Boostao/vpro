@@ -7,7 +7,17 @@
   import FS882CardSiteLocationSection from './FS882CardSiteLocationSection.svelte';
   import FS882CardSiteNotesSection from './FS882CardSiteNotesSection.svelte';
   import FS882CardSiteTopographySection from './FS882CardSiteTopographySection.svelte';
+  import LibraryCombobox from './LibraryCombobox.svelte';
   import { computeSubstrateTotal } from './classicFS882Helpers';
+  import {
+    FS882_ACCESS_TEXT_LIMITS,
+    formatCoordForDisplay,
+    formatDateForDisplay,
+    validateHeaderTextConstraint,
+    validateUTMEastingConstraint,
+    validateUTMNorthingConstraint,
+    validateUTMZoneConstraint,
+  } from './fs882FieldConstraints';
   import type { FS882Controller } from './fs882FormController.svelte';
 
   type NullableTextKey = {
@@ -33,6 +43,7 @@
 
   let picturesExpanded = $state(false);
   let rawNumbers = $state<Partial<Record<NumberKey, string>>>({});
+  let rawDate = $state<string | null>(null);
   let lastRevisionKey = '';
 
   $effect(() => {
@@ -40,6 +51,7 @@
     if (key !== lastRevisionKey) {
       lastRevisionKey = key;
       rawNumbers = {};
+      rawDate = null;
     }
   });
 
@@ -56,6 +68,17 @@
     return ctrl.draft.becSiteUnit?.trim() || ctrl.draft.userSiteUnit?.trim() || 'Unclassified';
   });
 
+  const dateDisplayValue = $derived(rawDate !== null ? rawDate : formatDateForDisplay(ctrl.draft.date));
+
+  const becZoneOptions = $derived(ctrl.children.becZoneOptions);
+  const becSubZoneOptions = $derived(ctrl.children.becSubZoneOptions);
+  const becSiteSeriesOptions = $derived(ctrl.children.becSiteSeriesOptions);
+  const transDistribOptions = $derived(ctrl.children.getListOptions('TransDistrib'));
+  const moistureOptions = $derived(ctrl.children.getListOptions('MoistureRegime'));
+  const nutrientOptions = $derived(ctrl.children.getListOptions('NutrientRegime'));
+  const realmClassOptions = $derived(ctrl.children.getListOptions('RealmClass'));
+  const snowCoverOptions = $derived(ctrl.children.getListOptions('SnowCoverRegime'));
+
   function fieldDisabled(key: keyof FS882Header): boolean {
     if (disabled) return true;
     if (Object.keys(ctrl.capabilities).length > 0 && ctrl.capabilities[key] !== true) return true;
@@ -70,29 +93,52 @@
   function setText(key: Exclude<NullableTextKey, 'plotNumber'>, raw: string, maxLen = 0, label = String(key)) {
     const value = raw === '' ? null : raw;
     ctrl.draft[key] = value;
-    if (value !== null && value.includes('\u0000')) {
-      ctrl.validateHeader(key, `${label} cannot contain NUL characters.`);
-    } else if (value !== null && maxLen > 0 && value.length > maxLen) {
-      ctrl.validateHeader(key, `${label} must be at most ${maxLen} characters.`);
-    } else {
-      ctrl.validateHeader(key, null);
-    }
+    const origVal = ctrl.original ? ctrl.original[key] : null;
+    const err =
+      key === 'utmZone'
+        ? validateUTMZoneConstraint(value, origVal)
+        : validateHeaderTextConstraint(value, origVal, maxLen, label);
+    ctrl.validateHeader(key, err);
     ctrl.markDirty();
+  }
+
+  function setDateText(raw: string) {
+    rawDate = raw;
+    setText('date', raw, FS882_ACCESS_TEXT_LIMITS.date, 'Date');
   }
 
   function numDisplay(key: NumberKey): string {
     if (rawNumbers[key] !== undefined) return rawNumbers[key] ?? '';
     const v = ctrl.draft[key];
-    return v == null ? '' : String(v);
+    if (v == null) return '';
+    if (key === 'latitude' || key === 'longitude') {
+      return formatCoordForDisplay(v);
+    }
+    return String(v);
   }
 
   function setNumber(
     key: NumberKey,
     raw: string,
     label: string,
-    opts: { integer?: boolean; min?: number; max?: number } = {}
+    opts: { integer?: boolean; min?: number; max?: number; utmKind?: 'easting' | 'northing' } = {}
   ) {
     rawNumbers = { ...rawNumbers, [key]: raw };
+    const origVal = ctrl.original ? ctrl.original[key] : null;
+    if (opts.utmKind === 'easting') {
+      const res = validateUTMEastingConstraint(raw, origVal);
+      if (res.error === null) ctrl.draft[key] = res.value;
+      ctrl.validateHeader(key, res.error);
+      ctrl.markDirty();
+      return;
+    }
+    if (opts.utmKind === 'northing') {
+      const res = validateUTMNorthingConstraint(raw, origVal);
+      if (res.error === null) ctrl.draft[key] = res.value;
+      ctrl.validateHeader(key, res.error);
+      ctrl.markDirty();
+      return;
+    }
     const trimmed = raw.trim();
     if (trimmed === '') {
       ctrl.draft[key] = null;
@@ -103,6 +149,12 @@
     const parsed = Number(trimmed);
     if (!Number.isFinite(parsed) || (opts.integer && !Number.isInteger(parsed))) {
       ctrl.validateHeader(key, `${label} must be a valid ${opts.integer ? 'whole ' : ''}number.`);
+      ctrl.markDirty();
+      return;
+    }
+    if (origVal != null && parsed === origVal) {
+      ctrl.draft[key] = parsed === 0 ? 0 : parsed;
+      ctrl.validateHeader(key, null);
       ctrl.markDirty();
       return;
     }
@@ -127,8 +179,11 @@
       ctrl.validateHeader('plotNumber', 'Plot Number is required.');
     } else if (raw !== raw.trim()) {
       ctrl.validateHeader('plotNumber', 'Plot Number cannot start or end with spaces.');
-    } else if (raw.length > 7) {
-      ctrl.validateHeader('plotNumber', 'Plot Number must be 7 characters or fewer.');
+    } else if (raw.length > FS882_ACCESS_TEXT_LIMITS.plotNumber) {
+      ctrl.validateHeader(
+        'plotNumber',
+        `Plot Number must be ${FS882_ACCESS_TEXT_LIMITS.plotNumber} characters or fewer.`
+      );
     } else {
       ctrl.validateHeader('plotNumber', null);
     }
@@ -142,6 +197,10 @@
     ctrl.draft.userSiteUnit = bec;
     ctrl.validateHeader('userSiteUnit', null);
     ctrl.markDirty();
+  }
+
+  function refreshBecLookups() {
+    void ctrl.children.ensureBecChoices(ctrl.draft.zone ?? null, ctrl.draft.subZone ?? null);
   }
 </script>
 
@@ -168,10 +227,10 @@
     </div>
   </header>
 
-  <!-- Section 1: Plot Identity & Survey -->
-  <section class="classic-block">
+  <!-- Major Paper Chunk 1: Site Identification, Location & Classification -->
+  <section class="classic-block" data-classic-site-chunk="1">
     <div class="classic-block-header">
-      <span>1. Plot Identity &amp; Survey</span>
+      <span>1. Site Identification, Location &amp; Classification</span>
       <div class="flex items-center gap-1">
         {#if !IS_WEB_READONLY && ctrl.canOpenProjectMetadata()}
           <button
@@ -200,9 +259,11 @@
         class="classic-cell"
         class:is-draft={isFieldDraft('plotNumber')}
         class:is-error={Boolean(ctrl.headerValidation.plotNumber)}
-        style="grid-column: span 3;"
+        style="grid-column: span 2;"
       >
-        <label class="classic-label" for="classic-plotNumber">Plot No.</label>
+        <label class="classic-label" for="classic-plotNumber">
+          <span>Plot No.</span><span class="classic-hint">max 7</span>
+        </label>
         <input
           id="classic-plotNumber"
           data-column="PlotNumber"
@@ -218,7 +279,7 @@
             {ctrl.headerValidation.plotNumber}
           </p>{/if}
       </div>
-      <div class="classic-cell" class:is-draft={isFieldDraft('projectId')} style="grid-column: span 3;">
+      <div class="classic-cell" class:is-draft={isFieldDraft('projectId')} style="grid-column: span 2;">
         <label class="classic-label" for="classic-projectId">Project ID</label>
         <input
           id="classic-projectId"
@@ -228,7 +289,7 @@
           class="classic-input classic-mono"
           value={ctrl.draft.projectId ?? ''}
           disabled={fieldDisabled('projectId')}
-          oninput={(e) => setText('projectId', e.currentTarget.value, 50, 'Project ID')}
+          oninput={(e) => setText('projectId', e.currentTarget.value, FS882_ACCESS_TEXT_LIMITS.projectId, 'Project ID')}
         />
       </div>
       <div class="classic-cell" class:is-draft={isFieldDraft('fieldNo')} style="grid-column: span 2;">
@@ -240,7 +301,7 @@
           class="classic-input classic-mono"
           value={ctrl.draft.fieldNo ?? ''}
           disabled={fieldDisabled('fieldNo')}
-          oninput={(e) => setText('fieldNo', e.currentTarget.value, 20, 'Field Number')}
+          oninput={(e) => setText('fieldNo', e.currentTarget.value, FS882_ACCESS_TEXT_LIMITS.fieldNo, 'Field Number')}
         />
       </div>
       <div class="classic-cell" class:is-draft={isFieldDraft('date')} style="grid-column: span 2;">
@@ -251,9 +312,9 @@
           type="text"
           placeholder="YYYY-MM-DD"
           class="classic-input classic-mono"
-          value={ctrl.draft.date ?? ''}
+          value={dateDisplayValue}
           disabled={fieldDisabled('date')}
-          oninput={(e) => setText('date', e.currentTarget.value, 25, 'Date')}
+          oninput={(e) => setDateText(e.currentTarget.value)}
         />
       </div>
       <div class="classic-cell" class:is-draft={isFieldDraft('surveyor')} style="grid-column: span 2;">
@@ -265,22 +326,11 @@
           class="classic-input"
           value={ctrl.draft.surveyor ?? ''}
           disabled={fieldDisabled('surveyor')}
-          oninput={(e) => setText('surveyor', e.currentTarget.value, 30, 'Site Surveyor')}
+          oninput={(e) =>
+            setText('surveyor', e.currentTarget.value, FS882_ACCESS_TEXT_LIMITS.surveyor, 'Site Surveyor')}
         />
       </div>
-      <div class="classic-cell" class:is-draft={isFieldDraft('enteredBy')} style="grid-column: span 4;">
-        <label class="classic-label" for="classic-enteredBy">Entered By</label>
-        <input
-          id="classic-enteredBy"
-          data-column="EnteredBy"
-          type="text"
-          class="classic-input"
-          value={ctrl.draft.enteredBy ?? ''}
-          disabled={fieldDisabled('enteredBy')}
-          oninput={(e) => setText('enteredBy', e.currentTarget.value, 30, 'Entered By')}
-        />
-      </div>
-      <div class="classic-cell" class:is-draft={isFieldDraft('photo')} style="grid-column: span 4;">
+      <div class="classic-cell" class:is-draft={isFieldDraft('photo')} style="grid-column: span 2;">
         <label class="classic-label" for="classic-photo">Photo Roll / Frame</label>
         <input
           id="classic-photo"
@@ -289,145 +339,156 @@
           class="classic-input classic-mono"
           value={ctrl.draft.photo ?? ''}
           disabled={fieldDisabled('photo')}
-          oninput={(e) => setText('photo', e.currentTarget.value, 50, 'Photo')}
+          oninput={(e) => setText('photo', e.currentTarget.value, FS882_ACCESS_TEXT_LIMITS.photo, 'Photo')}
         />
       </div>
-      <div class="classic-cell" class:is-draft={isFieldDraft('updatedFromCards')} style="grid-column: span 4;">
-        <span class="classic-label">Admin Check</span>
-        <label class="classic-check-label mt-0.5">
-          <input
-            type="checkbox"
-            data-column="UpdatedFromCards"
-            checked={Boolean(ctrl.draft.updatedFromCards)}
-            disabled={fieldDisabled('updatedFromCards')}
-            onchange={(e) => {
-              ctrl.draft.updatedFromCards = e.currentTarget.checked;
-              ctrl.markDirty();
-            }}
-          />
-          Updated from field cards
-        </label>
-      </div>
     </div>
-  </section>
 
-  <FS882CardSiteLocationSection {ctrl} {fieldDisabled} {isFieldDraft} {setText} {numDisplay} {setNumber} />
+    <FS882CardSiteLocationSection {ctrl} {fieldDisabled} {isFieldDraft} {setText} {numDisplay} {setNumber} />
 
-  <!-- Section 3: BEC & Edatopic Classification -->
-  <section class="classic-block">
-    <div class="classic-block-header">
-      <span>3. BGC &amp; Edatopic Classification</span>
+    <!-- Sub-band: BGC & Edatopic Classification -->
+    <div class="classic-subband">
+      <span>BGC &amp; Edatopic Classification</span>
       <span class="classic-mono">{bgcMask}</span>
     </div>
     <div class="classic-grid">
-      <div class="classic-cell" class:is-draft={isFieldDraft('zone')} style="grid-column: span 2;">
+      <div
+        class="classic-cell"
+        class:is-draft={isFieldDraft('zone')}
+        class:is-error={Boolean(ctrl.headerValidation.zone)}
+        style="grid-column: span 2;"
+      >
         <label class="classic-label" for="classic-zone">BGC Zone</label>
-        <input
+        <LibraryCombobox
           id="classic-zone"
-          data-column="Zone"
-          type="text"
-          class="classic-input classic-mono"
+          dataColumn="Zone"
           value={ctrl.draft.zone ?? ''}
+          options={becZoneOptions}
           disabled={fieldDisabled('zone')}
-          oninput={(e) => setText('zone', e.currentTarget.value, 10, 'BGC Zone')}
+          ariaInvalid={Boolean(ctrl.headerValidation.zone)}
+          showUnmatchedHint={true}
+          onOpen={refreshBecLookups}
+          onValueChange={(next) => {
+            setText('zone', next, FS882_ACCESS_TEXT_LIMITS.zone, 'BGC Zone');
+            void ctrl.children.ensureBecChoices(next || null, ctrl.draft.subZone ?? null);
+          }}
         />
+        {#if ctrl.headerValidation.zone}<p class="classic-field-error" role="alert">
+            {ctrl.headerValidation.zone}
+          </p>{/if}
       </div>
-      <div class="classic-cell" class:is-draft={isFieldDraft('subZone')} style="grid-column: span 2;">
+      <div
+        class="classic-cell"
+        class:is-draft={isFieldDraft('subZone')}
+        class:is-error={Boolean(ctrl.headerValidation.subZone)}
+        style="grid-column: span 2;"
+      >
         <label class="classic-label" for="classic-subZone">Subzone / Var.</label>
-        <input
+        <LibraryCombobox
           id="classic-subZone"
-          data-column="SubZone"
-          type="text"
-          class="classic-input classic-mono"
+          dataColumn="SubZone"
           value={ctrl.draft.subZone ?? ''}
+          options={becSubZoneOptions}
           disabled={fieldDisabled('subZone')}
-          oninput={(e) => setText('subZone', e.currentTarget.value, 15, 'Subzone')}
+          ariaInvalid={Boolean(ctrl.headerValidation.subZone)}
+          showUnmatchedHint={true}
+          onOpen={refreshBecLookups}
+          onValueChange={(next) => {
+            setText('subZone', next, FS882_ACCESS_TEXT_LIMITS.subZone, 'Subzone');
+            void ctrl.children.ensureBecChoices(ctrl.draft.zone ?? null, next || null);
+          }}
         />
+        {#if ctrl.headerValidation.subZone}<p class="classic-field-error" role="alert">
+            {ctrl.headerValidation.subZone}
+          </p>{/if}
       </div>
-      <div class="classic-cell" class:is-draft={isFieldDraft('siteSeries')} style="grid-column: span 2;">
+      <div
+        class="classic-cell"
+        class:is-draft={isFieldDraft('siteSeries')}
+        class:is-error={Boolean(ctrl.headerValidation.siteSeries)}
+        style="grid-column: span 2;"
+      >
         <label class="classic-label" for="classic-siteSeries">Site Series</label>
-        <input
+        <LibraryCombobox
           id="classic-siteSeries"
-          data-column="SiteSeries"
-          type="text"
-          class="classic-input classic-mono"
+          dataColumn="SiteSeries"
           value={ctrl.draft.siteSeries ?? ''}
+          options={becSiteSeriesOptions}
           disabled={fieldDisabled('siteSeries')}
-          oninput={(e) => setText('siteSeries', e.currentTarget.value, 15, 'Site Series')}
+          ariaInvalid={Boolean(ctrl.headerValidation.siteSeries)}
+          showUnmatchedHint={true}
+          onOpen={refreshBecLookups}
+          onValueChange={(next) => setText('siteSeries', next, FS882_ACCESS_TEXT_LIMITS.siteSeries, 'Site Series')}
         />
+        {#if ctrl.headerValidation.siteSeries}<p class="classic-field-error" role="alert">
+            {ctrl.headerValidation.siteSeries}
+          </p>{/if}
       </div>
-      <div class="classic-cell" class:is-draft={isFieldDraft('transition')} style="grid-column: span 2;">
+      <div
+        class="classic-cell"
+        class:is-draft={isFieldDraft('transition')}
+        class:is-error={Boolean(ctrl.headerValidation.transition)}
+        style="grid-column: span 2;"
+      >
         <label class="classic-label" for="classic-transition">Transitional</label>
-        <input
+        <LibraryCombobox
           id="classic-transition"
-          data-column="TransDistrib"
-          type="text"
-          class="classic-input classic-mono"
+          dataColumn="TransDistrib"
           value={ctrl.draft.transition ?? ''}
+          options={transDistribOptions}
           disabled={fieldDisabled('transition')}
-          oninput={(e) => setText('transition', e.currentTarget.value, 10, 'Transitional')}
+          ariaInvalid={Boolean(ctrl.headerValidation.transition)}
+          showUnmatchedHint={true}
+          onValueChange={(next) => setText('transition', next, FS882_ACCESS_TEXT_LIMITS.transition, 'Transitional')}
         />
+        {#if ctrl.headerValidation.transition}<p class="classic-field-error" role="alert">
+            {ctrl.headerValidation.transition}
+          </p>{/if}
       </div>
       <div
         class="classic-cell"
         class:is-draft={isFieldDraft('moistureRegime')}
+        class:is-error={Boolean(ctrl.headerValidation.moistureRegime)}
         style="grid-column: span 2;"
         data-help-id="site.moisture_regime"
       >
         <label class="classic-label" for="classic-moistureRegime">Moisture (rSMR)</label>
-        {#if ctrl.children.lists.moistureRegime.length > 0}
-          <select
-            id="classic-moistureRegime"
-            data-column="MoistureRegime"
-            class="classic-select classic-mono"
-            value={ctrl.draft.moistureRegime ?? ''}
-            disabled={fieldDisabled('moistureRegime')}
-            onchange={(e) => setText('moistureRegime', e.currentTarget.value, 5, 'Moisture Regime')}
-          >
-            <option value=""></option>
-            {#each ctrl.children.lists.moistureRegime as opt (opt.item)}
-              <option value={opt.item}>{opt.item}{opt.itemDescription ? ` — ${opt.itemDescription}` : ''}</option>
-            {/each}
-          </select>
-        {:else}
-          <input
-            id="classic-moistureRegime"
-            data-column="MoistureRegime"
-            type="text"
-            class="classic-input classic-mono"
-            value={ctrl.draft.moistureRegime ?? ''}
-            disabled={fieldDisabled('moistureRegime')}
-            oninput={(e) => setText('moistureRegime', e.currentTarget.value, 5, 'Moisture Regime')}
-          />
-        {/if}
+        <LibraryCombobox
+          id="classic-moistureRegime"
+          dataColumn="MoistureRegime"
+          value={ctrl.draft.moistureRegime ?? ''}
+          options={moistureOptions}
+          disabled={fieldDisabled('moistureRegime')}
+          ariaInvalid={Boolean(ctrl.headerValidation.moistureRegime)}
+          showUnmatchedHint={true}
+          onValueChange={(next) =>
+            setText('moistureRegime', next, FS882_ACCESS_TEXT_LIMITS.moistureRegime, 'Moisture Regime')}
+        />
+        {#if ctrl.headerValidation.moistureRegime}<p class="classic-field-error" role="alert">
+            {ctrl.headerValidation.moistureRegime}
+          </p>{/if}
       </div>
-      <div class="classic-cell" class:is-draft={isFieldDraft('nutrientRegime')} style="grid-column: span 2;">
+      <div
+        class="classic-cell"
+        class:is-draft={isFieldDraft('nutrientRegime')}
+        class:is-error={Boolean(ctrl.headerValidation.nutrientRegime)}
+        style="grid-column: span 2;"
+      >
         <label class="classic-label" for="classic-nutrientRegime">Nutrient (rSNR)</label>
-        {#if ctrl.children.lists.nutrientRegime.length > 0}
-          <select
-            id="classic-nutrientRegime"
-            data-column="NutrientRegime"
-            class="classic-select classic-mono"
-            value={ctrl.draft.nutrientRegime ?? ''}
-            disabled={fieldDisabled('nutrientRegime')}
-            onchange={(e) => setText('nutrientRegime', e.currentTarget.value, 5, 'Nutrient Regime')}
-          >
-            <option value=""></option>
-            {#each ctrl.children.lists.nutrientRegime as opt (opt.item)}
-              <option value={opt.item}>{opt.item}{opt.itemDescription ? ` — ${opt.itemDescription}` : ''}</option>
-            {/each}
-          </select>
-        {:else}
-          <input
-            id="classic-nutrientRegime"
-            data-column="NutrientRegime"
-            type="text"
-            class="classic-input classic-mono"
-            value={ctrl.draft.nutrientRegime ?? ''}
-            disabled={fieldDisabled('nutrientRegime')}
-            oninput={(e) => setText('nutrientRegime', e.currentTarget.value, 5, 'Nutrient Regime')}
-          />
-        {/if}
+        <LibraryCombobox
+          id="classic-nutrientRegime"
+          dataColumn="NutrientRegime"
+          value={ctrl.draft.nutrientRegime ?? ''}
+          options={nutrientOptions}
+          disabled={fieldDisabled('nutrientRegime')}
+          ariaInvalid={Boolean(ctrl.headerValidation.nutrientRegime)}
+          showUnmatchedHint={true}
+          onValueChange={(next) =>
+            setText('nutrientRegime', next, FS882_ACCESS_TEXT_LIMITS.nutrientRegime, 'Nutrient Regime')}
+        />
+        {#if ctrl.headerValidation.nutrientRegime}<p class="classic-field-error" role="alert">
+            {ctrl.headerValidation.nutrientRegime}
+          </p>{/if}
       </div>
       <div class="classic-cell" class:is-draft={isFieldDraft('becSiteUnit')} style="grid-column: span 4;">
         <label class="classic-label" for="classic-becSiteUnit">BEC Master Site Unit</label>
@@ -438,7 +499,8 @@
           class="classic-input classic-mono"
           value={ctrl.draft.becSiteUnit ?? ''}
           disabled={fieldDisabled('becSiteUnit') || !ctrl.masterAllowed}
-          oninput={(e) => setText('becSiteUnit', e.currentTarget.value, 100, 'BEC Master Site Unit')}
+          oninput={(e) =>
+            setText('becSiteUnit', e.currentTarget.value, FS882_ACCESS_TEXT_LIMITS.becSiteUnit, 'BEC Master Site Unit')}
         />
       </div>
       <div class="classic-cell" class:is-draft={isFieldDraft('userSiteUnit')} style="grid-column: span 4;">
@@ -462,20 +524,30 @@
           class="classic-input classic-mono"
           value={ctrl.draft.userSiteUnit ?? ''}
           disabled={fieldDisabled('userSiteUnit')}
-          oninput={(e) => setText('userSiteUnit', e.currentTarget.value, 100, 'Working Site Unit')}
+          oninput={(e) =>
+            setText('userSiteUnit', e.currentTarget.value, FS882_ACCESS_TEXT_LIMITS.userSiteUnit, 'Working Site Unit')}
         />
       </div>
-      <div class="classic-cell" class:is-draft={isFieldDraft('realmClass')} style="grid-column: span 2;">
+      <div
+        class="classic-cell"
+        class:is-draft={isFieldDraft('realmClass')}
+        class:is-error={Boolean(ctrl.headerValidation.realmClass)}
+        style="grid-column: span 2;"
+      >
         <label class="classic-label" for="classic-realmClass">Realm / Class</label>
-        <input
+        <LibraryCombobox
           id="classic-realmClass"
-          data-column="RealmClass"
-          type="text"
-          class="classic-input classic-mono"
+          dataColumn="RealmClass"
           value={ctrl.draft.realmClass ?? ''}
+          options={realmClassOptions}
           disabled={fieldDisabled('realmClass')}
-          oninput={(e) => setText('realmClass', e.currentTarget.value, 15, 'Realm / Class')}
+          ariaInvalid={Boolean(ctrl.headerValidation.realmClass)}
+          showUnmatchedHint={true}
+          onValueChange={(next) => setText('realmClass', next, FS882_ACCESS_TEXT_LIMITS.realmClass, 'Realm / Class')}
         />
+        {#if ctrl.headerValidation.realmClass}<p class="classic-field-error" role="alert">
+            {ctrl.headerValidation.realmClass}
+          </p>{/if}
       </div>
       <div class="classic-cell" class:is-draft={isFieldDraft('mapUnit')} style="grid-column: span 2;">
         <label class="classic-label" for="classic-mapUnit">Map Unit</label>
@@ -486,7 +558,7 @@
           class="classic-input classic-mono"
           value={ctrl.draft.mapUnit ?? ''}
           disabled={fieldDisabled('mapUnit')}
-          oninput={(e) => setText('mapUnit', e.currentTarget.value, 50, 'Map Unit')}
+          oninput={(e) => setText('mapUnit', e.currentTarget.value, FS882_ACCESS_TEXT_LIMITS.mapUnit, 'Map Unit')}
         />
       </div>
       <div
@@ -503,81 +575,152 @@
           class="classic-input"
           value={ctrl.draft.plotRepresenting ?? ''}
           disabled={fieldDisabled('plotRepresenting')}
-          oninput={(e) => setText('plotRepresenting', e.currentTarget.value, 255, 'Plot Representing')}
+          oninput={(e) =>
+            setText(
+              'plotRepresenting',
+              e.currentTarget.value,
+              FS882_ACCESS_TEXT_LIMITS.plotRepresenting,
+              'Plot Representing'
+            )}
         />
       </div>
     </div>
   </section>
 
-  <FS882CardSiteTopographySection {ctrl} {fieldDisabled} {isFieldDraft} {setText} {numDisplay} {setNumber}>
-    {#snippet extendedArcticFields()}
-      {#if ctrl.extendedShrubs}
-        <div
-          class="classic-cell"
-          class:is-error={Boolean(ctrl.headerValidation.snowCoverRegime)}
-          style="grid-column: span 6;"
-          data-extended-arctic-fields
-        >
-          <label class="classic-label" for="header-snowCoverregime">Snow Cover Regime (Extended)</label>
-          <input
-            id="header-snowCoverregime"
-            data-column="SnowCoverregime"
-            type="text"
-            class="classic-input classic-mono"
-            value={ctrl.snowCoverRegimeInput}
-            disabled={ctrl.arcticInputsDisabled || ctrl.capabilities.snowCoverRegime !== true}
-            aria-invalid={ctrl.headerValidation.snowCoverRegime ? 'true' : undefined}
-            oninput={(e) => ctrl.stageSnowCoverRegime(e.currentTarget.value)}
-          />
-          {#if ctrl.headerValidation.snowCoverRegime}<p class="classic-field-error" role="alert">
-              {ctrl.headerValidation.snowCoverRegime}
-            </p>{/if}
-        </div>
-        <div
-          class="classic-cell"
-          class:is-error={Boolean(ctrl.headerValidation.activeLayerDepth)}
-          style="grid-column: span 6;"
-        >
-          <label class="classic-label" for="header-activeLayerDepth">Active Layer Depth (cm)</label>
-          <input
-            id="header-activeLayerDepth"
-            data-column="ActiveLayerDepth"
-            type="text"
-            inputmode="decimal"
-            class="classic-input classic-mono classic-num"
-            value={ctrl.activeLayerDepthInput}
-            disabled={ctrl.arcticInputsDisabled || ctrl.capabilities.activeLayerDepth !== true}
-            aria-invalid={ctrl.headerValidation.activeLayerDepth ? 'true' : undefined}
-            oninput={(e) => ctrl.stageActiveLayerDepth(e.currentTarget.value)}
-          />
-          {#if ctrl.headerValidation.activeLayerDepth}<p class="classic-field-error" role="alert">
-              {ctrl.headerValidation.activeLayerDepth}
-            </p>{/if}
-        </div>
-      {/if}
-    {/snippet}
-  </FS882CardSiteTopographySection>
+  <!-- Major Paper Chunk 2: Topography, Stand, Substrate & Site Notes -->
+  <section class="classic-block" data-classic-site-chunk="2">
+    <div class="classic-block-header">
+      <span>2. Topography, Stand, Substrate &amp; Site Notes</span>
+      <span class="classic-mono">SUBSTRATE TOTAL: {substrateTotal !== null ? `${substrateTotal}%` : '—'} / 100%</span>
+    </div>
 
-  <FS882CardSiteNotesSection
-    {ctrl}
-    {substrateTotal}
-    {fieldDisabled}
-    {isFieldDraft}
-    {setText}
-    {numDisplay}
-    {setNumber}
-  />
+    <FS882CardSiteTopographySection {ctrl} {fieldDisabled} {isFieldDraft} {setText} {numDisplay} {setNumber}>
+      {#snippet extendedArcticFields()}
+        {#if ctrl.extendedShrubs}
+          <div
+            class="classic-cell"
+            class:is-error={Boolean(ctrl.headerValidation.snowCoverRegime)}
+            style="grid-column: span 6;"
+            data-column="SnowCoverregime"
+            data-extended-arctic-fields
+          >
+            <label class="classic-label" for="header-snowCoverregime">Snow Cover Regime (Extended)</label>
+            <LibraryCombobox
+              id="header-snowCoverregime"
+              value={ctrl.snowCoverRegimeInput}
+              options={snowCoverOptions}
+              disabled={ctrl.arcticInputsDisabled || ctrl.capabilities.snowCoverRegime !== true}
+              ariaInvalid={Boolean(ctrl.headerValidation.snowCoverRegime)}
+              showUnmatchedHint={true}
+              onValueChange={(next) => ctrl.stageSnowCoverRegime(next)}
+            />
+            {#if ctrl.headerValidation.snowCoverRegime}<p class="classic-field-error" role="alert">
+                {ctrl.headerValidation.snowCoverRegime}
+              </p>{/if}
+          </div>
+          <div
+            class="classic-cell"
+            class:is-error={Boolean(ctrl.headerValidation.activeLayerDepth)}
+            style="grid-column: span 6;"
+          >
+            <label class="classic-label" for="header-activeLayerDepth">Active Layer Depth (cm)</label>
+            <input
+              id="header-activeLayerDepth"
+              data-column="ActiveLayerDepth"
+              type="text"
+              inputmode="decimal"
+              class="classic-input classic-mono classic-num"
+              value={ctrl.activeLayerDepthInput}
+              disabled={ctrl.arcticInputsDisabled || ctrl.capabilities.activeLayerDepth !== true}
+              aria-invalid={ctrl.headerValidation.activeLayerDepth ? 'true' : undefined}
+              oninput={(e) => ctrl.stageActiveLayerDepth(e.currentTarget.value)}
+            />
+            {#if ctrl.headerValidation.activeLayerDepth}<p class="classic-field-error" role="alert">
+                {ctrl.headerValidation.activeLayerDepth}
+              </p>{/if}
+          </div>
+        {/if}
+      {/snippet}
+    </FS882CardSiteTopographySection>
+
+    <FS882CardSiteNotesSection
+      {ctrl}
+      {substrateTotal}
+      {fieldDisabled}
+      {isFieldDraft}
+      {setText}
+      {numDisplay}
+      {setNumber}
+    />
+  </section>
+
+  <!-- Non-Card Office & Administrative Add-On Fields (Bottom of Card 1) -->
+  <section class="classic-block classic-office-block" data-classic-office-section>
+    <div class="classic-block-header">
+      <span>Office &amp; Administrative (Non-Card Fields)</span>
+    </div>
+    <div class="classic-grid">
+      <div
+        class="classic-cell"
+        class:is-draft={isFieldDraft('enteredBy')}
+        class:is-error={Boolean(ctrl.headerValidation.enteredBy)}
+        style="grid-column: span 4;"
+      >
+        <label class="classic-label" for="classic-enteredBy">Entered By</label>
+        <input
+          id="classic-enteredBy"
+          data-column="EnteredBy"
+          type="text"
+          class="classic-input"
+          value={ctrl.draft.enteredBy ?? ''}
+          disabled={fieldDisabled('enteredBy')}
+          aria-invalid={ctrl.headerValidation.enteredBy ? 'true' : undefined}
+          oninput={(e) => setText('enteredBy', e.currentTarget.value, FS882_ACCESS_TEXT_LIMITS.enteredBy, 'Entered By')}
+        />
+        {#if ctrl.headerValidation.enteredBy}<p class="classic-field-error" role="alert">
+            {ctrl.headerValidation.enteredBy}
+          </p>{/if}
+      </div>
+      <div class="classic-cell" class:is-draft={isFieldDraft('updatedFromCards')} style="grid-column: span 3;">
+        <span class="classic-label">Admin Check</span>
+        <label class="classic-check-label mt-0.5">
+          <input
+            type="checkbox"
+            data-column="UpdatedFromCards"
+            checked={Boolean(ctrl.draft.updatedFromCards)}
+            disabled={fieldDisabled('updatedFromCards')}
+            onchange={(e) => {
+              ctrl.draft.updatedFromCards = e.currentTarget.checked;
+              ctrl.markDirty();
+            }}
+          />
+          Updated from field cards
+        </label>
+      </div>
+      <div class="classic-cell" class:is-draft={isFieldDraft('officeNotes')} style="grid-column: span 5;" data-full-row>
+        <label class="classic-label" for="classic-officeNotes">Office Notes</label>
+        <textarea
+          id="classic-officeNotes"
+          data-column="OfficeNotes"
+          rows={2}
+          class="classic-textarea"
+          value={ctrl.draft.officeNotes ?? ''}
+          disabled={fieldDisabled('officeNotes')}
+          oninput={(e) => setText('officeNotes', e.currentTarget.value, 0, 'Office Notes')}></textarea>
+      </div>
+    </div>
+  </section>
 
   {#if !(IS_WEB_READONLY && $webMeta?.picturesAvailable === false) && ctrl.pState?.activeProject && ctrl.original}
     <details
-      class="classic-block"
+      class="classic-block classic-office-block"
       open={picturesExpanded}
       ontoggle={(e) => {
         picturesExpanded = e.currentTarget.open;
       }}
     >
       <summary class="classic-block-header cursor-pointer">
-        <span>7. Linked Plot Pictures</span>
+        <span>Linked Plot Pictures</span>
         <span class="text-[10px] font-normal">Expand to review linked photos</span>
       </summary>
       {#if picturesExpanded}

@@ -1,12 +1,33 @@
 <script lang="ts">
-  import { CheckSquare, Plus, Trash2 } from '@lucide/svelte';
-  import type { FS882Header, VegRecord } from '../../bindings/github.com/boostao/vpro/app';
+  import { CheckSquare, ChevronDown, Plus, Trash2 } from '@lucide/svelte';
+  import { tick } from 'svelte';
+  import {
+    PlotEntryService,
+    type FS882Header,
+    type SpeciesItem,
+    type VegRecord,
+  } from '../../bindings/github.com/boostao/vpro/app';
   import { IS_WEB_READONLY } from '../web/runtimeMode';
   import { classifyVegRowsForClassicCard } from './classicFS882Helpers';
+  import { FS882_ACCESS_TEXT_LIMITS, validateHeaderTextConstraint } from './fs882FieldConstraints';
   import type { FS882Controller } from './fs882FormController.svelte';
   import type { HeightField } from './heightEditor';
+  import {
+    buildSpeciesLookupMap,
+    filterSpeciesEntries,
+    resolveSpeciesDisplay,
+    speciesKey,
+    type SpeciesLookupEntry,
+  } from './speciesLookupHelpers';
 
   type StrataNumberKey = 'strataCoverTree' | 'strataCoverShrub' | 'strataCoverHerb' | 'strataCoverMoss';
+
+  interface ActiveSpeciesPopup {
+    form: string;
+    rowId: number;
+    anchorEl: HTMLInputElement;
+    filtering: boolean;
+  }
 
   let {
     ctrl,
@@ -19,11 +40,23 @@
   let rawStrata = $state<Partial<Record<StrataNumberKey, string>>>({});
   let lastRevisionKey = '';
 
+  // Shared hoisted species autocomplete state (single popup instance for ALL Card 3 rows)
+  let activePopup = $state<ActiveSpeciesPopup | null>(null);
+  let popupActiveIndex = $state(-1);
+  let popupStyle = $state('');
+  let popupListEl = $state<HTMLUListElement | undefined>(undefined);
+  let remoteSearchResults = $state.raw<SpeciesItem[]>([]);
+  let remoteResolvedSpecies = $state.raw<Record<string, SpeciesItem | null>>({});
+  const pendingSpeciesLookups = new Set<string>();
+  let searchSeq = 0;
+  let searchTimer: ReturnType<typeof setTimeout> | null = null;
+
   $effect(() => {
     const key = `${ctrl.original?.plotNumber ?? '__new__'}:${ctrl.headerRevision}`;
     if (key !== lastRevisionKey) {
       lastRevisionKey = key;
       rawStrata = {};
+      closePopup();
     }
   });
 
@@ -41,6 +74,201 @@
   const showHeights = $derived(ctrl.vegetationMode === 'height' && !ctrl.extendedShrubs);
   const abFormName = $derived(ctrl.extendedShrubs ? 'SubVegAXL' : 'SubVegAXL_BC');
   const classified = $derived(classifyVegRowsForClassicCard(ctrl.children.vegList));
+
+  const speciesIndex = $derived(buildSpeciesLookupMap(ctrl.children.speciesLists, remoteResolvedSpecies));
+  const speciesCatalogLoaded = $derived(ctrl.children.speciesReferenceReady || speciesIndex.size > 0);
+
+  // Lazily resolve any species code present on the plot that isn't in the layer-filtered speciesLists
+  $effect(() => {
+    if (typeof PlotEntryService?.GetSpecies !== 'function') return;
+    const rows = ctrl.children.vegList;
+    const idx = speciesIndex;
+    const missing: string[] = [];
+    for (const r of rows) {
+      const code = speciesKey(ctrl.children.speciesDrafts[String(r.id)]?.raw ?? r.species);
+      if (!code || idx.has(code) || Object.hasOwn(remoteResolvedSpecies, code) || pendingSpeciesLookups.has(code)) {
+        continue;
+      }
+      missing.push(code);
+    }
+    if (missing.length === 0) return;
+    let cancelled = false;
+    for (const code of missing.slice(0, 24)) {
+      pendingSpeciesLookups.add(code);
+      void PlotEntryService.GetSpecies(code)
+        .then((res) => {
+          pendingSpeciesLookups.delete(code);
+          if (cancelled) return;
+          remoteResolvedSpecies = { ...remoteResolvedSpecies, [code]: res ?? null };
+        })
+        .catch(() => {
+          pendingSpeciesLookups.delete(code);
+        });
+    }
+    return () => {
+      cancelled = true;
+    };
+  });
+
+  const activeQuery = $derived.by(() => {
+    if (!activePopup) return '';
+    if (!activePopup.filtering) return '';
+    const row = ctrl.children.vegList.find((r) => r.id === activePopup!.rowId);
+    const staged = ctrl.children.speciesDrafts[String(activePopup.rowId)];
+    return staged ? staged.raw : (row?.species ?? '');
+  });
+
+  const popupOptions = $derived.by(() => {
+    if (!activePopup) return [] as SpeciesLookupEntry[];
+    const formList = ctrl.children.speciesLists[activePopup.form];
+    return filterSpeciesEntries(formList, remoteSearchResults, activeQuery, 45);
+  });
+
+  function computePopupPosition(anchor: HTMLElement) {
+    if (typeof window === 'undefined') return;
+    const rect = anchor.getBoundingClientRect();
+    const vw = window.innerWidth || 1280;
+    const vh = window.innerHeight || 720;
+    const width = Math.min(Math.max(rect.width + 180, 320), vw - 16);
+    const left = Math.max(8, Math.min(rect.left, vw - width - 8));
+    const spaceBelow = vh - rect.bottom - 10;
+    const spaceAbove = rect.top - 10;
+    const openUp = spaceBelow < 180 && spaceAbove > spaceBelow;
+    const maxHeight = Math.max(130, Math.min(280, openUp ? spaceAbove : spaceBelow));
+    if (openUp) {
+      popupStyle = `position:fixed;left:${Math.round(left)}px;bottom:${Math.round(vh - rect.top + 2)}px;width:${Math.round(width)}px;max-height:${Math.round(maxHeight)}px;`;
+    } else {
+      popupStyle = `position:fixed;left:${Math.round(left)}px;top:${Math.round(rect.bottom + 2)}px;width:${Math.round(width)}px;max-height:${Math.round(maxHeight)}px;`;
+    }
+  }
+
+  function scheduleRemoteSearch(q: string) {
+    if (searchTimer) {
+      clearTimeout(searchTimer);
+      searchTimer = null;
+    }
+    const trimmed = q.trim();
+    if (trimmed.length < 2 || typeof PlotEntryService?.SearchSpecies !== 'function') {
+      remoteSearchResults = [];
+      return;
+    }
+    const seq = ++searchSeq;
+    searchTimer = setTimeout(() => {
+      searchTimer = null;
+      void PlotEntryService.SearchSpecies(trimmed, 25)
+        .then((res) => {
+          if (seq !== searchSeq) return;
+          remoteSearchResults = res ?? [];
+        })
+        .catch(() => {
+          // Keep local speciesLists results
+        });
+    }, 140);
+  }
+
+  function openPopup(form: string, rowId: number, anchorEl: HTMLInputElement, filtering: boolean) {
+    if (speciesDisabled) return;
+    activePopup = { form, rowId, anchorEl, filtering };
+    popupActiveIndex = -1;
+    computePopupPosition(anchorEl);
+    if (filtering) scheduleRemoteSearch(anchorEl.value);
+    else remoteSearchResults = [];
+  }
+
+  function closePopup() {
+    activePopup = null;
+    popupActiveIndex = -1;
+    remoteSearchResults = [];
+    if (searchTimer) {
+      clearTimeout(searchTimer);
+      searchTimer = null;
+    }
+  }
+
+  function pickSpeciesOption(entry: SpeciesLookupEntry) {
+    if (!activePopup) return;
+    const { form, rowId, anchorEl } = activePopup;
+    ctrl.children.stageSpeciesCell(form, rowId, entry.code);
+    closePopup();
+    anchorEl.focus();
+  }
+
+  function scrollPopupActiveIntoView() {
+    void tick().then(() => {
+      if (!popupListEl || popupActiveIndex < 0) return;
+      const el = popupListEl.querySelector<HTMLElement>(`[data-species-opt-idx="${popupActiveIndex}"]`);
+      el?.scrollIntoView({ block: 'nearest' });
+    });
+  }
+
+  function handleSpeciesKeydown(event: KeyboardEvent, form: string, rowId: number) {
+    if (speciesDisabled) return;
+    const input = event.currentTarget as HTMLInputElement;
+    const isThisOpen = activePopup?.rowId === rowId && activePopup?.form === form;
+    if (event.key === 'ArrowDown') {
+      event.preventDefault();
+      if (!isThisOpen) {
+        openPopup(form, rowId, input, false);
+        popupActiveIndex = popupOptions.length > 0 ? 0 : -1;
+      } else if (popupOptions.length > 0) {
+        popupActiveIndex = popupActiveIndex < popupOptions.length - 1 ? popupActiveIndex + 1 : 0;
+      }
+      scrollPopupActiveIntoView();
+      return;
+    }
+    if (event.key === 'ArrowUp') {
+      event.preventDefault();
+      if (!isThisOpen) {
+        openPopup(form, rowId, input, false);
+        popupActiveIndex = popupOptions.length > 0 ? popupOptions.length - 1 : -1;
+      } else if (popupOptions.length > 0) {
+        popupActiveIndex = popupActiveIndex > 0 ? popupActiveIndex - 1 : popupOptions.length - 1;
+      }
+      scrollPopupActiveIntoView();
+      return;
+    }
+    if (event.key === 'Enter' && isThisOpen && popupActiveIndex >= 0 && popupActiveIndex < popupOptions.length) {
+      event.preventDefault();
+      event.stopPropagation();
+      pickSpeciesOption(popupOptions[popupActiveIndex]);
+      return;
+    }
+    if (event.key === 'Escape' && isThisOpen) {
+      event.preventDefault();
+      event.stopPropagation();
+      closePopup();
+      return;
+    }
+    if (event.key === 'Tab' && isThisOpen) {
+      closePopup();
+    }
+  }
+
+  $effect(() => {
+    if (!activePopup || typeof window === 'undefined') return;
+    const current = activePopup;
+    const onViewport = (evt: Event) => {
+      if (evt.type === 'scroll' && popupListEl && evt.target instanceof Node && popupListEl.contains(evt.target)) {
+        return;
+      }
+      computePopupPosition(current.anchorEl);
+    };
+    const onDocMousedown = (evt: MouseEvent) => {
+      const target = evt.target as Node | null;
+      if (!target) return;
+      if (current.anchorEl.contains(target) || popupListEl?.contains(target)) return;
+      if ((target as Element).closest?.('[data-species-combo-toggle]')) return;
+      closePopup();
+    };
+    window.addEventListener('resize', onViewport);
+    window.addEventListener('scroll', onViewport, true);
+    document.addEventListener('mousedown', onDocMousedown);
+    return () => {
+      window.removeEventListener('resize', onViewport);
+      window.removeEventListener('scroll', onViewport, true);
+      document.removeEventListener('mousedown', onDocMousedown);
+    };
+  });
 
   function fieldDisabled(key: keyof FS882Header): boolean {
     if (disabled) return true;
@@ -118,6 +346,81 @@
   }
 </script>
 
+{#snippet speciesCell(form: string, row: VegRecord, ariaPrefix: string)}
+  {@const codeVal = vegSpeciesVal(row)}
+  {@const resolved = resolveSpeciesDisplay(speciesIndex, codeVal)}
+  {@const isThisOpen = activePopup?.form === form && activePopup?.rowId === row.id}
+  <div class="classic-species-cell" data-species-cell={row.id}>
+    <div class="classic-species-input-wrap">
+      <input
+        type="text"
+        role="combobox"
+        autocomplete="off"
+        spellcheck="false"
+        aria-autocomplete="list"
+        aria-expanded={isThisOpen}
+        aria-controls={isThisOpen ? 'classic-veg-species-listbox' : undefined}
+        aria-activedescendant={isThisOpen && popupActiveIndex >= 0
+          ? `classic-veg-species-opt-${popupActiveIndex}`
+          : undefined}
+        class="classic-input classic-mono font-semibold uppercase classic-species-code-input"
+        aria-label={`${ariaPrefix} species ${row.id}`}
+        value={codeVal}
+        disabled={speciesDisabled}
+        aria-invalid={vegSpeciesErr(row) ? 'true' : undefined}
+        title={vegSpeciesErr(row) ?? (resolved.botanicalName || 'Type species code or scientific name (max 8 chars)')}
+        oninput={(e) => {
+          const inputEl = e.currentTarget;
+          ctrl.children.stageSpeciesCell(form, row.id, inputEl.value);
+          openPopup(form, row.id, inputEl, true);
+        }}
+        onkeydown={(e) => handleSpeciesKeydown(e, form, row.id)}
+      />
+      {#if !speciesDisabled}
+        <button
+          type="button"
+          tabindex="-1"
+          data-species-combo-toggle
+          class="classic-species-toggle"
+          aria-label={`Browse USysAllSpecs for ${ariaPrefix} row ${row.id}`}
+          onmousedown={(e) => {
+            e.preventDefault();
+            const inputEl = e.currentTarget.previousElementSibling as HTMLInputElement | null;
+            if (!inputEl) return;
+            if (isThisOpen) {
+              closePopup();
+            } else {
+              openPopup(form, row.id, inputEl, false);
+              inputEl.focus();
+            }
+          }}
+        >
+          <ChevronDown size={11} aria-hidden="true" />
+        </button>
+      {/if}
+    </div>
+    {#if codeVal.trim()}
+      {#if resolved.recognized && resolved.botanicalName}
+        <span
+          class="classic-species-name"
+          data-species-botanical-name={row.id}
+          title={resolved.englishName ? `${resolved.botanicalName} (${resolved.englishName})` : resolved.botanicalName}
+        >
+          {resolved.botanicalName}
+        </span>
+      {:else if speciesCatalogLoaded}
+        <span
+          class="classic-species-unrecognized"
+          data-species-unrecognized={row.id}
+          title="Species code not found in USysAllSpecs — non-standard codes are still permitted"
+        >
+          Unrecognized code
+        </span>
+      {/if}
+    {/if}
+  </div>
+{/snippet}
+
 <article class="classic-card" data-classic-card="veg" aria-label="FS882 Card 3 — Vegetation">
   <header class="classic-card-masthead">
     <div>
@@ -184,7 +487,12 @@
       </span>
     </div>
     <div class="classic-grid">
-      <div class="classic-cell" class:is-draft={isHeaderDraft('vegSurveyor')} style="grid-column: span 3;">
+      <div
+        class="classic-cell"
+        class:is-draft={isHeaderDraft('vegSurveyor')}
+        class:is-error={Boolean(ctrl.headerValidation.vegSurveyor)}
+        style="grid-column: span 3;"
+      >
         <label class="classic-label" for="classic-vegSurveyor">Veg Surveyor</label>
         <input
           id="classic-vegSurveyor"
@@ -193,11 +501,25 @@
           class="classic-input"
           value={ctrl.draft.vegSurveyor ?? ''}
           disabled={fieldDisabled('vegSurveyor')}
+          aria-invalid={ctrl.headerValidation.vegSurveyor ? 'true' : undefined}
           oninput={(e) => {
-            ctrl.draft.vegSurveyor = e.currentTarget.value === '' ? null : e.currentTarget.value;
+            const val = e.currentTarget.value === '' ? null : e.currentTarget.value;
+            ctrl.draft.vegSurveyor = val;
+            ctrl.validateHeader(
+              'vegSurveyor',
+              validateHeaderTextConstraint(
+                val,
+                ctrl.original?.vegSurveyor ?? null,
+                FS882_ACCESS_TEXT_LIMITS.vegSurveyor,
+                'Veg Surveyor'
+              )
+            );
             ctrl.markDirty();
           }}
         />
+        {#if ctrl.headerValidation.vegSurveyor}<p class="classic-field-error" role="alert">
+            {ctrl.headerValidation.vegSurveyor}
+          </p>{/if}
       </div>
       <div class="classic-cell" class:is-draft={isHeaderDraft('speciesListComplete')} style="grid-column: span 3;">
         <span class="classic-label">Completeness</span>
@@ -284,7 +606,7 @@
         <table class="classic-table">
           <thead>
             <tr>
-              <th>Species</th>
+              <th style="min-width: 210px;">Species (USysAllSpecs)</th>
               <th>Coll</th>
               <th>A1</th>
               {#if showHeights}<th>H1</th>{/if}
@@ -309,16 +631,8 @@
           <tbody>
             {#each classified.treeShrub as row (row.id)}
               <tr class:is-draft={isVegRowDraft(row)} data-classic-veg-row={row.id}>
-                <td style="min-width: 78px;">
-                  <input
-                    type="text"
-                    class="classic-input classic-mono font-semibold uppercase"
-                    aria-label={`Tree/Shrub species ${row.id}`}
-                    value={vegSpeciesVal(row)}
-                    disabled={speciesDisabled}
-                    aria-invalid={vegSpeciesErr(row) ? 'true' : undefined}
-                    oninput={(e) => ctrl.children.stageSpeciesCell(abFormName, row.id, e.currentTarget.value)}
-                  />
+                <td style="min-width: 210px;">
+                  {@render speciesCell(abFormName, row, 'Tree/Shrub')}
                 </td>
                 <td style="width: 36px; text-align: center;">
                   <button
@@ -395,7 +709,7 @@
           <table class="classic-table">
             <thead>
               <tr>
-                <th>Species</th>
+                <th style="min-width: 195px;">Species (USysAllSpecs)</th>
                 <th>Coll</th>
                 <th>Cover C</th>
                 <th>Height C</th>
@@ -405,16 +719,8 @@
             <tbody>
               {#each classified.herb as row (row.id)}
                 <tr class:is-draft={isVegRowDraft(row)} data-classic-veg-c-row={row.id}>
-                  <td>
-                    <input
-                      type="text"
-                      class="classic-input classic-mono font-semibold uppercase"
-                      aria-label={`Herb species ${row.id}`}
-                      value={vegSpeciesVal(row)}
-                      disabled={speciesDisabled}
-                      aria-invalid={vegSpeciesErr(row) ? 'true' : undefined}
-                      oninput={(e) => ctrl.children.stageSpeciesCell('SubVegCXL', row.id, e.currentTarget.value)}
-                    />
+                  <td style="min-width: 195px;">
+                    {@render speciesCell('SubVegCXL', row, 'Herb')}
                   </td>
                   <td style="width: 36px; text-align: center;">
                     <button
@@ -502,7 +808,7 @@
           <table class="classic-table">
             <thead>
               <tr>
-                <th>Species</th>
+                <th style="min-width: 195px;">Species (USysAllSpecs)</th>
                 <th>Coll</th>
                 <th>D (7)</th>
                 <th>D (8)</th>
@@ -513,16 +819,8 @@
             <tbody>
               {#each classified.moss as row (row.id)}
                 <tr class:is-draft={isVegRowDraft(row)} data-classic-veg-d-row={row.id}>
-                  <td>
-                    <input
-                      type="text"
-                      class="classic-input classic-mono font-semibold uppercase"
-                      aria-label={`Moss species ${row.id}`}
-                      value={vegSpeciesVal(row)}
-                      disabled={speciesDisabled}
-                      aria-invalid={vegSpeciesErr(row) ? 'true' : undefined}
-                      oninput={(e) => ctrl.children.stageSpeciesCell('SubVegDXL', row.id, e.currentTarget.value)}
-                    />
+                  <td style="min-width: 195px;">
+                    {@render speciesCell('SubVegDXL', row, 'Moss')}
                   </td>
                   <td style="width: 36px; text-align: center;">
                     <button
@@ -601,4 +899,168 @@
       </div>
     </div>
   </section>
+
+  <!-- Single hoisted USysAllSpecs popup shared across ALL Card 3 species cells -->
+  {#if activePopup}
+    <ul
+      bind:this={popupListEl}
+      id="classic-veg-species-listbox"
+      role="listbox"
+      class="species-popup-menu"
+      style={popupStyle}
+      data-veg-species-popup
+    >
+      {#if popupOptions.length === 0}
+        <li class="species-popup-empty" role="presentation">
+          No matching species in USysAllSpecs — keep typing to enter a custom or non-standard code.
+        </li>
+      {:else}
+        {#each popupOptions as opt, idx (`${opt.code}:${idx}`)}
+          <li
+            id={`classic-veg-species-opt-${idx}`}
+            role="option"
+            aria-selected={idx === popupActiveIndex}
+            class="species-popup-item"
+            class:is-active={idx === popupActiveIndex}
+            data-species-opt-idx={idx}
+            onmouseenter={() => {
+              popupActiveIndex = idx;
+            }}
+            onmousedown={(e) => {
+              e.preventDefault();
+              pickSpeciesOption(opt);
+            }}
+          >
+            <span class="species-popup-code">{opt.code}</span>
+            <span class="species-popup-sci">{opt.scientificName || opt.englishName || '—'}</span>
+            {#if opt.englishName && opt.scientificName}
+              <span class="species-popup-eng">({opt.englishName})</span>
+            {/if}
+          </li>
+        {/each}
+      {/if}
+    </ul>
+  {/if}
 </article>
+
+<style>
+  .classic-species-cell {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    min-width: 0;
+  }
+
+  .classic-species-input-wrap {
+    position: relative;
+    display: inline-flex;
+    align-items: stretch;
+    width: 5.75rem;
+    flex-shrink: 0;
+  }
+
+  .classic-species-code-input {
+    padding-right: 1.1rem !important;
+  }
+
+  .classic-species-toggle {
+    position: absolute;
+    top: 1px;
+    right: 1px;
+    bottom: 1px;
+    width: 0.95rem;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border: 0;
+    border-left: 1px solid var(--vpro-border);
+    background: transparent;
+    color: var(--vpro-ink-secondary);
+    cursor: pointer;
+    padding: 0;
+  }
+
+  .classic-species-toggle:hover {
+    background: var(--vpro-navy-tint);
+    color: var(--vpro-navy);
+  }
+
+  .classic-species-name {
+    font-style: italic;
+    font-size: 0.69rem;
+    color: var(--vpro-ink-secondary);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    min-width: 0;
+    flex: 1 1 auto;
+  }
+
+  .classic-species-unrecognized {
+    font-style: italic;
+    font-size: 0.65rem;
+    color: var(--vpro-warning-ink, #7c4a03);
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+
+  .species-popup-menu {
+    z-index: 95;
+    margin: 0;
+    padding: 0.2rem 0;
+    list-style: none;
+    overflow-y: auto;
+    background: var(--vpro-surface, #ffffff);
+    border: 1px solid var(--vpro-navy);
+    border-radius: 4px;
+    box-shadow: var(--vpro-shadow-lg, 0 8px 20px rgba(0, 0, 0, 0.16));
+    font-size: 0.74rem;
+    line-height: 1.3;
+  }
+
+  .species-popup-item {
+    display: flex;
+    align-items: baseline;
+    gap: 0.4rem;
+    padding: 0.26rem 0.5rem;
+    cursor: pointer;
+    color: var(--vpro-ink);
+  }
+
+  .species-popup-item.is-active,
+  .species-popup-item:hover {
+    background: var(--vpro-navy-tint);
+    color: var(--vpro-navy);
+  }
+
+  .species-popup-code {
+    font-family: var(--vpro-font-mono, monospace);
+    font-weight: 700;
+    color: var(--vpro-navy);
+    min-width: 4.5rem;
+    flex-shrink: 0;
+  }
+
+  .species-popup-sci {
+    font-style: italic;
+    color: var(--vpro-ink);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .species-popup-eng {
+    font-size: 0.68rem;
+    color: var(--vpro-ink-muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .species-popup-empty {
+    padding: 0.4rem 0.55rem;
+    color: var(--vpro-ink-muted);
+    font-style: italic;
+    font-size: 0.72rem;
+  }
+</style>

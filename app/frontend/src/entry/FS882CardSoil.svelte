@@ -2,7 +2,9 @@
   import { Plus, Trash2 } from '@lucide/svelte';
   import type { FS882Header, HumusRecord, MineralRecord } from '../../bindings/github.com/boostao/vpro/app';
   import { IS_WEB_READONLY } from '../web/runtimeMode';
+  import LibraryCombobox from './LibraryCombobox.svelte';
   import { sortHumusHorizonsLMH25, sortMineralHorizonsLMH25 } from './classicFS882Helpers';
+  import { FS882_ACCESS_TEXT_LIMITS, validateHeaderTextConstraint } from './fs882FieldConstraints';
   import type { FS882Controller } from './fs882FormController.svelte';
 
   type NullableTextKey = {
@@ -30,6 +32,136 @@
   const sortedHumus = $derived(sortHumusHorizonsLMH25(ctrl.children.humusList, ctrl.children.soilDrafts));
   const sortedMineral = $derived(sortMineralHorizonsLMH25(ctrl.children.mineralList, ctrl.children.soilDrafts));
 
+  const subgroupOptions = $derived(ctrl.children.getListOptions('SoilClassSubgroup'));
+  const greatGroupOptions = $derived(ctrl.children.getListOptions('SoilClassGroup'));
+  const drainageOptions = $derived(ctrl.children.getListOptions('SoilDrainage'));
+  const humusFormOptions = $derived(ctrl.children.getListOptions('HumusForm'));
+  const humusPhaseOptions = $derived(ctrl.children.getListOptions('HumusFormPhase'));
+  const rootRestrictOptions = $derived(ctrl.children.getListOptions('RootRestrictingType'));
+  const rootZoneOptions = $derived(ctrl.children.getListOptions('RootZoneParticleSize'));
+  const waterSourceOptions = $derived(ctrl.children.getListOptions('WaterSource'));
+  const floodFreqOptions = $derived(ctrl.children.getListOptions('FloodingRegimeFreq'));
+  const floodDurOptions = $derived(ctrl.children.getListOptions('FloodingRegimeDur'));
+  const terrainTextureOptions = $derived(ctrl.children.getListOptions('TerrainTexture'));
+  const surficialMaterialOptions = $derived(ctrl.children.getListOptions('SurficialMaterial'));
+  const surfaceExpOptions = $derived(ctrl.children.getListOptions('SurfaceExp'));
+  const geoMorProOptions = $derived(ctrl.children.getListOptions('GeoMorPro'));
+  const bedrockOptions = $derived(ctrl.children.getListOptions('BedrockType'));
+
+  const humusHorizonOptions = $derived(ctrl.children.getListOptions('HumusHorizon'));
+  const humusStrDegOptions = $derived(ctrl.children.getListOptions('HumusStructureDegree'));
+  const humusStrKindOptions = $derived(ctrl.children.getListOptions('HumusStructureKind'));
+  const mycelOptions = $derived(ctrl.children.getListOptions('MycelAbundance'));
+  const rootAbundOptions = $derived(ctrl.children.getListOptions('RootAbundance'));
+  const rootSizeOptions = $derived(ctrl.children.getListOptions('RootSize'));
+  const vonPostOptions = $derived(ctrl.children.getListOptions('vonPost'));
+  const soilTextureOptions = $derived(ctrl.children.getListOptions('SoilTexture'));
+
+  const terrainFields = [
+    {
+      key: 'terrainTextureSurf',
+      col: 'TerrainTextureSurf',
+      label: 'Surf. Texture',
+      max: FS882_ACCESS_TEXT_LIMITS.terrainTextureSurf,
+      list: 'TerrainTexture',
+    },
+    {
+      key: 'surficialMaterialSurf',
+      col: 'SurficialMaterialSurf',
+      label: 'Surf. Material',
+      max: FS882_ACCESS_TEXT_LIMITS.surficialMaterialSurf,
+      list: 'SurficialMaterial',
+    },
+    {
+      key: 'surfaceExpSurf',
+      col: 'SurfaceExpSurf',
+      label: 'Surf. Expression',
+      max: FS882_ACCESS_TEXT_LIMITS.surfaceExpSurf,
+      list: 'SurfaceExp',
+    },
+    {
+      key: 'geoMorProSurf',
+      col: 'GeoMorProSurf',
+      label: 'Surf. Geomorph.',
+      max: FS882_ACCESS_TEXT_LIMITS.geoMorProSurf,
+      list: 'GeoMorPro',
+    },
+    {
+      key: 'terrainTextureSubSurf',
+      col: 'TerrainTextureSubSurf',
+      label: 'Subsurf. Texture',
+      max: FS882_ACCESS_TEXT_LIMITS.terrainTextureSubSurf,
+      list: 'TerrainTexture',
+    },
+    {
+      key: 'surficialMaterialSubSurf',
+      col: 'SurficialMaterialSubSurf',
+      label: 'Subsurf. Material',
+      max: FS882_ACCESS_TEXT_LIMITS.surficialMaterialSubSurf,
+      list: 'SurficialMaterial',
+    },
+    {
+      key: 'surfaceExpSubSurf',
+      col: 'SurfaceExpSubSurf',
+      label: 'Subsurf. Expr.',
+      max: FS882_ACCESS_TEXT_LIMITS.surfaceExpSubSurf,
+      list: 'SurfaceExp',
+    },
+    {
+      key: 'geoMorProSubSurf',
+      col: 'GeoMorProSubSurf',
+      label: 'Subsurf. Geomorph.',
+      max: FS882_ACCESS_TEXT_LIMITS.geoMorProSubSurf,
+      list: 'GeoMorPro',
+    },
+  ] as const;
+
+  const geologyFields = [
+    {
+      key: 'bedrockGeology1',
+      col: 'BedrockGeology1',
+      label: 'Bedrock 1',
+      max: FS882_ACCESS_TEXT_LIMITS.bedrockGeology1,
+    },
+    {
+      key: 'bedrockGeology2',
+      col: 'BedrockGeology2',
+      label: 'Bedrock 2',
+      max: FS882_ACCESS_TEXT_LIMITS.bedrockGeology2,
+    },
+    {
+      key: 'bedrockGeology3',
+      col: 'BedrockGeology3',
+      label: 'Bedrock 3',
+      max: FS882_ACCESS_TEXT_LIMITS.bedrockGeology3,
+    },
+    {
+      key: 'coarseFragLith1',
+      col: 'CoarseFragLith1',
+      label: 'CF Lith 1',
+      max: FS882_ACCESS_TEXT_LIMITS.coarseFragLith1,
+    },
+    {
+      key: 'coarseFragLith2',
+      col: 'CoarseFragLith2',
+      label: 'CF Lith 2',
+      max: FS882_ACCESS_TEXT_LIMITS.coarseFragLith2,
+    },
+    {
+      key: 'coarseFragLith3',
+      col: 'CoarseFragLith3',
+      label: 'CF Lith 3',
+      max: FS882_ACCESS_TEXT_LIMITS.coarseFragLith3,
+    },
+  ] as const;
+
+  function terrainOptionsFor(list: 'TerrainTexture' | 'SurficialMaterial' | 'SurfaceExp' | 'GeoMorPro') {
+    if (list === 'TerrainTexture') return terrainTextureOptions;
+    if (list === 'SurficialMaterial') return surficialMaterialOptions;
+    if (list === 'SurfaceExp') return surfaceExpOptions;
+    return geoMorProOptions;
+  }
+
   function fieldDisabled(key: keyof FS882Header): boolean {
     if (disabled) return true;
     if (Object.keys(ctrl.capabilities).length > 0 && ctrl.capabilities[key] !== true) return true;
@@ -44,13 +176,8 @@
   function setText(key: Exclude<NullableTextKey, 'plotNumber'>, raw: string, maxLen = 0, label = String(key)) {
     const value = raw === '' ? null : raw;
     ctrl.draft[key] = value;
-    if (value !== null && value.includes('\u0000')) {
-      ctrl.validateHeader(key, `${label} cannot contain NUL characters.`);
-    } else if (value !== null && maxLen > 0 && value.length > maxLen) {
-      ctrl.validateHeader(key, `${label} must be at most ${maxLen} characters.`);
-    } else {
-      ctrl.validateHeader(key, null);
-    }
+    const origVal = ctrl.original ? ctrl.original[key] : null;
+    ctrl.validateHeader(key, validateHeaderTextConstraint(value, origVal, maxLen, label));
     ctrl.markDirty();
   }
 
@@ -60,8 +187,14 @@
     return v == null ? '' : String(v);
   }
 
-  function setNumber(key: NumberKey, raw: string, label: string) {
+  function setNumber(
+    key: NumberKey,
+    raw: string,
+    label: string,
+    opts: { integer?: boolean; min?: number; max?: number } = {}
+  ) {
     rawNumbers = { ...rawNumbers, [key]: raw };
+    const origVal = ctrl.original ? ctrl.original[key] : null;
     const trimmed = raw.trim();
     if (trimmed === '') {
       ctrl.draft[key] = null;
@@ -70,8 +203,24 @@
       return;
     }
     const parsed = Number(trimmed);
-    if (!Number.isFinite(parsed)) {
-      ctrl.validateHeader(key, `${label} must be a valid number.`);
+    if (!Number.isFinite(parsed) || (opts.integer && !Number.isInteger(parsed))) {
+      ctrl.validateHeader(key, `${label} must be a valid ${opts.integer ? 'whole ' : ''}number.`);
+      ctrl.markDirty();
+      return;
+    }
+    if (origVal != null && parsed === origVal) {
+      ctrl.draft[key] = parsed === 0 ? 0 : parsed;
+      ctrl.validateHeader(key, null);
+      ctrl.markDirty();
+      return;
+    }
+    if (opts.min !== undefined && parsed < opts.min) {
+      ctrl.validateHeader(key, `${label} must be at least ${opts.min}.`);
+      ctrl.markDirty();
+      return;
+    }
+    if (opts.max !== undefined && parsed > opts.max) {
+      ctrl.validateHeader(key, `${label} must be at most ${opts.max}.`);
       ctrl.markDirty();
       return;
     }
@@ -145,68 +294,118 @@
           class="classic-input"
           value={ctrl.draft.soilSurveyor ?? ''}
           disabled={fieldDisabled('soilSurveyor')}
-          oninput={(e) => setText('soilSurveyor', e.currentTarget.value, 30, 'Soil Surveyor')}
+          oninput={(e) =>
+            setText('soilSurveyor', e.currentTarget.value, FS882_ACCESS_TEXT_LIMITS.soilSurveyor, 'Soil Surveyor')}
         />
       </div>
-      <div class="classic-cell" class:is-draft={isFieldDraft('soilClassSubGroup')} style="grid-column: span 3;">
+      <div
+        class="classic-cell"
+        class:is-draft={isFieldDraft('soilClassSubGroup')}
+        class:is-error={Boolean(ctrl.headerValidation.soilClassSubGroup)}
+        style="grid-column: span 3;"
+      >
         <label class="classic-label" for="classic-soilClassSubGroup">Soil Subgroup</label>
-        <input
+        <LibraryCombobox
           id="classic-soilClassSubGroup"
-          data-column="SoilClassSubGroup"
-          type="text"
-          class="classic-input classic-mono"
+          dataColumn="SoilClassSubGroup"
           value={ctrl.draft.soilClassSubGroup ?? ''}
+          options={subgroupOptions}
           disabled={fieldDisabled('soilClassSubGroup')}
-          oninput={(e) => setText('soilClassSubGroup', e.currentTarget.value, 10, 'Soil Subgroup')}
+          ariaInvalid={Boolean(ctrl.headerValidation.soilClassSubGroup)}
+          showUnmatchedHint={true}
+          onValueChange={(next) =>
+            setText('soilClassSubGroup', next, FS882_ACCESS_TEXT_LIMITS.soilClassSubGroup, 'Soil Subgroup')}
         />
+        {#if ctrl.headerValidation.soilClassSubGroup}<p class="classic-field-error" role="alert">
+            {ctrl.headerValidation.soilClassSubGroup}
+          </p>{/if}
       </div>
-      <div class="classic-cell" class:is-draft={isFieldDraft('soilClassGroup')} style="grid-column: span 3;">
+      <div
+        class="classic-cell"
+        class:is-draft={isFieldDraft('soilClassGroup')}
+        class:is-error={Boolean(ctrl.headerValidation.soilClassGroup)}
+        style="grid-column: span 3;"
+      >
         <label class="classic-label" for="classic-soilClassGroup">Great Group</label>
-        <input
+        <LibraryCombobox
           id="classic-soilClassGroup"
-          data-column="SoilClassGroup"
-          type="text"
-          class="classic-input classic-mono"
+          dataColumn="SoilClassGroup"
           value={ctrl.draft.soilClassGroup ?? ''}
+          options={greatGroupOptions}
           disabled={fieldDisabled('soilClassGroup')}
-          oninput={(e) => setText('soilClassGroup', e.currentTarget.value, 10, 'Great Group')}
+          ariaInvalid={Boolean(ctrl.headerValidation.soilClassGroup)}
+          showUnmatchedHint={true}
+          onValueChange={(next) =>
+            setText('soilClassGroup', next, FS882_ACCESS_TEXT_LIMITS.soilClassGroup, 'Great Group')}
         />
+        {#if ctrl.headerValidation.soilClassGroup}<p class="classic-field-error" role="alert">
+            {ctrl.headerValidation.soilClassGroup}
+          </p>{/if}
       </div>
-      <div class="classic-cell" class:is-draft={isFieldDraft('soilDrainage')} style="grid-column: span 3;">
+      <div
+        class="classic-cell"
+        class:is-draft={isFieldDraft('soilDrainage')}
+        class:is-error={Boolean(ctrl.headerValidation.soilDrainage)}
+        style="grid-column: span 3;"
+      >
         <label class="classic-label" for="classic-soilDrainage">Soil Drainage</label>
-        <input
+        <LibraryCombobox
           id="classic-soilDrainage"
-          data-column="SoilDrainage"
-          type="text"
-          class="classic-input classic-mono"
+          dataColumn="SoilDrainage"
           value={ctrl.draft.soilDrainage ?? ''}
+          options={drainageOptions}
           disabled={fieldDisabled('soilDrainage')}
-          oninput={(e) => setText('soilDrainage', e.currentTarget.value, 5, 'Soil Drainage')}
+          ariaInvalid={Boolean(ctrl.headerValidation.soilDrainage)}
+          showUnmatchedHint={true}
+          onValueChange={(next) =>
+            setText('soilDrainage', next, FS882_ACCESS_TEXT_LIMITS.soilDrainage, 'Soil Drainage')}
         />
+        {#if ctrl.headerValidation.soilDrainage}<p class="classic-field-error" role="alert">
+            {ctrl.headerValidation.soilDrainage}
+          </p>{/if}
       </div>
-      <div class="classic-cell" class:is-draft={isFieldDraft('humusForm')} style="grid-column: span 3;">
+      <div
+        class="classic-cell"
+        class:is-draft={isFieldDraft('humusForm')}
+        class:is-error={Boolean(ctrl.headerValidation.humusForm)}
+        style="grid-column: span 3;"
+      >
         <label class="classic-label" for="classic-humusForm">Humus Form</label>
-        <input
+        <LibraryCombobox
           id="classic-humusForm"
-          data-column="HumusForm"
-          type="text"
-          class="classic-input classic-mono"
+          dataColumn="HumusForm"
           value={ctrl.draft.humusForm ?? ''}
+          options={humusFormOptions}
           disabled={fieldDisabled('humusForm')}
-          oninput={(e) => setText('humusForm', e.currentTarget.value, 15, 'Humus Form')}
+          ariaInvalid={Boolean(ctrl.headerValidation.humusForm)}
+          showUnmatchedHint={true}
+          onValueChange={(next) => setText('humusForm', next, FS882_ACCESS_TEXT_LIMITS.humusForm, 'Humus Form')}
         />
+        {#if ctrl.headerValidation.humusForm}<p class="classic-field-error" role="alert">
+            {ctrl.headerValidation.humusForm}
+          </p>{/if}
       </div>
-      <div class="classic-cell" class:is-draft={isFieldDraft('humusFormPhase')} style="grid-column: span 3;">
+      <div
+        class="classic-cell"
+        class:is-draft={isFieldDraft('humusFormPhase')}
+        class:is-error={Boolean(ctrl.headerValidation.humusFormPhase)}
+        style="grid-column: span 3;"
+      >
         <label class="classic-label" for="classic-humusFormPhase">Humus Phase</label>
-        <input
+        <LibraryCombobox
           id="classic-humusFormPhase"
-          data-column="HumusFormPhase"
-          type="text"
-          class="classic-input classic-mono"
+          dataColumn="HumusFormPhase"
           value={ctrl.draft.humusFormPhase ?? ''}
+          options={humusPhaseOptions}
           disabled={fieldDisabled('humusFormPhase')}
-          oninput={(e) => setText('humusFormPhase', e.currentTarget.value, 15, 'Humus Phase')}
+          ariaInvalid={Boolean(ctrl.headerValidation.humusFormPhase)}
+          showUnmatchedHint={true}
+          onValueChange={(next) =>
+            setText('humusFormPhase', next, FS882_ACCESS_TEXT_LIMITS.humusFormPhase, 'Humus Phase')}
         />
+        {#if ctrl.headerValidation.humusFormPhase}<p class="classic-field-error" role="alert">
+            {ctrl.headerValidation.humusFormPhase}
+          </p>{/if}
       </div>
       <div
         class="classic-cell"
@@ -223,113 +422,197 @@
           class="classic-input classic-mono classic-num"
           value={numDisplay('humusThickness')}
           disabled={fieldDisabled('humusThickness')}
-          oninput={(e) => setNumber('humusThickness', e.currentTarget.value, 'Humus Thickness')}
+          aria-invalid={ctrl.headerValidation.humusThickness ? 'true' : undefined}
+          oninput={(e) => setNumber('humusThickness', e.currentTarget.value, 'Humus Thickness', { min: 0 })}
         />
+        {#if ctrl.headerValidation.humusThickness}<p class="classic-field-error" role="alert">
+            {ctrl.headerValidation.humusThickness}
+          </p>{/if}
       </div>
-      <div class="classic-cell" class:is-draft={isFieldDraft('rootingDepth')} style="grid-column: span 2;">
+      <div
+        class="classic-cell"
+        class:is-draft={isFieldDraft('rootingDepth')}
+        class:is-error={Boolean(ctrl.headerValidation.rootingDepth)}
+        style="grid-column: span 2;"
+      >
         <label class="classic-label" for="classic-rootingDepth">Rooting Depth (cm)</label>
         <input
           id="classic-rootingDepth"
           data-column="RootingDepth"
           type="text"
-          inputmode="decimal"
+          inputmode="numeric"
           class="classic-input classic-mono classic-num"
           value={numDisplay('rootingDepth')}
           disabled={fieldDisabled('rootingDepth')}
-          oninput={(e) => setNumber('rootingDepth', e.currentTarget.value, 'Rooting Depth')}
+          aria-invalid={ctrl.headerValidation.rootingDepth ? 'true' : undefined}
+          oninput={(e) =>
+            setNumber('rootingDepth', e.currentTarget.value, 'Rooting Depth', { integer: true, min: 0, max: 32767 })}
         />
+        {#if ctrl.headerValidation.rootingDepth}<p class="classic-field-error" role="alert">
+            {ctrl.headerValidation.rootingDepth}
+          </p>{/if}
       </div>
-      <div class="classic-cell" class:is-draft={isFieldDraft('seepageDepth')} style="grid-column: span 2;">
+      <div
+        class="classic-cell"
+        class:is-draft={isFieldDraft('seepageDepth')}
+        class:is-error={Boolean(ctrl.headerValidation.seepageDepth)}
+        style="grid-column: span 2;"
+      >
         <label class="classic-label" for="classic-seepageDepth">Seepage Depth (cm)</label>
         <input
           id="classic-seepageDepth"
           data-column="SeepageDepth"
           type="text"
-          inputmode="decimal"
+          inputmode="numeric"
           class="classic-input classic-mono classic-num"
           value={numDisplay('seepageDepth')}
           disabled={fieldDisabled('seepageDepth')}
-          oninput={(e) => setNumber('seepageDepth', e.currentTarget.value, 'Seepage Depth')}
+          aria-invalid={ctrl.headerValidation.seepageDepth ? 'true' : undefined}
+          oninput={(e) =>
+            setNumber('seepageDepth', e.currentTarget.value, 'Seepage Depth', { integer: true, min: 0, max: 32767 })}
         />
+        {#if ctrl.headerValidation.seepageDepth}<p class="classic-field-error" role="alert">
+            {ctrl.headerValidation.seepageDepth}
+          </p>{/if}
       </div>
-      <div class="classic-cell" class:is-draft={isFieldDraft('rootRestrictingType')} style="grid-column: span 3;">
+      <div
+        class="classic-cell"
+        class:is-draft={isFieldDraft('rootRestrictingType')}
+        class:is-error={Boolean(ctrl.headerValidation.rootRestrictingType)}
+        style="grid-column: span 3;"
+      >
         <label class="classic-label" for="classic-rootRestrictingType">Root Restrict. Type</label>
-        <input
+        <LibraryCombobox
           id="classic-rootRestrictingType"
-          data-column="RootRestrictingType"
-          type="text"
-          class="classic-input classic-mono"
+          dataColumn="RootRestrictingType"
           value={ctrl.draft.rootRestrictingType ?? ''}
+          options={rootRestrictOptions}
           disabled={fieldDisabled('rootRestrictingType')}
-          oninput={(e) => setText('rootRestrictingType', e.currentTarget.value, 10, 'Root Restricting Type')}
+          ariaInvalid={Boolean(ctrl.headerValidation.rootRestrictingType)}
+          showUnmatchedHint={true}
+          onValueChange={(next) =>
+            setText('rootRestrictingType', next, FS882_ACCESS_TEXT_LIMITS.rootRestrictingType, 'Root Restricting Type')}
         />
+        {#if ctrl.headerValidation.rootRestrictingType}<p class="classic-field-error" role="alert">
+            {ctrl.headerValidation.rootRestrictingType}
+          </p>{/if}
       </div>
-      <div class="classic-cell" class:is-draft={isFieldDraft('rootRestrictingDepth')} style="grid-column: span 2;">
+      <div
+        class="classic-cell"
+        class:is-draft={isFieldDraft('rootRestrictingDepth')}
+        class:is-error={Boolean(ctrl.headerValidation.rootRestrictingDepth)}
+        style="grid-column: span 2;"
+      >
         <label class="classic-label" for="classic-rootRestrictingDepth">Restrict. Depth (cm)</label>
         <input
           id="classic-rootRestrictingDepth"
           data-column="RootRestrictingDepth"
           type="text"
-          inputmode="decimal"
+          inputmode="numeric"
           class="classic-input classic-mono classic-num"
           value={numDisplay('rootRestrictingDepth')}
           disabled={fieldDisabled('rootRestrictingDepth')}
-          oninput={(e) => setNumber('rootRestrictingDepth', e.currentTarget.value, 'Restricting Depth')}
+          aria-invalid={ctrl.headerValidation.rootRestrictingDepth ? 'true' : undefined}
+          oninput={(e) =>
+            setNumber('rootRestrictingDepth', e.currentTarget.value, 'Restricting Depth', {
+              integer: true,
+              min: 0,
+              max: 32767,
+            })}
         />
+        {#if ctrl.headerValidation.rootRestrictingDepth}<p class="classic-field-error" role="alert">
+            {ctrl.headerValidation.rootRestrictingDepth}
+          </p>{/if}
       </div>
-      <div class="classic-cell" class:is-draft={isFieldDraft('rootZoneParticleSize')} style="grid-column: span 2;">
+      <div
+        class="classic-cell"
+        class:is-draft={isFieldDraft('rootZoneParticleSize')}
+        class:is-error={Boolean(ctrl.headerValidation.rootZoneParticleSize)}
+        style="grid-column: span 2;"
+      >
         <label class="classic-label" for="classic-rootZoneParticleSize">Root Zone Part. Size</label>
-        <input
+        <LibraryCombobox
           id="classic-rootZoneParticleSize"
-          data-column="RootZoneParticleSize"
-          type="text"
-          class="classic-input classic-mono"
+          dataColumn="RootZoneParticleSize"
           value={ctrl.draft.rootZoneParticleSize ?? ''}
+          options={rootZoneOptions}
           disabled={fieldDisabled('rootZoneParticleSize')}
-          oninput={(e) => setText('rootZoneParticleSize', e.currentTarget.value, 10, 'Root Zone Particle Size')}
+          ariaInvalid={Boolean(ctrl.headerValidation.rootZoneParticleSize)}
+          showUnmatchedHint={true}
+          onValueChange={(next) =>
+            setText(
+              'rootZoneParticleSize',
+              next,
+              FS882_ACCESS_TEXT_LIMITS.rootZoneParticleSize,
+              'Root Zone Particle Size'
+            )}
         />
+        {#if ctrl.headerValidation.rootZoneParticleSize}<p class="classic-field-error" role="alert">
+            {ctrl.headerValidation.rootZoneParticleSize}
+          </p>{/if}
       </div>
-      <div class="classic-cell" class:is-draft={isFieldDraft('waterSource')} style="grid-column: span 2;">
+      <div
+        class="classic-cell"
+        class:is-draft={isFieldDraft('waterSource')}
+        class:is-error={Boolean(ctrl.headerValidation.waterSource)}
+        style="grid-column: span 2;"
+      >
         <label class="classic-label" for="classic-waterSource">Water Source</label>
-        <input
+        <LibraryCombobox
           id="classic-waterSource"
-          data-column="WaterSource"
-          type="text"
-          class="classic-input classic-mono"
+          dataColumn="WaterSource"
           value={ctrl.draft.waterSource ?? ''}
+          options={waterSourceOptions}
           disabled={fieldDisabled('waterSource')}
-          oninput={(e) => setText('waterSource', e.currentTarget.value, 10, 'Water Source')}
+          ariaInvalid={Boolean(ctrl.headerValidation.waterSource)}
+          showUnmatchedHint={true}
+          onValueChange={(next) => setText('waterSource', next, FS882_ACCESS_TEXT_LIMITS.waterSource, 'Water Source')}
         />
+        {#if ctrl.headerValidation.waterSource}<p class="classic-field-error" role="alert">
+            {ctrl.headerValidation.waterSource}
+          </p>{/if}
       </div>
       <div
         class="classic-cell"
         class:is-draft={isFieldDraft('floodingRegimeFreq') || isFieldDraft('floodingRegimeDur')}
+        class:is-error={Boolean(ctrl.headerValidation.floodingRegimeFreq || ctrl.headerValidation.floodingRegimeDur)}
         style="grid-column: span 3;"
       >
         <label class="classic-label" for="classic-floodingRegimeFreq">Flooding (Freq / Dur)</label>
         <div class="flex gap-1">
-          <input
+          <LibraryCombobox
             id="classic-floodingRegimeFreq"
-            data-column="FloodingRegimeFreq"
-            type="text"
+            dataColumn="FloodingRegimeFreq"
             placeholder="Freq"
-            class="classic-input classic-mono"
             value={ctrl.draft.floodingRegimeFreq ?? ''}
+            options={floodFreqOptions}
             disabled={fieldDisabled('floodingRegimeFreq')}
-            oninput={(e) => setText('floodingRegimeFreq', e.currentTarget.value, 5, 'Flooding Freq')}
+            ariaInvalid={Boolean(ctrl.headerValidation.floodingRegimeFreq)}
+            compact={true}
+            showUnmatchedHint={true}
+            onValueChange={(next) =>
+              setText('floodingRegimeFreq', next, FS882_ACCESS_TEXT_LIMITS.floodingRegimeFreq, 'Flooding Freq')}
           />
-          <input
+          <LibraryCombobox
             id="classic-floodingRegimeDur"
-            data-column="FloodingRegimeDur"
-            aria-label="Flooding Duration"
-            type="text"
+            dataColumn="FloodingRegimeDur"
+            ariaLabel="Flooding Duration"
             placeholder="Dur"
-            class="classic-input classic-mono"
             value={ctrl.draft.floodingRegimeDur ?? ''}
+            options={floodDurOptions}
             disabled={fieldDisabled('floodingRegimeDur')}
-            oninput={(e) => setText('floodingRegimeDur', e.currentTarget.value, 5, 'Flooding Dur')}
+            ariaInvalid={Boolean(ctrl.headerValidation.floodingRegimeDur)}
+            compact={true}
+            showUnmatchedHint={true}
+            onValueChange={(next) =>
+              setText('floodingRegimeDur', next, FS882_ACCESS_TEXT_LIMITS.floodingRegimeDur, 'Flooding Dur')}
           />
         </div>
+        {#if ctrl.headerValidation.floodingRegimeFreq || ctrl.headerValidation.floodingRegimeDur}
+          <p class="classic-field-error" role="alert">
+            {ctrl.headerValidation.floodingRegimeFreq ?? ctrl.headerValidation.floodingRegimeDur}
+          </p>
+        {/if}
       </div>
     </div>
   </section>
@@ -340,32 +623,51 @@
       <span>2. Bedrock Geology &amp; Parent Material (Surface / Subsurface)</span>
     </div>
     <div class="classic-grid">
-      {#each [['terrainTextureSurf', 'TerrainTextureSurf', 'Surf. Texture'], ['surficialMaterialSurf', 'SurficialMaterialSurf', 'Surf. Material'], ['surfaceExpSurf', 'SurfaceExpSurf', 'Surf. Expression'], ['geoMorProSurf', 'GeoMorProSurf', 'Surf. Geomorph.'], ['terrainTextureSubSurf', 'TerrainTextureSubSurf', 'Subsurf. Texture'], ['surficialMaterialSubSurf', 'SurficialMaterialSubSurf', 'Subsurf. Material'], ['surfaceExpSubSurf', 'SurfaceExpSubSurf', 'Subsurf. Expr.'], ['geoMorProSubSurf', 'GeoMorProSubSurf', 'Subsurf. Geomorph.']] as const as [key, col, label] (key)}
-        <div class="classic-cell" class:is-draft={isFieldDraft(key)} style="grid-column: span 3;">
-          <label class="classic-label" for={`classic-${key}`}>{label}</label>
-          <input
-            id={`classic-${key}`}
-            data-column={col}
-            type="text"
-            class="classic-input classic-mono"
-            value={ctrl.draft[key] ?? ''}
-            disabled={fieldDisabled(key)}
-            oninput={(e) => setText(key, e.currentTarget.value, 15, label)}
+      {#each terrainFields as field (field.key)}
+        <div
+          class="classic-cell"
+          class:is-draft={isFieldDraft(field.key)}
+          class:is-error={Boolean(ctrl.headerValidation[field.key])}
+          style="grid-column: span 3;"
+        >
+          <label class="classic-label" for={`classic-${field.key}`}>{field.label}</label>
+          <LibraryCombobox
+            id={`classic-${field.key}`}
+            dataColumn={field.col}
+            value={ctrl.draft[field.key] ?? ''}
+            options={terrainOptionsFor(field.list)}
+            disabled={fieldDisabled(field.key)}
+            ariaInvalid={Boolean(ctrl.headerValidation[field.key])}
+            showUnmatchedHint={true}
+            onValueChange={(next) => setText(field.key, next, field.max, field.label)}
           />
+          {#if ctrl.headerValidation[field.key]}<p class="classic-field-error" role="alert">
+              {ctrl.headerValidation[field.key]}
+            </p>{/if}
         </div>
       {/each}
-      {#each [['bedrockGeology1', 'BedrockGeology1', 'Bedrock 1'], ['bedrockGeology2', 'BedrockGeology2', 'Bedrock 2'], ['bedrockGeology3', 'BedrockGeology3', 'Bedrock 3'], ['coarseFragLith1', 'CoarseFragLith1', 'CF Lith 1'], ['coarseFragLith2', 'CoarseFragLith2', 'CF Lith 2'], ['coarseFragLith3', 'CoarseFragLith3', 'CF Lith 3']] as const as [key, col, label] (key)}
-        <div class="classic-cell" class:is-draft={isFieldDraft(key)} style="grid-column: span 2;">
-          <label class="classic-label" for={`classic-${key}`}>{label}</label>
-          <input
-            id={`classic-${key}`}
-            data-column={col}
-            type="text"
-            class="classic-input classic-mono"
-            value={ctrl.draft[key] ?? ''}
-            disabled={fieldDisabled(key)}
-            oninput={(e) => setText(key, e.currentTarget.value, 10, label)}
+      {#each geologyFields as field (field.key)}
+        <div
+          class="classic-cell"
+          class:is-draft={isFieldDraft(field.key)}
+          class:is-error={Boolean(ctrl.headerValidation[field.key])}
+          style="grid-column: span 2;"
+        >
+          <label class="classic-label" for={`classic-${field.key}`}>{field.label}</label>
+          <LibraryCombobox
+            id={`classic-${field.key}`}
+            dataColumn={field.col}
+            value={ctrl.draft[field.key] ?? ''}
+            options={bedrockOptions}
+            disabled={fieldDisabled(field.key)}
+            ariaInvalid={Boolean(ctrl.headerValidation[field.key])}
+            compact={true}
+            showUnmatchedHint={true}
+            onValueChange={(next) => setText(field.key, next, field.max, field.label)}
           />
+          {#if ctrl.headerValidation[field.key]}<p class="classic-field-error" role="alert">
+              {ctrl.headerValidation[field.key]}
+            </p>{/if}
         </div>
       {/each}
     </div>
@@ -415,15 +717,16 @@
         <tbody>
           {#each sortedHumus as row (row.id)}
             <tr class:is-draft={humusRowDraft(row)} data-classic-humus-row={row.id}>
-              <td style="min-width: 58px;">
-                <input
-                  type="text"
-                  class="classic-input classic-mono font-semibold"
-                  aria-label={`Organic horizon ${row.id}`}
+              <td style="min-width: 72px;">
+                <LibraryCombobox
+                  ariaLabel={`Organic horizon ${row.id}`}
+                  className="classic-input classic-mono font-semibold"
                   value={humusCellVal(row, 'horizon', 'horizon')}
+                  options={humusHorizonOptions}
                   disabled={soilDisabled}
-                  aria-invalid={humusCellErr(row, 'horizon') ? 'true' : undefined}
-                  oninput={(e) => ctrl.children.stageSoilCell('Humus', row.id, 'Horizon', e.currentTarget.value)}
+                  ariaInvalid={Boolean(humusCellErr(row, 'horizon'))}
+                  compact={true}
+                  onValueChange={(next) => ctrl.children.stageSoilCell('Humus', row.id, 'Horizon', next)}
                 />
               </td>
               <td style="width: 56px;">
@@ -435,6 +738,7 @@
                   value={humusCellVal(row, 'upperDepth', 'upperDepth')}
                   disabled={soilDisabled}
                   aria-invalid={humusCellErr(row, 'upperDepth') ? 'true' : undefined}
+                  title={humusCellErr(row, 'upperDepth') ?? undefined}
                   oninput={(e) => ctrl.children.stageSoilCell('Humus', row.id, 'UpperDepth', e.currentTarget.value)}
                 />
               </td>
@@ -447,83 +751,86 @@
                   value={humusCellVal(row, 'lowerDepth', 'lowerDepth')}
                   disabled={soilDisabled}
                   aria-invalid={humusCellErr(row, 'lowerDepth') ? 'true' : undefined}
+                  title={humusCellErr(row, 'lowerDepth') ?? undefined}
                   oninput={(e) => ctrl.children.stageSoilCell('Humus', row.id, 'LowerDepth', e.currentTarget.value)}
                 />
               </td>
-              <td style="width: 52px;">
-                <input
-                  type="text"
-                  class="classic-input classic-mono"
-                  aria-label={`Humus structure degree ${row.id}`}
+              <td style="width: 60px;">
+                <LibraryCombobox
+                  ariaLabel={`Humus structure degree ${row.id}`}
                   value={humusCellVal(row, 'humusStructureDegree', 'humusStructureDegree')}
+                  options={humusStrDegOptions}
                   disabled={soilDisabled}
-                  oninput={(e) =>
-                    ctrl.children.stageSoilCell('Humus', row.id, 'HumusStructureDegree', e.currentTarget.value)}
+                  ariaInvalid={Boolean(humusCellErr(row, 'humusStructureDegree'))}
+                  compact={true}
+                  onValueChange={(next) => ctrl.children.stageSoilCell('Humus', row.id, 'HumusStructureDegree', next)}
                 />
               </td>
-              <td style="width: 52px;">
-                <input
-                  type="text"
-                  class="classic-input classic-mono"
-                  aria-label={`Humus structure kind ${row.id}`}
+              <td style="width: 64px;">
+                <LibraryCombobox
+                  ariaLabel={`Humus structure kind ${row.id}`}
                   value={humusCellVal(row, 'humusStructureKind', 'humusStructureKind')}
+                  options={humusStrKindOptions}
                   disabled={soilDisabled}
-                  oninput={(e) =>
-                    ctrl.children.stageSoilCell('Humus', row.id, 'HumusStructureKind', e.currentTarget.value)}
+                  ariaInvalid={Boolean(humusCellErr(row, 'humusStructureKind'))}
+                  compact={true}
+                  onValueChange={(next) => ctrl.children.stageSoilCell('Humus', row.id, 'HumusStructureKind', next)}
                 />
               </td>
-              <td style="width: 48px;">
-                <input
-                  type="text"
-                  class="classic-input classic-mono"
-                  aria-label={`Mycelium abundance ${row.id}`}
+              <td style="width: 56px;">
+                <LibraryCombobox
+                  ariaLabel={`Mycelium abundance ${row.id}`}
                   value={humusCellVal(row, 'mycelAbundance', 'mycelAbundance')}
+                  options={mycelOptions}
                   disabled={soilDisabled}
-                  oninput={(e) => ctrl.children.stageSoilCell('Humus', row.id, 'MycelAbundance', e.currentTarget.value)}
+                  ariaInvalid={Boolean(humusCellErr(row, 'mycelAbundance'))}
+                  compact={true}
+                  onValueChange={(next) => ctrl.children.stageSoilCell('Humus', row.id, 'MycelAbundance', next)}
                 />
               </td>
-              <td style="width: 48px;">
-                <input
-                  type="text"
-                  class="classic-input classic-mono"
-                  aria-label={`Fecal abundance ${row.id}`}
+              <td style="width: 56px;">
+                <LibraryCombobox
+                  ariaLabel={`Fecal abundance ${row.id}`}
                   value={humusCellVal(row, 'fecalAbundance', 'fecalAbundance')}
+                  options={mycelOptions}
                   disabled={soilDisabled}
-                  oninput={(e) => ctrl.children.stageSoilCell('Humus', row.id, 'FecalAbundance', e.currentTarget.value)}
+                  ariaInvalid={Boolean(humusCellErr(row, 'fecalAbundance'))}
+                  compact={true}
+                  onValueChange={(next) => ctrl.children.stageSoilCell('Humus', row.id, 'FecalAbundance', next)}
                 />
               </td>
-              <td style="width: 78px;">
+              <td style="width: 98px;">
                 <div class="flex gap-0.5">
-                  <input
-                    type="text"
-                    class="classic-input classic-mono"
-                    aria-label={`Humus roots abundance ${row.id}`}
+                  <LibraryCombobox
+                    ariaLabel={`Humus roots abundance ${row.id}`}
                     placeholder="Ab"
                     value={humusCellVal(row, 'rootsAbundance', 'rootsAbundance')}
+                    options={rootAbundOptions}
                     disabled={soilDisabled}
-                    oninput={(e) =>
-                      ctrl.children.stageSoilCell('Humus', row.id, 'RootsAbundance', e.currentTarget.value)}
+                    compact={true}
+                    onValueChange={(next) => ctrl.children.stageSoilCell('Humus', row.id, 'RootsAbundance', next)}
                   />
-                  <input
-                    type="text"
-                    class="classic-input classic-mono"
-                    aria-label={`Humus roots size ${row.id}`}
+                  <LibraryCombobox
+                    ariaLabel={`Humus roots size ${row.id}`}
                     placeholder="Sz"
                     value={humusCellVal(row, 'rootsSize', 'rootsSize')}
+                    options={rootSizeOptions}
                     disabled={soilDisabled}
-                    oninput={(e) => ctrl.children.stageSoilCell('Humus', row.id, 'RootsSize', e.currentTarget.value)}
+                    compact={true}
+                    onValueChange={(next) => ctrl.children.stageSoilCell('Humus', row.id, 'RootsSize', next)}
                   />
                 </div>
               </td>
-              <td style="width: 48px;">
-                <input
-                  type="text"
-                  inputmode="numeric"
-                  class="classic-input classic-mono classic-num"
-                  aria-label={`von Post ${row.id}`}
+              <td style="width: 58px;">
+                <LibraryCombobox
+                  ariaLabel={`von Post ${row.id}`}
+                  className="classic-input classic-mono classic-num"
                   value={humusCellVal(row, 'vonPost', 'vonPost')}
+                  options={vonPostOptions}
                   disabled={soilDisabled}
-                  oninput={(e) => ctrl.children.stageSoilCell('Humus', row.id, 'vonPost', e.currentTarget.value)}
+                  ariaInvalid={Boolean(humusCellErr(row, 'vonPost'))}
+                  compact={true}
+                  onValueChange={(next) => ctrl.children.stageSoilCell('Humus', row.id, 'vonPost', next)}
                 />
               </td>
               <td style="width: 48px;">
@@ -534,6 +841,8 @@
                   aria-label={`Humus pH ${row.id}`}
                   value={humusCellVal(row, 'ph', 'ph')}
                   disabled={soilDisabled}
+                  aria-invalid={humusCellErr(row, 'ph') ? 'true' : undefined}
+                  title={humusCellErr(row, 'ph') ?? undefined}
                   oninput={(e) => ctrl.children.stageSoilCell('Humus', row.id, 'HumusFormpH', e.currentTarget.value)}
                 />
               </td>
@@ -618,6 +927,7 @@
                   value={mineralCellVal(row, 'horizon', 'horizon')}
                   disabled={soilDisabled}
                   aria-invalid={mineralCellErr(row, 'horizon') ? 'true' : undefined}
+                  title={mineralCellErr(row, 'horizon') ?? 'Max 8 characters'}
                   oninput={(e) => ctrl.children.stageSoilCell('Mineral', row.id, 'Horizon', e.currentTarget.value)}
                 />
               </td>
@@ -629,6 +939,8 @@
                   aria-label={`Mineral upper depth ${row.id}`}
                   value={mineralCellVal(row, 'upperDepth', 'upperDepth')}
                   disabled={soilDisabled}
+                  aria-invalid={mineralCellErr(row, 'upperDepth') ? 'true' : undefined}
+                  title={mineralCellErr(row, 'upperDepth') ?? undefined}
                   oninput={(e) => ctrl.children.stageSoilCell('Mineral', row.id, 'UpperDepth', e.currentTarget.value)}
                 />
               </td>
@@ -640,18 +952,20 @@
                   aria-label={`Mineral lower depth ${row.id}`}
                   value={mineralCellVal(row, 'lowerDepth', 'lowerDepth')}
                   disabled={soilDisabled}
+                  aria-invalid={mineralCellErr(row, 'lowerDepth') ? 'true' : undefined}
+                  title={mineralCellErr(row, 'lowerDepth') ?? undefined}
                   oninput={(e) => ctrl.children.stageSoilCell('Mineral', row.id, 'LowerDepth', e.currentTarget.value)}
                 />
               </td>
-              <td style="width: 54px;">
-                <input
-                  type="text"
-                  class="classic-input classic-mono"
-                  aria-label={`Mineral texture ${row.id}`}
+              <td style="width: 68px;">
+                <LibraryCombobox
+                  ariaLabel={`Mineral texture ${row.id}`}
                   value={mineralCellVal(row, 'texture', 'texture')}
+                  options={soilTextureOptions}
                   disabled={soilDisabled}
-                  aria-invalid={mineralCellErr(row, 'texture') ? 'true' : undefined}
-                  oninput={(e) => ctrl.children.stageSoilCell('Mineral', row.id, 'Texture', e.currentTarget.value)}
+                  ariaInvalid={Boolean(mineralCellErr(row, 'texture'))}
+                  compact={true}
+                  onValueChange={(next) => ctrl.children.stageSoilCell('Mineral', row.id, 'Texture', next)}
                 />
               </td>
               <td style="width: 82px;">
@@ -662,6 +976,7 @@
                   value={mineralCellVal(row, 'colour', 'colour')}
                   disabled={soilDisabled}
                   aria-invalid={mineralCellErr(row, 'colour') ? 'true' : undefined}
+                  title={mineralCellErr(row, 'colour') ?? 'Max 14 characters'}
                   oninput={(e) => ctrl.children.stageSoilCell('Mineral', row.id, 'Colour', e.currentTarget.value)}
                 />
               </td>
@@ -675,6 +990,7 @@
                     placeholder="G"
                     value={mineralCellVal(row, 'percentCoarseFragsGravel', 'percentCoarseFragsGravel')}
                     disabled={soilDisabled}
+                    aria-invalid={mineralCellErr(row, 'percentCoarseFragsGravel') ? 'true' : undefined}
                     oninput={(e) =>
                       ctrl.children.stageSoilCell('Mineral', row.id, 'PercentCoarseFragsGravel', e.currentTarget.value)}
                   />
@@ -686,6 +1002,7 @@
                     placeholder="C"
                     value={mineralCellVal(row, 'percentCoarseFragsCobbles', 'percentCoarseFragsCobbles')}
                     disabled={soilDisabled}
+                    aria-invalid={mineralCellErr(row, 'percentCoarseFragsCobbles') ? 'true' : undefined}
                     oninput={(e) =>
                       ctrl.children.stageSoilCell(
                         'Mineral',
@@ -702,6 +1019,7 @@
                     placeholder="S"
                     value={mineralCellVal(row, 'percentCoarseFragsStones', 'percentCoarseFragsStones')}
                     disabled={soilDisabled}
+                    aria-invalid={mineralCellErr(row, 'percentCoarseFragsStones') ? 'true' : undefined}
                     oninput={(e) =>
                       ctrl.children.stageSoilCell('Mineral', row.id, 'PercentCoarseFragsStones', e.currentTarget.value)}
                   />
@@ -715,30 +1033,30 @@
                   aria-label={`Coarse fragments total ${row.id}`}
                   value={mineralCellVal(row, 'percentCoarseFragsTotal', 'percentCoarseFragsTotal')}
                   disabled={soilDisabled}
+                  aria-invalid={mineralCellErr(row, 'percentCoarseFragsTotal') ? 'true' : undefined}
                   oninput={(e) =>
                     ctrl.children.stageSoilCell('Mineral', row.id, 'PercentCoarseFragsTotal', e.currentTarget.value)}
                 />
               </td>
-              <td style="width: 78px;">
+              <td style="width: 98px;">
                 <div class="flex gap-0.5">
-                  <input
-                    type="text"
-                    class="classic-input classic-mono"
-                    aria-label={`Mineral roots abundance ${row.id}`}
+                  <LibraryCombobox
+                    ariaLabel={`Mineral roots abundance ${row.id}`}
                     placeholder="Ab"
                     value={mineralCellVal(row, 'rootsAbundance', 'rootsAbundance')}
+                    options={rootAbundOptions}
                     disabled={soilDisabled}
-                    oninput={(e) =>
-                      ctrl.children.stageSoilCell('Mineral', row.id, 'RootsAbundance', e.currentTarget.value)}
+                    compact={true}
+                    onValueChange={(next) => ctrl.children.stageSoilCell('Mineral', row.id, 'RootsAbundance', next)}
                   />
-                  <input
-                    type="text"
-                    class="classic-input classic-mono"
-                    aria-label={`Mineral roots size ${row.id}`}
+                  <LibraryCombobox
+                    ariaLabel={`Mineral roots size ${row.id}`}
                     placeholder="Sz"
                     value={mineralCellVal(row, 'rootsSize', 'rootsSize')}
+                    options={rootSizeOptions}
                     disabled={soilDisabled}
-                    oninput={(e) => ctrl.children.stageSoilCell('Mineral', row.id, 'RootsSize', e.currentTarget.value)}
+                    compact={true}
+                    onValueChange={(next) => ctrl.children.stageSoilCell('Mineral', row.id, 'RootsSize', next)}
                   />
                 </div>
               </td>
@@ -750,6 +1068,7 @@
                   aria-label={`Mineral pH ${row.id}`}
                   value={mineralCellVal(row, 'mineralFormpH', 'mineralFormpH')}
                   disabled={soilDisabled}
+                  aria-invalid={mineralCellErr(row, 'mineralFormpH') ? 'true' : undefined}
                   oninput={(e) =>
                     ctrl.children.stageSoilCell('Mineral', row.id, 'MineralFormpH', e.currentTarget.value)}
                 />

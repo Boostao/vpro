@@ -1,12 +1,14 @@
 <script lang="ts">
-  import { Columns2, FileText, Lock, RotateCcw, Save, Unlock } from '@lucide/svelte';
+  import { Check, Columns2, FileText, Lock, MapPin, RotateCcw, Save, Unlock } from '@lucide/svelte';
   import { IS_WEB_READONLY } from '../web/runtimeMode';
   import type { FS882Controller } from './fs882FormController.svelte';
 
   let {
     ctrl,
     canManagePlot,
+    savedNotice = null,
     onFindPlot,
+    onGoToMap,
     onClosed,
     onToggleLock,
     onUndo,
@@ -14,7 +16,9 @@
   }: {
     ctrl: FS882Controller;
     canManagePlot: boolean;
+    savedNotice?: string | null;
     onFindPlot?: () => void;
+    onGoToMap?: (plotNumber: string) => void;
     onClosed?: () => void;
     onToggleLock: () => void;
     onUndo: () => void;
@@ -48,7 +52,7 @@
 
 <header
   {hidden}
-  class="fs882-toolbar px-3 py-1.5 bg-vpro-canvas border-b border-vpro-border flex flex-wrap justify-between items-center gap-2"
+  class="fs882-toolbar shrink-0 px-3 py-1.5 bg-vpro-canvas border-b border-vpro-border flex flex-wrap justify-between items-center gap-2"
 >
   <div class="flex items-center gap-2">
     <h2 data-help-id={siviStandalone ? 'sivi.plot_type' : 'site.plot_number'} class="font-bold text-vpro-ink text-sm">
@@ -72,6 +76,16 @@
       >
         {ctrl.effectiveFormDirty ? 'Draft Unsaved' : 'Clean'}
       </span>
+      {#if savedNotice && !ctrl.effectiveFormDirty}
+        <span
+          role="status"
+          data-fs882-saved-badge
+          class="inline-flex items-center gap-1 px-2 py-0.5 rounded border border-vpro-success bg-vpro-surface text-vpro-forest text-xs font-semibold"
+          title={savedNotice}
+        >
+          <Check size={12} aria-hidden="true" /> Saved
+        </span>
+      {/if}
       {#if effectiveLocked}
         <span class="px-2 py-0.5 rounded text-xs font-semibold bg-red-100 text-red-700 flex items-center gap-1">
           <Lock size={12} /> Locked (Read-Only)
@@ -121,6 +135,20 @@
         onclick={onFindPlot}
       >
         Find Plot
+      </button>
+    {/if}
+    {#if siviStandalone && onGoToMap}
+      <button
+        type="button"
+        data-go-to-map-btn
+        class="px-2.5 py-1 rounded text-xs border border-vpro-border bg-white hover:bg-vpro-surface-subtle disabled:opacity-50 inline-flex items-center gap-1"
+        disabled={ctrl.busy || !ctrl.draft.plotNumber.trim()}
+        onclick={() => {
+          const plot = ctrl.draft.plotNumber.trim();
+          if (plot) onGoToMap?.(plot);
+        }}
+      >
+        <MapPin size={12} aria-hidden="true" /> Go to Map
       </button>
     {/if}
     {#if !IS_WEB_READONLY && ctrl.original !== null && !siviStandalone && canManagePlot}
@@ -218,10 +246,10 @@
       <button
         type="button"
         onclick={onSave}
-        disabled={(!ctrl.dirty && !ctrl.childUnsaved) ||
+        disabled={(!ctrl.dirty && !ctrl.childUnsaved && !ctrl.mensurationDirty) ||
           effectiveLocked ||
           ctrl.busy ||
-          ctrl.headerWorkflowBusy ||
+          (ctrl.headerWorkflowBusy && !ctrl.mensurationDirty) ||
           !ctrl.capabilitiesReady ||
           siviSaveBlocked}
         class="px-2.5 py-1 rounded text-xs font-medium bg-vpro-navy hover:bg-vpro-navy-dark text-white disabled:opacity-50 flex items-center gap-1"

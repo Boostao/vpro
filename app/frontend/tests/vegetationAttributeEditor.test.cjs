@@ -70,7 +70,9 @@ test('Actual renderer gives12 labelled raw controls, duplicate cultural suggesti
       { listName: 'Cultural1', item: '1', itemDescription: '' }],
   } }).body;
   assert.equal((html.match(/<input\b[^>]*data-column=/g) || []).length, 12);
-  assert.equal((html.match(/value="1"/g) || []).length, 4);
+  // Cultural1 suggestions are hoisted into one shared <datalist> preserving duplicates without per-cell DOM duplication
+  assert.equal((html.match(/value="1"/g) || []).length, 2);
+  assert.equal((html.match(/list="veg-attribute-USysVegOtherXL-Cultural1"/g) || []).length, 2);
   assert.doesNotMatch(html, /<input\b[^>]*data-column="Species"/);
   assert.match(html, /<span\b[^>]*data-column="Species"/);
   for (const field of editor.vegetationAttributeFields) {

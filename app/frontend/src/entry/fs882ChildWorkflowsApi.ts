@@ -203,6 +203,20 @@ export function buildFS882ChildWorkflowsApi(
     get lists() {
       return refs.lists;
     },
+    get allLists() {
+      return refs.allLists;
+    },
+    get becZoneOptions() {
+      return refs.becZoneOptions;
+    },
+    get becSubZoneOptions() {
+      return refs.becSubZoneOptions;
+    },
+    get becSiteSeriesOptions() {
+      return refs.becSiteSeriesOptions;
+    },
+    getListOptions: refs.getListOptions,
+    ensureBecChoices: refs.ensureBecChoices,
     get showSpeciesModal() {
       return refs.showSpeciesModal;
     },
