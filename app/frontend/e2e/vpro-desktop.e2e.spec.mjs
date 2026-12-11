@@ -2343,7 +2343,7 @@ test.describe('VPro 2.0 Desktop Shell E2E (Chromium)', () => {
     // Keyboard shortcuts: Alt+1..Alt+4 switch cards cleanly (including Card 4 Mensuration).
     await page.keyboard.press('Alt+4');
     await expect(page.locator('[data-fs882-card-tab="mensuration"]')).toHaveAttribute('aria-current', 'page');
-    await expect(page.getByRole('textbox', { name: 'Tree species row 1' })).toHaveValue('Hw');
+    await expect(page.getByRole('combobox', { name: 'Tree species row 1' })).toHaveValue('Hw');
     await expect(page.getByRole('textbox', { name: 'DBH row 1' })).toHaveValue('52.4');
 
     await page.keyboard.press('Alt+2');
