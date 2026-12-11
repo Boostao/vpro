@@ -513,3 +513,45 @@ test('Metadata reload invalidates editing readiness until both current records a
   ]) assert.ok(component.includes(guard),guard);
   assert.match(component,/export function undo\(\) \{[\s\S]*?if \(busy\)/);
 });
+
+test('Meeting #27: Project Metadata reports clean close state on open (no false dirty trap) and uses plain BEC labels', () => {
+  // Clean open -> unsaved: false (never traps navigation with Save disabled)
+  const cleanState = editor.buildMetadataCloseState(false, undefined, false, null, false, false, false);
+  assert.equal(cleanState.unsaved, false);
+  assert.equal(cleanState.blocked, false);
+
+  // Real edits with valid saveable draft -> unsaved: true, canSave: true
+  const dirtySaveable = editor.buildMetadataCloseState(false, undefined, false, null, false, true, true);
+  assert.equal(dirtySaveable.unsaved, true);
+  assert.equal(dirtySaveable.canSave, true);
+
+  // Validation error / blocked -> unsaved: true, canSave: false, blocked: true
+  const blockedState = editor.buildMetadataCloseState(false, undefined, false, 'invalid', true, true, false);
+  assert.equal(blockedState.unsaved, true);
+  assert.equal(blockedState.canSave, false);
+  assert.equal(blockedState.blocked, true);
+
+  // Plain BEC record summary (no "NULL title")
+  const nullTitleRow = {
+    rowId: '1571327102',
+    cells: [cell('integer', '1571327102'), cell('text', 'Project'), cell('null')],
+  };
+  const nullReview = {
+    project: 'Sample',
+    plotNumber: '00337',
+    projectId: 'Project',
+    projectRecords: { columns: columns.slice(0, 3), rows: [nullTitleRow] },
+    masterTemplates: { columns: [], rows: [] },
+  };
+  assert.equal(editor.metadataRowSummary(nullReview, nullTitleRow), 'Untitled Metadata Record');
+  assert.equal(editor.metadataRowSummary(review, row), 'Historical');
+
+  // Verify ProjectMetadataEditor.svelte uses plain BEC labels and zero emojis
+  const metaSrc = readFileSync(srcPath('admin/ProjectMetadataEditor.svelte'), 'utf8');
+  assert.equal(/\p{Extended_Pictographic}/u.test(metaSrc), false);
+  assert.doesNotMatch(metaSrc, /Review typed metadata restoration/);
+  assert.doesNotMatch(metaSrc, /NULL title/);
+  assert.match(metaSrc, /Edit History &amp; Restore/);
+  assert.match(metaSrc, /Project Metadata/);
+  assert.match(metaSrc, /export async function save\(\)/);
+});

@@ -84,6 +84,16 @@
     <button
       type="button"
       role="tab"
+      aria-selected={mode === 'su_flat'}
+      class="vpro-cls-mode-btn"
+      class:active={mode === 'su_flat'}
+      onclick={() => onSwitchMode('su_flat')}
+    >
+      Flat SU Table
+    </button>
+    <button
+      type="button"
+      role="tab"
       aria-selected={mode === 'hierarchy_tree'}
       class="vpro-cls-mode-btn"
       class:active={mode === 'hierarchy_tree'}

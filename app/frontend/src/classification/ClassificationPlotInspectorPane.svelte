@@ -4,6 +4,7 @@
   import { IS_WEB_READONLY } from '../web/runtimeMode';
   import ClassificationUserSUPanel from './ClassificationUserSUPanel.svelte';
   import {
+    formatInspectorCover,
     isValidBECUnitMask,
     type BECUnitPickerChoice,
     type BECZoneSummary,
@@ -188,18 +189,41 @@
     </dl>
 
     {#if inspectedPlot.topSpecies.length > 0}
-      <div class="table-scroll">
+      <div class="table-scroll vpro-cls-spp-scroll">
         <table class="vpro-cls-spp-table">
-          <thead><tr><th>Species</th><th>A</th><th>B</th><th>C</th><th>D</th><th>Total</th></tr></thead>
+          <thead>
+            <tr>
+              <th class="col-spp">Species</th>
+              <th class="col-cov">A</th>
+              <th class="col-cov">B</th>
+              <th class="col-cov">C</th>
+              <th class="col-cov">D</th>
+              <th class="col-tot">Total</th>
+            </tr>
+          </thead>
           <tbody>
-            {#each inspectedPlot.topSpecies.slice(0, 8) as sp (sp.species)}
+            {#each inspectedPlot.topSpecies.slice(0, 12) as sp (sp.species)}
+              {@const covA = formatInspectorCover(sp.coverA)}
+              {@const covB = formatInspectorCover(sp.coverB)}
+              {@const covC = formatInspectorCover(sp.coverC)}
+              {@const covD = formatInspectorCover(sp.coverD)}
+              {@const covTotal = formatInspectorCover(sp.totalFormatted, sp.totalCover)}
               <tr>
-                <td title={sp.scientificName}><strong class="mono">{sp.species}</strong></td>
-                <td class="mono">{sp.coverA}</td>
-                <td class="mono">{sp.coverB}</td>
-                <td class="mono">{sp.coverC}</td>
-                <td class="mono">{sp.coverD}</td>
-                <td class="mono"><strong>{sp.totalFormatted}</strong></td>
+                <td
+                  class="col-spp"
+                  title={sp.scientificName
+                    ? `${sp.species} — ${sp.scientificName}${sp.englishName ? ` (${sp.englishName})` : ''}`
+                    : sp.species}
+                >
+                  <strong class="mono">{sp.species}</strong>
+                </td>
+                <td class="mono col-cov" title={covA === '+' ? 'Trace cover (< 0.05%)' : undefined}>{covA}</td>
+                <td class="mono col-cov" title={covB === '+' ? 'Trace cover (< 0.05%)' : undefined}>{covB}</td>
+                <td class="mono col-cov" title={covC === '+' ? 'Trace cover (< 0.05%)' : undefined}>{covC}</td>
+                <td class="mono col-cov" title={covD === '+' ? 'Trace cover (< 0.05%)' : undefined}>{covD}</td>
+                <td class="mono col-tot" title={covTotal === '+' ? 'Trace cover (< 0.05%)' : undefined}>
+                  <strong>{covTotal}</strong>
+                </td>
               </tr>
             {/each}
           </tbody>
@@ -389,5 +413,39 @@
   .vpro-cls-assign-btn {
     flex-shrink: 0;
     white-space: nowrap;
+  }
+
+  .vpro-cls-spp-scroll {
+    max-height: 220px;
+    overflow-y: auto;
+    overflow-x: auto;
+  }
+
+  .vpro-cls-spp-table {
+    width: 100%;
+    table-layout: fixed;
+    font-size: 0.72rem;
+  }
+
+  .vpro-cls-spp-table th,
+  .vpro-cls-spp-table td {
+    padding: 2px 4px;
+    white-space: nowrap;
+  }
+
+  .vpro-cls-spp-table .col-spp {
+    width: 34%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .vpro-cls-spp-table .col-cov {
+    width: 12%;
+    text-align: right;
+  }
+
+  .vpro-cls-spp-table .col-tot {
+    width: 18%;
+    text-align: right;
   }
 </style>

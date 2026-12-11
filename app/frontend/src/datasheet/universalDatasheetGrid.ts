@@ -258,9 +258,162 @@ export function computeVirtualWindow(
   return { startIndex, endIndex, topSpacerPx, bottomSpacerPx };
 }
 
+export type DatasheetDensity = 'ultra' | 'compact' | 'comfortable';
+
+export const DEFAULT_DATASHEET_DENSITY: DatasheetDensity = 'compact';
+
+export const DATASHEET_DENSITY_PRESETS: Record<
+  DatasheetDensity,
+  { label: string; shortLabel: string; rowHeight: number }
+> = {
+  ultra: { label: 'Ultra-Compact', shortLabel: 'Ultra', rowHeight: 22 },
+  compact: { label: 'Compact', shortLabel: 'Compact', rowHeight: 26 },
+  comfortable: { label: 'Comfortable', shortLabel: 'Comfortable', rowHeight: 34 },
+};
+
+const DATASHEET_DENSITY_STORAGE_KEY = 'vpro.datasheet.density';
+
+export function loadDatasheetDensity(): DatasheetDensity {
+  try {
+    const raw = typeof localStorage !== 'undefined' ? localStorage.getItem(DATASHEET_DENSITY_STORAGE_KEY) : null;
+    if (raw === 'ultra' || raw === 'compact' || raw === 'comfortable') return raw;
+  } catch {
+    // Ignore unavailable storage (SSR / restricted context).
+  }
+  return DEFAULT_DATASHEET_DENSITY;
+}
+
+export function saveDatasheetDensity(density: DatasheetDensity): void {
+  try {
+    if (typeof localStorage !== 'undefined') {
+      localStorage.setItem(DATASHEET_DENSITY_STORAGE_KEY, density);
+    }
+  } catch {
+    // Ignore storage write failures.
+  }
+}
+
+const MIDNIGHT_DATE_RE = /^(\d{4}-\d{2}-\d{2})[ T]00:00:00(?:\.0+)?$/;
+
+export function isDateLikeColumn(col: Pick<DatasheetColumnMeta, 'name' | 'declaredType' | 'kind'>): boolean {
+  if (!col || col.kind !== 'text') return false;
+  const nameLower = (col.name ?? '').toLowerCase();
+  if (nameLower === 'date' || nameLower.endsWith('date') || nameLower === 'editwhen') return true;
+  return (col.declaredType ?? '').toUpperCase().includes('DATE');
+}
+
+export function stripMidnightTimestamp(raw: string): string {
+  const match = MIDNIGHT_DATE_RE.exec(raw);
+  return match ? match[1] : raw;
+}
+
+const BEC_COLUMN_LABELS: Readonly<Record<string, string>> = {
+  PlotNumber: 'Plot Number',
+  FieldNumber: 'Field Number',
+  ProjectID: 'Project ID',
+  Date: 'Survey Date (YYYY-MM-DD)',
+  SiteSurveyor: 'Site Surveyor',
+  PlotRepresenting: 'Plot Representing',
+  Location: 'Location',
+  Ecosection: 'Ecosection',
+  NtsMapSheet: 'NTS Map Sheet',
+  UTMZone: 'UTM Zone',
+  UTMEasting: 'UTM Easting',
+  UTMNorthing: 'UTM Northing',
+  Latitude: 'Latitude',
+  Longitude: 'Longitude',
+  Elevation: 'Elevation (m)',
+  SlopeGradient: 'Slope Gradient (%)',
+  Aspect: 'Aspect (deg)',
+  MesoSlopePosition: 'Meso Slope Position',
+  SurfaceShape: 'Surface Shape',
+  SurfaceTopographyType: 'Surface Topography Type',
+  SurfaceTopographySize: 'Surface Topography Size',
+  MoistureRegime: 'Soil Moisture Regime (rSMR)',
+  NutrientRegime: 'Soil Nutrient Regime (rSNR)',
+  MoistureRegimeSub: 'Actual Moisture Regime (aSMR)',
+  Zone: 'BGC Zone',
+  SubZone: 'BGC Subzone / Variant',
+  SiteSeries: 'Site Series',
+  SiteModifier1: 'Site Modifier 1',
+  SiteModifier2: 'Site Modifier 2',
+  TransZone: 'Transitional BGC Zone',
+  TransSubZone: 'Transitional Subzone',
+  TransSiteSeries: 'Transitional Site Series',
+  FSRegionDistrict: 'Forest Region / District',
+  StructuralStage: 'Structural Stage',
+  StructuralStageMod: 'Structural Stage Modifier',
+  StandAge: 'Stand Age',
+  SuccessionalStatus: 'Successional Status',
+  SiteUnit: 'Site Unit',
+  UserSiteUnit: 'Working Site Unit',
+  BECSiteUnit: 'Master BEC Site Unit',
+  Species: 'Species Code',
+  TotalA: 'Total Tree Cover (A %)',
+  TotalB: 'Total Shrub Cover (B %)',
+  Cover1: 'Dominant Tree Cover (A1 %)',
+  Cover2: 'Main Canopy Tree Cover (A2 %)',
+  Cover3: 'Sub-Canopy Tree Cover (A3 %)',
+  Cover4: 'Tall Shrub Cover (B1 %)',
+  Cover5: 'Low Shrub Cover (B2 %)',
+  Cover5a: 'Shrub Sub-Layer B2a (%)',
+  Cover5b: 'Shrub Sub-Layer B2b (%)',
+  Cover5c: 'Shrub Sub-Layer B2c (%)',
+  Cover6: 'Herb Layer Cover (C %)',
+  Cover7: 'Moss / Lichen Cover (D %)',
+  Cover8: 'Decaying Wood Cover (Dw %)',
+  Cover9: 'Rock Cover (Dr %)',
+  Cover10: 'Epiphyte Cover (Ep %)',
+  Horizon: 'Soil Horizon',
+  UpperDepth: 'Upper Depth (cm)',
+  LowerDepth: 'Lower Depth (cm)',
+  Texture: 'Soil Texture',
+  Colour: 'Munsell Colour',
+  HumusForm: 'Humus Form',
+  HumusThickness: 'Humus Thickness (cm)',
+  StrataCoverTotal: 'Strata Cover Total (%)',
+  SpeciesListComplete: 'Species List Complete',
+  SiteNotes: 'Site Notes',
+  VegNotes: 'Vegetation Notes',
+  SoilNotes: 'Soil Notes',
+  Flag: 'Plot Lock Flag',
+  MyLayer: 'Layer Code',
+  LumpCode: 'Lump Group Code',
+  SppCode: 'Species Code',
+  _Use: 'Active Rule',
+};
+
+function humanizeColumnName(name: string): string {
+  if (Object.hasOwn(BEC_COLUMN_LABELS, name)) return BEC_COLUMN_LABELS[name];
+  return name
+    .replace(/^_+/, '')
+    .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
+    .replace(/([A-Z]+)([A-Z][a-z])/g, '$1 $2')
+    .replace(/_/g, ' ')
+    .trim();
+}
+
+export function formatDatasheetColumnTooltip(col: DatasheetColumnMeta): string {
+  const label = humanizeColumnName(col.name);
+  let kindHint = 'Text';
+  if (col.isCoverSingle) kindHint = 'Percent cover (< 100)';
+  else if (col.isBoolean) kindHint = 'Yes / No';
+  else if (isDateLikeColumn(col)) kindHint = 'Date';
+  else if (col.kind === 'integer') kindHint = 'Whole number';
+  else if (col.kind === 'single' || col.kind === 'double') kindHint = 'Decimal number';
+
+  const flags: string[] = [kindHint];
+  if (col.protected) flags.push('Protected');
+  else if (!col.editable) flags.push('Read-only');
+  return `${label} (${flags.join(' · ')})`;
+}
+
 export function formatCellForEditor(cell: DatasheetStorageCell | undefined, col: DatasheetColumnMeta): string {
   if (!cell || cell.storage === 'null') return '';
-  if (cell.storage === 'text') return cell.text ?? '';
+  if (cell.storage === 'text') {
+    const text = cell.text ?? '';
+    return isDateLikeColumn(col) ? stripMidnightTimestamp(text) : text;
+  }
   if (cell.storage === 'integer') {
     if (col.isBoolean) {
       return cell.integer === '0' ? 'false' : 'true';
@@ -463,7 +616,15 @@ export function cellsSemanticallyEqual(
 ): boolean {
   if (a.storage === 'null' && b.storage === 'null') return true;
   if (a.storage !== b.storage) return false;
-  if (a.storage === 'text') return (a.text ?? '') === (b.text ?? '');
+  if (a.storage === 'text') {
+    const left = a.text ?? '';
+    const right = b.text ?? '';
+    if (left === right) return true;
+    if (isDateLikeColumn(col)) {
+      return stripMidnightTimestamp(left) === stripMidnightTimestamp(right);
+    }
+    return false;
+  }
   if (a.storage === 'integer') {
     if (col.isBoolean) {
       return (a.integer !== '0') === (b.integer !== '0');

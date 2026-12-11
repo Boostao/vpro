@@ -525,3 +525,105 @@ test('UX-CLASS-004: Synthesis breakpoint rollups strip leading ~ so rollup chips
   assert.match(rendered.body, /~ASSOC Picegla-Ribetri-Equiset/);
   assert.doesNotMatch(rendered.body, /~~ASSOC/);
 });
+
+test('Meeting #29 & Perf: SynthesisMatrixTab virtualizes 600+ species x 32 units and SummaryVegetationQuickOptions unclips Units Scope', () => {
+  const units = Array.from({ length: 32 }, (_, idx) => ({
+    siteUnit: `CWHvm1/${String(idx + 1).padStart(2, '0')}`,
+    longName: `Unit ${idx + 1}`,
+    plotCount: 5,
+    speciesRichness: 600,
+    diagnosticCount: 2,
+    constantCount: 5,
+    diagPotentialSum: 4.2,
+    plots: [],
+  }));
+  const manySpecies = Array.from({ length: 600 }, (_, idx) => ({
+    species: `SPP${String(idx + 1).padStart(4, '0')}`,
+    scientificName: `Species mockus ${idx + 1}`,
+    englishName: `mock plant ${idx + 1}`,
+    lifeform: 6,
+    lifeformName: 'Herb',
+    stratumGroup: 'Herb',
+    diagnosticUnit: '',
+    diagnosis: '',
+    diagnosticCodes: [],
+    maxPresencePct: 60,
+    maxMeanCover: 5,
+    cells: units.map((u) => ({
+      siteUnit: u.siteUnit,
+      presentPlots: idx % 3 === 0 ? 2 : 0,
+      plotCount: 5,
+      presencePct: 40,
+      presencePctText: '40',
+      presenceClass: 2,
+      presenceRoman: 'II',
+      meanCoverAll: 2,
+      meanCoverAllText: '2.0',
+      meanCoverPresent: 5,
+      meanCoverPresentText: '5.0',
+      signifClass: '2',
+      signifNumeric: 2,
+      crosstabCode: '2 - 2',
+      diagnosticPotential: 0,
+      isPrimaryDiagnosticUnit: false,
+      cellDiagnosticCodes: [],
+    })),
+  }));
+
+  const bigSnap = { ...buildFixtureSnapshot(), units, species: manySpecies };
+  const sections = [{ key: 'herb', title: 'Herb Layer', subtitle: '600 species', rows: manySpecies }];
+
+  const matrixSource = readFileSync(srcPath('SynthesisMatrixTab.svelte'), 'utf8');
+  assert.equal(/\p{Extended_Pictographic}/u.test(matrixSource), false);
+  const MatrixComponent = serverComponent(matrixSource, 'SynthesisMatrixTab.svelte', {
+    './classificationSynthesis': syn,
+  });
+  const html = render(MatrixComponent, {
+    props: {
+      snapshot: bigSnap,
+      matrixSections: sections,
+      matrixDisplay: 'roman_signif',
+      useBreakpointGrouping: false,
+      breakpointPolicy: 'lowest',
+      breakpointRollups: [],
+      loading: false,
+      dragOverUnit: null,
+      onUnitDragOver: () => {},
+      onUnitDragLeave: () => {},
+      onUnitDrop: () => {},
+    },
+  }).body;
+
+  assert.match(html, /data-virtual-total="601"/);
+  const renderedMatch = html.match(/data-virtual-rendered="(\d+)"/);
+  assert.ok(renderedMatch, 'must expose virtualized rendered row count');
+  const renderedCount = Number(renderedMatch[1]);
+  assert.ok(renderedCount > 0 && renderedCount < 60, `expected bounded virtual window (< 60), got ${renderedCount}`);
+  assert.match(html, /class="syn-virtual-spacer\b/);
+
+  // Summary Vegetation Units Scope dropdown unclipped
+  const quickSrc = readFileSync(srcPath('reports/SummaryVegetationQuickOptions.svelte'), 'utf8');
+  assert.equal(/\p{Extended_Pictographic}/u.test(quickSrc), false);
+  const QuickComp = serverComponent(quickSrc, 'reports/SummaryVegetationQuickOptions.svelte', {});
+  const quickHtml = render(QuickComp, {
+    props: {
+      draft: {
+        title: 'Summary Vegetation Report',
+        unitScope: 'auto',
+        unitField: '',
+        groupBy: 1,
+        display: 1,
+        average: 1,
+        lumpTable: '',
+        showCommon: false,
+        combineVariants: false,
+        includeEnv: false,
+      },
+      lumpTables: [],
+      onChange: () => {},
+    },
+  }).body;
+  assert.match(quickHtml, /Auto \(Active SU or All Plots\)/);
+  assert.match(quickHtml, /title="Auto \(Active SU or All Plots\)"/);
+  assert.match(quickSrc, /minmax\(min\(100%,\s*245px\),\s*1fr\)/);
+});

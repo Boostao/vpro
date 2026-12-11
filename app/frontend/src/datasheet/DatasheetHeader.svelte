@@ -1,12 +1,17 @@
 <script lang="ts">
   import {
     ALL_DATASHEET_KEYS,
+    DATASHEET_DENSITY_PRESETS,
+    DEFAULT_DATASHEET_DENSITY,
     isReadOnlyDatasheetTable,
+    type DatasheetDensity,
     type DatasheetPage,
     type DatasheetTableInfo,
     type DatasheetTableKey,
   } from './universalDatasheetGrid';
   import { IS_WEB_READONLY } from '../web/runtimeMode';
+
+  const DENSITY_OPTIONS: readonly DatasheetDensity[] = ['ultra', 'compact', 'comfortable'];
 
   let {
     project = '',
@@ -20,6 +25,7 @@
     scopeToActiveSU = $bindable(false),
     globalSearch = $bindable(''),
     findDrawerOpen = $bindable(false),
+    density = $bindable<DatasheetDensity>(DEFAULT_DATASHEET_DENSITY ?? 'compact'),
     insertDrawerOpen = false,
     busy = false,
     saving = false,
@@ -35,6 +41,7 @@
     onDiscard,
     onSave,
     onSelectTable,
+    onDensityChange,
   }: {
     project?: string;
     su?: string;
@@ -47,6 +54,7 @@
     scopeToActiveSU?: boolean;
     globalSearch?: string;
     findDrawerOpen?: boolean;
+    density?: DatasheetDensity;
     insertDrawerOpen?: boolean;
     busy?: boolean;
     saving?: boolean;
@@ -62,6 +70,7 @@
     onDiscard: () => void;
     onSave: () => void;
     onSelectTable: (key: DatasheetTableKey) => void;
+    onDensityChange?: (density: DatasheetDensity) => void;
   } = $props();
 </script>
 
@@ -98,6 +107,24 @@
       }}
     />
     <button type="button" class="vpro-btn-secondary" disabled={busy} onclick={onApplyFilter}> Apply Filter </button>
+    <div class="vpro-ds-density-group" role="group" aria-label="Datasheet row density" data-datasheet-density-switcher>
+      {#each DENSITY_OPTIONS as option (option)}
+        {@const preset = DATASHEET_DENSITY_PRESETS?.[option]}
+        <button
+          type="button"
+          class="vpro-ds-density-btn"
+          class:active={density === option}
+          aria-pressed={density === option}
+          title={`${preset?.label ?? option} density`}
+          onclick={() => {
+            density = option;
+            onDensityChange?.(option);
+          }}
+        >
+          {preset?.shortLabel ?? option}
+        </button>
+      {/each}
+    </div>
     {#if IS_WEB_READONLY}
       <span class="vpro-ds-context-pill" data-datasheet-readonly-badge>Read-Only</span>
     {:else}
@@ -169,3 +196,36 @@
     </button>
   {/each}
 </nav>
+
+<style>
+  .vpro-ds-density-group {
+    display: inline-flex;
+    align-items: stretch;
+    border: 1px solid var(--vpro-border-strong);
+    border-radius: 4px;
+    overflow: hidden;
+    background: var(--vpro-canvas);
+  }
+
+  .vpro-ds-density-btn {
+    border: 0;
+    border-right: 1px solid var(--vpro-border);
+    background: transparent;
+    color: var(--vpro-navy);
+    padding: 0.25rem 0.5rem;
+    min-height: 30px;
+    font-size: 0.74rem;
+    font-weight: 600;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+
+  .vpro-ds-density-btn:last-child {
+    border-right: 0;
+  }
+
+  .vpro-ds-density-btn.active {
+    background: var(--vpro-navy);
+    color: var(--vpro-surface);
+  }
+</style>

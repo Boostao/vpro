@@ -10,7 +10,7 @@ import {
   type UserSiteUnitImportResult,
 } from '../../bindings/github.com/boostao/vpro/app';
 
-export type ExplorerMode = 'su_tree' | 'hierarchy_tree' | 'hierarchy_flat';
+export type ExplorerMode = 'su_tree' | 'su_flat' | 'hierarchy_tree' | 'hierarchy_flat';
 
 export const PHYTOSOCIOLOGICAL_RANK_COLUMNS = [
   { key: 'superclass', label: 'Superclass', level: 1 },
@@ -434,6 +434,32 @@ export function isValidBECUnitMask(code: string): boolean {
   return BEC_UNIT_MASK_REGEX.test(code.trim());
 }
 
+export function validateNewSiteUnitCode(raw: string): string {
+  const trimmed = raw.trim();
+  if (!trimmed) return 'Enter a Site Unit code.';
+  if (trimmed.includes('\u0000')) return 'Site Unit code contains an invalid NUL character.';
+  if (trimmed.length > 255) return 'Site Unit code cannot exceed 255 characters.';
+  return '';
+}
+
+export function formatInspectorCover(raw: string, numericValue?: number): string {
+  const trimmed = (raw ?? '').trim();
+  if (numericValue !== undefined) {
+    if (!Number.isFinite(numericValue) || numericValue <= 0) return '';
+    if (numericValue < 0.05) return '+';
+    const rounded = Math.round(numericValue * 10) / 10;
+    return Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(1);
+  }
+  if (!trimmed) return '';
+  if (trimmed === '+' || trimmed.toLowerCase() === 'r' || trimmed.toLowerCase() === 't') return '+';
+  const parsed = Number(trimmed);
+  if (!Number.isFinite(parsed)) return trimmed;
+  if (parsed < 0) return '';
+  if (parsed < 0.05) return '+';
+  const rounded = Math.round(parsed * 10) / 10;
+  return Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(1);
+}
+
 export interface FlattenedSUTreeItem {
   id: string;
   kind: 'unit_folder' | 'unassigned_folder' | 'plot_leaf';
@@ -451,11 +477,36 @@ export interface FlattenedSUTreeItem {
 
 export const UNASSIGNED_BUCKET_ID = 'bucket::__unassigned__';
 
-export function flattenVisibleSUTree(tree: SUPlotTree | null, expandedIds: ReadonlySet<string>): FlattenedSUTreeItem[] {
+export function flattenVisibleSUTree(
+  tree: SUPlotTree | null,
+  expandedIds: ReadonlySet<string>,
+  stagedUnits: readonly string[] = []
+): FlattenedSUTreeItem[] {
   if (!tree) return [];
   const items: FlattenedSUTreeItem[] = [];
 
-  for (const bucket of tree.units) {
+  const existingCodes = new Set(tree.units.map((b) => b.siteUnit.toLowerCase()));
+  const mergedBuckets: Array<SUUnitBucket & { staged?: boolean }> = tree.units.map((b) => ({ ...b }));
+  for (const rawUnit of stagedUnits) {
+    const code = rawUnit.trim();
+    if (!code || existingCodes.has(code.toLowerCase())) continue;
+    existingCodes.add(code.toLowerCase());
+    mergedBuckets.push({
+      siteUnit: code,
+      longName: 'New site unit — drop plots here',
+      origin: 'staged',
+      maskValid: isValidBECUnitMask(code),
+      plotCount: 0,
+      plots: [],
+      staged: true,
+    });
+  }
+  mergedBuckets.sort((a, b) => {
+    const cmp = a.siteUnit.toLowerCase().localeCompare(b.siteUnit.toLowerCase());
+    return cmp !== 0 ? cmp : a.siteUnit.localeCompare(b.siteUnit);
+  });
+
+  for (const bucket of mergedBuckets) {
     const folderId = `unit::${bucket.siteUnit}`;
     const expanded = expandedIds.has(folderId);
     items.push({
