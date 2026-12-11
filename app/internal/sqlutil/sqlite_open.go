@@ -1,6 +1,7 @@
 package sqlutil
 
 import (
+	"context"
 	"database/sql"
 	"strconv"
 	"strings"
@@ -8,7 +9,11 @@ import (
 	_ "github.com/mattn/go-sqlite3"
 )
 
-const DefaultSQLiteBusyTimeoutMs = 5000
+const (
+	DefaultSQLiteBusyTimeoutMs = 5000
+	DefaultSQLiteCacheSizeKiB  = -32768    // 32 MiB page cache per connection
+	DefaultSQLiteMmapSizeBytes = 268435456 // 256 MiB memory-mapped I/O window
+)
 
 // StagedSQLiteOptions configures isolated temporary/export SQLite files opened via OpenStagedSQLite.
 type StagedSQLiteOptions struct {
@@ -18,19 +23,19 @@ type StagedSQLiteOptions struct {
 	FastMemoryJournal bool
 }
 
-// SqliteReadOnlyDSN builds a canonical read-only SQLite file URI with foreign keys and busy timeout.
+// SqliteReadOnlyDSN builds a canonical read-only SQLite file URI with foreign keys, busy timeout, and 32 MiB page cache.
 func SqliteReadOnlyDSN(path string) string {
-	return SqliteFileURI(path, "ro") + "&_foreign_keys=on&_busy_timeout=5000"
+	return SqliteFileURI(path, "ro") + "&_foreign_keys=on&_busy_timeout=5000&_cache_size=-32768"
 }
 
-// SqliteQueryOnlyDSN builds a canonical read-only SQLite file URI with _query_only=on and busy timeout.
+// SqliteQueryOnlyDSN builds a canonical read-only SQLite file URI with _query_only=on, busy timeout, and 32 MiB page cache.
 func SqliteQueryOnlyDSN(path string) string {
-	return SqliteFileURI(path, "ro") + "&_query_only=on&_busy_timeout=5000"
+	return SqliteFileURI(path, "ro") + "&_query_only=on&_busy_timeout=5000&_cache_size=-32768"
 }
 
-// SqliteImmediateWriteDSN builds a canonical read-write SQLite file URI with foreign keys, busy timeout, and immediate transaction lock.
+// SqliteImmediateWriteDSN builds a canonical read-write SQLite file URI with foreign keys, busy timeout, immediate transaction lock, and 32 MiB page cache.
 func SqliteImmediateWriteDSN(path string) string {
-	return SqliteFileURI(path, "rw") + "&_foreign_keys=on&_busy_timeout=5000&_txlock=immediate"
+	return SqliteFileURI(path, "rw") + "&_foreign_keys=on&_busy_timeout=5000&_txlock=immediate&_cache_size=-32768"
 }
 
 // SqliteImmediateLockDSN builds a read-write SQLite file URI with busy timeout and immediate transaction lock (without changing journal mode).
@@ -40,12 +45,32 @@ func SqliteImmediateLockDSN(path string) string {
 
 // SqliteWALWriteDSN builds the canonical WAL read-write SQLite file URI for VPro project databases.
 func SqliteWALWriteDSN(path string) string {
-	return SqliteFileURI(path, "rw") + "&_foreign_keys=on&_busy_timeout=5000&_journal_mode=WAL&_txlock=immediate"
+	return SqliteFileURI(path, "rw") + "&_foreign_keys=on&_busy_timeout=5000&_journal_mode=WAL&_synchronous=NORMAL&_txlock=immediate&_cache_size=-32768"
 }
 
 // SqliteWALCreateWriteDSN builds a canonical WAL create-or-open read-write SQLite file URI.
 func SqliteWALCreateWriteDSN(path string) string {
-	return SqliteFileURI(path, "rwc") + "&_foreign_keys=on&_busy_timeout=5000&_journal_mode=WAL&_txlock=immediate"
+	return SqliteFileURI(path, "rwc") + "&_foreign_keys=on&_busy_timeout=5000&_journal_mode=WAL&_synchronous=NORMAL&_txlock=immediate&_cache_size=-32768"
+}
+
+// SQLitePragmaExecer is implemented by *sql.DB and *sql.Conn.
+type SQLitePragmaExecer interface {
+	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
+}
+
+// ApplySQLitePerfPragmas configures tuned per-connection SQLite performance PRAGMAs
+// (32 MiB page cache, in-memory temp store, and 256 MiB mmap I/O window).
+// It is safe on both read-only and read-write SQLite handles.
+func ApplySQLitePerfPragmas(ctx context.Context, target SQLitePragmaExecer) {
+	if target == nil {
+		return
+	}
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	_, _ = target.ExecContext(ctx, "PRAGMA cache_size = -32768;")
+	_, _ = target.ExecContext(ctx, "PRAGMA temp_store = MEMORY;")
+	_, _ = target.ExecContext(ctx, "PRAGMA mmap_size = 268435456;")
 }
 
 // SqliteStagedDSN builds a canonical SQLite file URI for isolated staged/export temporary databases.

@@ -3,6 +3,7 @@ package vprocore
 import (
 	"context"
 	"crypto/rand"
+	"database/sql"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -363,6 +364,18 @@ func (service *ProjectService) SqliteStateContextLocked(ctx context.Context) (Pr
 		SUPath: selection.SUPath, HierarchyPath: selection.HierarchyPath, PlotProfile: profile}, nil
 }
 
+func sqliteScopedPlotFromClause(coordinator *SqliteContext) string {
+	envRel := QuoteHeaderIdentifier("project") + "." + QuoteHeaderIdentifier(coordinator.Selection.Project+"_Env")
+	adminRel := QuoteHeaderIdentifier("project") + "." + QuoteHeaderIdentifier(coordinator.Selection.Project+"_Admin")
+	from := ` FROM ` + envRel + ` AS env WHERE typeof(env."PlotNumber") = 'text'` +
+		` AND EXISTS(SELECT 1 FROM ` + adminRel + ` AS admin WHERE ` + ExactTextPlotJoin(`admin."Plot"`, `env."PlotNumber"`) + `)`
+	if coordinator.Selection.SU != "None" {
+		suRel := QuoteHeaderIdentifier("su") + "." + QuoteHeaderIdentifier(coordinator.Selection.SU+"_SU")
+		from += ` AND EXISTS(SELECT 1 FROM ` + suRel + ` AS su WHERE ` + ExactTextPlotJoin(`su."PlotNumber"`, `env."PlotNumber"`) + `)`
+	}
+	return from
+}
+
 func (service *ProjectService) sqlitePlotsLocked(ctx context.Context, offset, limit int) (PlotPage, error) {
 	coordinator := service.Sqlite
 	if err := sqlutil.AcquireMutexLease(ctx, &coordinator.mu); err != nil {
@@ -372,11 +385,14 @@ func (service *ProjectService) sqlitePlotsLocked(ctx context.Context, offset, li
 	if coordinator.conn == nil {
 		return PlotPage{}, errors.New("project context is closed")
 	}
+	from := sqliteScopedPlotFromClause(coordinator)
 	page := PlotPage{Plots: []PlotSummary{}}
-	if err := coordinator.conn.QueryRowContext(ctx, "SELECT COUNT(*) FROM USysEnv").Scan(&page.Total); err != nil {
+	if err := coordinator.conn.QueryRowContext(ctx, "SELECT COUNT(*)"+from).Scan(&page.Total); err != nil {
 		return PlotPage{}, err
 	}
-	rows, err := coordinator.conn.QueryContext(ctx, "SELECT PlotNumber,FieldNumber,PlotRepresenting,Zone,SubZone,SiteSeries FROM USysEnv ORDER BY PlotNumber LIMIT ? OFFSET ?", limit, offset)
+	rows, err := coordinator.conn.QueryContext(ctx,
+		"SELECT env.PlotNumber,env.FieldNumber,env.PlotRepresenting,env.Zone,env.SubZone,env.SiteSeries"+from+" ORDER BY env.PlotNumber LIMIT ? OFFSET ?",
+		limit, offset)
 	if err != nil {
 		return PlotPage{}, err
 	}
@@ -389,6 +405,174 @@ func (service *ProjectService) sqlitePlotsLocked(ctx context.Context, offset, li
 		page.Plots = append(page.Plots, plot)
 	}
 	return page, rows.Err()
+}
+
+// ListPlotCatalog returns up to limit plot summaries for the active project/SU scope
+// using a single lean index-friendly query (avoiding multi-RPC USysEnv DISTINCT scans).
+// When total plots <= limit, it also avoids a second COUNT(*) scan completely.
+func (service *ProjectService) ListPlotCatalog(ctx context.Context, limit int) (PlotPage, error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	if err := ctx.Err(); err != nil {
+		return PlotPage{}, err
+	}
+	if limit <= 0 {
+		limit = 2000
+	}
+	if limit > 100000 {
+		return PlotPage{}, errors.New("plot catalog limit must not exceed 100000")
+	}
+	if err := sqlutil.AcquireReadLease(ctx, &service.Mu); err != nil {
+		return PlotPage{}, err
+	}
+	if service.Sqlite != nil {
+		defer service.Mu.RUnlock()
+		return service.sqlitePlotCatalogLocked(ctx, limit)
+	}
+	active := service.Active
+	activeSU := service.ActiveSU
+	service.Mu.RUnlock()
+
+	projects, _, err := service.discover()
+	if err != nil {
+		return PlotPage{}, err
+	}
+	selected := CompatibleProject(projects, active)
+	if selected.Name == "" {
+		return PlotPage{}, errors.New("no compatible project is active")
+	}
+	database, err := sqlutil.OpenReadOnlyContext(ctx, filepath.Join(service.Root, "projects", selected.File))
+	if err != nil {
+		return PlotPage{}, err
+	}
+	defer database.Close()
+	from := ` FROM ` + QuoteHeaderIdentifier(active+"_Env") + ` AS env WHERE typeof(env."PlotNumber") = 'text'` +
+		` AND EXISTS (SELECT 1 FROM ` + QuoteHeaderIdentifier(active+"_Admin") + ` AS admin WHERE ` + ExactTextPlotJoin(`admin."Plot"`, `env."PlotNumber"`) + `)`
+	if activeSU != "None" {
+		sus, err := service.DiscoverSUsContext(ctx, selected)
+		if err != nil {
+			return PlotPage{}, err
+		}
+		if !hasCompatibleSU(sus, activeSU) {
+			return PlotPage{}, errors.New("active SU is no longer available")
+		}
+		from += ` AND EXISTS (SELECT 1 FROM ` + QuoteHeaderIdentifier(activeSU+"_SU") + ` AS su WHERE ` + ExactTextPlotJoin(`su."PlotNumber"`, `env."PlotNumber"`) + `)`
+	}
+	return queryLeanPlotCatalog(ctx, database, from, limit)
+}
+
+func (service *ProjectService) sqlitePlotCatalogLocked(ctx context.Context, limit int) (PlotPage, error) {
+	coordinator := service.Sqlite
+	if err := sqlutil.AcquireMutexLease(ctx, &coordinator.mu); err != nil {
+		return PlotPage{}, err
+	}
+	defer coordinator.mu.Unlock()
+	if coordinator.conn == nil {
+		return PlotPage{}, errors.New("project context is closed")
+	}
+	from := sqliteScopedPlotFromClause(coordinator)
+	return queryLeanPlotCatalog(ctx, coordinator.conn, from, limit)
+}
+
+type catalogQueryer interface {
+	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
+	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
+}
+
+func queryLeanPlotCatalog(ctx context.Context, q catalogQueryer, from string, limit int) (PlotPage, error) {
+	page := PlotPage{Plots: make([]PlotSummary, 0, min(limit, 256))}
+	rows, err := q.QueryContext(ctx,
+		"SELECT env.PlotNumber,env.FieldNumber,env.PlotRepresenting,env.Zone,env.SubZone,env.SiteSeries"+from+" ORDER BY env.PlotNumber LIMIT ?",
+		limit+1)
+	if err != nil {
+		return PlotPage{}, err
+	}
+	defer rows.Close()
+	truncated := false
+	for rows.Next() {
+		if len(page.Plots) == limit {
+			truncated = true
+			break
+		}
+		var plot PlotSummary
+		if err := rows.Scan(&plot.PlotNumber, &plot.FieldNumber, &plot.PlotRepresenting, &plot.Zone, &plot.SubZone, &plot.SiteSeries); err != nil {
+			return PlotPage{}, err
+		}
+		page.Plots = append(page.Plots, plot)
+	}
+	if err := rows.Err(); err != nil {
+		return PlotPage{}, err
+	}
+	if err := rows.Close(); err != nil {
+		return PlotPage{}, err
+	}
+	if !truncated {
+		page.Total = len(page.Plots)
+		return page, nil
+	}
+	if err := q.QueryRowContext(ctx, "SELECT COUNT(*)"+from).Scan(&page.Total); err != nil {
+		return PlotPage{}, err
+	}
+	return page, nil
+}
+
+// ListAllPlotNumbers returns every TEXT PlotNumber in the active project's <Project>_Env
+// table ordered lexicographically, without materializing ~100 Env columns.
+func (service *ProjectService) ListAllPlotNumbers(ctx context.Context) ([]string, error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	if err := sqlutil.AcquireReadLease(ctx, &service.Mu); err != nil {
+		return nil, err
+	}
+	if service.Sqlite != nil {
+		coordinator := service.Sqlite
+		defer service.Mu.RUnlock()
+		readDB, err := coordinator.projectReadDatabase(ctx)
+		if err != nil {
+			return nil, err
+		}
+		return queryAllEnvPlotNumbers(ctx, readDB, coordinator.Selection.Project)
+	}
+	active := service.Active
+	service.Mu.RUnlock()
+
+	projects, _, err := service.discover()
+	if err != nil {
+		return nil, err
+	}
+	selected := CompatibleProject(projects, active)
+	if selected.Name == "" {
+		return nil, errors.New("no compatible project is active")
+	}
+	database, err := sqlutil.OpenReadOnlyContext(ctx, filepath.Join(service.Root, "projects", selected.File))
+	if err != nil {
+		return nil, err
+	}
+	defer database.Close()
+	return queryAllEnvPlotNumbers(ctx, database, active)
+}
+
+func queryAllEnvPlotNumbers(ctx context.Context, db *sql.DB, project string) ([]string, error) {
+	rows, err := db.QueryContext(ctx,
+		`SELECT "PlotNumber" FROM `+QuoteHeaderIdentifier(project+"_Env")+` WHERE typeof("PlotNumber") = 'text' ORDER BY "PlotNumber"`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	plots := []string{}
+	for rows.Next() {
+		var pn string
+		if err := rows.Scan(&pn); err != nil {
+			return nil, err
+		}
+		plots = append(plots, pn)
+	}
+	return plots, rows.Err()
 }
 
 func (service *ProjectService) sqliteHierarchyLocked(ctx context.Context) ([]HierarchyNode, error) {

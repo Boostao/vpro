@@ -280,7 +280,7 @@ func (s *SummaryVegetationWorkbookService) QuickExportWorkbook(
 				if rErr != nil {
 					return struct{}{}, rErr
 				}
-				wb, wErr := prepareSummaryWorkbookSource(ctx, src, opts)
+				wb, wErr := prepareSummaryWorkbookSource(withSummaryOrderColumnPolish(ctx), src, opts)
 				if wErr != nil {
 					return struct{}{}, wErr
 				}

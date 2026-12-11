@@ -17,6 +17,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/boostao/vpro/app/internal/accessimport"
 	"github.com/boostao/vpro/app/internal/accessreader"
 	"github.com/boostao/vpro/app/internal/sqlutil"
 	"github.com/boostao/vpro/app/internal/vprocore"
@@ -45,10 +46,29 @@ type AccessProjectCandidate struct {
 	OptionalSUs       []string                   `json:"optionalSUs"`
 }
 
+type AccessStandaloneSUInfo struct {
+	Name              string `json:"name"`
+	SourceTable       string `json:"sourceTable"`
+	Description       string `json:"description"`
+	RowCount          int    `json:"rowCount"`
+	SuggestedDestPath string `json:"suggestedDestPath,omitempty"`
+}
+
+type AccessStandaloneHierarchyInfo struct {
+	Name              string `json:"name"`
+	SourceTable       string `json:"sourceTable"`
+	Description       string `json:"description"`
+	RowCount          int    `json:"rowCount"`
+	SuggestedDestPath string `json:"suggestedDestPath,omitempty"`
+}
+
 type AccessDatabaseInspection struct {
-	SourcePath   string                   `json:"sourcePath"`
-	SourceSHA256 string                   `json:"sourceSha256"`
-	Projects     []AccessProjectCandidate `json:"projects"`
+	SourcePath            string                                    `json:"sourcePath"`
+	SourceSHA256          string                                    `json:"sourceSha256"`
+	Projects              []AccessProjectCandidate                  `json:"projects"`
+	StandaloneSUs         []AccessStandaloneSUInfo                  `json:"standaloneSUs,omitempty"`
+	StandaloneHierarchies []AccessStandaloneHierarchyInfo           `json:"standaloneHierarchies,omitempty"`
+	Mensuration           []accessimport.MensurationSourceCandidate `json:"mensuration,omitempty"`
 }
 
 type AccessProjectImportRequest struct {
@@ -197,9 +217,31 @@ var vp06AdminFromEnvMapping = [][2]string{
 	{"OfficeNotes", "OfficeNotes"}, {"HumusThickness", "HumusThickness"},
 }
 
+var (
+	treePlotUTF16LimitByLower = buildLowerLimitMap(vprocore.TreePlotTextMaximum)
+	treesUTF16LimitByLower    = buildLowerLimitMap(vprocore.TreesTextMaximum)
+)
+
+func buildLowerLimitMap(src map[string]int) map[string]int {
+	out := make(map[string]int, len(src))
+	for k, v := range src {
+		if v > 0 {
+			out[strings.ToLower(k)] = v
+		}
+	}
+	return out
+}
+
 func accessColumnUTF16Limit(targetTable, colName string) int {
 	upperTable := strings.ToUpper(targetTable)
-	switch strings.ToLower(colName) {
+	lowerCol := strings.ToLower(colName)
+	if strings.HasSuffix(upperTable, "_TREEPLOT") {
+		return treePlotUTF16LimitByLower[lowerCol]
+	}
+	if strings.HasSuffix(upperTable, "_TREES") {
+		return treesUTF16LimitByLower[lowerCol]
+	}
+	switch lowerCol {
 	case "plotnumber", "plot":
 		return 7
 	case "species":
@@ -622,20 +664,69 @@ func InspectAccessDatabase(s *vprocore.ContextService, ctx context.Context, cont
 	}
 	byLower := make(map[string]accessreader.Table, len(tables))
 	var optionalSUs []string
+	var standaloneSUs []AccessStandaloneSUInfo
+	var standaloneHierarchies []AccessStandaloneHierarchyInfo
 	for _, tbl := range tables {
+		if err := ctx.Err(); err != nil {
+			return AccessDatabaseInspection{}, err
+		}
 		if tbl.Linked {
 			continue
 		}
 		byLower[strings.ToLower(tbl.Name)] = tbl
-		if len(tbl.Name) > 3 && strings.EqualFold(tbl.Name[len(tbl.Name)-3:], "_SU") &&
-			!strings.HasPrefix(strings.ToUpper(tbl.Name), "USYS") {
-			prefix := tbl.Name[:len(tbl.Name)-3]
-			if vprocore.ProjectNamePattern.MatchString(prefix) {
-				optionalSUs = append(optionalSUs, prefix)
+		upperTbl := strings.ToUpper(tbl.Name)
+		if strings.HasPrefix(upperTbl, "USYS") {
+			continue
+		}
+		switch {
+		case len(tbl.Name) > 3 && strings.HasSuffix(upperTbl, "_SU"):
+			if su, ok := inspectAccessSUTable(db, tbl); ok {
+				optionalSUs = append(optionalSUs, su.prefix)
+				rowCnt, _, scanErr := countAccessTableRows(ctx, db, resolved, tbl.Name, tracker)
+				if scanErr != nil {
+					if errors.Is(scanErr, context.Canceled) || errors.Is(scanErr, context.DeadlineExceeded) {
+						return AccessDatabaseInspection{}, scanErr
+					}
+					continue
+				}
+				standaloneSUs = append(standaloneSUs, AccessStandaloneSUInfo{
+					Name:              su.prefix,
+					SourceTable:       su.table,
+					Description:       su.description,
+					RowCount:          rowCnt,
+					SuggestedDestPath: suggestStandaloneDBPath(projectsDir, su.prefix+"_SU"),
+				})
+			}
+		case len(tbl.Name) > len("_Hierarchy") && strings.HasSuffix(upperTbl, "_HIERARCHY"):
+			if hier, ok := inspectAccessHierarchyTable(db, tbl); ok {
+				rowCnt, _, scanErr := countAccessTableRows(ctx, db, resolved, tbl.Name, tracker)
+				if scanErr != nil {
+					if errors.Is(scanErr, context.Canceled) || errors.Is(scanErr, context.DeadlineExceeded) {
+						return AccessDatabaseInspection{}, scanErr
+					}
+					continue
+				}
+				standaloneHierarchies = append(standaloneHierarchies, AccessStandaloneHierarchyInfo{
+					Name:              hier.prefix,
+					SourceTable:       hier.sourceTable,
+					Description:       hier.description,
+					RowCount:          rowCnt,
+					SuggestedDestPath: suggestStandaloneDBPath(projectsDir, hier.prefix+"_Hierarchy"),
+				})
 			}
 		}
 	}
 	slices.Sort(optionalSUs)
+	slices.SortFunc(standaloneSUs, func(a, b AccessStandaloneSUInfo) int {
+		return strings.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name))
+	})
+	slices.SortFunc(standaloneHierarchies, func(a, b AccessStandaloneHierarchyInfo) int {
+		return strings.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name))
+	})
+	mensurationCandidates, err := accessimport.DiscoverMensurationTables(db)
+	if err != nil {
+		return AccessDatabaseInspection{}, formatAccessReaderError(resolved, err)
+	}
 
 	var candidates []AccessProjectCandidate
 	for _, tbl := range tables {
@@ -768,6 +859,37 @@ func InspectAccessDatabase(s *vprocore.ContextService, ctx context.Context, cont
 			}
 			candidate.Tables = append(candidate.Tables, summary)
 		}
+		for _, opt := range []struct {
+			suffix   string
+			required []string
+		}{
+			{vprocore.MensurationTreePlotSuffix, []string{"PlotNumber", "SubPlot", "MeasurementID"}},
+			{vprocore.MensurationTreesSuffix, []string{"PlotNumber"}},
+		} {
+			srcTbl, exists := byLower[strings.ToLower(prefix+"_"+opt.suffix)]
+			if !exists {
+				continue
+			}
+			rowCnt, colCnt, validCols, scanErr := inspectOptionalMensurationTable(ctx, db, resolved, srcTbl.Name, opt.required, tracker)
+			if scanErr != nil {
+				if errors.Is(scanErr, context.Canceled) || errors.Is(scanErr, context.DeadlineExceeded) {
+					return AccessDatabaseInspection{}, scanErr
+				}
+				continue
+			}
+			if !validCols {
+				continue
+			}
+			candidate.Tables = append(candidate.Tables, AccessImportTableSummary{
+				Suffix:      opt.suffix,
+				SourceTable: srcTbl.Name,
+				Description: defaultDescription(srcTbl.Description, "VP08"),
+				RowCount:    rowCnt,
+				ColumnCount: colCnt,
+				Present:     true,
+				Action:      "Copy optional mensuration rows",
+			})
+		}
 		candidate.Compatible = allPresent && candidate.StatusMessage == ""
 		if candidate.Compatible {
 			candidate.StatusMessage = fmt.Sprintf("Ready to import (%d plots)", candidate.PlotCount)
@@ -778,8 +900,91 @@ func InspectAccessDatabase(s *vprocore.ContextService, ctx context.Context, cont
 		return strings.Compare(a.SourceProject, b.SourceProject)
 	})
 	return AccessDatabaseInspection{
-		SourcePath:   resolved,
-		SourceSHA256: digest,
-		Projects:     candidates,
+		SourcePath:            resolved,
+		SourceSHA256:          digest,
+		Projects:              candidates,
+		StandaloneSUs:         standaloneSUs,
+		StandaloneHierarchies: standaloneHierarchies,
+		Mensuration:           mensurationCandidates,
 	}, nil
+}
+
+func suggestStandaloneDBPath(projectsDir, baseName string) string {
+	destPath := filepath.Join(projectsDir, baseName+".db")
+	for idx := 2; ; idx++ {
+		if _, statErr := os.Stat(destPath); errors.Is(statErr, os.ErrNotExist) {
+			return destPath
+		}
+		destPath = filepath.Join(projectsDir, fmt.Sprintf("%s_%d.db", baseName, idx))
+	}
+}
+
+func countAccessTableRows(ctx context.Context, db *accessreader.DB, resolved, tableName string, tracker *accessImportProgressTracker) (int, int, error) {
+	reader, err := db.Scan(tableName)
+	if err != nil {
+		return 0, 0, formatAccessReaderError(resolved, err)
+	}
+	tracker.beginTable(tableName, "")
+	reader.EnableRowQuarantine()
+	rowCnt := 0
+	for reader.Next() {
+		rowCnt++
+		if rowCnt&1023 == 0 {
+			if err := ctx.Err(); err != nil {
+				_ = reader.Close()
+				return 0, 0, err
+			}
+		}
+		if rowCnt&4095 == 0 {
+			tracker.updateTableRows(tableName, "", rowCnt, rowCnt, false)
+		}
+	}
+	iterErr := reader.Err()
+	colCnt := len(reader.Columns)
+	_ = reader.Close()
+	tracker.finishTable(tableName, "", rowCnt, rowCnt)
+	if iterErr != nil {
+		return 0, 0, formatAccessReaderError(resolved, iterErr)
+	}
+	return rowCnt, colCnt, nil
+}
+
+func inspectOptionalMensurationTable(
+	ctx context.Context,
+	db *accessreader.DB,
+	resolved, tableName string,
+	requiredCols []string,
+	tracker *accessImportProgressTracker,
+) (int, int, bool, error) {
+	reader, err := db.Scan(tableName)
+	if err != nil {
+		return 0, 0, false, formatAccessReaderError(resolved, err)
+	}
+	if !hasAllAccessColumnsCI(reader.Columns, requiredCols...) {
+		_ = reader.Close()
+		return 0, 0, false, nil
+	}
+	tracker.beginTable(tableName, "")
+	reader.EnableRowQuarantine()
+	rowCnt := 0
+	for reader.Next() {
+		rowCnt++
+		if rowCnt&1023 == 0 {
+			if err := ctx.Err(); err != nil {
+				_ = reader.Close()
+				return 0, 0, false, err
+			}
+		}
+		if rowCnt&4095 == 0 {
+			tracker.updateTableRows(tableName, "", rowCnt, rowCnt, false)
+		}
+	}
+	iterErr := reader.Err()
+	colCnt := len(reader.Columns)
+	_ = reader.Close()
+	tracker.finishTable(tableName, "", rowCnt, rowCnt)
+	if iterErr != nil {
+		return 0, 0, false, formatAccessReaderError(resolved, iterErr)
+	}
+	return rowCnt, colCnt, true, nil
 }

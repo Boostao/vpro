@@ -78,13 +78,96 @@ func executeStagedAccessImportTx(
 	if err != nil {
 		return err
 	}
+	deferredIndexes := append([]string(nil), ddlPlan.deferredIndexes...)
+	mensurationIndexes, err := streamAccessMensurationTables(ctx, db, tx, quarantineStmt, targetProject, validEnvPlots, inv, metrics)
+	if err != nil {
+		return err
+	}
+	deferredIndexes = append(deferredIndexes, mensurationIndexes...)
 	if err := streamAccessDiscoveredSUs(ctx, db, tx, quarantineStmt, validEnvPlots, inv.suSourceTables, metrics); err != nil {
 		return err
 	}
 	if err := streamAccessDiscoveredCompanions(ctx, db, tx, quarantineStmt, inv.companionTables, metrics); err != nil {
 		return err
 	}
-	return finalizeStagedIndexesAndIdentities(ctx, tx, ddlPlan.deferredIndexes, inv.sourceProject, targetProject)
+	return finalizeStagedIndexesAndIdentities(ctx, tx, deferredIndexes, inv.sourceProject, targetProject)
+}
+
+func buildTreePlotBoolOverrides() map[string]func(any) any {
+	coalesceFalse := func(v any) any {
+		if v == nil {
+			return int64(0)
+		}
+		return v
+	}
+	overrides := make(map[string]func(any) any, len(vprocore.TreePlotBooleanColumns))
+	for col := range vprocore.TreePlotBooleanColumns {
+		overrides[col] = coalesceFalse
+	}
+	return overrides
+}
+
+func streamAccessMensurationTables(
+	ctx context.Context,
+	db *accessreader.DB,
+	tx *sql.Tx,
+	quarantineStmt *sql.Stmt,
+	targetProject string,
+	validEnvPlots map[string]struct{},
+	inv accessSourceInventory,
+	metrics *accessStagedMetrics,
+) ([]string, error) {
+	var deferred []string
+	if inv.treePlotActualName != "" {
+		targetName := targetProject + "_" + vprocore.MensurationTreePlotSuffix
+		if _, err := tx.ExecContext(ctx, vprocore.CreateTreePlotTableDDL(targetProject)); err != nil {
+			return nil, fmt.Errorf("create %s: %w", targetName, err)
+		}
+		if _, err := tx.ExecContext(ctx,
+			`INSERT OR REPLACE INTO "_table_metadata" ("table_name", "description") VALUES (?, ?)`,
+			targetName, defaultDescription(inv.treePlotDescription, "VP08"),
+		); err != nil {
+			return nil, err
+		}
+		m, err := streamAccessTableIntoSQLite(ctx, db, tx, quarantineStmt, nil, inv.treePlotActualName, validEnvPlots, []streamInsertSpec{
+			{
+				targetTable:     targetName,
+				columnOverrides: buildTreePlotBoolOverrides(),
+				requireEnvPlot:  true,
+			},
+		})
+		if err != nil {
+			return nil, err
+		}
+		metrics.treePlotM = m
+		metrics.accumulate(m)
+		deferred = append(deferred, vprocore.CreateTreePlotIndexesDDL(targetProject)...)
+	}
+	if inv.treesActualName != "" {
+		targetName := targetProject + "_" + vprocore.MensurationTreesSuffix
+		if _, err := tx.ExecContext(ctx, vprocore.CreateTreesTableDDL(targetProject)); err != nil {
+			return nil, fmt.Errorf("create %s: %w", targetName, err)
+		}
+		if _, err := tx.ExecContext(ctx,
+			`INSERT OR REPLACE INTO "_table_metadata" ("table_name", "description") VALUES (?, ?)`,
+			targetName, defaultDescription(inv.treesDescription, "VP08"),
+		); err != nil {
+			return nil, err
+		}
+		m, err := streamAccessTableIntoSQLite(ctx, db, tx, quarantineStmt, nil, inv.treesActualName, validEnvPlots, []streamInsertSpec{
+			{
+				targetTable:    targetName,
+				requireEnvPlot: true,
+			},
+		})
+		if err != nil {
+			return nil, err
+		}
+		metrics.treesM = m
+		metrics.accumulate(m)
+		deferred = append(deferred, vprocore.CreateTreesIndexesDDL(targetProject)...)
+	}
+	return deferred, nil
 }
 
 func createStagedCoreSchemaAndSupportTables(
@@ -550,6 +633,28 @@ func finalizeAccessImportResult(
 		{Suffix: "Audit", SourceTable: inv.auditActualName, Description: "VP08", RowCount: staged.auditM.importedRows, ColumnCount: 11, Present: true, Action: "Imported"},
 		{Suffix: "Metadata", SourceTable: inv.metaActualName, Description: "VP08", RowCount: staged.metaM.importedRows, ColumnCount: 75, Present: inv.version == "VP08", Action: "Imported"},
 		{Suffix: "Admin", SourceTable: inv.adminActualName, Description: "VP08", RowCount: staged.adminM.importedRows, ColumnCount: 20, Present: true, Action: "Imported"},
+	}
+	if inv.treePlotActualName != "" {
+		summaries = append(summaries, AccessImportTableSummary{
+			Suffix:      vprocore.MensurationTreePlotSuffix,
+			SourceTable: inv.treePlotActualName,
+			Description: defaultDescription(inv.treePlotDescription, "VP08"),
+			RowCount:    staged.treePlotM.importedRows,
+			ColumnCount: len(vprocore.TreePlotColumns),
+			Present:     true,
+			Action:      "Imported",
+		})
+	}
+	if inv.treesActualName != "" {
+		summaries = append(summaries, AccessImportTableSummary{
+			Suffix:      vprocore.MensurationTreesSuffix,
+			SourceTable: inv.treesActualName,
+			Description: defaultDescription(inv.treesDescription, "VP08"),
+			RowCount:    staged.treesM.importedRows,
+			ColumnCount: len(vprocore.TreesColumns),
+			Present:     true,
+			Action:      "Imported",
+		})
 	}
 
 	result := AccessProjectImportResult{

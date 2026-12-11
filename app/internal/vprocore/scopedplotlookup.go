@@ -57,16 +57,21 @@ func (s *ContextService) LookupScopedPlot(ctx context.Context, contextID string,
 		var env, admin int
 		project := owner.Selection.Project
 		if err := tx.QueryRowContext(ctx, `SELECT
-			(SELECT COUNT(*) FROM project.`+QuoteHeaderIdentifier(project+"_Env")+` WHERE typeof(PlotNumber)='text' AND CAST(PlotNumber AS BLOB)=CAST(? AS BLOB)),
-			(SELECT COUNT(*) FROM project.`+QuoteHeaderIdentifier(project+"_Admin")+` WHERE typeof(Plot)='text' AND CAST(Plot AS BLOB)=CAST(? AS BLOB))`,
-			request.PlotNumber, request.PlotNumber).Scan(&env, &admin); err != nil {
+			(SELECT COUNT(*) FROM project.`+QuoteHeaderIdentifier(project+"_Env")+` WHERE `+ExactTextPlotPredicate("PlotNumber")+`),
+			(SELECT COUNT(*) FROM project.`+QuoteHeaderIdentifier(project+"_Admin")+` WHERE `+ExactTextPlotPredicate("Plot")+`)`,
+			request.PlotNumber, request.PlotNumber, request.PlotNumber, request.PlotNumber).Scan(&env, &admin); err != nil {
 			return result, err
 		}
 		if env != 1 || admin != 1 {
 			return result, errors.New("literal plot requires exactly one original Env and Admin record; missing or ambiguous identity cannot be opened")
 		}
-		if err := tx.QueryRowContext(ctx, `SELECT PlotNumber,FieldNumber,PlotRepresenting,Zone,SubZone,SiteSeries
-			FROM USysEnv WHERE typeof(PlotNumber)='text' AND CAST(PlotNumber AS BLOB)=CAST(? AS BLOB)`, request.PlotNumber).
+		lookupSQL := `SELECT env.PlotNumber, env.FieldNumber, env.PlotRepresenting, env.Zone, env.SubZone, env.SiteSeries
+			FROM project.` + QuoteHeaderIdentifier(project+"_Env") + ` AS env
+			WHERE ` + ExactTextPlotPredicate("env.PlotNumber")
+		if owner.Selection.SU != "None" {
+			lookupSQL += ` AND EXISTS(SELECT 1 FROM su.` + QuoteHeaderIdentifier(owner.Selection.SU+"_SU") + ` AS su WHERE ` + ExactTextPlotJoin("su.PlotNumber", "env.PlotNumber") + `)`
+		}
+		if err := tx.QueryRowContext(ctx, lookupSQL, request.PlotNumber, request.PlotNumber).
 			Scan(&result.Plot.PlotNumber, &result.Plot.FieldNumber, &result.Plot.PlotRepresenting,
 				&result.Plot.Zone, &result.Plot.SubZone, &result.Plot.SiteSeries); err != nil {
 			if errors.Is(err, sql.ErrNoRows) {

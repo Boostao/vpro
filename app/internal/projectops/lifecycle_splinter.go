@@ -41,8 +41,9 @@ type ExportSplinterResult struct {
 }
 
 type splinterTableData struct {
-	cols []string
-	rows [][]rawSQLiteCell
+	cols        []string
+	rows        [][]rawSQLiteCell
+	description string
 }
 
 type splinterIdentityReservation struct {
@@ -296,6 +297,43 @@ func extractSplinterSourceData(
 		rows: filterSplinterRowsByColumn(metaCols, metaAllRows, "ProjectID", sel.selectedProjectIDs, true),
 	}
 
+	hasTP, hasT, err := vprocore.HasMensurationTables(ctx, srcTx, "main", srcProject)
+	if err != nil {
+		return nil, nil, err
+	}
+	readMetaDesc := func(tblName string) string {
+		var hasMeta bool
+		if err := srcTx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='_table_metadata')`).Scan(&hasMeta); err != nil || !hasMeta {
+			return "VP08"
+		}
+		var desc sql.NullString
+		if err := srcTx.QueryRowContext(ctx, `SELECT description FROM "_table_metadata" WHERE table_name = ?`, tblName).Scan(&desc); err != nil || !desc.Valid || strings.TrimSpace(desc.String) == "" {
+			return "VP08"
+		}
+		return strings.TrimSpace(desc.String)
+	}
+	for _, opt := range []struct {
+		present bool
+		suffix  string
+	}{
+		{hasTP, vprocore.MensurationTreePlotSuffix},
+		{hasT, vprocore.MensurationTreesSuffix},
+	} {
+		if !opt.present {
+			continue
+		}
+		srcTbl := srcProject + "_" + opt.suffix
+		cols, allRows, rErr := readExactTableRows(ctx, srcTx, vprocore.QuoteHeaderIdentifier(srcTbl), "")
+		if rErr != nil {
+			return nil, nil, rErr
+		}
+		extracted[opt.suffix] = splinterTableData{
+			cols:        cols,
+			rows:        filterSplinterRowsByColumn(cols, allRows, "PlotNumber", sel.selectedPlots, false),
+			description: readMetaDesc(srcTbl),
+		}
+	}
+
 	reservations, err := readSourceIdentityReservations(ctx, srcTx, srcProject)
 	if err != nil {
 		return nil, nil, err
@@ -478,6 +516,38 @@ func populateSplinterStagedTx(
 			return fmt.Errorf("insert splinter %s: %w", targetTbl, err)
 		}
 		if err := reserveCopiedSplinterRowIDs(ctx, dstTx, suffix, targetTbl, td); err != nil {
+			return err
+		}
+	}
+	for _, opt := range []struct {
+		suffix  string
+		ddl     string
+		indexes []string
+	}{
+		{vprocore.MensurationTreePlotSuffix, vprocore.CreateTreePlotTableDDL(splinterName), vprocore.CreateTreePlotIndexesDDL(splinterName)},
+		{vprocore.MensurationTreesSuffix, vprocore.CreateTreesTableDDL(splinterName), vprocore.CreateTreesIndexesDDL(splinterName)},
+	} {
+		td, present := extracted[opt.suffix]
+		if !present {
+			continue
+		}
+		targetTbl := splinterName + "_" + opt.suffix
+		if _, err := dstTx.ExecContext(ctx, opt.ddl); err != nil {
+			return fmt.Errorf("create splinter %s: %w", targetTbl, err)
+		}
+		if err := insertExactTableRows(ctx, dstTx, targetTbl, td.cols, td.rows); err != nil {
+			return fmt.Errorf("insert splinter %s: %w", targetTbl, err)
+		}
+		for _, idxSQL := range opt.indexes {
+			if _, err := dstTx.ExecContext(ctx, idxSQL); err != nil {
+				return fmt.Errorf("create index on splinter %s: %w", targetTbl, err)
+			}
+		}
+		desc := strings.TrimSpace(td.description)
+		if desc == "" {
+			desc = "VP08"
+		}
+		if _, err := dstTx.ExecContext(ctx, `INSERT OR REPLACE INTO "_table_metadata" ("table_name", "description") VALUES (?, ?)`, targetTbl, desc); err != nil {
 			return err
 		}
 	}

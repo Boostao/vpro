@@ -371,6 +371,18 @@ func (service *ProjectService) discoverSUs(project ProjectInfo) ([]SUInfo, error
 	return service.DiscoverSUsContext(context.Background(), project)
 }
 
+// CutTableSuffixFold strips suffix from table case-insensitively (for legacy SQLite
+// tables whose "_SU" or "_Hierarchy" suffix varies in case, e.g. "_su", "_Su", "_hierarchy").
+func CutTableSuffixFold(table, suffix string) (string, bool) {
+	if len(table) <= len(suffix) {
+		return "", false
+	}
+	if !strings.EqualFold(table[len(table)-len(suffix):], suffix) {
+		return "", false
+	}
+	return table[:len(table)-len(suffix)], true
+}
+
 func (service *ProjectService) DiscoverSUsContext(ctx context.Context, project ProjectInfo) ([]SUInfo, error) {
 	database, err := sqlutil.OpenReadOnlyContext(ctx, service.ProjectFile(project))
 	if err != nil {
@@ -378,35 +390,41 @@ func (service *ProjectService) DiscoverSUsContext(ctx context.Context, project P
 	}
 	defer database.Close()
 	reader := sqlutil.ContextPlotDB{DB: database, Ctx: ctx}
-	rows, err := reader.Query("SELECT name FROM sqlite_master WHERE type = 'table' AND name LIKE '%_SU'")
+	rows, err := reader.Query(`SELECT name FROM sqlite_master WHERE type = 'table' AND name LIKE '%\_SU' ESCAPE '\'`)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	names := []string{}
+	type discoveredSU struct {
+		name  string
+		table string
+	}
+	entries := []discoveredSU{}
 	for rows.Next() {
 		var table string
 		if err := rows.Scan(&table); err != nil {
 			return nil, err
 		}
-		if name, ok := strings.CutSuffix(table, "_SU"); ok && ProjectNamePattern.MatchString(name) {
-			names = append(names, name)
+		if name, ok := CutTableSuffixFold(table, "_SU"); ok && ProjectNamePattern.MatchString(name) {
+			entries = append(entries, discoveredSU{name: name, table: table})
 		}
 	}
 	err = rows.Err()
 	if err != nil {
 		return nil, err
 	}
-	slices.Sort(names)
+	slices.SortFunc(entries, func(a, b discoveredSU) int {
+		return strings.Compare(a.name, b.name)
+	})
 	var hasPolicy bool
 	if err := reader.QueryRow("SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = '_vpro_su_policy')").Scan(&hasPolicy); err != nil {
 		return nil, err
 	}
-	sus := make([]SUInfo, 0, len(names))
-	for _, name := range names {
-		su := SUInfo{Name: name, Kind: "ordinary"}
+	sus := make([]SUInfo, 0, len(entries))
+	for _, entry := range entries {
+		su := SUInfo{Name: entry.name, Kind: "ordinary"}
 		if hasPolicy {
-			err := reader.QueryRow("SELECT kind FROM _vpro_su_policy WHERE table_name = ?", name+"_SU").Scan(&su.Kind)
+			err := reader.QueryRow("SELECT kind FROM _vpro_su_policy WHERE table_name = ? COLLATE NOCASE", entry.table).Scan(&su.Kind)
 			if err != nil && !errors.Is(err, sql.ErrNoRows) {
 				return nil, err
 			}
@@ -414,7 +432,7 @@ func (service *ProjectService) DiscoverSUsContext(ctx context.Context, project P
 				su.Kind = "ordinary"
 			}
 		}
-		fields, err := reader.Query(`PRAGMA table_info("` + name + `_SU")`)
+		fields, err := reader.Query(`PRAGMA table_info(` + QuoteHeaderIdentifier(entry.table) + `)`)
 		if err != nil {
 			return nil, err
 		}

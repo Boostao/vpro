@@ -103,7 +103,7 @@ func (c *SqliteContext) projectReadDatabaseLocked(ctx context.Context) (*sql.DB,
 		err error
 	)
 	if c.ReadOnly || c.Immutable {
-		dsn := SqliteReadOnlyFileURI(c.Selection.ProjectPath, c.Immutable) + "&_foreign_keys=on&_busy_timeout=5000&_query_only=on"
+		dsn := SqliteReadOnlyFileURI(c.Selection.ProjectPath, c.Immutable) + "&_foreign_keys=on&_busy_timeout=5000&_query_only=on&_cache_size=-32768"
 		db, err = sql.Open("sqlite3", dsn)
 	} else {
 		db, err = sqlutil.OpenReadOnlyBusySQLite(c.Selection.ProjectPath)
@@ -116,6 +116,7 @@ func (c *SqliteContext) projectReadDatabaseLocked(ctx context.Context) (*sql.DB,
 	if err := db.PingContext(ctx); err != nil {
 		return nil, errors.Join(err, db.Close())
 	}
+	sqlutil.ApplySQLitePerfPragmas(ctx, db)
 	c.ProjectReadDB = db
 	return db, nil
 }
@@ -160,6 +161,8 @@ func (c *SqliteContext) projectDatabaseLocked(ctx context.Context) (*sql.DB, err
 	if !strings.EqualFold(journalMode, "wal") {
 		return nil, errors.Join(fmt.Errorf("expected SQLite WAL journal mode, got %q", journalMode), db.Close())
 	}
+	sqlutil.ApplySQLitePerfPragmas(ctx, db)
+	_, _ = db.ExecContext(ctx, "PRAGMA synchronous = NORMAL;")
 	c.ProjectDB = db
 	return db, nil
 }
@@ -207,6 +210,7 @@ func newSQLiteContext(ctx context.Context, selection DesktopSelection, support m
 		db.Close()
 		return nil, err
 	}
+	sqlutil.ApplySQLitePerfPragmas(ctx, conn)
 	candidate := &SqliteContext{db: db, conn: conn, Selection: selection, ReadOnly: readOnly, Immutable: immutable,
 		Attachments: map[string]string{}, AttachmentInfo: map[string]os.FileInfo{}, Descriptions: map[string][]map[string]any{}}
 	defer func() {
