@@ -229,7 +229,8 @@
       "summary": "Geodetic plot location stored in NAD83 decimal degrees (West longitude negative in B.C.) and/or UTM Zone, Easting, and Northing.",
       "rules": [
         "Built-in NAD83 coordinate conversion keeps UTM and Decimal Degrees in sync automatically.",
-        "Positive longitudes inside B.C. bounding latitudes are flagged by Spatial QA as sign-inverted."
+        "Positive longitudes inside B.C. bounding latitudes are flagged by Spatial QA as sign-inverted.",
+        "New entries check standard UTM Zone (1–60), 6-digit Easting, and 7-digit Northing formats without blocking unchanged historical records."
       ],
       "codes": []
     },
@@ -711,6 +712,7 @@
       "summary": "Standard 4- to 8-character B.C. provincial vascular, bryophyte, and lichen code from the 2026 BCPlantTaxonomy v19 list (16,728 taxa) or your personal species list.",
       "rules": [
         "Up to 8 characters.",
+        "Inline USysAllSpecs species lookup displays the resolved botanical name beside each entered code for immediate visual verification.",
         "NotInList lookup checks retired codes against current accepted names in BCPlantTaxonomy v19 before offering to save a personal species to your user list."
       ],
       "codes": []
@@ -909,6 +911,7 @@
       "summary": "Streamlined single-screen Ecological/Silviculture plot entry that saves directly to the standard Site, Vegetation, Humus, and Mineral Soil tables.",
       "rules": [
         "Creating a new SIVI plot saves safely in one step with the same automatic audit history as FS882.",
+        "Switch anytime between the FS1333 Field Card view and Compact Table layout.",
         "Supports optional \"Show extended shrub layers\" toggle for subalpine/northern shrub structure."
       ],
       "codes": []
@@ -1040,19 +1043,19 @@
       "slug": "migrating-from-vpro64",
       "category": "Onboarding & Migration",
       "title": "Moving from Microsoft Access VPro 64 to VPro 2.0",
-      "summary": "How familiar VPro 64 tools—the Data Centre, Access project files, species lists, Site Units, and diagnostic workbooks—carry over into the 8-menu VPro Work Space.",
+      "summary": "How familiar VPro 64 tools—the Data Centre, Access project, mensuration, Site Unit, and Hierarchy files, species lists, and diagnostic workbooks—carry over into the VPro Work Space.",
       "sections": [
         {
           "heading": "No Microsoft Access Needed",
-          "body": "VPro opens legacy Microsoft Access .mdb and .accdb project files directly without installing Microsoft Access or switching between 32-bit and 64-bit Access drivers. Working projects are stored in self-contained VPro project files (.db) that support safe simultaneous reading alongside R."
+          "body": "VPro opens legacy Microsoft Access .mdb and .accdb project files—including Card 4 tree mensuration (_TreePlot and _Trees), standalone Site Unit tables, and standalone Hierarchy files—directly without installing Microsoft Access or switching between 32-bit and 64-bit Access drivers. Working projects are stored in self-contained VPro project files (.db) that support safe simultaneous reading alongside R."
         },
         {
-          "heading": "From Floating Data Centre to Work Space & 8-Menu Navigation",
-          "body": "The left Work Space panel replaces the old floating Data Centre window with unified Attach, Remove, and New controls for your active Project, Site Unit, and Hierarchy, direct Access .accdb/.mdb conversion on attach, and one-click Export to VPro64. Top-level menus are organized cleanly into Work Space, Forms, Reports, Analysis, Project Management, Map, Interchange, and Help."
+          "heading": "From Floating Data Centre to Work Space, Navigation & Settings",
+          "body": "Toggle the left Work Space panel right beside Forms (or press Ctrl+B) to replace the old floating Data Centre with unified Attach, Remove, and New controls for your active Project, Site Unit, and Hierarchy, direct Access .accdb/.mdb conversion on attach, and one-click Export to VPro64. Switching projects, Site Units, or Hierarchies keeps you on your active screen and reloads data in place, while Back and Forward buttons (Alt+[ and Alt+]) let you retrace views. Sign in from the top header bar, open Settings / Preferences (Ctrl+,) to set a custom default VPro data folder or test your local R installation, and click Feedback anytime to report an issue or suggestion to GitHub without including plot data or file paths."
         },
         {
-          "heading": "Importing BECMaster and Field Projects Safely",
-          "body": "Attach an .accdb or .mdb file right from Work Space, or open Project Management -> Project Lifecycle, QA & Merge for batch project work. Any malformed entries or unmatched vegetation and soil rows with no matching plot header are placed in an import quarantine log with a full audit receipt instead of being silently dropped."
+          "heading": "Importing BECMaster, Mensuration & Standalone Site Units Safely",
+          "body": "Attach full Access projects (including Card 4 tree mensuration tables), standalone Site Unit (_SU) or Hierarchy (_Hierarchy) Access files, or tree-only Access databases directly from Work Space or Project Management -> Project Lifecycle, QA & Merge. Any malformed entries or unmatched vegetation, soil, or mensuration rows with no matching plot header are placed in an import quarantine log with a full audit receipt instead of being silently dropped."
         }
       ]
     },
@@ -1061,19 +1064,19 @@
       "slug": "fs882-sivi-datasheet-entry",
       "category": "Data Entry & Validation",
       "title": "Classic 4-Card FS882, Mensuration, SIVI & Multi-Plot Datasheet",
-      "summary": "Fast keyboard plot entry across Site, Soil, Vegetation, and Mensuration cards, live LMH25 (2023) field checks, NotInList species matching, and 11-table multi-plot spreadsheet editing.",
+      "summary": "Paper-faithful Site, Soil, Vegetation, and Mensuration entry with editable library dropdowns, USysAllSpecs species lookup and botanical names, on-demand Review Plots, SIVI Field Card layout, and compact multi-plot spreadsheet editing.",
       "sections": [
         {
-          "heading": "Classic 4-Card FS882, Mensuration & SIVI Forms",
-          "body": "Edit plots across the four classic LMH25 cards—Site, Soil, Vegetation, and Mensuration Card 4 (_TreePlot and _Trees)—in Single, Side-by-Side, Top-Down, or Grid layouts, and move through records with the sticky Access-style Record Selector and exact PlotNumber search. Press Enter to move smoothly across fields and down grids, open Two-Page or SIVI forms when needed, and turn on \"Show extended shrub layers\" only for northern or subalpine shrub sub-layers (Cover5a to 5c), SnowCoverRegime, or ActiveLayerDepth."
+          "heading": "Classic 4-Card FS882, Editable Dropdowns, On-Demand Review & SIVI Card",
+          "body": "FS882 opens directly on Record 1 whenever plots exist, matches the paper card with two clean Site sections and office fields (Entered By, Admin Check, Office Notes) at the bottom, and defaults Side-by-Side view to Card 1 (Site) and Card 3 (Vegetation). Coded fields across Site and Soil use editable library dropdowns that display short codes cleanly when closed, show code descriptions while picking, and still accept intentional non-standard codes; Card 3 Vegetation ties directly to USysAllSpecs with read-only full botanical names beside each species code. Field rules check standard lengths (including 6-digit UTM Easting and 7-digit UTM Northing) without blocking unchanged historical records. Run LMH25 (2023) checks on demand via Review Plot or Review Plots so partial field plots save anytime without interruption, jump straight to a plot on the Map via Go to Map, open SIVI (FS1333) in a dedicated Field Card or Compact Table layout, and turn on \"Show extended shrub layers\" only for northern or subalpine shrub sub-layers (Cover5a to 5c), SnowCoverRegime, or ActiveLayerDepth."
         },
         {
-          "heading": "F1 LMH25 (2023) Field Help",
-          "body": "Focus any Site, Soil, Vegetation, or SIVI field and press F1 to open the offline LMH25 (2023) reference, picklist codes, humus depth measurement rules, and interactive rSMR and rSNR keys."
+          "heading": "F1 LMH25 (2023) Field Help & Standalone Project Metadata",
+          "body": "Focus any Site, Soil, Vegetation, Mensuration, or SIVI field and press F1 to open the offline LMH25 (2023) reference, picklist codes, humus depth measurement rules, and interactive rSMR and rSNR keys. Open Project Metadata anytime a project is loaded—no clean open plot form is required."
         },
         {
-          "heading": "Multi-Plot Datasheet (11 Tables & Mensuration)",
-          "body": "Review and edit Site Environment, Admin, Vegetation, Humus, Mineral Soil, Other, Site Unit, Lump, and Hierarchy tables—plus read-only Audit and Metadata views, and optional Mensuration Plot (_TreePlot) and Trees (_Trees) tables when present—in a fast multi-plot spreadsheet with tab-separated clipboard paste, Find and Replace, and automatic audit history."
+          "heading": "Compact Multi-Plot Datasheet (11 Tables & Mensuration)",
+          "body": "Switch between Compact (default), Ultra-Compact, and Comfortable row densities to scan more plots and columns at once, with clean YYYY-MM-DD dates and plain BEC column tooltips. Review and edit Site Environment, Admin, Vegetation, Humus, Mineral Soil, Other, Site Unit, Lump, and Hierarchy tables—plus read-only Audit and Metadata views, and optional Mensuration Plot (_TreePlot) and Trees (_Trees) tables when present—using full spreadsheet Cut, Copy, and Paste, Find and Replace, and automatic audit history."
         }
       ]
     },
@@ -1082,19 +1085,19 @@
       "slug": "classification-lumping-diagnostics",
       "category": "Classification, Analysis & Reports",
       "title": "Site Units, Lumping, BEC Analysis & Compact Reports",
-      "summary": "Dual-pane Site Unit and Hierarchy management, Combine Species lumping presets, live BEC differential synthesis under Analysis, and compact VPro64-style reports with instant HTML preview and Quarto Unit Reports.",
+      "summary": "Top-level SU / Hierarchy tab with Dual-Pane Tree and Flat SU Table (plus Excel import and clipboard copy/paste), Combine Species lumping presets, live BEC differential synthesis under Analysis, and compact VPro64-style reports with instant HTML preview and Quarto Unit Reports.",
       "sections": [
         {
-          "heading": "Dual-Pane Site Unit & Hierarchy Explorer",
-          "body": "Open Project Management -> SU & Hierarchy Explorer to drag or reassign plots across Site Units, organize 12-level classifications with tilde (~) report breakpoints, synchronize assignments between Site Units and plot records, and filter .support, .poor, or .nudum units from summary tables. Use Combine Species to build repeatable lumping presets without altering original field plot codes."
+          "heading": "Top-Level SU / Hierarchy Explorer & Flat SU Table",
+          "body": "Open the top-level SU / Hierarchy tab to add new Site Units directly with + Add Site Unit or right-click, drag and drop plots between units, scan vegetation covers (including trace + covers) in the plot inspector, and switch to the 2-column Flat SU Table (PlotNumber and SiteUnit) to cut, copy, and paste with Excel or import .xlsx, .csv, and .tsv Site Unit files while preserving leading-zero PlotNumbers. Organize 12-level classifications with tilde (~) report breakpoints, synchronize assignments between Site Units and plot records, filter .support, .poor, or .nudum units from summary tables, and use Combine Species to build repeatable lumping presets without altering original field plot codes."
         },
         {
           "heading": "Live BEC Differential & Pairwise Synthesis (Analysis Menu)",
-          "body": "Under the dedicated Analysis menu (BEC Diagnostic & Pairwise Synthesis), calculate Presence Class (I–V), Goldstream Mean Cover, Differential Value (d, d1–d3, dd1–dd4, cd), and Cramér or Sørensen pairwise similarity. Results update immediately as plots move between units and export to a formatted 4-sheet VPro diagnostic Excel workbook (.xlsx)."
+          "body": "Under the dedicated Analysis menu (BEC Diagnostic & Pairwise Synthesis), calculate Presence Class (I–V), Goldstream Mean Cover, Differential Value (d, d1–d3, dd1–dd4, cd), and Cramér or Sørensen pairwise similarity. Large species-by-unit tables scroll smoothly, results update immediately as plots move between units, and exports save to a formatted 4-sheet VPro diagnostic Excel workbook (.xlsx)."
         },
         {
           "heading": "Compact VPro64-Style Reports, HTML Preview & Quarto Unit Report",
-          "body": "All six Vegetation and Environment reports under Reports (Summary Vegetation, Long Vegetation, Lifeform & Species Attributes, Summary Environment, Long Environment, and Subzone Matrix of Units) use compact VPro64-style options with saved defaults, one-click Export to Spreadsheet (.xlsx), and in-app Display Report previews. Quarto Unit Report sits directly in the Reports menu, rendering BC Gov styled Site Unit and BGC guides with instant HTML preview even when R or Quarto is not installed locally."
+          "body": "All six Vegetation and Environment reports under Reports (Summary Vegetation, Long Vegetation, Lifeform & Species Attributes, Summary Environment, Long Environment, and Subzone Matrix of Units) use compact VPro64-style options with saved defaults, one-click Export to Spreadsheet (.xlsx) with clean numeric Order columns, and in-app Display Report previews. Quarto Unit Report sits directly in the Reports menu, rendering BC Gov styled Site Unit and BGC guides with instant HTML preview even when R or Quarto is not installed locally."
         }
       ]
     },
@@ -1103,19 +1106,19 @@
       "slug": "geospatial-and-r-sidecar",
       "category": "Spatial QA & R / Quarto Analytics",
       "title": "Full-Bleed BGC v13 Map, Field Tools & R Analytics",
-      "summary": "Full-bleed BC BGC v13 map with a floating Layers & Basemaps menu, BC Roads & FSRs, Draw & Measure toolbar, plot clustering and overlap picker, right-edge Map Tools rail, offline field caching, climr aSMR grids, and Quarto BEC guides.",
+      "summary": "Full-bleed BC BGC v13 map with transparent BC Roads & FSRs, clean zoomed BGC labels, inline Site & Vegetation plot previews, 1-step Google Earth KML export, Draw & Measure toolbar, offline field caching, climr aSMR grids, and Quarto BEC guides.",
       "sections": [
         {
-          "heading": "Full-Bleed BGC v13 Map, Layers & Basemaps Menu, and BC Roads & FSRs",
-          "body": "Open Map for a full-bleed view of continuous BC BGC v13 zones at every zoom level, with hover and click BGC readouts and optional on-map unit labels. Open the floating Layers & Basemaps menu in the top-right corner to switch smoothly among Satellite Hybrid, BC Gov Topographic, World Topo, World Streets, Light or Dark Gray Canvas, Satellite Imagery, Offline Neutral, and custom Google Hybrid basemaps. From the same menu, toggle DataBC BC Roads & FSRs (roads and Forest Service Roads), BC Forest Regions, Ecosections, Natural Resource Districts, BC OpenMaps reference overlays, UTM discrepancy vectors, and 3D terrain tilt with opacity sliders, or cluster nearby plots and colour them by Status, BEC Zone, or Site Unit. Use the top-left search bar to jump to any PlotNumber, Site Unit, or pasted Lat/Lon or NAD83 UTM coordinate, and click stacked markers to choose the exact plot from the Overlapping Plots picker."
+          "heading": "Full-Bleed BGC v13 Map, Transparent BC Roads & Quick Plot Preview",
+          "body": "Open Map (or press Alt+M) for a full-bleed view of continuous BC BGC v13 zones at every zoom level, with hover and click BGC readouts and clean on-map unit labels once zoomed in to regional scales. Open the floating Layers & Basemaps menu in the top-right corner to switch smoothly among Satellite Hybrid, BC Gov Topographic, World Topo, World Streets, Light or Dark Gray Canvas, Satellite Imagery, Offline Neutral, and custom Google Hybrid basemaps. Toggle transparent DataBC BC Roads & FSRs cleanly over Satellite Hybrid and every other basemap alongside BC Forest Regions, Ecosections, Natural Resource Districts, UTM discrepancy vectors, and 3D terrain tilt, or cluster nearby plots and colour them by Status, BEC Zone, or Site Unit. Click any plot (or choose from the Overlapping Plots picker) to scan its inline Site & Veg summary right inside Plot Inspector or click Open in FS882 Editor and return anytime with Back or Go to Map."
         },
         {
-          "heading": "Draw & Measure Toolbar and Right-Edge Map Tools Rail",
-          "body": "Use the floating Draw & Measure toolbar in the top-left corner to draw rectangles, polygons, freehand lassos, or radius circles (including multiple shapes with undo and vertex editing), measure ground distances, or drop pins with Lat/Lon, NAD83 UTM, and BGC v13 readouts ready to copy. Along the right edge, open the Map Tools rail whenever you need a side sheet without crowding the map: Plot Inspector to review a plot and open it in FS882, AOI Selection -> Site Unit to assign plots inside your drawn shapes directly to an active or new Site Unit, Coordinate & BGC Stamp to flag swapped coordinates or BGC boundary mismatches and stamp verified values, Offline Sync & Settings to save the provincial BC Overview or your current fieldwork area for offline viewing and automatic BGC lookup, and Export GeoPackage (.gpkg)."
+          "heading": "Draw & Measure, 1-Step Google Earth KML & Right-Edge Map Tools Rail",
+          "body": "Use the floating Draw & Measure toolbar in the top-left corner to draw rectangles, polygons, freehand lassos, or radius circles (including multiple shapes with undo and vertex editing), measure ground distances, or drop pins with Lat/Lon, NAD83 UTM, and BGC v13 readouts ready to copy. Along the right edge, open the Map Tools rail whenever you need a side sheet without crowding the map: Plot Inspector with inline Site & Veg preview, AOI Selection -> Site Unit to assign plots inside drawn shapes directly to an active or new Site Unit, Coordinate & BGC Stamp to flag swapped coordinates or BGC boundary mismatches and stamp verified values, Offline Sync & Settings to save the provincial BC Overview or your current fieldwork area (with an inline Retry option if live BGC tiles are unreachable), and Export to save 1-step Google Earth KML (with Export & Open in Google Earth scoped to your active Site Unit or full project) or OGC GeoPackage (.gpkg)."
         },
         {
-          "heading": "R Companion Tools (climr, Clustering & Quarto)",
-          "body": "Under Analysis -> R Climate, aSMR & Multivariate Clustering (or Reports -> Quarto Unit Report), when R is installed locally, VPro stores downscaled climr climate normals in the plot climate cache, maps climate moisture deficit to aSMR alongside rSMR by rSNR edatopic grids, saves non-destructive candidate Site Unit tables, and renders BC Gov styled Quarto HTML or PDF Site Unit and BGC guides."
+          "heading": "R Companion Tools, Mensuration Readers & Shared Workspace Settings",
+          "body": "Under Analysis -> R Climate, aSMR & Multivariate Clustering (or Reports -> Quarto Unit Report), when R is installed locally, VPro stores downscaled climr climate normals in the plot climate cache, maps climate moisture deficit to aSMR alongside rSMR by rSNR edatopic grids, saves non-destructive candidate Site Unit tables, and renders BC Gov styled Quarto HTML or PDF Site Unit and BGC guides. Open Settings / Preferences (Ctrl+,) to test or customize your local R path (VPro also auto-detects per-user Windows R installs) or set a custom default VPro data folder that VPro Desktop and the vpro R package (including its FS882 mensuration readers) share automatically."
         }
       ]
     },
@@ -1124,7 +1127,7 @@
       "slug": "standards-and-interchange",
       "category": "Standards, Interchange & Web Explorer",
       "title": "2026 BC Standards, VPro64 Export & Web BECMaster Explorer",
-      "summary": "Built-in BECdb v13 (2026) and BCPlantTaxonomy v19 (2026) reference lists, lossless VPro64 export, open scientific formats, and the Map-First Web BECMaster Explorer.",
+      "summary": "Built-in BECdb v13 (2026) and BCPlantTaxonomy v19 (2026) reference lists, lossless VPro64 export, open scientific formats, Map-First Web BECMaster Explorer, and privacy-safe GitHub Feedback.",
       "sections": [
         {
           "heading": "Pinned 2026 Provincial Standards",
@@ -1132,11 +1135,11 @@
         },
         {
           "heading": "VPro64 Export & Open Scientific Interchange",
-          "body": "Use Work Space -> Export to VPro64 or Interchange -> Export to VPro64 & Interchange Hub to save a clean VPro64 project file (.db)—optionally bundled with active Site Unit, Hierarchy, Mensuration tables, and the offline V7mdlImportSQLite.bas Access importer for 64-bit VPro 64. Exchange data cleanly with TurboVeg 3 (archives and XML), OGC GeoPackage (.gpkg in BC Albers EPSG:3005 or WGS84 EPSG:4326), Long and Wide CSV matrices, and native R (.rds) project snapshots."
+          "body": "Use Work Space -> Export to VPro64 or Interchange -> Export to VPro64 & Interchange Hub to save a clean VPro64 project file (.db)—optionally bundled with active Site Unit, Hierarchy, Mensuration tables, and the offline V7mdlImportSQLite.bas Access importer for 64-bit VPro 64. Exchange data cleanly with TurboVeg 3 (archives and XML), OGC GeoPackage (.gpkg in BC Albers EPSG:3005 or WGS84 EPSG:4326), Google Earth KML, Long and Wide CSV matrices, and native R (.rds) project snapshots."
         },
         {
-          "heading": "Map-First Web BECMaster Explorer",
-          "body": "Explore published BECMaster snapshots directly in your browser without installing software. Filter plots by Region, Project, Bounding Box, BGC zone, survey year, status, or quality on a live BGC v13 map, inspect read-only FS882 plot cards, run Datasheet, Reports, and Analysis views, and download filtered subsets in VPro64, CSV, GeoPackage, R, TurboVeg 3, or KML formats with automatic 10 km rare-species coordinate protection."
+          "heading": "Map-First Web BECMaster Explorer & Beta Feedback",
+          "body": "Explore published BECMaster snapshots directly in your browser without installing software. Filter plots by Region, Project, Bounding Box, drawn shapes, BGC zone, survey year, status, or quality on a live BGC v13 map with transparent BC Roads & FSRs, scan inline Site & Veg previews or full read-only FS882 plot cards, use keyboard shortcuts (/ to search, Alt+1 to Alt+4 for tabs, Esc to close), run Datasheet, Reports, and Analysis views, and download filtered subsets in VPro64, CSV, GeoPackage, R, TurboVeg 3, or KML formats with automatic 10 km rare-species coordinate protection. Click Feedback in Desktop, Web Explorer, or the Download Portal to open a pre-filled GitHub issue (or copy an offline report) with automatic privacy redaction that excludes plot data, coordinates, file paths, and emails."
         }
       ]
     },
@@ -1145,11 +1148,11 @@
       "slug": "cloud-becmaster-sync",
       "category": "Account Access & Cloud BECMaster Sync",
       "title": "VPro Account Sign-In, Custodian Roles & Cloud BECMaster Sync",
-      "summary": "Sign in once with your VPro Account to unlock local editing, manage Custodian user roles, and sync with Cloud BECMaster in Desktop and R—no separate database password required.",
+      "summary": "Sign in once from the top header with your VPro Account to unlock local editing, manage Custodian user roles, and sync with Cloud BECMaster in Desktop and R—no separate database password required.",
       "sections": [
         {
           "heading": "VPro Account Sign-In, Offline Access & Edit Protection",
-          "body": "Desktop projects open read-only until you sign in from Work Space or Project Management -> Sign In & Access. Create a VPro Account or sign in once per computer to unlock editing on your own local projects immediately while keeping BECMaster read-only by default. Your verified sign-in stays active offline in the field, and forgotten passwords can be reset with an 8-character email code."
+          "body": "Desktop projects open read-only until you sign in from the top header bar or Project Management -> Sign In & Access. Create a VPro Account or sign in once per computer to unlock editing on your own local projects immediately while keeping BECMaster read-only by default. Your verified sign-in stays active offline in the field, and forgotten passwords can be reset with an 8-character email code."
         },
         {
           "heading": "Custodian Users & Roles",
@@ -1167,25 +1170,25 @@
       "id": "tour-session-import",
       "title": "Tour 1 — Work Space, Account Access & Import",
       "duration": "2 min",
-      "description": "Explore the left Work Space panel (replacing the old Data Centre), sign in with your VPro Account to unlock editing, attach .accdb or .mdb projects, and export for VPro64 or open formats.",
+      "description": "Explore the Work Space panel beside Forms, sign in from the top header to unlock editing, attach Access project, mensuration, Site Unit, or Hierarchy files, and export for VPro64 or open formats.",
       "steps": [
         {
           "target": "#project-context",
           "view": "home",
           "title": "Work Space Panel (Data Centre Replacement)",
-          "body": "Replaces the floating VPro 64 Data Centre. Switch, Attach, Remove, or create Projects, Site Units, and Hierarchies, convert legacy Access .accdb/.mdb files directly on attach, and save clean VPro64 project files (.db) with one click."
+          "body": "Toggle Work Space right beside Forms (or press Ctrl+B). Switch, Attach, Remove, or create Projects, Site Units, and Hierarchies—including standalone Access Site Unit, Hierarchy, and Mensuration files—while staying on your current screen, and save clean VPro64 project files (.db) with one click."
         },
         {
-          "target": "#project-context [data-ws-auth-card]",
+          "target": "[data-ws-auth-card]",
           "view": "home",
-          "title": "VPro Account Sign-In & Editing Access",
-          "body": "Desktop projects open read-only until you click Sign In here (or open Project Management -> Sign In & Access). Sign in or create a VPro Account once per computer to unlock local plot editing, stay unlocked offline in the field, and sync with Cloud BECMaster—no separate database password required."
+          "title": "Top-Header VPro Account Sign-In & Editing Access",
+          "body": "Desktop projects open read-only until you click Sign In here in the top header (or open Project Management -> Sign In & Access). Sign in or create a VPro Account once per computer to unlock local plot editing, stay unlocked offline in the field, and sync with Cloud BECMaster—no separate database password required."
         },
         {
           "target": "[data-tour=\"project-admin-root\"]",
           "view": "project-admin",
           "title": "Project Management, Cloud Sync & Access Import",
-          "body": "Create or merge projects, clean duplicate vegetation records, import legacy Access files with an import quarantine log, or sync with Cloud BECMaster and manage Custodian roles using your signed-in VPro Account."
+          "body": "Create, compare, or merge projects, open standalone Project Metadata anytime, clean duplicate vegetation records, import legacy Access files (including tree mensuration) with an import quarantine log, or sync with Cloud BECMaster and manage Custodian roles."
         },
         {
           "target": "[data-tour=\"interchange-hub-root\"]",
@@ -1199,33 +1202,33 @@
       "id": "tour-card-datasheet",
       "title": "Tour 2 — Classic 4-Card FS882 & Datasheet Entry",
       "duration": "90 sec",
-      "description": "Navigate Classic 4-Card FS882 (Site, Soil, Vegetation, and Mensuration Card 4), SIVI forms, live LMH25 field checks, and the 11-table multi-plot Datasheet.",
+      "description": "Navigate paper-faithful 4-Card FS882 (Site, Soil, Vegetation, and Mensuration Card 4), editable library dropdowns, on-demand Review Plots, SIVI Field Card, and the compact Multi-Plot Datasheet.",
       "steps": [
         {
           "target": "[data-tour=\"fs882-form-root\"]",
           "view": "fs882",
-          "title": "Classic 4-Card FS882 & Mensuration Form",
-          "body": "Edit Site, Soil, Vegetation, and Mensuration Card 4 (_TreePlot and _Trees) in Single, Side-by-Side, Top-Down, or Grid layouts. Step through plots with the Record Selector, press Enter to move across fields, enter percent cover from 0 to under 100% (e.g. 99.9%), and press F1 on any field for offline LMH25 help."
+          "title": "Classic 4-Card FS882, Editable Dropdowns & Review Plots",
+          "body": "Opens directly on Record 1 across Site, Soil, Vegetation, and Mensuration Card 4 (defaulting Side-by-Side to Site + Vegetation). Pick or type custom codes in editable library dropdowns, check resolved botanical names beside USysAllSpecs species codes, run on-demand Review Plots without blocking partial saves, jump straight to the Map with Go to Map, and press F1 on any field for offline LMH25 help."
         },
         {
           "target": "[data-tour=\"datasheet-grid-root\"]",
           "view": "datasheet",
-          "title": "Multi-Plot Datasheet (11 Tables & Mensuration)",
-          "body": "Review and batch-edit Site Environment, Admin, Vegetation, Humus, Mineral Soil, Other, Site Unit, Lump, and Hierarchy tables—plus Audit, Metadata, and optional Mensuration (_TreePlot and _Trees) tables when present—with clipboard paste, Find and Replace, and automatic audit history."
+          "title": "Compact Multi-Plot Datasheet (11 Tables & Mensuration)",
+          "body": "Switch between Compact, Ultra-Compact, and Comfortable row densities to scan more plots at once with clean YYYY-MM-DD dates. Edit Site Environment, Admin, Vegetation, Humus, Mineral Soil, Other, Site Unit, Lump, Hierarchy, and optional Mensuration (_TreePlot and _Trees) tables with Cut, Copy, and Paste, Find and Replace, and automatic audit history."
         }
       ]
     },
     {
       "id": "tour-classification-profiling",
-      "title": "Tour 3 — Site Unit Explorer & Combine Species",
+      "title": "Tour 3 — SU / Hierarchy Explorer & Combine Species",
       "duration": "90 sec",
-      "description": "Manage Site Unit assignments, 12-level Hierarchies with tilde (~) report breakpoints, and repeatable species lumping tables.",
+      "description": "Manage Site Unit assignments in the top-level SU / Hierarchy tab (Tree + Flat SU Table with Excel import), 12-level Hierarchies with tilde (~) report breakpoints, and repeatable species lumping tables.",
       "steps": [
         {
           "target": "[data-tour=\"classification-explorer-root\"]",
           "view": "classification-explorer",
-          "title": "Dual-Pane Site Unit & Hierarchy Explorer",
-          "body": "Assign plots across Site Units, synchronize assignments between Site Units and plot records, and organize 12-level classification trees with tilde (~) report breakpoints."
+          "title": "Top-Level SU / Hierarchy Explorer & Flat SU Table",
+          "body": "Add new Site Units inline or by right-click, drag and drop plots across units, switch to the 2-column Flat SU Table for Excel import and clipboard copy/paste, synchronize Site Units with plot records, and organize 12-level classification trees with tilde (~) report breakpoints."
         },
         {
           "target": "[data-tour=\"lump-editor-root\"]",
@@ -1239,19 +1242,19 @@
       "id": "tour-map-diagnostics-reports",
       "title": "Tour 4 — Full-Bleed BGC v13 Map, Analysis & Reports",
       "duration": "2 min",
-      "description": "Explore the full-bleed BC BGC v13 map and offline field cache, run live BEC Differential Synthesis under Analysis, inspect compact VPro64-style Reports with instant HTML preview, and publish Excel or Quarto Unit Reports.",
+      "description": "Explore the full-bleed BC BGC v13 map with transparent BC Roads, inline Site & Veg previews, and 1-step KML export, run live BEC Differential Synthesis under Analysis, inspect compact VPro64-style Reports, and publish Excel or Quarto Unit Reports.",
       "steps": [
         {
           "target": "[data-tour=\"geospatial-workbench-root\"]",
           "view": "geospatial-map",
-          "title": "Full-Bleed BGC v13 Map & Offline Field Cache",
-          "body": "Explore continuous BC BGC v13 zones over Satellite Hybrid, BC Gov Topographic, World Topo, World Streets, Light/Dark Canvas, or Offline basemaps with optional BC Roads & FSRs. Use the top-left search and Draw & Measure tools, toggle clustering or overlays in the top-right Layers & Basemaps menu, and open the right-edge Map Tools rail to inspect plots, check coordinates, assign drawn shapes to Site Units, or save fieldwork areas offline."
+          "title": "Full-Bleed BGC v13 Map, Quick Preview & 1-Step KML",
+          "body": "Explore continuous BC BGC v13 zones over Satellite Hybrid, BC Gov Topographic, World Topo, World Streets, Light/Dark Canvas, or Offline basemaps with transparent BC Roads & FSRs and clean zoomed BGC labels. Use Draw & Measure tools, scan inline Site & Veg plot summaries inside Plot Inspector, export or open Google Earth KML for your active Site Unit in one step, or cache fieldwork areas offline."
         },
         {
           "target": "[data-tour=\"diagnostic-synthesis-root\"]",
           "view": "diagnostic-synthesis",
           "title": "Live BEC Differential & Pairwise Synthesis",
-          "body": "Inspect Presence Class, Differential Value (d1–d3, dd1–dd4), and Cramér similarity under the Analysis menu—results update immediately as plots move between units and export to a 4-sheet VPro diagnostic Excel workbook (.xlsx)."
+          "body": "Inspect Presence Class, Differential Value (d1–d3, dd1–dd4), and Cramér similarity under the Analysis menu—large tables scroll smoothly, results update immediately as plots move between units, and exports save to a 4-sheet VPro diagnostic Excel workbook (.xlsx)."
         },
         {
           "target": "[data-tour=\"summary-veg-report-root\"]",
@@ -1263,7 +1266,7 @@
           "target": "[data-tour=\"r-sidecar-root\"]",
           "view": "r-sidecar",
           "title": "R Companion: climr aSMR, Clustering & Quarto Guides",
-          "body": "Save downscaled climate normals in the plot climate cache, compare rSMR and aSMR edatopic grids, run candidate plot clustering, and publish BC Gov styled Quarto Unit Reports and BGC guides."
+          "body": "Save downscaled climate normals in the plot climate cache, compare rSMR and aSMR edatopic grids, run candidate plot clustering, and publish BC Gov styled Quarto Unit Reports and BGC guides—with automatic R detection or custom path setup in Settings / Preferences (Ctrl+,)."
         }
       ]
     }
@@ -1296,7 +1299,7 @@
     },
     {
       "keys": "Ctrl+F",
-      "scope": "Plots, Datasheet & SU / Hierarchy Explorer",
+      "scope": "FS882, Plots, Datasheet & SU / Hierarchy Explorer",
       "action": "Jump to the quick plot, table, or Site Unit filter box"
     },
     {
@@ -1313,21 +1316,66 @@
       "keys": "Alt+P",
       "scope": "FS882 & Two-Page Forms",
       "action": "Open or close the printed FS882 field card preview"
+    },
+    {
+      "keys": "Ctrl+B",
+      "scope": "Anywhere",
+      "action": "Show or hide the Work Space side panel"
+    },
+    {
+      "keys": "Alt+[ / Alt+]",
+      "scope": "Anywhere",
+      "action": "Go back or forward through visited views"
+    },
+    {
+      "keys": "Alt+M",
+      "scope": "Anywhere",
+      "action": "Jump directly to the Map view"
+    },
+    {
+      "keys": "Ctrl+,",
+      "scope": "Anywhere",
+      "action": "Open Settings / Preferences"
+    },
+    {
+      "keys": "Alt+Left / Alt+Right",
+      "scope": "FS882 Classic Form",
+      "action": "Step to the previous or next plot in the active scope (also Ctrl+PageUp / Ctrl+PageDown)"
+    },
+    {
+      "keys": "Ctrl+G",
+      "scope": "FS882 Classic Form",
+      "action": "Jump to a specific plot record number"
+    },
+    {
+      "keys": "Alt+1–Alt+4",
+      "scope": "FS882 Classic Form & Web Explorer",
+      "action": "Switch FS882 Classic cards (Site, Soil, Vegetation, Mensuration) or Web Explorer tabs"
+    },
+    {
+      "keys": "Arrow Keys",
+      "scope": "Navigation Bar, Trees & Grids",
+      "action": "Move across menus, menu items, Site Unit trees, and Datasheet cells"
+    },
+    {
+      "keys": "/",
+      "scope": "Web Explorer (outside text boxes)",
+      "action": "Focus the active Map or Datasheet search box"
     }
   ],
   "whatsNew": [
     {
       "version": "2.1.0",
-      "date": "2026-12-04",
+      "date": "2026-12-11",
       "channel": "preview",
       "highlights": [
-        "Classic 4-Card FS882 with Mensuration Card 4 — edit Site, Soil, Vegetation, and Tree Mensuration cards in Single, Side-by-Side, Top-Down, or Grid layouts, and move through plots with a sticky Access-style Record Selector and exact PlotNumber search.",
-        "Streamlined 8-menu Work Space and VPro64 export — manage Projects, Site Units, and Hierarchies from unified Attach, Remove, and New sidebar controls, convert legacy Access .accdb/.mdb files directly on attach, and export clean VPro64 project files (.db) with the optional Access importer.",
-        "VPro Account sign-in, offline access, and Custodian roles — create a VPro Account or sign in once per computer to unlock editing on your local projects while keeping BECMaster read-only by default, stay signed in offline in the field, reset passwords by email code, and assign Read-only, Staging (3-way merge), or Direct Edit & Admin roles from Desktop or Web.",
-        "Unified Cloud BECMaster Sync in Desktop and R — your signed-in VPro Account now authenticates Cloud BECMaster Sync in Desktop and vpro_login() in the vpro R package automatically over an encrypted web connection, with no separate database credentials or becmaster.env file needed and automatic 10 km rare-species coordinate protection.",
-        "Compact VPro64-style Reports, HTML preview, and Analysis menu — all six Vegetation and Environment reports use compact options with saved defaults, one-click Export to Spreadsheet and Display Report previews, direct Quarto Unit Report access under Reports, and a dedicated Analysis menu for BEC Diagnostics and R Climate and Clustering.",
-        "Full-bleed Map workspace with floating overlays — explore continuous BC BGC v13 coverage at every zoom level with optional on-map labels, switch basemaps quickly (Satellite Hybrid, BC Gov Topographic, World Topo, World Streets, Light/Dark Canvas, and Offline) with a DataBC BC Roads & Forest Service Roads overlay, draw rectangles, polygons, freehand lassos, or circles, measure distances, drop pins with Lat/Lon and NAD83 UTM readouts, jump to plots or coordinates via search, cluster or pick overlapping plots, and save fieldwork areas to the offline field cache.",
-        "Full-bleed Web BECMaster Explorer — browse published BECMaster snapshots on an interactive BC map with floating collapsible filters and a compact bottom download dock, draw rectangles, polygons, circles, or freehand lassos (including multiple shapes) to filter plots alongside Region, Project, BGC, and quality filters, cluster or colour plots by Status, BEC Zone, or Site Unit, inspect read-only FS882 plot cards, and download filtered subsets in VPro64, CSV, GeoPackage, R, TurboVeg 3, or KML."
+        "Paper-faithful 4-Card FS882, Mensuration & SIVI Field Card — projects open directly on Record 1 across Site, Soil, Vegetation, and Mensuration Card 4 (defaulting Side-by-Side to Site and Vegetation), coded fields offer editable library dropdowns with compact short-code display, Card 3 displays full botanical names beside USysAllSpecs species codes, LMH25 (2023) checks run on demand via Review Plots without blocking partial saves, and SIVI (FS1333) switches cleanly into a Field Card layout.",
+        "Streamlined Navigation, Top-Level SU / Hierarchy & Flat SU Table — toggle Work Space right beside Forms, sign in from the top header, stay on your active view when switching projects or Site Units, step Back and Forward between views (including Go to Map and back), add Site Units inline or by right-click, and edit or import Excel (.xlsx/.csv) Site Unit tables with clipboard copy and paste in the new 2-column Flat SU Table.",
+        "Full Access Mensuration, Standalone Site Unit Attach & Compact Datasheet — attach legacy Access databases containing tree mensuration (_TreePlot and _Trees) or standalone Site Unit and Hierarchy tables directly (with matching readers in the vpro R package), open Project Metadata anytime without locking on an open plot, and scan or cut, copy, and paste more records in the Compact and Ultra-Compact Multi-Plot Datasheet.",
+        "Full-Bleed BGC v13 Map with Transparent BC Roads, Quick Plot Preview & 1-Step KML — explore continuous BC BGC v13 zones with clean zoomed-in unit labels and a transparent DataBC BC Roads & FSRs overlay over Satellite Hybrid and other basemaps, inspect inline Site and Vegetation summaries inside Map Plot Inspector, draw and measure areas, cache fieldwork zones offline, and export or open Google Earth KML for your active Site Unit in one step.",
+        "User Settings, Direct Feedback & Keyboard Speed — choose a custom default VPro data folder (shared automatically with the vpro R package) and test or override your local R path in Settings / Preferences (Ctrl+,), navigate faster across menus, Work Space, and forms with expanded keyboard shortcuts, and send privacy-checked bug reports or ideas with optional screenshots straight to GitHub from Desktop, Web Explorer, or the Download Portal.",
+        "Compact VPro64-Style Reports, Analysis Menu & Unified Cloud BECMaster — run all six Vegetation and Environment reports with saved defaults, clean numeric Order formatting in Excel, instant in-app HTML previews, and direct Quarto Unit Reports, analyze plots live under the Analysis menu, and sign in once with your VPro Account to unlock local editing and sync with Cloud BECMaster in Desktop and R without separate database passwords.",
+        "Full-Bleed Web BECMaster Explorer — browse published BECMaster snapshots in your browser on an interactive BC map with multi-shape polygon, lasso, circle, and box filters, inline Site and Vegetation previews, read-only FS882 plot cards, keyboard shortcuts, and 6-format subset downloads (VPro64, CSV, GeoPackage, R, TurboVeg 3, and KML) with automatic 10 km rare-species coordinate protection."
       ]
     },
     {

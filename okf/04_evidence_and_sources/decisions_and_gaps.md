@@ -2,7 +2,7 @@
 title: "Decisions, Architecture Drift & Client Sign-Off Register"
 status: active
 type: decision-log
-verified_at: "2026-12-06"
+verified_at: "2026-12-11"
 ---
 
 # Unresolved Domain Ambiguities, Architecture Drift & Client Decisions Needed
@@ -17,7 +17,7 @@ Per forensic engineering discipline, **no missing specification has been halluci
 
 ```mermaid
 flowchart LR
-    subgraph Resolved["Resolved in Desktop v2.1.0-preview, vpro-web/sync & R SDK (92 Exports)"]
+    subgraph Resolved["Resolved in Desktop v2.1.0-preview, vpro-web/sync & R SDK (95 Exports)"]
         D2["D-02: Clean v2.0.0 Release Baseline,<br/>BC Gov Portal & CBC User-Copy Standard"]
         D3["D-03: Red Over-Builds Pruned<br/>(Inline CHARS Toggle, Break Report Removed)"]
         D4["D-04: Dual TurboVeg 3 (31-Table SQLite)<br/>+ Plot_package XML Implemented"]
@@ -29,6 +29,8 @@ flowchart LR
         D16["D-16: Self-Contained Fixtures & Guards<br/>(fixtures.manifest.yml, Synth CI Micro-Fixtures,<br/>Spatial Decoupling & Code-Wide Path Guard)"]
         D17["D-17: Self-Contained VPro Account Auth<br/>(/api/auth/*, Ed25519 Offline Tokens, Custodian UI)<br/>+ Hybrid BC_BGC_v13_26 Tile Cache"]
         D18["D-18: Unified VPro Account Cloud Sync<br/>(vpro-sync /api/cloud/v1/*, P0-P2 Hardening,<br/>7 Fuzz Targets & R vpro_login)"]
+        D19["D-19: Full-Bleed MapLibre v6 + Terra Draw,<br/>2-Tier BGC Stack & Multi-Shape Web Polygons"]
+        D20["D-20: Dec 11 Client Walkthrough & VPro 2.1.0<br/>(Mensuration, FS882 Comboboxes, Flat SU,<br/>Map DRA/KML, Settings, Feedback & Perf)"]
     end
 
     subgraph ClientConfirm["Client Governance & Domain Confirmation"]
@@ -303,3 +305,35 @@ flowchart LR
      * **Web:** 100% full-bleed map canvas with floating collapsible Filter drawer (`>= 1200px` open / `< 1200px` pill), exact multi-shape Polygon/Circle/Lasso/BBox controls & 1,200-char capped URL state, and a compact floating bottom Download Dock (`WebDownloadCard.svelte`) with upward `OGL-BC` Licence & Citation popover.
 * **Consequences:**
   * Eliminates the second WebGL context and `@deck.gl/*` bundle/shaderlib overhead, removes all basemap/overlay flicker, keeps BGC coverage continuous from `z3` through `z17`, and delivers identical BC Gov GIS workstation ergonomics across Desktop and Web.
+
+---
+
+### D-20: December 11, 2026 Client Walkthrough & VPro 2.1.0 Overhaul Sign-Off (2026-12-11)
+* **Status:** **Accepted & Implemented (`2026-12-11`); 3 Follow-Up Specs Deferred Pending Client Inputs**
+* **Owner / Sign-Off:** Will MacKenzie (B.C. Ministry of Forests BEC Program) & Bruno Tremblay (BooSTAO) — live Windows 11 walkthrough of `v2.1.1-dev` against `SIBEC_All_2026` (`7,102` plots), `Sample.db`, `Alpine2023`, and `Test.db`.
+* **Context:** Hands-on client testing identified 6 critical data/UX blockers and 15 workflow friction points across legacy Access import (`_TreePlot`/`_Trees` mensuration and standalone `*_SU` attach), Classic FS882 paper-card fidelity and editable library comboboxes, active-view preservation and Back/Forward navigation, Flat SU tabular editing with Excel import, Map layer/label reliability and KML relocation, User Settings (`System.DataDir` and `System.RExeLocation`), and an in-app beta-tester feedback loop.
+* **Evidence & Settled Decisions:**
+  1. **Full Access Mensuration (`_TreePlot`/`_Trees`), Standalone `*_SU`/`*_Hierarchy` Attach & R Mensuration Readers:**
+     * Wired `_TreePlot` (`26` cols) and `_Trees` (`43` cols) streaming discovery and import into `InspectAccessDatabase`, `ImportAccessProject`, `ImportAccessStandaloneMensuration`, and `projectops` (`SaveProjectAs`, `ExportSplinterProject`, `CompareProjects`, 3-way `Merge`), verified on `SIBEC_Vpro_test.accdb` (`40` `_TreePlot` + `65` `_Trees` rows).
+     * Decoupled `ContextService.InspectAttachableFile` / `AttachWorkspaceResource` from requiring `*_Env` so standalone `*_SU` and `*_Hierarchy` Access files convert and attach directly (`ImportAccessStandaloneSU`, `ImportAccessStandaloneHierarchy`, case-insensitive `CutTableSuffixFold`).
+     * Added read-only WAL-safe R SDK readers `vpro_read_mensuration()`, `vpro_tree_plot()`, and `vpro_trees()` (`r/R/read_mensuration.R`, `print`/`as_tibble` S3 methods for `vpro_mensuration`), advancing `r/NAMESPACE` to **`95` exports** and **`46` S3 methods** across **`65`** cohesive `r/R/*.R` modules.
+  2. **FS882 Classic Paper-Card Fidelity, Editable `LibraryCombobox`, `USysAllSpecs` Lookup, On-Demand Review Plots & SIVI Field Card:**
+     * Defaulted FS882 (and project switches) to Record `1` whenever plots exist instead of blank `PLOT: (New)`, defaulted Side-by-Side to `Card 1: Site` + `Card 3: Vegetation`, consolidated Card 1 into 2 paper chunks with `Entered By`/`Admin Check`/`Office Notes` at the bottom, fixed sticky Record bar scroll bleed, normalized `YYYY-MM-DD` date and `<= 6`-decimal coordinate display, and restored Access constraints (6-digit UTM Easting, 7-digit UTM Northing, UTM Zone `1–60`, UTF-16 length caps bypassing unchanged historical records).
+     * Built reusable viewport-aware `LibraryCombobox.svelte` across Card 1 & Card 2 coded fields (showing short code only in the closed input and `code — description` in the open popup while permitting intentional non-standard free-text codes) and a shared hoisted `USysAllSpecs` species lookup popup on Card 3 with read-only italicized botanical names.
+     * Converted continuous per-keystroke `LMH25 (2023)` diagnostics into on-demand **`Review Plot`** / **`Review Plots`** (`LMH25ReviewDrawer.svelte`) so partial field plots save without friction; upgraded SIVI (`FS1333`) with a Field Card / Compact Table layout toggle.
+  3. **Navigation Architecture, Top-Level `SU / Hierarchy`, Flat SU Table, Compact Datasheet & Standalone Project Metadata:**
+     * Moved `Work Space` toggle beside `Forms` on the nav bar, moved VPro Account sign-in into the top header bar, promoted **`SU / Hierarchy`** to a top-level tab, preserved active view on Project/SU/Hierarchy context switches, added Back/Forward view history (`Alt+[` / `Alt+]`) + bidirectional `Go to Map` $\leftrightarrow$ `FS882`, fixed `Reports -> Hierarchy Table` sync, and removed retired `[2-Page]` entries from Quick Jump (`Ctrl+K`).
+     * Added inline `+ Add Site Unit` + context menu in `SU -> Plots Tree`, a virtualized 2-column **`Flat SU Table`** (`PlotNumber | SiteUnit`) with TSV Cut/Copy/Paste and zero-dependency `.xlsx`/`.csv`/`.tsv` import preserving leading-zero `PlotNumber`s, a persisted Compact/Ultra-Compact/Comfortable density switcher + spreadsheet Cut/Copy/Paste on `UniversalDatasheetGrid`, and unblocked standalone `Project Metadata` (eliminating the `"Requires clean, unlocked open plot"` gate and false `Draft Unsaved` trap).
+  4. **Map DRA Roads WMS Proxy, `z8+` BGC Labels, Deduplicated Live-BGC Notice, Inline Site+Veg Summary & 1-Step Map KML Export:**
+     * Replaced opaque ArcGIS roads on `/maps/bc-proxy/roads/{z}/{y}/{x}` with transparent PNG BC OpenMaps DRA WMS (`pub:WHSE_BASEMAPPING.DRA_DGTL_ROAD_ATLAS_MPAR_SP`, EPSG:3857) + bounded retry/backoff, raised `BGC_LABELS_MIN_ZOOM` to `8`, deduplicated the live-BGC notice with an inline `Retry` control, added inline Site+Veg quick plot summary (`GetPlotBundle`) in Plot Inspector, and moved 1-step SU/Project-scoped Google Earth KML export (with native OS Save dialog and `Export & Open in Google Earth` via `OpenFileWithOSDefault`) into Map Export.
+  5. **User Settings (`System.DataDir` Go $\leftrightarrow$ R Parity & R Discovery) & Direct-to-GitHub Beta Feedback Loop:**
+     * Added `UserSettingsModal.svelte` backed by `LifecycleService` (`GetUserSettings`, `SaveUserSettings`, `DetectRscriptPath`, `TestRscriptPath`, `ChooseDirectory`, `OpenFileInDefaultApp`/`OpenFileWithOSDefault` — preserving strictly **12 Wails services**), storing `System.DataDir` (shared identically by Go `sqlutil.UserDataDir()` and R `vpro_data_dir()` below env/option overrides) and `System.RExeLocation` (with Windows `%LOCALAPPDATA%\Programs\R` auto-discovery) in `config.yml`.
+     * Shipped a privacy-safe Direct-to-GitHub Feedback modal across Desktop (`ShellChromeHeader`, `Help` menu, `CommandPalette`, `AboutVProModal`), Web Explorer (`[data-web-feedback-button]`), and Portal (`site/`), targeting `01-field-entry-and-access-parity.yml` / `04-roadmap-feature-proposal.yml` with `AboutInfo.os/arch`, optional screenshot capture & browser dictation, offline Markdown copy, and fail-closed PII/path/coordinate/PlotNumber redaction.
+  6. **Go & Frontend Performance Optimizations:**
+     * Replaced index-bypassing `typeof(...)` predicates with `ExactTextPlotPredicate`, tuned SQLite connection PRAGMAs (`cache_size=-32768`, `temp_store=MEMORY`, `mmap_size=268435456`, WAL `synchronous=NORMAL`), added single-query `ListPlotCatalog` (`20.7×` faster), `ListAllPlotNumbers` (`128×` faster, allowlisted on `vpro-web` bringing total RO RPCs to `308`), atomic single-tx `CopyPlot` (`4.4×` faster), single cold-boot `NewPMTilesAttributor`, Vite compile-time `__VPRO_WEB_READONLY__` tree-shaking of `web/*` out of Desktop `dist/`, virtualized `SynthesisMatrixTab`, and numeric `Order` Column C polish in Summary Vegetation Excel exports.
+* **Deferred / Pending Client Follow-Up Items:**
+  * **Hierarchy Table Source & Schema Redesign (`D-08` / Dec 11 `#7`):** Deferred at Will's request until BEC finalizes the updated Hierarchy table definition and source.
+  * **Project Metadata `Project ID` + `Campaign` + `Standards` Split (Dec 11 `#27`):** Will MacKenzie and Deborah Obrist to supply a written schema specification before any `VP09` metadata split.
+  * **Updated Provincial `Sample.db` & Classic PDF User Manual (Dec 11 `#24`, `#31`):** BC BEC Program to provide a cleaner provincial sample dataset and the legacy "How to use VPro" manual as source material for a classic PDF + in-app User Guide.
+* **Consequences:**
+  * Resolves all 6 P0 blockers and 15 P1 UX friction items from the December 11 walkthrough across Desktop, R SDK, Web Explorer, and Portal while preserving 100% `VP08` compatibility, strictly 12 Wails services, and hermetic CI (`0E/0W/0N` R check).
