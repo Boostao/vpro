@@ -79,10 +79,86 @@ export function compileHelpBundle({ repoRoot = defaultRepoRoot } = {}) {
 
   assert(Array.isArray(fields) && fields.length >= 15, `expected >= 15 LMH25 fields, got ${fields?.length}`);
   assert(Array.isArray(decisionKeys) && decisionKeys.length === 3, `expected 3 decisionKeys, got ${decisionKeys?.length}`);
-  assert(Array.isArray(guides) && guides.length === 6, `expected 6 guides, got ${guides?.length}`);
-  assert(Array.isArray(tours) && tours.length === 4, `expected 4 tours, got ${tours?.length}`);
+  assert(Array.isArray(guides) && guides.length >= 6, `expected >= 6 guides, got ${guides?.length}`);
+  assert(Array.isArray(tours) && tours.length >= 4, `expected >= 4 tours, got ${tours?.length}`);
   assert(Array.isArray(shortcuts) && shortcuts.length >= 7, `expected >= 7 shortcuts, got ${shortcuts?.length}`);
   assert(Array.isArray(whatsNew) && whatsNew.length >= 1, 'whats_new.json must contain at least 1 entry');
+
+  const guideMap = new Map();
+  const guideSectionIds = new Map();
+  guides.forEach((guide, gIdx) => {
+    assert(guide && typeof guide === 'object', `guides[${gIdx}] must be an object`);
+    assert(typeof guide.id === 'string' && guide.id.trim().length > 0, `guides[${gIdx}].id is required`);
+    assert(!guideMap.has(guide.id), `duplicate guide id "${guide.id}"`);
+    guideMap.set(guide.id, guide);
+
+    const secIds = new Set();
+    assert(Array.isArray(guide.sections) && guide.sections.length > 0, `guide "${guide.id}" must have sections`);
+    guide.sections.forEach((sec, sIdx) => {
+      assert(sec && typeof sec === 'object', `guide "${guide.id}" section[${sIdx}] must be an object`);
+      assert(
+        typeof sec.id === 'string' && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(sec.id),
+        `guide "${guide.id}" section[${sIdx}].id must be non-empty kebab-case, got "${sec.id}"`
+      );
+      assert(!secIds.has(sec.id), `duplicate section id "${sec.id}" in guide "${guide.id}"`);
+      secIds.add(sec.id);
+    });
+    guideSectionIds.set(guide.id, secIds);
+  });
+
+  const tourMap = new Map();
+  tours.forEach((tour, tIdx) => {
+    assert(tour && typeof tour === 'object', `tours[${tIdx}] must be an object`);
+    assert(typeof tour.id === 'string' && tour.id.trim().length > 0, `tours[${tIdx}].id is required`);
+    assert(!tourMap.has(tour.id), `duplicate tour id "${tour.id}"`);
+    assert(Array.isArray(tour.steps) && tour.steps.length > 0, `tour "${tour.id}" must have steps`);
+    tourMap.set(tour.id, tour);
+  });
+
+  guides.forEach((guide) => {
+    guide.sections.forEach((sec, sIdx) => {
+      if (sec.tourTarget !== undefined) {
+        assert(
+          sec.tourTarget && typeof sec.tourTarget === 'object',
+          `guide "${guide.id}" section "${sec.id}" (index ${sIdx}) tourTarget must be an object`
+        );
+        const targetTour = tourMap.get(sec.tourTarget.tourId);
+        assert(
+          targetTour,
+          `guide "${guide.id}" section "${sec.id}" tourTarget references unknown tourId "${sec.tourTarget.tourId}"`
+        );
+        assert(
+          Number.isInteger(sec.tourTarget.stepIndex) &&
+            sec.tourTarget.stepIndex >= 0 &&
+            sec.tourTarget.stepIndex < targetTour.steps.length,
+          `guide "${guide.id}" section "${sec.id}" tourTarget.stepIndex ${sec.tourTarget.stepIndex} out of bounds for tour "${targetTour.id}"`
+        );
+      }
+    });
+  });
+
+  tours.forEach((tour) => {
+    tour.steps.forEach((step, sIdx) => {
+      assert(step && typeof step === 'object', `tour "${tour.id}" step[${sIdx}] must be an object`);
+      if (step.guideTarget !== undefined) {
+        assert(
+          step.guideTarget && typeof step.guideTarget === 'object',
+          `tour "${tour.id}" step[${sIdx}].guideTarget must be an object`
+        );
+        assert(
+          guideMap.has(step.guideTarget.guideId),
+          `tour "${tour.id}" step[${sIdx}] guideTarget references unknown guideId "${step.guideTarget.guideId}"`
+        );
+        if (step.guideTarget.sectionId !== undefined) {
+          assert(
+            typeof step.guideTarget.sectionId === 'string' &&
+              guideSectionIds.get(step.guideTarget.guideId).has(step.guideTarget.sectionId),
+            `tour "${tour.id}" step[${sIdx}] guideTarget references unknown sectionId "${step.guideTarget.sectionId}" in guide "${step.guideTarget.guideId}"`
+          );
+        }
+      }
+    });
+  });
 
   whatsNew.forEach((entry, idx) => {
     assert(entry && typeof entry === 'object', `whatsNew[${idx}] must be an object`);

@@ -511,7 +511,7 @@ export function buildCommandPaletteCatalog(input: BuildCommandPaletteInput): Com
     },
     {
       id: 'help-tours',
-      title: 'Interactive Guided Walkthroughs (4 Tours)',
+      title: 'Interactive Guided Walkthroughs',
       subtitle: '90-second spotlight tours for migrating VPro 64 ecologists',
       keywords: 'tours walkthroughs onboarding tutorial vpro 64',
       action: { kind: 'help-action', action: 'tours' },

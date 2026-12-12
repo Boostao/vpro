@@ -27,7 +27,7 @@
     </p>
   {:else}
     <div class="space-y-1.5">
-      {#each searchHits as hit (`${hit.kind}:${hit.id}`)}
+      {#each searchHits as hit (`${hit.kind}:${hit.id}:${hit.sectionId ?? ''}:${hit.stepIndex ?? ''}`)}
         <button
           type="button"
           data-help-search-hit={hit.id}
@@ -36,7 +36,7 @@
         >
           <div class="flex items-center justify-between gap-2">
             <span class="font-mono text-[11px] font-semibold uppercase text-vpro-navy">
-              {hit.code ? `${hit.code} · ` : ''}{hit.kind}
+              {hit.code ? `${hit.code} · ` : ''}{hit.kind}{hit.section ? ` · ${hit.section}` : ''}
             </span>
             {#if hit.lmh25Page}
               <span class="font-mono text-[11px] text-vpro-ink-muted">LMH25 p. {hit.lmh25Page}</span>

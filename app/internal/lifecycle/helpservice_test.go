@@ -37,8 +37,8 @@ func TestHelpBundleLookupAndOfflineSearch(t *testing.T) {
 		bundle.LMH25Edition != "LMH25 (2023)" ||
 		len(bundle.Fields) < 15 ||
 		len(bundle.DecisionKeys) != 3 ||
-		len(bundle.Guides) != 6 ||
-		len(bundle.Tours) != 4 ||
+		len(bundle.Guides) < 6 ||
+		len(bundle.Tours) < 4 ||
 		len(bundle.Shortcuts) < 7 ||
 		len(bundle.WhatsNew) < 2 ||
 		len(bundle.DataUseAgreement.Clauses) != 9 ||
@@ -451,5 +451,216 @@ func TestAboutInfoIncludesOSAndArchDiagnostics(t *testing.T) {
 	}
 	if decoded["os"] != runtime.GOOS || decoded["arch"] != runtime.GOARCH {
 		t.Fatalf("unexpected JSON os/arch fields: os=%v arch=%v", decoded["os"], decoded["arch"])
+	}
+}
+
+func TestHelpBundleDeepLinkTypesCloningAndDeepSearch(t *testing.T) {
+	customBundle := HelpBundle{
+		SchemaVersion: 1,
+		ProductName:   "VPro",
+		FullName:      "VPro Test",
+		Organization:  "BEC Program",
+		LMH25Edition:  "LMH25 (2023)",
+		Fields: []HelpFieldTopic{
+			{
+				ID:        "site.bgc_zone",
+				Code:      "SITE 1",
+				Section:   "Site",
+				Title:     "BGC Zone",
+				Column:    "Zone",
+				Unit:      "code",
+				LMH25Page: 10,
+				Summary:   "Biogeoclimatic zone code.",
+				Rules:     []string{"Required for classification"},
+				Codes:     []HelpCodeOption{{Code: "IDF", Label: "Interior Douglas-fir"}},
+			},
+		},
+		DecisionKeys: []HelpDecisionKey{
+			{
+				ID:        "key.test",
+				Code:      "Key 1",
+				Title:     "Test Key",
+				LMH25Page: 1,
+				Steps:     []HelpDecisionStep{{Step: 1, Prompt: "Test step"}},
+			},
+		},
+		Guides: []HelpGuide{
+			{
+				ID:       "sample-classification-tutorial",
+				Slug:     "sample-classification-tutorial",
+				Category: "Workflows",
+				Title:    "Sample Classification Tutorial",
+				Summary:  "End-to-end tutorial on BEC classification and lumping.",
+				Sections: []HelpGuideSection{
+					{
+						ID:      "overview-setup",
+						Heading: "Workspace Setup",
+						Body:    "Open the Sample project and inspect plot headers.",
+					},
+					{
+						ID:      "lumping-diagnostics",
+						Heading: "Lumping Table Calibration",
+						Body:    "Review diagnostic species thresholds in the lumping matrix before running classification.",
+						TourTarget: &HelpTourTarget{
+							TourID:    "classification-walkthrough",
+							StepIndex: 1,
+							Label:     "Show me in Classification",
+						},
+					},
+				},
+			},
+		},
+		Tours: []HelpTour{
+			{
+				ID:          "classification-walkthrough",
+				Title:       "Classification & Lumping Walkthrough",
+				Duration:    "3 min",
+				Category:    "Analysis",
+				Views:       []string{"classification", "lumping"},
+				Description: "Guided tour through BEC unit assignment and diagnostics.",
+				Steps: []HelpTourStep{
+					{
+						Target:         "[data-tour='class-panel']",
+						FallbackTarget: "[data-tour='main-workspace']",
+						View:           "classification",
+						Title:          "Open Classification View",
+						Body:           "Select the Classification tab to inspect current plot assignments.",
+					},
+					{
+						Target:         "[data-tour='lumping-grid']",
+						FallbackTarget: "[data-tour='class-panel']",
+						View:           "lumping",
+						Title:          "Calibrate Lumping Thresholds",
+						Body:           "Adjust diagnostic constancy and fidelity cutoffs for borderline plots.",
+						GuideTarget: &HelpGuideTarget{
+							GuideID:   "sample-classification-tutorial",
+							SectionID: "lumping-diagnostics",
+							Label:     "Read lumping guide",
+						},
+					},
+				},
+			},
+		},
+		Shortcuts: []HelpShortcut{
+			{Keys: "F1", Scope: "Global", Action: "Open Help"},
+		},
+		WhatsNew: []HelpWhatsNewEntry{
+			{Version: "1.0.0", Date: "2026-01-01", Channel: "stable", Highlights: []string{"Initial"}},
+		},
+		DataUseAgreement: HelpDataUseAgreement{
+			Title:   "DUA",
+			Clauses: []string{"Clause 1"},
+		},
+	}
+
+	svc := &HelpService{
+		bundle: cloneHelpBundle(customBundle),
+	}
+	ctx := context.Background()
+
+	// Verify deep-clone isolation for TourTarget, GuideTarget, Views, and Section ID
+	got, err := svc.GetHelpBundle(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got.Guides[0].Sections[1].ID = "mutated-section-id"
+	got.Guides[0].Sections[1].TourTarget.TourID = "mutated-tour"
+	got.Guides[0].Sections[1].TourTarget.StepIndex = 99
+	got.Tours[0].Views[0] = "mutated-view"
+	got.Tours[0].Steps[1].FallbackTarget = "mutated-fallback"
+	got.Tours[0].Steps[1].GuideTarget.GuideID = "mutated-guide"
+	got.Tours[0].Steps[1].GuideTarget.SectionID = "mutated-sec"
+
+	fresh, err := svc.GetHelpBundle(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if fresh.Guides[0].Sections[1].ID != "lumping-diagnostics" ||
+		fresh.Guides[0].Sections[1].TourTarget == nil ||
+		fresh.Guides[0].Sections[1].TourTarget.TourID != "classification-walkthrough" ||
+		fresh.Guides[0].Sections[1].TourTarget.StepIndex != 1 {
+		t.Fatalf("GetHelpBundle aliased GuideSection / TourTarget: %+v", fresh.Guides[0].Sections[1])
+	}
+	if fresh.Tours[0].Views[0] != "classification" ||
+		fresh.Tours[0].Steps[1].FallbackTarget != "[data-tour='class-panel']" ||
+		fresh.Tours[0].Steps[1].GuideTarget == nil ||
+		fresh.Tours[0].Steps[1].GuideTarget.GuideID != "sample-classification-tutorial" ||
+		fresh.Tours[0].Steps[1].GuideTarget.SectionID != "lumping-diagnostics" {
+		t.Fatalf("GetHelpBundle aliased Tour Views / GuideTarget: %+v", fresh.Tours[0])
+	}
+
+	// Verify SearchHelp deep-links into matching guide section (SectionID, Section, Snippet)
+	guideHits, err := svc.SearchHelp(ctx, "lumping matrix")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var guideHit *HelpSearchHit
+	for i := range guideHits {
+		if guideHits[i].Kind == "guide" && guideHits[i].ID == "sample-classification-tutorial" {
+			guideHit = &guideHits[i]
+			break
+		}
+	}
+	if guideHit == nil {
+		t.Fatalf("expected guide hit for 'lumping matrix', got %+v", guideHits)
+	}
+	if guideHit.SectionID != "lumping-diagnostics" {
+		t.Fatalf("guideHit.SectionID = %q, want %q", guideHit.SectionID, "lumping-diagnostics")
+	}
+	if guideHit.Section != "Workflows · Lumping Table Calibration" {
+		t.Fatalf("guideHit.Section = %q, want %q", guideHit.Section, "Workflows · Lumping Table Calibration")
+	}
+	if !strings.Contains(guideHit.Snippet, "diagnostic species thresholds") {
+		t.Fatalf("guideHit.Snippet = %q, expected matching section body", guideHit.Snippet)
+	}
+
+	// Verify SearchHelp deep-links into matching tour step (StepIndex and step Body)
+	tourHits, err := svc.SearchHelp(ctx, "fidelity cutoffs")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var tourHit *HelpSearchHit
+	for i := range tourHits {
+		if tourHits[i].Kind == "tour" && tourHits[i].ID == "classification-walkthrough" {
+			tourHit = &tourHits[i]
+			break
+		}
+	}
+	if tourHit == nil {
+		t.Fatalf("expected tour hit for 'fidelity cutoffs', got %+v", tourHits)
+	}
+	if tourHit.StepIndex == nil || *tourHit.StepIndex != 1 {
+		t.Fatalf("tourHit.StepIndex = %v, want 1", tourHit.StepIndex)
+	}
+	if !strings.Contains(tourHit.Snippet, "constancy and fidelity cutoffs") {
+		t.Fatalf("tourHit.Snippet = %q, expected matching step body", tourHit.Snippet)
+	}
+
+	// Verify tour description is kept as snippet when tour title/description matches better than any step
+	tourOverviewHits, err := svc.SearchHelp(ctx, "BEC unit assignment")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(tourOverviewHits) == 0 || tourOverviewHits[0].Kind != "tour" {
+		t.Fatalf("expected top tour hit for 'BEC unit assignment', got %+v", tourOverviewHits)
+	}
+	if tourOverviewHits[0].Snippet != customBundle.Tours[0].Description {
+		t.Fatalf("expected tour description snippet when tour description matches better, got %q", tourOverviewHits[0].Snippet)
+	}
+
+	// Verify relatedGuidesForTopic includes sample-classification-tutorial for bgc/classification topics
+	lookupRes, err := svc.LookupHelpTopic(ctx, "site.bgc_zone")
+	if err != nil {
+		t.Fatal(err)
+	}
+	foundSampleGuide := false
+	for _, g := range lookupRes.RelatedGuides {
+		if g.ID == "sample-classification-tutorial" {
+			foundSampleGuide = true
+			break
+		}
+	}
+	if !foundSampleGuide {
+		t.Fatalf("expected sample-classification-tutorial in RelatedGuides for site.bgc_zone, got %+v", lookupRes.RelatedGuides)
 	}
 }

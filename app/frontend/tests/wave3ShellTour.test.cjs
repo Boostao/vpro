@@ -153,39 +153,66 @@ test('docs-src/tours.json and compiled app/resources/help_bundle.json contain ex
   const headerSrc = readFileSync(srcPath('shell/ShellChromeHeader.svelte'), 'utf8');
   assert.match(headerSrc, /data-ws-auth-card/, 'Sign-In control must carry data-ws-auth-card in ShellChromeHeader');
 
-  assert.equal(toursSrc.length, 4);
+  assert.ok(toursSrc.length >= 4, `Expected >= 4 tours, got ${toursSrc.length}`);
+  const coreTours = toursSrc.filter((t) => t.id in expectedTargets);
+  assert.equal(coreTours.length, 4, 'All 4 core Wave 3 tours must remain present');
+
+  const guidesSrc = JSON.parse(readFileSync(path.join(REPO_ROOT, 'docs-src', 'guides.json'), 'utf8'));
+  const guideSectionIndex = new Map(
+    guidesSrc.map((g) => [g.id, new Set((g.sections || []).map((s) => s.id).filter(Boolean))])
+  );
+
   for (const tour of toursSrc) {
     const actualSteps = tour.steps.map((s) => ({ view: s.view, target: s.target }));
     const expected = expectedTargets[tour.id];
-    assert.equal(actualSteps.length, expected.length, `Tour ${tour.id} step count mismatch`);
-    for (let i = 0; i < expected.length; i++) {
-      assert.equal(actualSteps[i].view, expected[i].view, `Tour ${tour.id} step ${i} view mismatch`);
-      if (tour.id === 'tour-session-import' && i === 1) {
-        assert.ok(
-          ['[data-ws-auth-card]', '#project-context [data-ws-auth-card]'].includes(actualSteps[i].target),
-          `Tour 1 step 2 target must reference [data-ws-auth-card], got ${actualSteps[i].target}`
-        );
-      } else {
-        assert.equal(actualSteps[i].target, expected[i].target, `Tour ${tour.id} step ${i} target mismatch`);
+    if (expected) {
+      assert.equal(actualSteps.length, expected.length, `Tour ${tour.id} step count mismatch`);
+      for (let i = 0; i < expected.length; i++) {
+        assert.equal(actualSteps[i].view, expected[i].view, `Tour ${tour.id} step ${i} view mismatch`);
+        if (tour.id === 'tour-session-import' && i === 1) {
+          assert.ok(
+            ['[data-ws-auth-card]', '#project-context [data-ws-auth-card]'].includes(actualSteps[i].target),
+            `Tour 1 step 2 target must reference [data-ws-auth-card], got ${actualSteps[i].target}`
+          );
+        } else {
+          assert.equal(actualSteps[i].target, expected[i].target, `Tour ${tour.id} step ${i} target mismatch`);
+        }
+      }
+    }
+    if (Array.isArray(tour.views)) {
+      for (const v of tour.views) {
+        assert.ok(validShellViews.has(v), `Tour ${tour.id} recommended view "${v}" must exist in ShellViewId`);
       }
     }
     for (const step of tour.steps) {
       assert.notEqual(step.target, 'main');
       assert.doesNotMatch(step.target, /data-nav-group/);
       assert.ok(validShellViews.has(step.view), `Tour ${tour.id} step view "${step.view}" must exist in ShellViewId`);
-      for (const token of step.target.trim().split(/\s+/)) {
-        if (token.startsWith('#')) {
+      for (const selector of [step.target, step.fallbackTarget].filter(Boolean)) {
+        for (const token of selector.trim().split(/\s+/)) {
+          if (token.startsWith('#')) {
+            assert.ok(
+              allSvelteSources.includes(`id="${token.slice(1)}"`),
+              `Tour ${tour.id} target id "${token}" must exist verbatim in app/frontend/src/`
+            );
+          } else {
+            const attrMatch = token.match(/^\[([a-z0-9-]+)(?:="([^"]+)")?\]$/i);
+            assert.ok(attrMatch, `Tour ${tour.id} target token "${token}" must be an id or attribute selector`);
+            const literal = attrMatch[2] !== undefined ? `${attrMatch[1]}="${attrMatch[2]}"` : attrMatch[1];
+            assert.ok(
+              allSvelteSources.includes(literal),
+              `Tour ${tour.id} target attribute "${literal}" must exist verbatim in app/frontend/src/`
+            );
+          }
+        }
+      }
+      if (step.guideTarget) {
+        const secSet = guideSectionIndex.get(step.guideTarget.guideId);
+        assert.ok(secSet, `Tour ${tour.id} guideTarget.guideId "${step.guideTarget.guideId}" must exist`);
+        if (step.guideTarget.sectionId) {
           assert.ok(
-            allSvelteSources.includes(`id="${token.slice(1)}"`),
-            `Tour ${tour.id} target id "${token}" must exist verbatim in app/frontend/src/`
-          );
-        } else {
-          const attrMatch = token.match(/^\[([a-z0-9-]+)(?:="([^"]+)")?\]$/i);
-          assert.ok(attrMatch, `Tour ${tour.id} target token "${token}" must be an id or attribute selector`);
-          const literal = attrMatch[2] !== undefined ? `${attrMatch[1]}="${attrMatch[2]}"` : attrMatch[1];
-          assert.ok(
-            allSvelteSources.includes(literal),
-            `Tour ${tour.id} target attribute "${literal}" must exist verbatim in app/frontend/src/`
+            secSet.has(step.guideTarget.sectionId),
+            `Tour ${tour.id} guideTarget.sectionId "${step.guideTarget.sectionId}" must exist in ${step.guideTarget.guideId}`
           );
         }
       }

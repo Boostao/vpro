@@ -62,12 +62,19 @@
       open={ui.helpDrawerOpen}
       topicId={ui.helpDrawerTopicId}
       initialTab={ui.helpDrawerTab}
+      initialGuideId={ui.helpDrawerGuideId}
+      initialSectionId={ui.helpDrawerSectionId}
       onclose={() => {
         ui.helpDrawerOpen = false;
+        ui.helpDrawerGuideId = null;
+        ui.helpDrawerSectionId = null;
       }}
-      onstarttour={(tid) => {
+      onstarttour={(tid, stepIdx) => {
         ui.helpDrawerOpen = false;
+        ui.helpDrawerGuideId = null;
+        ui.helpDrawerSectionId = null;
         ui.tourInitialId = tid ?? null;
+        ui.tourInitialStepIndex = stepIdx ?? 0;
         ui.tourOpen = true;
       }}
     />
@@ -79,6 +86,8 @@
     <OnboardingTour
       open={ui.tourOpen}
       initialTourId={ui.tourInitialId}
+      initialStepIndex={ui.tourInitialStepIndex}
+      currentView={view}
       activeProject={$projectState?.activeProject ?? 'Sample'}
       onensurecontextopen={() => {
         if (!ui.contextExpanded) tourAutoOpenedContext = true;
@@ -91,12 +100,24 @@
         }
       }}
       onnavigateview={(nextView) => onNavigate(nextView as ShellViewId)}
+      onopenguide={(guideId, sectionId) => {
+        if (tourAutoOpenedContext || ui.isNarrowViewport) {
+          tourAutoOpenedContext = false;
+          ui.contextExpanded = false;
+        }
+        ui.tourOpen = false;
+        ui.tourInitialId = null;
+        ui.tourInitialStepIndex = 0;
+        ui.openContextualHelp(undefined, 'guides', guideId, sectionId);
+      }}
       onresetsample={async () => {
         if (tourAutoOpenedContext || ui.isNarrowViewport) {
           tourAutoOpenedContext = false;
           ui.contextExpanded = false;
         }
         ui.tourOpen = false;
+        ui.tourInitialId = null;
+        ui.tourInitialStepIndex = 0;
         ui.resetSampleConfirmOpen = true;
       }}
       onclose={() => {
@@ -106,6 +127,7 @@
         }
         ui.tourOpen = false;
         ui.tourInitialId = null;
+        ui.tourInitialStepIndex = 0;
       }}
     />
   {/await}

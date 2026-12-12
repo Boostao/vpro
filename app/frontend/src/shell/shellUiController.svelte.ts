@@ -145,8 +145,11 @@ export function createShellUiController(bridge: ShellControllerBridge) {
   let helpDrawerOpen = $state(false);
   let helpDrawerTopicId = $state('site.plot_number');
   let helpDrawerTab = $state<HelpDrawerTab>('inspector');
+  let helpDrawerGuideId = $state<string | null>(null);
+  let helpDrawerSectionId = $state<string | null>(null);
   let tourOpen = $state(false);
   let tourInitialId = $state<string | null>(null);
+  let tourInitialStepIndex = $state(0);
   let shortcutsModalOpen = $state(false);
   let whatsNewModalOpen = $state(false);
   let aboutModalOpen = $state(false);
@@ -554,11 +557,18 @@ export function createShellUiController(bridge: ShellControllerBridge) {
     persistContextExpandedPreference(contextExpanded);
   }
 
-  function openContextualHelp(topicOverride?: string, tabOverride: HelpDrawerTab = 'inspector') {
+  function openContextualHelp(
+    topicOverride?: string,
+    tabOverride: HelpDrawerTab = 'inspector',
+    guideIdOverride?: string | null,
+    sectionIdOverride?: string | null
+  ) {
     const activeEl = typeof document !== 'undefined' ? document.activeElement : null;
     const snap = bridge.read();
     helpDrawerTopicId = topicOverride ?? resolveContextualHelpTarget(activeEl, snap.view, snap.editorEntryForm);
-    helpDrawerTab = tabOverride;
+    helpDrawerTab = guideIdOverride ? 'guides' : tabOverride;
+    helpDrawerGuideId = guideIdOverride ?? null;
+    helpDrawerSectionId = sectionIdOverride ?? null;
     helpDrawerOpen = true;
   }
 
@@ -571,6 +581,7 @@ export function createShellUiController(bridge: ShellControllerBridge) {
     if (action === 'guide') openContextualHelp(undefined, 'inspector');
     else if (action === 'tours') {
       tourInitialId = null;
+      tourInitialStepIndex = 0;
       tourOpen = true;
     } else if (action === 'shortcuts') shortcutsModalOpen = true;
     else if (action === 'whats-new') whatsNewModalOpen = true;
@@ -665,6 +676,18 @@ export function createShellUiController(bridge: ShellControllerBridge) {
     get helpDrawerTab() {
       return helpDrawerTab;
     },
+    get helpDrawerGuideId() {
+      return helpDrawerGuideId;
+    },
+    set helpDrawerGuideId(v: string | null) {
+      helpDrawerGuideId = v;
+    },
+    get helpDrawerSectionId() {
+      return helpDrawerSectionId;
+    },
+    set helpDrawerSectionId(v: string | null) {
+      helpDrawerSectionId = v;
+    },
     get tourOpen() {
       return tourOpen;
     },
@@ -676,6 +699,12 @@ export function createShellUiController(bridge: ShellControllerBridge) {
     },
     set tourInitialId(v: string | null) {
       tourInitialId = v;
+    },
+    get tourInitialStepIndex() {
+      return tourInitialStepIndex;
+    },
+    set tourInitialStepIndex(v: number) {
+      tourInitialStepIndex = v;
     },
     get shortcutsModalOpen() {
       return shortcutsModalOpen;

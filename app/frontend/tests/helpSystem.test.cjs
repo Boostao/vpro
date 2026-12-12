@@ -485,3 +485,59 @@ test('FS882-4 Mensuration F1 topics exist in docs-src/help_bundle and resolve cl
     assert.deepEqual(compile(src, { filename: file, generate: 'server' }).warnings, [], `${file} emitted server warnings`);
   }
 });
+
+test('HelpDrawer & OnboardingTour support bidirectional Guide<->Tour deep-linking and screen-aware recommendations', () => {
+  const Drawer = serverComponent(readSrc('HelpDrawer.svelte'), 'HelpDrawer.svelte', {
+    '@lucide/svelte': iconsProxy,
+    './helpSystem': help,
+  });
+  const guidesHtml = render(Drawer, {
+    props: {
+      open: true,
+      initialTab: 'guides',
+      initialGuideId: 'migrating-from-vpro64',
+      initialSectionId: 'three-golden-rules',
+      helpPort: {
+        ...help.defaultHelpPort,
+        getHelpBundle: async () => helpBundleFixture,
+        lookupHelpTopic: async () => ({ requestedId: 'site.plot_number', resolvedId: 'site.plot_number', matchKind: 'exact', relatedGuides: [] }),
+      },
+      onclose: () => {},
+      onstarttour: () => {},
+    },
+  }).body;
+  assert.match(guidesHtml, /data-help-guides-panel/);
+
+  const Tour = serverComponent(readSrc('OnboardingTour.svelte'), 'OnboardingTour.svelte', {
+    '@lucide/svelte': iconsProxy,
+    './helpSystem': help,
+  });
+  const recHtml = render(Tour, {
+    props: {
+      open: true,
+      initialTours: helpBundleFixture.tours,
+      currentView: 'fs882',
+      activeProject: 'Sample',
+      onnavigateview: () => {},
+      onclose: () => {},
+    },
+  }).body;
+  assert.match(recHtml, /data-tour-recommended/);
+  assert.match(recHtml, /8 Modules/);
+
+  const stepHtml = render(Tour, {
+    props: {
+      open: true,
+      initialTourId: 'micro-fs882-entry-qa',
+      initialStepIndex: 1,
+      initialTours: helpBundleFixture.tours,
+      currentView: 'fs882',
+      activeProject: 'Sample',
+      onnavigateview: () => {},
+      onopenguide: () => {},
+      onclose: () => {},
+    },
+  }).body;
+  assert.match(stepHtml, /Step 2 of /);
+  assert.match(stepHtml, /data-tour-read-guide/);
+});

@@ -91,12 +91,12 @@
         port.deriveFromPlots(contextId, pidSnapshot),
       ]);
       if (gen !== generation) return;
-      presets = loadedPresets;
-      derivedPreview = derived;
-      if (!targetProjectId && derived.projectId) {
+      presets = Array.isArray(loadedPresets) ? loadedPresets : [];
+      derivedPreview = derived ?? null;
+      if (!targetProjectId && derived?.projectId) {
         targetProjectId = derived.projectId;
       }
-      status = `Derived metadata preview computed across ${derived.totalPlotsInScope} plot(s).`;
+      status = `Derived metadata preview computed across ${derived?.totalPlotsInScope ?? 0} plot(s).`;
     } catch (cause) {
       if (gen === generation) error = `Metadata derivation preview unavailable: ${formatError(cause)}`;
     } finally {

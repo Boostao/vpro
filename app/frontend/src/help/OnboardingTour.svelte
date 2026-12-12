@@ -17,30 +17,43 @@
   let {
     open = false,
     initialTourId = null,
+    initialStepIndex = 0,
     initialTours = [],
+    currentView = 'home',
     activeProject = 'Sample',
     helpPort = defaultHelpPort,
     onnavigateview,
     onensurecontextopen,
     onrestorecontext,
     onresetsample,
+    onopenguide,
     onclose,
   }: {
     open?: boolean;
     initialTourId?: string | null;
+    initialStepIndex?: number;
     initialTours?: HelpTour[];
+    currentView?: string;
     activeProject?: string;
     helpPort?: HelpBackendPort;
     onnavigateview: (viewName: string) => void;
     onensurecontextopen?: () => void;
     onrestorecontext?: () => void;
     onresetsample?: () => Promise<void> | void;
+    onopenguide?: (guideId: string, sectionId?: string) => void;
     onclose: () => void;
   } = $props();
 
+  function clampStepIndexForList(tourList: readonly HelpTour[], tourId: string | null, idx: number): number {
+    const safeIdx = Number.isFinite(idx) ? Math.trunc(idx) : 0;
+    const tour = tourId ? tourList.find((t) => t.id === tourId) : null;
+    if (!tour || tour.steps.length === 0) return Math.max(0, safeIdx);
+    return Math.max(0, Math.min(safeIdx, tour.steps.length - 1));
+  }
+
   let tours = $state.raw<HelpTour[]>(untrack(() => initialTours));
   let activeTourId = $state<string | null>(untrack(() => initialTourId));
-  let stepIndex = $state(0);
+  let stepIndex = $state(untrack(() => clampStepIndexForList(initialTours, initialTourId, initialStepIndex)));
   let targetRect = $state<TourBoxRect | null>(null);
   let targetWaiting = $state(false);
   let viewportWidth = $state(typeof window !== 'undefined' ? window.innerWidth : 1280);
@@ -60,10 +73,11 @@
 
   $effect(() => {
     const requestedTour = initialTourId;
+    const requestedStep = initialStepIndex;
     untrack(() => {
       if (requestedTour) {
         activeTourId = requestedTour;
-        stepIndex = 0;
+        stepIndex = clampStepIndexForList(tours, requestedTour, requestedStep);
         completedTourTitle = '';
       }
     });
@@ -128,7 +142,7 @@
       rafId = 0;
       const current = activeTour?.steps[stepIndex];
       if (!open || !current) return;
-      measureResolvedElement(current.target, false);
+      measureResolvedElement(current.target, false, current.fallbackTarget);
     });
   }
 
@@ -166,13 +180,28 @@
     });
   }
 
-  function measureResolvedElement(selector: string, allowScroll: boolean): boolean {
-    if (typeof document === 'undefined' || !selector) {
+  function resolveStepSelector(step: HelpTour['steps'][number]): string {
+    if (typeof document !== 'undefined' && typeof document.querySelector === 'function') {
+      try {
+        if (step.target && document.querySelector(step.target)) return step.target;
+        if (step.fallbackTarget && document.querySelector(step.fallbackTarget)) return step.fallbackTarget;
+      } catch {
+        // Fall through to primary selector
+      }
+    }
+    return step.target;
+  }
+
+  function measureResolvedElement(selector: string, allowScroll: boolean, fallbackSelector?: string): boolean {
+    if (typeof document === 'undefined' || typeof document.querySelector !== 'function' || !selector) {
       if (targetRect !== null) targetRect = null;
       return false;
     }
     try {
-      const el = document.querySelector(selector);
+      let el = document.querySelector(selector);
+      if (!el && fallbackSelector) {
+        el = document.querySelector(fallbackSelector);
+      }
       if (!el || typeof el.getBoundingClientRect !== 'function') {
         if (targetRect !== null) targetRect = null;
         return false;
@@ -233,7 +262,7 @@
     }
   }
 
-  function beginTargetObservation(selector: string, expectedGen: number) {
+  function beginTargetObservation(selector: string, expectedGen: number, fallbackSelector?: string) {
     stopTargetTracking();
     if (typeof document === 'undefined' || !selector) return;
 
@@ -249,7 +278,7 @@
 
     const probe = () => {
       if (!trackingActive || expectedGen !== trackGen || !open) return;
-      const resolved = measureResolvedElement(selector, !scrolledOnce);
+      const resolved = measureResolvedElement(selector, !scrolledOnce, fallbackSelector);
       if (resolved) {
         scrolledOnce = true;
         targetWaiting = false;
@@ -260,7 +289,7 @@
           rafId = requestAnimationFrame(() => {
             rafId = 0;
             if (trackingActive && expectedGen === trackGen && open) {
-              measureResolvedElement(selector, false);
+              measureResolvedElement(selector, false, fallbackSelector);
             }
           });
         }
@@ -287,11 +316,15 @@
       }, 80);
     };
 
-    if (typeof MutationObserver === 'function' && document.body && !measureResolvedElement(selector, false)) {
+    if (
+      typeof MutationObserver === 'function' &&
+      document.body &&
+      !measureResolvedElement(selector, false, fallbackSelector)
+    ) {
       mutationObserver = new MutationObserver((records) => {
         if (!trackingActive || expectedGen !== trackGen || !open) return;
         if (isSelfTourMutation(records)) return;
-        const hit = measureResolvedElement(selector, !scrolledOnce);
+        const hit = measureResolvedElement(selector, !scrolledOnce, fallbackSelector);
         if (hit) {
           scrolledOnce = true;
           targetWaiting = false;
@@ -310,7 +343,10 @@
 
   async function loadTours() {
     if (tours.length > 0) {
-      if (activeTourId) await syncActiveStepSideEffects();
+      if (activeTourId) {
+        stepIndex = clampStepIndexForList(tours, activeTourId, stepIndex);
+        await syncActiveStepSideEffects();
+      }
       return;
     }
     const gen = ++loadGen;
@@ -321,6 +357,7 @@
       if (gen !== loadGen) return;
       tours = bundle.tours ?? [];
       if (activeTourId) {
+        stepIndex = clampStepIndexForList(tours, activeTourId, stepIndex);
         await syncActiveStepSideEffects();
       }
     } catch (cause) {
@@ -370,7 +407,7 @@
     }
     await tick();
     if (stepGen !== trackGen || !open) return;
-    beginTargetObservation(step.target, stepGen);
+    beginTargetObservation(resolveStepSelector(step), stepGen, step.fallbackTarget);
   }
 
   async function startTour(tourId: string) {
@@ -470,6 +507,7 @@
           {stepIndex}
           viewLabel={formatTourViewLabel(activeStep.view)}
           showWaiting={targetWaiting && !targetRect}
+          {onopenguide}
           onreturntocatalog={returnToCatalog}
           onpreviousstep={() => void previousStep()}
           onnextstep={() => void nextStep()}
@@ -498,7 +536,7 @@
                 Coming from VPro 64 · Non-Destructive Walkthroughs
               </div>
               <h2 id="onboarding-catalog-title" class="text-base font-semibold text-white">
-                Interactive VPro 2.0 Guided Tours (4 Modules)
+                Interactive VPro 2.0 Guided Tours ({tours.length} Modules)
               </h2>
             </div>
           </div>
@@ -514,6 +552,7 @@
 
         <OnboardingTourCatalogBody
           {tours}
+          {currentView}
           {activeProject}
           {loading}
           {error}

@@ -95,7 +95,12 @@ export function dispatchShellCommandPaletteAction(opts: {
   openUserSettingsModal?: () => void;
   openFeedbackModal?: () => void;
   recordNavHistory?: () => void;
-  openContextualHelp: (topicOverride?: string, tabOverride?: HelpDrawerTab) => void;
+  openContextualHelp: (
+    topicOverride?: string,
+    tabOverride?: HelpDrawerTab,
+    guideIdOverride?: string | null,
+    sectionIdOverride?: string | null
+  ) => void;
   handleHelpMenuAction: (action: HelpMenuAction | 'settings' | 'feedback') => void;
 }): void {
   const {

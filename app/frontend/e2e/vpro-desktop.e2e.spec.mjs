@@ -7,6 +7,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const frontendDir = path.resolve(__dirname, '..');
 const bindingsDir = path.join(frontendDir, 'bindings', 'github.com', 'boostao', 'vpro', 'app');
 const siviLayoutPath = path.resolve(frontendDir, '..', 'resources', 'fs1333-sivi-layout.json');
+const helpBundlePath = path.resolve(frontendDir, '..', 'resources', 'help_bundle.json');
 
 const SCREENSHOT_DIR = (process.env.VPRO_E2E_SCREENSHOT_DIR || '').trim();
 
@@ -17,7 +18,8 @@ const SCREENSHOT_DIR = (process.env.VPRO_E2E_SCREENSHOT_DIR || '').trim();
 function loadWailsRpcIdMap() {
   const indexText = fs.readFileSync(path.join(bindingsDir, 'index.ts'), 'utf8');
   const serviceImportRe = /import \* as (\w+) from "\.\/(\w+)\.js";/g;
-  const methodRe = /export function (\w+)\([^)]*\):\s*\$CancellablePromise<[\s\S]*?>\s*\{\s*return \$Call\.ByID\((\d+)/g;
+  const methodRe =
+    /export function (\w+)\([^)]*\):\s*\$CancellablePromise<[\s\S]*?>\s*\{\s*return \$Call\.ByID\((\d+)/g;
 
   const idToName = {};
   let svcMatch;
@@ -47,6 +49,7 @@ function loadSiviBoundFields() {
 
 const RPC_ID_MAP = loadWailsRpcIdMap();
 const SIVI_BOUND_FIELDS = loadSiviBoundFields();
+const HELP_BUNDLE = JSON.parse(fs.readFileSync(helpBundlePath, 'utf8'));
 
 function isLoopbackUrl(rawUrl) {
   try {
@@ -78,7 +81,7 @@ function attachRuntimeWatchers(page) {
   const localHttpErrors = [];
 
   page.on('pageerror', (err) => {
-    pageErrors.push(err instanceof Error ? `${err.name}: ${err.message}` : String(err));
+    pageErrors.push(err instanceof Error ? `${err.name}: ${err.message} | ${err.stack}` : String(err));
   });
 
   page.on('console', (msg) => {
@@ -113,7 +116,7 @@ function attachRuntimeWatchers(page) {
  */
 async function installDesktopWailsMock(page) {
   await page.addInitScript(
-    ({ rpcIdMap, siviBoundFields }) => {
+    ({ rpcIdMap, siviBoundFields, helpBundle }) => {
       const nativeFetch = window.fetch.bind(window);
 
       window._wails = window._wails || {
@@ -1528,26 +1531,94 @@ async function installDesktopWailsMock(page) {
             };
           case 'HelpService.GetHelpBundle':
             return {
-              schemaVersion: 1,
-              productName: 'VPro',
-              fullName: 'VPro 2.0',
-              organization: 'B.C. Ministry of Forests',
-              lmh25Edition: 'LMH25 (2023)',
+              ...helpBundle,
               libraryStamps: LIBRARY_STAMPS,
-              fields: [],
-              decisionKeys: [],
-              guides: [],
-              tours: [],
-              shortcuts: [],
-              whatsNew: [],
-              dataUseAgreement: { title: 'BC Data Use', authority: 'BC', sourceUrl: '', citation: '', clauses: [] },
             };
+          case 'HelpService.LookupHelpTopic': {
+            const reqId = String(args?.[0] ?? '').trim();
+            const field =
+              helpBundle.fields.find((f) => f.id === reqId || f.code === reqId) ?? helpBundle.fields[0] ?? null;
+            const decisionKey =
+              (field?.keyRef ? helpBundle.decisionKeys.find((k) => k.id === field.keyRef) : null) ??
+              helpBundle.decisionKeys[0] ??
+              null;
+            return {
+              requestedId: reqId,
+              resolvedId: field?.id ?? reqId,
+              matchKind: 'exact',
+              field,
+              decisionKey,
+              relatedGuides: helpBundle.guides.slice(0, 2),
+            };
+          }
+          case 'HelpService.SearchHelp': {
+            const q = String(args?.[0] ?? '')
+              .trim()
+              .toLowerCase();
+            if (!q) return [];
+            const hits = [];
+            for (const g of helpBundle.guides) {
+              for (const sec of g.sections || []) {
+                if (`${g.title} ${sec.heading} ${sec.body}`.toLowerCase().includes(q)) {
+                  hits.push({
+                    kind: 'guide',
+                    id: g.id,
+                    title: g.title,
+                    section: `${g.category} · ${sec.heading}`,
+                    sectionId: sec.id,
+                    snippet: sec.body,
+                    score: 300,
+                  });
+                  break;
+                }
+              }
+            }
+            for (const tr of helpBundle.tours) {
+              for (let idx = 0; idx < (tr.steps || []).length; idx++) {
+                const st = tr.steps[idx];
+                if (`${tr.title} ${st.title} ${st.body}`.toLowerCase().includes(q)) {
+                  hits.push({
+                    kind: 'tour',
+                    id: tr.id,
+                    code: tr.duration,
+                    title: tr.title,
+                    section: 'Interactive Walkthroughs',
+                    stepIndex: idx,
+                    snippet: st.body,
+                    score: 220,
+                  });
+                  break;
+                }
+              }
+            }
+            return hits;
+          }
           case 'HelpService.MarkWhatsNewSeen':
             return null;
 
           // --- ContextService ---
           case 'ContextService.GetState':
             return buildProjectState();
+          case 'ContextService.ListProjectMetadataPresets':
+            return [
+              {
+                id: 'lmh25-2023-fs882',
+                label: 'LMH25 (2023) Standard FS882',
+                standard: 'LMH25',
+                datum: 'NAD83',
+                coordFormat: 'DD',
+                notes: 'Default BC BEC LMH25 preset',
+              },
+            ];
+          case 'ContextService.DeriveProjectMetadataFromPlots':
+            return {
+              projectId: state.activeProject,
+              totalPlotsInScope: listPlotSummaries().length,
+              startDate: '2026-07-14',
+              endDate: '2026-07-14',
+              becZoneSummary: 'CWH',
+              proposedChanges: [],
+            };
           case 'ContextService.GetAuthSession':
             return {
               signedIn: true,
@@ -2006,7 +2077,15 @@ async function installDesktopWailsMock(page) {
               ],
               flatNodes: [
                 { id: 1, name: '~CWHvm1', parent: null, level: 7, rankName: 'Subzone', depth: 1, isBreakpoint: true },
-                { id: 2, name: 'CWHvm1/01', parent: 1, level: 11, rankName: 'SiteSeries', depth: 2, isBreakpoint: false },
+                {
+                  id: 2,
+                  name: 'CWHvm1/01',
+                  parent: 1,
+                  level: 11,
+                  rankName: 'SiteSeries',
+                  depth: 2,
+                  isBreakpoint: false,
+                },
               ],
               flatRankRows: [],
               diagnostics: {
@@ -2075,7 +2154,19 @@ async function installDesktopWailsMock(page) {
           // --- DatasheetService ---
           case 'DatasheetService.ListDatasheetAllTables': {
             const count = Object.keys(activePlotStore()).length;
-            const keys = ['Env', 'Admin', 'Veg', 'Humus', 'Mineral', 'Other', 'SU', 'Lump', 'Hierarchy', 'Audit', 'Metadata'];
+            const keys = [
+              'Env',
+              'Admin',
+              'Veg',
+              'Humus',
+              'Mineral',
+              'Other',
+              'SU',
+              'Lump',
+              'Hierarchy',
+              'Audit',
+              'Metadata',
+            ];
             return keys.map((key) => ({
               key,
               label: key,
@@ -2171,7 +2262,7 @@ async function installDesktopWailsMock(page) {
         return nativeFetch(input, init);
       };
     },
-    { rpcIdMap: RPC_ID_MAP, siviBoundFields: SIVI_BOUND_FIELDS }
+    { rpcIdMap: RPC_ID_MAP, siviBoundFields: SIVI_BOUND_FIELDS, helpBundle: HELP_BUNDLE }
   );
 }
 
@@ -2574,5 +2665,78 @@ test.describe('VPro 2.0 Desktop Shell E2E (Chromium)', () => {
     await expect(feedbackModal).toHaveCount(0);
 
     await watcher.assertClean('Test 5: User Settings, Feedback Modal & Command Palette');
+  });
+
+  test('6. Help Drawer Section Deep-Linking, Search Jump, Show-Me-in-VPro & Screen-Aware Task Micro-Tours', async ({
+    page,
+  }) => {
+    const watcher = attachRuntimeWatchers(page);
+    await bootDesktopShell(page);
+
+    // Navigate to FS882 first so screen-aware tour recommendation matches fs882
+    await openFormsMenuItem(page, 'fs882');
+    await expect(page.locator('[data-tour="fs882-form-root"]')).toBeVisible();
+
+    // Open Help -> F1 LMH25 Guide, switch to User Guides, verify 7 guides & search section deep-linking
+    await page.locator('details[data-nav-group="Help"] > summary').click();
+    await page.locator('details[data-nav-group="Help"] button', { hasText: /F1 LMH25 Guide/i }).click();
+    const drawer = page.locator('[data-help-drawer]');
+    await expect(drawer).toBeVisible();
+    await drawer.locator('[data-help-tab="guides"]').click();
+    await expect(drawer.locator('[data-help-guides-panel]')).toBeVisible();
+
+    // Search for "Golden Rules" and verify section-level deep link jumps directly to section
+    const searchInput = drawer.locator('[data-help-search-input]');
+    await searchInput.fill('Golden Rules');
+    const guideHit = drawer.locator('[data-help-search-hit="migrating-from-vpro64"]').first();
+    await expect(guideHit).toBeVisible();
+    await guideHit.click();
+
+    await expect(drawer.locator('[data-help-active-guide="migrating-from-vpro64"]')).toBeVisible();
+    await expect(drawer.locator('[data-help-guide-toc]')).toBeVisible();
+    const goldenSec = drawer.locator('[data-guide-section="three-golden-rules"]');
+    await expect(goldenSec).toBeVisible();
+    await expect(goldenSec).toContainText(/Master/i);
+
+    await maybeCaptureScreenshot(page, 'help_guides_deeplink.png');
+
+    // Click "Show me in VPro" from the guide section -> closes HelpDrawer and opens Tour at target step
+    const showInVproBtn = goldenSec.locator('[data-help-show-in-vpro]');
+    await expect(showInVproBtn).toBeVisible();
+    await showInVproBtn.click();
+    await expect(drawer).toHaveCount(0);
+
+    const activeTour = page.locator('[data-onboarding-tour-active]');
+    await expect(activeTour).toBeVisible();
+    await expect(activeTour.locator('[data-tour-read-guide]')).toBeVisible();
+
+    await maybeCaptureScreenshot(page, 'tour_micro_spotlight.png');
+
+    // Click "Read Guide" from the active tour step -> returns straight to linked guide section
+    await activeTour.locator('[data-tour-read-guide]').click();
+    await expect(drawer).toBeVisible();
+    await expect(drawer.locator('[data-help-guides-panel]')).toBeVisible();
+    await drawer.locator('[data-help-drawer-close]').click();
+    await expect(drawer).toHaveCount(0);
+
+    // Navigate back to FS882 and open Tours catalog -> verify "Recommended for FS882 Plot Entry" & 8 Modules
+    await openFormsMenuItem(page, 'fs882');
+    await expect(page.locator('[data-tour="fs882-form-root"]')).toBeVisible();
+
+    await page.locator('details[data-nav-group="Help"] > summary').click();
+    await page.getByRole('menuitem', { name: 'Tours', exact: true }).click();
+    const catalog = page.locator('[data-onboarding-tour-catalog]');
+    await expect(catalog).toBeVisible();
+    await expect(catalog).toContainText('8 Modules');
+    const recommended = catalog.locator('[data-tour-recommended]');
+    await expect(recommended).toBeVisible();
+    await expect(recommended).toContainText(/FS882/i);
+
+    await maybeCaptureScreenshot(page, 'tours_recommended_catalog.png');
+
+    await catalog.getByRole('button', { name: /Close Guided Tours/i }).click();
+    await expect(catalog).toHaveCount(0);
+
+    await watcher.assertClean('Test 6: Bidirectional Guide<->Tour Deep-Linking & Micro-Tours');
   });
 });

@@ -53,9 +53,17 @@ type HelpDecisionKey struct {
 	Steps     []HelpDecisionStep `json:"steps"`
 }
 
+type HelpTourTarget struct {
+	TourID    string `json:"tourId"`
+	StepIndex int    `json:"stepIndex"`
+	Label     string `json:"label,omitempty"`
+}
+
 type HelpGuideSection struct {
-	Heading string `json:"heading"`
-	Body    string `json:"body"`
+	ID         string          `json:"id,omitempty"`
+	Heading    string          `json:"heading"`
+	Body       string          `json:"body"`
+	TourTarget *HelpTourTarget `json:"tourTarget,omitempty"`
 }
 
 type HelpGuide struct {
@@ -67,17 +75,27 @@ type HelpGuide struct {
 	Sections []HelpGuideSection `json:"sections"`
 }
 
+type HelpGuideTarget struct {
+	GuideID   string `json:"guideId"`
+	SectionID string `json:"sectionId,omitempty"`
+	Label     string `json:"label,omitempty"`
+}
+
 type HelpTourStep struct {
-	Target string `json:"target"`
-	View   string `json:"view"`
-	Title  string `json:"title"`
-	Body   string `json:"body"`
+	Target         string           `json:"target"`
+	FallbackTarget string           `json:"fallbackTarget,omitempty"`
+	View           string           `json:"view"`
+	Title          string           `json:"title"`
+	Body           string           `json:"body"`
+	GuideTarget    *HelpGuideTarget `json:"guideTarget,omitempty"`
 }
 
 type HelpTour struct {
 	ID          string         `json:"id"`
 	Title       string         `json:"title"`
 	Duration    string         `json:"duration"`
+	Category    string         `json:"category,omitempty"`
+	Views       []string       `json:"views,omitempty"`
 	Description string         `json:"description"`
 	Steps       []HelpTourStep `json:"steps"`
 }
@@ -134,6 +152,8 @@ type HelpSearchHit struct {
 	Code      string `json:"code,omitempty"`
 	Title     string `json:"title"`
 	Section   string `json:"section,omitempty"`
+	SectionID string `json:"sectionId,omitempty"`
+	StepIndex *int   `json:"stepIndex,omitempty"`
 	Snippet   string `json:"snippet"`
 	LMH25Page int    `json:"lmh25Page,omitempty"`
 	Score     int    `json:"score"`
@@ -213,17 +233,43 @@ func cloneHelpDecisionKey(src HelpDecisionKey) HelpDecisionKey {
 	return dst
 }
 
+func cloneHelpGuideSection(src HelpGuideSection) HelpGuideSection {
+	dst := src
+	if src.TourTarget != nil {
+		tt := *src.TourTarget
+		dst.TourTarget = &tt
+	}
+	return dst
+}
+
 func cloneHelpGuide(src HelpGuide) HelpGuide {
 	dst := src
 	dst.Sections = make([]HelpGuideSection, len(src.Sections))
-	copy(dst.Sections, src.Sections)
+	for i, sec := range src.Sections {
+		dst.Sections[i] = cloneHelpGuideSection(sec)
+	}
+	return dst
+}
+
+func cloneHelpTourStep(src HelpTourStep) HelpTourStep {
+	dst := src
+	if src.GuideTarget != nil {
+		gt := *src.GuideTarget
+		dst.GuideTarget = &gt
+	}
 	return dst
 }
 
 func cloneHelpTour(src HelpTour) HelpTour {
 	dst := src
+	if src.Views != nil {
+		dst.Views = make([]string, len(src.Views))
+		copy(dst.Views, src.Views)
+	}
 	dst.Steps = make([]HelpTourStep, len(src.Steps))
-	copy(dst.Steps, src.Steps)
+	for i, st := range src.Steps {
+		dst.Steps[i] = cloneHelpTourStep(st)
+	}
 	return dst
 }
 

@@ -1,9 +1,10 @@
 [
   {
     "version": "2.1.0",
-    "date": "2026-12-11",
+    "date": "2026-12-12",
     "channel": "preview",
     "highlights": [
+      "Section-Linked User Guides, Report Codes & Task Micro-Tours — press F1 anytime for section-linked guides with a VPro 64 Quick Locator, the Three Golden Rules, an authoritative Report Codes & Formulas reference (Lifeform 0–13, Layer, Presence, Significance, Prominence, and Goldstream), a worked Sample.db classification tutorial, and 60-second screen-aware task micro-tours.",
       "Paper-faithful 4-Card FS882, Mensuration & SIVI Field Card — projects open directly on Record 1 across Site, Soil, Vegetation, and Mensuration Card 4 (defaulting Side-by-Side to Site and Vegetation), coded fields offer editable library dropdowns with compact short-code display, Card 3 displays full botanical names beside USysAllSpecs species codes, LMH25 (2023) checks run on demand via Review Plots without blocking partial saves, and SIVI (FS1333) switches cleanly into a Field Card layout.",
       "Streamlined Navigation, Top-Level SU / Hierarchy & Flat SU Table — toggle Work Space right beside Forms, sign in from the top header, stay on your active view when switching projects or Site Units, step Back and Forward between views (including Go to Map and back), add Site Units inline or by right-click, and edit or import Excel (.xlsx/.csv) Site Unit tables with clipboard copy and paste in the new 2-column Flat SU Table.",
       "Full Access Mensuration, Standalone Site Unit Attach & Compact Datasheet — attach legacy Access databases containing tree mensuration (_TreePlot and _Trees) or standalone Site Unit and Hierarchy tables directly (with matching readers in the vpro R package), open Project Metadata anytime without locking on an open plot, and scan or cut, copy, and paste more records in the Compact and Ultra-Compact Multi-Plot Datasheet.",

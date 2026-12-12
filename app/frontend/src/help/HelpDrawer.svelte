@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onDestroy, untrack } from 'svelte';
+  import { onDestroy, tick, untrack } from 'svelte';
   import { BookOpen, Compass, Scale, Search, SlidersHorizontal, X } from '@lucide/svelte';
   import { formatError } from '../shared/readRequests';
   import HelpDrawerKeysView from './HelpDrawerKeysView.svelte';
@@ -25,6 +25,8 @@
     open = false,
     topicId = 'site.plot_number',
     initialTab = 'inspector',
+    initialGuideId = null,
+    initialSectionId = null,
     helpPort = defaultHelpPort,
     onclose,
     onstarttour,
@@ -32,9 +34,11 @@
     open?: boolean;
     topicId?: string;
     initialTab?: HelpDrawerTab;
+    initialGuideId?: string | null;
+    initialSectionId?: string | null;
     helpPort?: HelpBackendPort;
     onclose: () => void;
-    onstarttour?: (tourId?: string) => void;
+    onstarttour?: (tourId?: string, stepIndex?: number) => void;
   } = $props();
 
   let activeTab = $state<HelpDrawerTab>(untrack(() => initialTab));
@@ -42,7 +46,8 @@
   let lookup = $state.raw<HelpLookupResult | null>(null);
   let selectedFieldId = $state(untrack(() => topicId));
   let selectedKeyId = $state('key.rsmr_9_4');
-  let selectedGuideId = $state('migrating-from-vpro64');
+  let selectedGuideId = $state(untrack(() => initialGuideId ?? 'migrating-from-vpro64'));
+  let selectedSectionId = $state<string | null>(untrack(() => initialSectionId));
   let keyEval = $state.raw<DecisionKeyEvalState | null>(null);
 
   let searchQuery = $state('');
@@ -65,10 +70,40 @@
   $effect(() => {
     if (!open) return;
     const requestedTopic = topicId;
+    const incomingGuide = initialGuideId;
+    const incomingSection = initialSectionId;
     untrack(() => {
-      void ensureBundleAndLookup(requestedTopic);
+      if (incomingGuide) {
+        selectedGuideId = incomingGuide;
+        selectedSectionId = incomingSection ?? null;
+        activeTab = 'guides';
+      } else if (incomingSection) {
+        selectedSectionId = incomingSection;
+      } else {
+        selectedSectionId = null;
+      }
+      const hadBundle = Boolean(bundle);
+      if (hadBundle && activeTab === 'guides' && selectedSectionId) {
+        void scrollToGuideSection(selectedSectionId);
+      }
+      void ensureBundleAndLookup(requestedTopic).then(() => {
+        if (!hadBundle && activeTab === 'guides' && selectedSectionId) {
+          void scrollToGuideSection(selectedSectionId);
+        }
+      });
     });
   });
+
+  async function scrollToGuideSection(sectionId: string | null) {
+    if (!sectionId || typeof document === 'undefined' || typeof document.querySelector !== 'function') return;
+    await tick();
+    const escaped =
+      typeof CSS !== 'undefined' && typeof CSS.escape === 'function'
+        ? CSS.escape(sectionId)
+        : sectionId.replace(/"/g, '\\"');
+    const el = document.querySelector(`[data-guide-section="${escaped}"]`);
+    el?.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
+  }
 
   async function ensureBundleAndLookup(targetTopic: string) {
     const gen = ++loadGeneration;
@@ -181,13 +216,18 @@
     } else if (hit.kind === 'guide') {
       activeTab = 'guides';
       selectedGuideId = hit.id;
+      selectedSectionId = hit.sectionId ?? null;
+      if (selectedSectionId) {
+        void scrollToGuideSection(selectedSectionId);
+      }
     } else if (hit.kind === 'tour') {
-      onstarttour?.(hit.id);
+      onstarttour?.(hit.id, hit.stepIndex ?? 0);
     }
   }
 
   function openGuide(guide: HelpGuide) {
     selectedGuideId = guide.id;
+    selectedSectionId = null;
     activeTab = 'guides';
   }
 
@@ -361,13 +401,14 @@
           onresetkey={resetKey}
         />
       {:else if activeTab === 'guides'}
+        {@const tourCount = bundle?.tours?.length ?? 4}
         <div class="space-y-3" data-help-guides-panel>
           {#if onstarttour}
             <div class="flex items-center justify-between gap-2 rounded border border-vpro-gold bg-amber-50/50 p-3">
               <div>
                 <div class="text-xs font-bold text-vpro-navy">Coming from Microsoft Access VPro 64?</div>
                 <div class="text-[11px] text-vpro-ink-secondary">
-                  Launch the 4 interactive spotlight walkthroughs on the Sample project.
+                  Launch interactive spotlight walkthroughs on the Sample project.
                 </div>
               </div>
               <button
@@ -375,7 +416,8 @@
                 class="inline-flex shrink-0 items-center gap-1 rounded bg-vpro-navy px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-vpro-navy-dark"
                 onclick={() => onstarttour()}
               >
-                <Compass size={13} /> 4 Tours
+                <Compass size={13} />
+                {tourCount} Tours
               </button>
             </div>
           {/if}
@@ -393,6 +435,7 @@
               value={selectedGuideId}
               onchange={(e) => {
                 selectedGuideId = e.currentTarget.value;
+                selectedSectionId = null;
               }}
             >
               {#each bundle?.guides ?? [] as g (g.id)}
@@ -409,11 +452,53 @@
               <div class="font-mono text-[11px] font-semibold uppercase text-vpro-navy">{activeGuide.category}</div>
               <h3 class="text-sm font-bold text-vpro-ink">{activeGuide.title}</h3>
               <p class="rounded bg-vpro-canvas p-2.5 text-xs text-vpro-ink-secondary">{activeGuide.summary}</p>
+              {#if activeGuide.sections.length > 0}
+                <nav aria-label="Guide sections" class="flex flex-wrap gap-1.5" data-help-guide-toc>
+                  {#each activeGuide.sections as sec, idx (sec.id ?? sec.heading)}
+                    {@const secKey = sec.id ?? String(idx)}
+                    <button
+                      type="button"
+                      class="rounded border px-2 py-0.5 text-[11px] font-medium transition-colors {selectedSectionId ===
+                      secKey
+                        ? 'border-vpro-navy bg-vpro-navy text-white'
+                        : 'border-vpro-border bg-vpro-canvas text-vpro-navy hover:border-vpro-navy'}"
+                      onclick={() => {
+                        selectedSectionId = secKey;
+                        void scrollToGuideSection(secKey);
+                      }}
+                    >
+                      {sec.heading}
+                    </button>
+                  {/each}
+                </nav>
+              {/if}
               <div class="space-y-3">
-                {#each activeGuide.sections as sec (sec.heading)}
-                  <section class="space-y-1 border-l-2 border-vpro-gold pl-3">
+                {#each activeGuide.sections as sec, idx (sec.id ?? sec.heading)}
+                  {@const secKey = sec.id ?? String(idx)}
+                  {@const isHighlighted = selectedSectionId === secKey}
+                  <section
+                    id={`guide-sec-${activeGuide.id}-${secKey}`}
+                    data-guide-section={secKey}
+                    class="space-y-1.5 border-l-2 pl-3 transition-colors {isHighlighted
+                      ? 'rounded-r border-vpro-navy bg-amber-50/40 py-1.5 pr-2'
+                      : 'border-vpro-gold'}"
+                  >
                     <h4 class="text-xs font-bold text-vpro-navy">{sec.heading}</h4>
                     <p class="text-xs text-vpro-ink">{sec.body}</p>
+                    {#if sec.tourTarget}
+                      {@const target = sec.tourTarget}
+                      <div class="pt-0.5">
+                        <button
+                          type="button"
+                          data-help-show-in-vpro={target.tourId}
+                          title={target.label ?? 'Open interactive walkthrough in VPro'}
+                          class="inline-flex items-center gap-1 rounded border border-vpro-navy bg-white px-2 py-1 text-[11px] font-semibold text-vpro-navy hover:bg-vpro-navy hover:text-white"
+                          onclick={() => onstarttour?.(target.tourId, target.stepIndex)}
+                        >
+                          <Compass size={12} /> Show me in VPro
+                        </button>
+                      </div>
+                    {/if}
                   </section>
                 {/each}
               </div>

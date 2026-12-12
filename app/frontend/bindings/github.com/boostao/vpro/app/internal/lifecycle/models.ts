@@ -92,8 +92,16 @@ export interface HelpGuide {
 }
 
 export interface HelpGuideSection {
+    "id"?: string;
     "heading": string;
     "body": string;
+    "tourTarget"?: HelpTourTarget | null;
+}
+
+export interface HelpGuideTarget {
+    "guideId": string;
+    "sectionId"?: string;
+    "label"?: string;
 }
 
 export interface HelpLookupResult {
@@ -111,6 +119,8 @@ export interface HelpSearchHit {
     "code"?: string;
     "title": string;
     "section"?: string;
+    "sectionId"?: string;
+    "stepIndex"?: number | null;
     "snippet": string;
     "lmh25Page"?: number;
     "score": number;
@@ -126,15 +136,25 @@ export interface HelpTour {
     "id": string;
     "title": string;
     "duration": string;
+    "category"?: string;
+    "views"?: string[] | null;
     "description": string;
     "steps": HelpTourStep[] | null;
 }
 
 export interface HelpTourStep {
     "target": string;
+    "fallbackTarget"?: string;
     "view": string;
     "title": string;
     "body": string;
+    "guideTarget"?: HelpGuideTarget | null;
+}
+
+export interface HelpTourTarget {
+    "tourId": string;
+    "stepIndex": number;
+    "label"?: string;
 }
 
 export interface HelpWhatsNewEntry {

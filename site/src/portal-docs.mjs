@@ -43,7 +43,8 @@ export function initPortalDocs(document, windowObj = globalThis, navigatorObj = 
     const id = decodeURIComponent(hash.slice(1));
     const target = document.getElementById(id);
     if (!target) return false;
-    if (target.hidden) {
+    const parentCard = target.closest?.('[data-doc-item]') || null;
+    if (target.hidden || parentCard?.hidden) {
       activeFilter = 'all';
       activeQuery = '';
       if (searchInput) searchInput.value = '';
@@ -53,6 +54,9 @@ export function initPortalDocs(document, windowObj = globalThis, navigatorObj = 
       prev.classList?.remove?.('is-anchor-target');
     }
     target.classList?.add?.('is-anchor-target');
+    if (parentCard && parentCard !== target) {
+      parentCard.classList?.add?.('is-anchor-target');
+    }
     if (target.tagName === 'DETAILS') target.open = true;
     target.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
     return true;

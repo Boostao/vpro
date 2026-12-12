@@ -9,11 +9,14 @@ export function renderGuidesCards(guides) {
       guide.summary,
       ...(guide.sections || []).flatMap(sec => [sec.heading, sec.body]),
     ].join(' ');
-    const sectionsHtml = (guide.sections || []).map(sec => `
-              <div class="guide-subcard">
+    const sectionsHtml = (guide.sections || []).map(sec => {
+      const secAnchorAttr = sec.id ? ` id="doc-${escapeHtml(guide.id)}-${escapeHtml(sec.id)}"` : '';
+      return `
+              <div${secAnchorAttr} class="guide-subcard">
                 <h4>${escapeHtml(sec.heading)}</h4>
                 <p>${escapeHtml(sec.body)}</p>
-              </div>`).join('');
+              </div>`;
+    }).join('');
     return `
           <article id="${escapeHtml(anchorId)}" class="doc-card" data-doc-item data-doc-kind="guide" data-search-text="${escapeHtml(searchBlob)}">
             <div class="doc-card-header">

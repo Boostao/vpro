@@ -38,9 +38,23 @@ export interface HelpDecisionKey {
   steps: HelpDecisionStep[];
 }
 
-interface HelpGuideSection {
+export interface HelpTourTarget {
+  tourId: string;
+  stepIndex: number;
+  label?: string;
+}
+
+export interface HelpGuideTarget {
+  guideId: string;
+  sectionId?: string;
+  label?: string;
+}
+
+export interface HelpGuideSection {
+  id?: string;
   heading: string;
   body: string;
+  tourTarget?: HelpTourTarget;
 }
 
 export interface HelpGuide {
@@ -52,11 +66,13 @@ export interface HelpGuide {
   sections: HelpGuideSection[];
 }
 
-interface HelpTourStep {
+export interface HelpTourStep {
   target: string;
+  fallbackTarget?: string;
   view: string;
   title: string;
   body: string;
+  guideTarget?: HelpGuideTarget;
 }
 
 export interface HelpTour {
@@ -64,6 +80,8 @@ export interface HelpTour {
   title: string;
   duration: string;
   description: string;
+  category?: 'core' | 'task' | string;
+  views?: string[];
   steps: HelpTourStep[];
 }
 
@@ -176,6 +194,8 @@ export interface HelpSearchHit {
   code?: string;
   title: string;
   section?: string;
+  sectionId?: string;
+  stepIndex?: number;
   snippet: string;
   lmh25Page?: number;
   score: number;

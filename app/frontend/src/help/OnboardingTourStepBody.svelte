@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { CheckCircle2, ChevronLeft, ChevronRight } from '@lucide/svelte';
+  import { BookOpen, CheckCircle2, ChevronLeft, ChevronRight } from '@lucide/svelte';
   import type { HelpTour } from './helpSystem';
 
   let {
@@ -8,6 +8,7 @@
     stepIndex,
     viewLabel,
     showWaiting,
+    onopenguide,
     onreturntocatalog,
     onpreviousstep,
     onnextstep,
@@ -17,6 +18,7 @@
     stepIndex: number;
     viewLabel: string;
     showWaiting: boolean;
+    onopenguide?: (guideId: string, sectionId?: string) => void;
     onreturntocatalog: () => void;
     onpreviousstep: () => void;
     onnextstep: () => void;
@@ -47,13 +49,27 @@
   {/if}
 
   <div class="flex flex-wrap items-center justify-between gap-2 border-t border-vpro-border pt-3">
-    <button
-      type="button"
-      class="rounded border border-vpro-border bg-white px-2.5 py-1.5 text-xs font-medium text-vpro-navy hover:bg-vpro-canvas"
-      onclick={onreturntocatalog}
-    >
-      All 4 Tours
-    </button>
+    <div class="flex flex-wrap items-center gap-1.5">
+      <button
+        type="button"
+        class="rounded border border-vpro-border bg-white px-2.5 py-1.5 text-xs font-medium text-vpro-navy hover:bg-vpro-canvas"
+        onclick={onreturntocatalog}
+      >
+        All Tours
+      </button>
+      {#if activeStep.guideTarget && onopenguide}
+        {@const guideTarget = activeStep.guideTarget}
+        <button
+          type="button"
+          data-tour-read-guide
+          title={guideTarget.label ?? 'Open matching section in User Guides'}
+          class="inline-flex items-center gap-1 rounded border border-vpro-gold bg-amber-50/70 px-2.5 py-1.5 text-xs font-semibold text-vpro-navy hover:bg-amber-100/70"
+          onclick={() => onopenguide(guideTarget.guideId, guideTarget.sectionId)}
+        >
+          <BookOpen size={13} /> Read Guide
+        </button>
+      {/if}
+    </div>
 
     <div class="flex items-center gap-2">
       <button

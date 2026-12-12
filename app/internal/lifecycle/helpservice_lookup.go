@@ -122,8 +122,8 @@ func (s *HelpService) relatedGuidesForTopic(topicID string) []HelpGuide {
 	switch {
 	case strings.Contains(lower, "coordinates") || strings.Contains(lower, "ecosection") || strings.Contains(lower, "moisture") || strings.Contains(lower, "rsmr"):
 		wanted = append(wanted, "geospatial-and-r-sidecar")
-	case strings.Contains(lower, "bgc") || strings.HasPrefix(lower, "veg.") || strings.Contains(lower, "cover"):
-		wanted = append(wanted, "classification-lumping-diagnostics", "standards-and-interchange")
+	case strings.Contains(lower, "classification") || strings.Contains(lower, "lumping") || strings.Contains(lower, "bgc") || strings.HasPrefix(lower, "veg.") || strings.Contains(lower, "cover"):
+		wanted = append(wanted, "classification-lumping-diagnostics", "sample-classification-tutorial", "standards-and-interchange")
 	case strings.HasPrefix(lower, "sivi."):
 		wanted = append(wanted, "migrating-from-vpro64")
 	default:
@@ -519,14 +519,55 @@ func (s *HelpService) SearchHelp(ctx context.Context, query string) ([]HelpSearc
 		if strings.Contains(titleLower, phrase) {
 			score += 300
 		}
-		snippet := g.Summary
+
+		bestSecID := ""
+		bestSecHeading := ""
+		bestSecBody := ""
+		bestSecScore := 0
+		bestSecHeadingPhrase := false
+		bestSecPhrase := false
+		bestSecHeadingTokCount := 0
 		for _, sec := range g.Sections {
-			if strings.Contains(strings.ToLower(sec.Heading+" "+sec.Body), phrase) {
-				snippet = fmt.Sprintf("%s: %s", sec.Heading, sec.Body)
-				score += 90
-				break
+			hLower := strings.ToLower(sec.Heading)
+			bLower := strings.ToLower(sec.Body)
+			secScore := 0
+			headingPhrase := strings.Contains(hLower, phrase)
+			combinedPhrase := headingPhrase || strings.Contains(bLower, phrase) || strings.Contains(hLower+" "+bLower, phrase)
+			if headingPhrase {
+				secScore += 180
+			} else if combinedPhrase {
+				secScore += 90
+			}
+			headingTokCount := 0
+			for _, tok := range tokens {
+				if strings.Contains(hLower, tok) {
+					secScore += 45
+					headingTokCount++
+				}
+				if strings.Contains(bLower, tok) {
+					secScore += 20
+				}
+			}
+			if secScore > bestSecScore {
+				bestSecScore = secScore
+				bestSecID = sec.ID
+				bestSecHeading = sec.Heading
+				bestSecBody = sec.Body
+				bestSecHeadingPhrase = headingPhrase
+				bestSecPhrase = combinedPhrase
+				bestSecHeadingTokCount = headingTokCount
 			}
 		}
+
+		if bestSecHeadingPhrase {
+			score += 140
+		} else if bestSecPhrase {
+			score += 90
+		}
+		if bestSecHeadingTokCount > 0 {
+			score += bestSecHeadingTokCount * 25
+		}
+
 		for _, tok := range tokens {
 			if strings.Contains(titleLower, tok) {
 				score += 65
@@ -538,13 +579,30 @@ func (s *HelpService) SearchHelp(ctx context.Context, query string) ([]HelpSearc
 				score += 20
 			}
 		}
+
+		section := g.Category
+		snippet := g.Summary
+		if bestSecScore > 0 {
+			if bestSecHeading != "" {
+				if g.Category != "" {
+					section = fmt.Sprintf("%s · %s", g.Category, bestSecHeading)
+				} else {
+					section = bestSecHeading
+				}
+			}
+			if bestSecBody != "" {
+				snippet = bestSecBody
+			}
+		}
+
 		hits = append(hits, HelpSearchHit{
-			Kind:    "guide",
-			ID:      g.ID,
-			Title:   g.Title,
-			Section: g.Category,
-			Snippet: snippet,
-			Score:   score,
+			Kind:      "guide",
+			ID:        g.ID,
+			Title:     g.Title,
+			Section:   section,
+			SectionID: bestSecID,
+			Snippet:   snippet,
+			Score:     score,
 		})
 	}
 
@@ -592,6 +650,7 @@ func (s *HelpService) SearchHelp(ctx context.Context, query string) ([]HelpSearc
 	// 5. Search Guided Tours
 	for _, tr := range s.bundle.Tours {
 		idLower := strings.ToLower(tr.ID)
+		catLower := strings.ToLower(tr.Category)
 		titleLower := strings.ToLower(tr.Title)
 		descLower := strings.ToLower(tr.Description)
 		var stepBuf strings.Builder
@@ -602,7 +661,7 @@ func (s *HelpService) SearchHelp(ctx context.Context, query string) ([]HelpSearc
 			stepBuf.WriteByte('\n')
 		}
 		stepsLower := stepBuf.String()
-		corpus := strings.Join([]string{idLower, titleLower, descLower, stepsLower}, " ")
+		corpus := strings.Join([]string{idLower, catLower, titleLower, descLower, stepsLower}, " ")
 		allMatch := true
 		for _, tok := range tokens {
 			if !strings.Contains(corpus, tok) {
@@ -613,26 +672,88 @@ func (s *HelpService) SearchHelp(ctx context.Context, query string) ([]HelpSearc
 		if !allMatch {
 			continue
 		}
+
 		score := 0
+		tourMetaScore := 0
+		if idLower == phrase {
+			score += 500
+			tourMetaScore += 500
+		}
 		if strings.Contains(titleLower, phrase) {
 			score += 260
+			tourMetaScore += 260
 		}
+		if strings.Contains(descLower, phrase) {
+			tourMetaScore += 120
+		}
+
+		var bestStepIdx *int
+		bestStepBody := ""
+		bestStepScore := 0
+		bestStepTitlePhrase := false
+		bestStepPhrase := false
+		for idx, st := range tr.Steps {
+			stTitleLower := strings.ToLower(st.Title)
+			stBodyLower := strings.ToLower(st.Body)
+			stepScore := 0
+			titlePhrase := strings.Contains(stTitleLower, phrase)
+			combinedPhrase := titlePhrase || strings.Contains(stBodyLower, phrase) || strings.Contains(stTitleLower+" "+stBodyLower, phrase)
+			if titlePhrase {
+				stepScore += 180
+			} else if combinedPhrase {
+				stepScore += 90
+			}
+			for _, tok := range tokens {
+				if strings.Contains(stTitleLower, tok) {
+					stepScore += 45
+				}
+				if strings.Contains(stBodyLower, tok) {
+					stepScore += 20
+				}
+			}
+			if stepScore > bestStepScore {
+				bestStepScore = stepScore
+				idxCopy := idx
+				bestStepIdx = &idxCopy
+				bestStepBody = st.Body
+				bestStepTitlePhrase = titlePhrase
+				bestStepPhrase = combinedPhrase
+			}
+		}
+
+		if bestStepTitlePhrase {
+			score += 120
+		} else if bestStepPhrase {
+			score += 60
+		}
+
 		for _, tok := range tokens {
 			if strings.Contains(titleLower, tok) {
 				score += 55
+				tourMetaScore += 55
+			}
+			if strings.Contains(descLower, tok) {
+				tourMetaScore += 20
 			}
 			if strings.Contains(descLower, tok) || strings.Contains(stepsLower, tok) {
 				score += 20
 			}
 		}
+
+		snippet := tr.Description
+		if bestStepIdx != nil && bestStepBody != "" && bestStepScore > tourMetaScore {
+			snippet = bestStepBody
+		}
+
 		hits = append(hits, HelpSearchHit{
-			Kind:    "tour",
-			ID:      tr.ID,
-			Code:    tr.Duration,
-			Title:   tr.Title,
-			Section: "Interactive Walkthroughs",
-			Snippet: tr.Description,
-			Score:   score,
+			Kind:      "tour",
+			ID:        tr.ID,
+			Code:      tr.Duration,
+			Title:     tr.Title,
+			Section:   "Interactive Walkthroughs",
+			StepIndex: bestStepIdx,
+			Snippet:   snippet,
+			Score:     score,
 		})
 	}
 
