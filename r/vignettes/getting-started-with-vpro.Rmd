@@ -16,7 +16,7 @@ knitr::opts_chunk$set(
 
 ## Working Alongside VPro Desktop
 
-`vpro` is designed for dual-screen work alongside **VPro Desktop**. While VPro Desktop keeps your active project open in **Work Space**, **Forms -> FS882 Classic Form** (the 4-card Site, Soil, Vegetation, and Mensuration editor), **Forms -> Universal Datasheet Grid**, or **Map** (the Live BGC v13 Map), `vpro` opens safe read-only connections to the exact same workspace directory (`vpro_data_dir()`) without file-locking conflicts.
+`vpro` is designed for dual-screen work alongside **VPro Desktop**. While VPro Desktop keeps your active project open in the **`Work Space`** panel beside **`Forms`** (`Ctrl+B`), **`Forms -> FS882 Classic Form`** (the 4-card Site, Soil, Vegetation, and Mensuration editor), **`Forms -> Universal Datasheet Grid`**, top-level **`SU / Hierarchy`**, or top-level **`Map`** (`Alt+M`), `vpro` opens safe read-only connections to the exact same workspace folder (`vpro_data_dir()`) without file-locking conflicts.
 
 ```{r}
 library(vpro)
@@ -34,6 +34,39 @@ ws <- vpro_connect("Sample")
 ws
 vpro_list_su(ws)
 vpro_list_lumps(ws)
+```
+
+## Sharing a Custom Data Folder via `config.yml` (`vpro_data_dir()`)
+
+When you pick a custom **Default VPro Data Folder** in VPro Desktop (**`Help -> Settings / Preferences`**, `Ctrl+,`), VPro saves `System.DataDir` inside `config.yml` in `vpro_config_dir()`. `vpro_data_dir()` resolves that exact setting automatically across Windows, macOS, and Linux (honouring explicit `options(vpro.data_dir = ...)` and `VPRO_DATA_DIR` first, then `System.DataDir` in `config.yml`, then the platform default):
+
+```{r}
+# Demonstrate System.DataDir sharing inside an isolated temporary workspace
+tmp_root <- tempfile("vpro-shared-dir-")
+tmp_cfg <- file.path(tmp_root, "config")
+tmp_data <- file.path(tmp_root, "field-projects")
+dir.create(tmp_cfg, recursive = TRUE)
+dir.create(tmp_data, recursive = TRUE)
+
+writeLines(
+  c("System:", paste0("  DataDir: ", normalizePath(tmp_data, winslash = "/"))),
+  file.path(tmp_cfg, "config.yml")
+)
+
+old_opts <- options(vpro.data_dir = NULL, vpro.config_dir = tmp_cfg)
+old_env <- Sys.getenv("VPRO_DATA_DIR", unset = NA_character_)
+Sys.unsetenv("VPRO_DATA_DIR")
+
+resolved_dir <- vpro_data_dir()
+identical(
+  normalizePath(resolved_dir, winslash = "/", mustWork = TRUE),
+  normalizePath(tmp_data, winslash = "/", mustWork = TRUE)
+)
+
+# Restore session settings and remove temporary folders
+options(old_opts)
+if (!is.na(old_env)) Sys.setenv(VPRO_DATA_DIR = old_env)
+unlink(tmp_root, recursive = TRUE)
 ```
 
 ## Tidy Environment, Vegetation, and `LMH25 (2023)` Soil Readers
@@ -59,9 +92,60 @@ soil <- vpro_soil(ws)
 head(soil$humus[, c("PlotNumber", "Horizon", "UpperDepth", "LowerDepth", "vonPost", "HorizonRegime")])
 ```
 
+## FS882 Card 4 Tree Mensuration (`vpro_read_mensuration()`)
+
+`vpro_read_mensuration()`, `vpro_tree_plot()`, and `vpro_trees()` read optional FS882 Card 4 mensuration headers (`<Project>_TreePlot`, 26 columns) and individual tree measurements (`<Project>_Trees`, 43 columns) from any live VPro workspace or standalone project `.db`. When a project has no mensuration tables—such as the bundled `Sample` project—these readers return empty, consistently typed tibbles instead of failing so batch scripts stay safe across mixed projects:
+
+```{r}
+# Graceful empty typed tables when mensuration tables are not present
+sample_mens <- vpro_read_mensuration(ws)
+sample_mens
+sample_mens$has_tables
+c(
+  tree_plot_cols = ncol(sample_mens$tree_plot),
+  trees_cols = ncol(sample_mens$trees)
+)
+
+# Reading a project .db with FS882 Card 4 mensuration records
+mens_db <- tempfile("vpro-mens-demo-", fileext = ".db")
+mcon <- DBI::dbConnect(RSQLite::SQLite(), mens_db)
+invisible(DBI::dbExecute(
+  mcon,
+  'CREATE TABLE "Demo_TreePlot" (
+     "PlotNumber" TEXT, "SubPlot" TEXT, "MeasurementID" INTEGER,
+     "Zone" TEXT, "CruisePlot" INTEGER, "SiteIndexPlot" INTEGER, "BAF" REAL
+   )'
+))
+invisible(DBI::dbExecute(
+  mcon,
+  'CREATE TABLE "Demo_Trees" (
+     "PlotNumber" TEXT, "SubPlot" TEXT, "MeasurementID" INTEGER,
+     "TreeNum" INTEGER, "TreeSpp" TEXT, "DBH" REAL, "TotalHtCalc" REAL, "SiteIndex" REAL
+   )'
+))
+invisible(DBI::dbExecute(
+  mcon,
+  'INSERT INTO "Demo_TreePlot" VALUES (\'00337\', \'A\', 1, \'CWH\', -1, -1, 8.0)'
+))
+invisible(DBI::dbExecute(
+  mcon,
+  'INSERT INTO "Demo_Trees" VALUES
+     (\'00337\', \'A\', 1, 1, \'TSUGHET\', 42.5, 34.2, 26.4),
+     (\'00337\', \'A\', 1, 2, \'THUJPLI\', 58.0, 36.8, 24.1)'
+))
+DBI::dbDisconnect(mcon)
+
+mens <- vpro_read_mensuration(mens_db)
+mens
+vpro_tree_plot(mens_db)[, c("PlotNumber", "Zone", "CruisePlot", "SiteIndexPlot", "BAF")]
+vpro_trees(mens_db)[, c("PlotNumber", "TreeNum", "TreeSpp", "DBH", "TotalHtCalc", "SiteIndex")]
+
+unlink(mens_db)
+```
+
 ## Standards, Numeric Bounds, and `LMH25 (2023)` Quality Control Validation
 
-Before running multivariate classification or publishing unit summaries, run `vpro_validate()` (with `checks = "all"`, `"compliance"`, or `"lmh25"`) to catch substrate sum discrepancies, inverted horizon depths, `vonPost` scale mismatches, out-of-range numeric or text-length bounds, and unlisted environment or species codes—matching the checks shown in **Project Management -> Project Lifecycle, QA & Merge**:
+Before running multivariate classification or publishing unit summaries, run `vpro_validate()` (with `checks = "all"`, `"compliance"`, or `"lmh25"`) to catch substrate sum discrepancies, inverted horizon depths, `vonPost` scale mismatches, out-of-range numeric or text-length bounds, and unlisted environment or species codes—matching the checks shown in **`Project Management -> Project Lifecycle, QA & Merge`** and **`FS882 Classic Form -> Review Plots`**:
 
 ```{r}
 lmh <- vpro_validate(ws, checks = "lmh25")
@@ -70,3 +154,13 @@ lmh$lmh25$summary
 qa <- vpro_validate(ws)
 head(qa$issues, 8)
 ```
+
+## Next Steps: VPro 2.0 Guides & Worked `Sample.db` Classification Tutorial
+
+- **VPro 2.0 Guides & Worked `Sample.db` Classification Tutorial:** Browse the VPro 2.0 documentation on the VPro portal (`https://boostao.github.io/vpro/#documentation`) or open **`Help -> F1 LMH25 Guide`** and **`Help -> Tours`** inside VPro Desktop for offline guides, interactive tours, and the worked classification tutorial on the bundled 52-plot `Sample.db` project (`BWBS`, `SBS`, and `MH` zones)—covering FS882 review, `Flat SU Table` edits, `Combine Species`, 6-table `Plot Profiling`, `Hierarchy Tree (~)` breakpoints, Summary Reports, BEC Diagnostics, and BGC Map checks.
+- **Companion R Vignettes:**
+  - `vignette("vpro-rosetta-stone", package = "vpro")` — Full Access <-> Desktop <-> R workflow map and Corrected Appendix 1 Report Codes quick reference.
+  - `vignette("bec-diagnostics-and-synthesis", package = "vpro")` — BEC diagnostic tables, pairwise unit similarity, outlier review, and 6-table plot profiling.
+  - `vignette("community-ecology-and-clustering", package = "vpro")` — Community matrices, fuzzy noise clustering, indicator species, and safe Site Unit write-back.
+  - `vignette("climate-asmr-and-edatopic-grids", package = "vpro")` — Shared climate normal cache, Ministry `aSMR`, dual `9 x 5` edatopic grids, and Quarto guides.
+  - `vignette("cloud-becmaster-governance-and-sync", package = "vpro")` — VPro Account sign-in (`vpro_login()`), regional checkouts, staging submissions, custodian 3-way merges, and `.rds` bundles.

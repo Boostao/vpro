@@ -14,45 +14,81 @@ knitr::opts_chunk$set(
 )
 ```
 
-`VPro 2.0` (*VENUS — Vegetation and Environment NexUS — Professional*) replaces legacy Microsoft Access `VPro64` forms and macros with two interoperable tools built on the same local VPro project format (`.db`) and unified VPro Account Cloud `BECMaster` Sync service:
+`VPro 2.0` (*VENUS — Vegetation and Environment NexUS — Professional*) replaces legacy Microsoft Access `VPro64` forms and macros with two interoperable tools built on the same local VPro project file (`.db`) and unified VPro Account Cloud `BECMaster` Sync service:
 
-1. **VPro Desktop:** Cross-platform desktop application organized into a streamlined 8-menu **Work Space** (`Work Space`, `Forms`, `Reports`, `Analysis`, `Project Management`, `Map`, `Interchange`, `Help`) for **Classic 4-Card FS882** (Site, Soil, Vegetation, and Mensuration Card 4) and **SIVI** data entry, multi-plot **Universal Datasheet Grid** editing, **SU & Hierarchy Explorer**, **Live BGC v13 Map & Offline Cache**, **Analysis** diagnostics and R tools, compact VPro64-style **Reports** with **Quarto Unit Report**, and lossless **VPro64 Export**.
-2. **`vpro` R Package:** Programmatic R companion centered on `ws` (`vpro_workspace` for live local `.db` projects or `.rds` snapshots) and `pg` (`vpro_pg_conn` authenticated automatically via `vpro_login()` over HTTPS Cloud Sync, with optional direct PostgreSQL support).
+1. **VPro Desktop:** Cross-platform desktop application organized around the collapsible **`Work Space`** panel beside **`Forms`** (`Ctrl+B`), top-header **Sign In** and **Send Feedback** controls, promoted top-level **`SU / Hierarchy`** and **`Map`** (`Alt+M`) tabs, and six focused menus (**`Forms`**, **`Reports`**, **`Analysis`**, **`Project Management`**, **`Interchange`**, and **`Help`**). Covers **Classic 4-Card FS882** (Site, Soil, Vegetation, and Mensuration Card 4), the **SIVI** Field Card, the multi-plot **Universal Datasheet Grid**, **SU / Hierarchy** (`SU -> Plots Tree`, **`Flat SU Table`** with Excel import and Cut/Copy/Paste, **`Hierarchy Tree (~)`** with bulk breakpoints and subtree save/merge, and **`Flat Rank Table`**), **Plot Profiling** across all 6 tables (`Env`, `Veg`, `Lump`, `Humus`, `Mineral`, `Admin`), **Combine Species** (including `USysSppAttributes` attribute-query bulk lumping), compact VPro64-style **Reports** (including **`Table of SUs with Plots`** and **Quarto Unit Report**), **User Settings** (`Help -> Settings / Preferences`, `Ctrl+,`), and interactive **Guided Tours & Micro-Tours** (`Help -> Tours`).
+2. **`vpro` R Package:** Programmatic R companion (`95` curated functions) centered on `ws` (`vpro_workspace` for live local `.db` projects or `.rds` snapshots) and `pg` (`vpro_pg_conn` authenticated automatically via `vpro_login()` over HTTPS Cloud Sync, with optional direct PostgreSQL support).
 
 ## Shared BEC & `BECMaster` Domain Rules
 
 VPro Desktop and the `vpro` R package enforce the exact same ecological and data-integrity rules:
 
 - **Shared Project & Reference Family:** `<Project>.db` (`_Env`, `_Admin`, `_Veg`, `_Humus`, `_Mineral`, `_Other`, `_Audit`, `_Metadata`, plus optional `_TreePlot` / `_Trees` Mensuration Card 4 tables, `*_SU`, `*_Hierarchy` with `~` breakpoints, `*_Lump`, and `*_Profile`) alongside `VPro64.db`, `VLists.db` (`BCPlantTaxonomy v19`, `BECdb v13`, `LMH25 2023`), `VUser.db`, `VMetaData.db`, `VMessageBoard.db`, and `VPics.db`.
+- **Shared Custom Data Folder (`config.yml`):** Choosing a custom default VPro data folder in VPro Desktop (**`Help -> Settings / Preferences`**, `Ctrl+,`) writes `System.DataDir` to `config.yml`; `vpro_data_dir()` reads that exact setting automatically (after explicit `options(vpro.data_dir = ...)` and `VPRO_DATA_DIR`), so Desktop and R open the same workspace across Windows, macOS, and Linux.
 - **Literal Text `PlotNumber` (`Text 7`):** Always stored and joined as text preserving leading zeroes (e.g., `"00337"`).
 - **VPro Booleans, Cover Bounds & `99%` Lump Cap:** Yes/no flags map cleanly to R `logical` (`TRUE`, `FALSE`, `NA`); species covers span `0` to under `100%` (e.g., `99.9%`); lumped (`*_Lump`) and `TotalA`/`TotalB` sums cap at `99%` without altering raw field data; `vpro_round_ace()` reproduces VPro display rounding (`1.005 -> 1.01`).
 - **`LMH25 (2023)` Soil Horizon Depth Sign & Ordering:** Upland organic `L`/`F`/`H` horizons measure upward from `0 cm` (`UpperDepth > LowerDepth`, ordered `DESC`); wetland `Of`/`Om`/`Oh` and mineral horizons measure downward (`UpperDepth < LowerDepth`, ordered `ASC`).
-- **Explicit Cover Precedence:** Plot summaries and community matrices default to `cover_precedence = "strata_totals"` (`StrataCover*` / `TotalA` / `TotalB` when positive; fallback capped at `99%`), whereas `vpro_diagnostics()`, `vpro_pairwise()`, and `vpro_outliers()` default to `"sublayer_sum"` to preserve classic VPro Diagnostic parity.
+- **Explicit Cover Precedence:** Plot summaries and community matrices default to `cover_precedence = "strata_totals"` (`StrataCover*` / `TotalA` / `TotalB` when positive; fallback capped at `99%`), whereas `vpro_diagnostics()`, `vpro_pairwise()`, and `vpro_outliers()` default to `"sublayer_sum"` to preserve classic VPro diagnostic parity.
 
 ---
 
-## Four-Column VPro Rosetta Stone (All 18 Workflows)
+## Four-Column VPro Rosetta Stone (All 19 Workflows)
 
 | # | Workflow / Domain | MS Access `VPro64` (Legacy) | VPro Desktop Screen / Menu | R 2.0 `vpro::` Companion |
 |---|---|---|---|---|
-| **R1** | Workspace Connection, Standards & Paths | Floating Data Centre / Pick & Attach Projects | **Work Space** (unified Attach, Remove & New for Project, Site Unit & Hierarchy, direct `.accdb`/`.mdb` conversion, **Export to VPro64**) & **Help -> About** | `vpro_connect()`, `vpro_use()`, `vpro_list_projects()`, `vpro_project_inspect()`, `vpro_status()`, `vpro_standards()`, `vpro_data_dir()`, `vpro_config_dir()` |
-| **R2** | Plot Data Entry & Tidy Extraction | `FS882-6x4`, `FS882-8x6XL`, `FS882-4`, `SoilHumus`, `SoilMineral` | **Forms -> FS882 Classic Form** (4-Card Site, Soil, Vegetation & Mensuration Card 4 in Single, Side-by-Side, Top-Down, or Grid layouts + Access Record Selector & PlotNumber search; Two-Page mode available) | `vpro_env()`, `vpro_veg()`, `vpro_soil()`, `vpro_other()`, `vpro_filter_plots()`, `vpro_access_to_logical()`, `vpro_logical_to_access()`, `vpro_narrow_float32()`, `vpro_cap_percent()` |
-| **R3** | SIVI / FS1333 Quick Plot Entry | `frmSIVIsite`, `FS882-1x1` | **Forms -> View/Edit SIVI Data** & **Forms -> New SIVI Plot** | `vpro_env()`, `vpro_veg()`, `vpro_soil()`, `vpro_other()` (read-only tidy extraction of SIVI/FS1333 plots) |
-| **R4** | Datasheet Table Review & Bulk Queries | `USysEnv`, `USysVeg`, `USysTableOfLists` | **Forms -> Universal Datasheet Grid** (multi-plot spreadsheet across core & optional Mensuration tables) | `vpro_env()`, `vpro_veg()`, `vpro_soil()`, `vpro_duckdb()`, `vpro_taxonomy()`, `vpro_bec_units()`, `vpro_round_ace()` |
-| **R5** | Site Unit Assignment & Hierarchy Trees | `USysAssignSU`, SU & Hierarchy Tools | **Project Management -> SU & Hierarchy Explorer** & **Reports -> Hierarchy Table** | `vpro_site_units()`, `vpro_list_su()`, `vpro_list_hierarchies()`, `vpro_hierarchy()`, `vpro_hierarchy_to_table()`, `vpro_table_to_hierarchy()`, `vpro_is_modifier_unit()`, `vpro_write_su()` |
-| **R6** | Species Lumping & Taxonomic Merging | `USysLump`, `USysLumpMaster` | **Project Management -> Combine Species** | `vpro_list_lumps()`, `vpro_lump_map()`, `vpro_taxonomy()`, `vpro_write_lump()` |
-| **R7** | Multi-Rule Plot Profiling | `USysPlotProfiling`, `USysVegProfiling` | **Work Space / FS882 Classic Form -> Plot Profile** | `vpro_profile()`, `vpro_profile_rule()`, `vpro_filter_plots()` |
-| **R8** | Project Compliance & `LMH25 (2023)` QA | `USysValidateData`, `USysCodeCheck` | **Project Management -> Project Lifecycle, QA & Merge** & **Help -> F1 LMH25 Guide** | `vpro_validate(ws, scope, checks = c("all", "compliance", "lmh25"))`, `vpro_taxonomy()` |
-| **R9** | Summary Vegetation & Reports | Short Veg & Lifeform Reports | **Reports -> Summary Vegetation**, **Long Vegetation**, **Lifeform & Species Attributes**, **Subzone Matrix of Units** *(compact options, Export to Spreadsheet & Display Report preview)* | `vpro_summary_veg()`, `vpro_export_xlsx()`, `vpro_prominence_class()`, `vpro_significance_class()`, `vpro_presence_class()`, `vpro_goldstream_class()` |
-| **R10** | Summary Environment & Unit Detail | `USysSuDetailReport`, `USysEnvReportOptions` | **Reports -> Summary Environment** & **Long Environment** *(compact options, Export to Spreadsheet & Display Report preview)* | `vpro_summary_env()`, `vpro_export_xlsx()` |
-| **R11** | BEC Diagnostic Synthesis, Pairwise & Outliers | VPro Diagnostic Excel Workbook | **Analysis -> BEC Diagnostic & Pairwise Synthesis** | `vpro_diagnostics()`, `vpro_classify_diagnostic_codes()`, `vpro_presence_class(..., format = c("roman", "numeric"))`, `vpro_pairwise()`, `vpro_outliers()` |
-| **R12** | Multivariate Clustering & Indicators | `frmR`, `frmRveg` export scripts | **Analysis -> R Climate, aSMR & Multivariate Clustering** (Clustering) | `vpro_matrix()`, `vpro_cluster()`, `vpro_indicators()`, `vpro_write_su(..., candidate = TRUE)` |
-| **R13** | Climate Normals (`climr`), `aSMR` & Edatopic Grids | External BEC R scripts | **Analysis -> R Climate, aSMR & Multivariate Clustering** (Climate / `aSMR` & Edatopic) | `vpro_climate()`, `vpro_cache_climate()`, `vpro_asmr()`, `vpro_evaluate_asmr()`, `vpro_edatopic_grid()`, `vpro_plot_edatope()` |
-| **R14** | Quarto BEC Field Guides & BC Gov Theme | Word / Excel exports | **Reports -> Quarto Unit Report** *(instant HTML preview even without local R/Quarto)* | `vpro_render_guide()`, `vpro_bcgov_theme()` |
-| **R15** | Spatial GIS, Geodesy & Google Earth | `frmGoogleEarth`, Location Report | **Map** (**Live BGC v13 Map & Offline Cache**, hybrid basemaps, BC Forest Regions, coordinate/BGC QA & lasso Site Unit selection), **Reports -> Plot Locations**, & **Reports -> Google Earth KML** | `vpro_sf()`, `vpro_export_gpkg()`, `vpro_coordinate_decimal()`, `vpro_coordinate_dm()`, `vpro_coordinate_dms()` |
-| **R16** | VPro64 Export, Access, TurboVeg & `.rds` Interchange | Legacy Import / Compact Export | **Work Space -> Export to VPro64**, **Interchange -> Export to VPro64 & Interchange Hub** (`VPro64 Export (.db)`, `TurboVeg 3 / XML`, `User Species List`, `Long/Wide CSV & R .rds`, `GeoPackage (.gpkg)`), & **Interchange -> Project Table CSV Archive** | `vpro_access_inspect()`, `vpro_import_access()`, `vpro_export_rds()`, `vpro_import_rds()` |
-| **R17** | Audit Provenance, Metadata & Pictures | `frmPlotPictures`, `USysAudit`, User Log | **Forms -> Project Metadata**, **Forms -> Plot Pictures**, **Project Management -> User Log**, & **FS882 Classic Form** audit history | `vpro_audit()`, `vpro_metadata()` |
-| **R18** | VPro Account Sign-In, Cloud `BECMaster` Sync, Staging, 3-Way Merge, Redaction & Snapshots | None native (new in VPro 2.0) | **Work Space** / **Project Management -> Sign In & Access** (VPro Account & Custodian Users & Roles) & **Project Management -> Cloud BECMaster Sync** | `vpro_login()`, `vpro_auth_status()`, `vpro_logout()`, `vpro_master_connect()`, `vpro_master_disconnect()`, `vpro_master_status()`, `vpro_master_bootstrap()`, `vpro_master_standards()`, `vpro_master_standards_sync()`, `vpro_master_env()`, `vpro_master_veg()`, `vpro_master_soil()`, `vpro_master_audit(..., verify_chain = ...)`, `vpro_master_pull()`, `vpro_master_workspace()`, `vpro_staging_submit()`, `vpro_staging_list()`, `vpro_staging_inspect()`, `vpro_staging_diff()`, `vpro_staging_merge()`, `vpro_staging_reject()`, `vpro_master_publish_snapshot()`, `vpro_master_list_snapshots()`, `vpro_has_pg_credentials()` |
+| **R1** | Workspace Connection, User Settings, Tours & Standards | Floating Data Centre, Setup Options, Pick & Attach Projects | **`Work Space`** toggle beside **`Forms`** (`Ctrl+B`: Attach, Remove & New for Project, Site Unit, Hierarchy & Mensuration; direct `.accdb`/`.mdb` conversion; **Export to VPro64**), **`Help -> Settings / Preferences`** (`Ctrl+,` **User Settings**), **`Help -> Tours`** (Guided Tours & Micro-Tours), **`Help -> Send Feedback / Report Issue`** (and top-header **Send Feedback**), & **`Help -> About`** | `vpro_connect()`, `vpro_use()`, `vpro_list_projects()`, `vpro_project_inspect()`, `vpro_status()`, `vpro_standards()`, `vpro_data_dir()` *(honours `config.yml` `System.DataDir`)*, `vpro_config_dir()` |
+| **R2** | Classic 4-Card FS882 Plot Entry & Tidy Extraction | `FS882-6x4`, `FS882-8x6XL`, `FS882-4`, `SoilHumus`, `SoilMineral` | **`Forms -> FS882 Classic Form`** (4-Card Site, Soil, Vegetation & Mensuration Card 4 in Single, Side-by-Side, Top-Down, or Grid layouts; editable library dropdowns, `USysAllSpecs` botanical names, on-demand `Review Plots`, `Go to Map`, & `F1` LMH25 help) | `vpro_env()`, `vpro_veg()`, `vpro_soil()`, `vpro_other()`, `vpro_filter_plots()`, `vpro_access_to_logical()`, `vpro_logical_to_access()`, `vpro_narrow_float32()`, `vpro_cap_percent()` |
+| **R3** | FS882 Card 4 Tree Mensuration (`_TreePlot` & `_Trees`) | External Access `_TreePlot` / `_Trees` & SIBEC mensuration tables | **`Forms -> FS882 Classic Form`** (**Card 4 Mensuration**), **`Forms -> Universal Datasheet Grid`** (`_TreePlot` & `_Trees`), & **`Work Space`** / **`Project Management`** Access `.accdb`/`.mdb` `_TreePlot`/`_Trees` import | `vpro_read_mensuration()`, `vpro_tree_plot()`, `vpro_trees()` |
+| **R4** | SIVI / FS1333 Quick Plot Entry | `frmSIVIsite`, `FS882-1x1` | **`Forms -> View/Edit SIVI Data`** & **`Forms -> New SIVI Plot`** (**SIVI** Field Card & Compact Table layouts) | `vpro_env()`, `vpro_veg()`, `vpro_soil()`, `vpro_other()` *(read-only tidy extraction of SIVI/FS1333 plots)* |
+| **R5** | Multi-Plot Datasheet Review & Cross-Table Queries | `USysEnv`, `USysVeg`, `USysTableOfLists` | **`Forms -> Universal Datasheet Grid`** (multi-plot spreadsheet across 11 core tables plus optional `_TreePlot` & `_Trees`, Cut/Copy/Paste, Find & Replace) | `vpro_env()`, `vpro_veg()`, `vpro_soil()`, `vpro_duckdb()`, `vpro_taxonomy()`, `vpro_bec_units()`, `vpro_round_ace()` |
+| **R6** | Site Units (`Flat SU Table`) & 11-Rank Hierarchy Trees (`~`) | `USysAssignSU`, SU & Hierarchy Tools | Top-level **`SU / Hierarchy`** tab (**`SU -> Plots Tree`**, **`Flat SU Table`** with Excel import & Cut/Copy/Paste, **`Hierarchy Tree (~)`** with bulk child breakpoints and subtree save/merge, **`Flat Rank Table`**), **`Reports -> Others -> Table of SUs with Plots`**, & **`Reports -> Others -> Hierarchy Table`** | `vpro_site_units()`, `vpro_list_su()`, `vpro_bec_units()`, `vpro_write_su()`, `vpro_list_hierarchies()`, `vpro_hierarchy()`, `vpro_hierarchy_to_table()`, `vpro_table_to_hierarchy()`, `vpro_is_modifier_unit()` |
+| **R7** | Species Lumping & `USysSppAttributes` Bulk Lumping | `USysLump`, `USysLumpMaster`, `Attribute_Lump` | **`Project Management -> Combine Species`** (manual rules, presets such as `BEC_Provincial_Correlation_2026`, genus wildcards like `CARE*`, & **`USysSppAttributes`** attribute-query bulk lumping such as `Wetland_Ind = 1 -> Aquatics`) | `vpro_list_lumps()`, `vpro_lump_map()`, `vpro_write_lump()`, `vpro_taxonomy()`, plus `vpro_duckdb()` (or `DBI::dbGetQuery()` on `ws$vlists_path`) to query `USysSppAttributes` and pass species maps into `vpro_lump_map()` / `vpro_write_lump()` |
+| **R8** | 6-Table Set-Algebra Plot Profiling (`Add`, `Common`, `Subtract`) | `USysPlotProfiling`, `USysVegProfiling` | **Plot Profiling** (6-table parity across `Env`, `Veg`, `Lump`, `Humus`, `Mineral`, and `Admin` with `Add`, `Common`, `Subtract`, `Like` wildcards, layer rollups `SumAll`/`SumA`/`SumB`/`Any`, and save-to-SU via navigation, Command Palette `Ctrl+K`, or `FS882 Classic Form`) | `vpro_profile()`, `vpro_profile_rule()` *(all 6 tables: `"Veg"`, `"Lump"`, `"Env"`, `"Humus"`, `"Mineral"`, `"Admin"`)*, `vpro_filter_plots()` |
+| **R9** | Project Compliance & `LMH25 (2023)` QA | `USysValidateData`, `USysCodeCheck` | **`Project Management -> Project Lifecycle, QA & Merge`** (Compliance QA, Optimize Vegetation, Species Code Check, 3-Way Merge), **`FS882 Classic Form -> Review Plots`**, & **`Help -> F1 LMH25 Guide`** | `vpro_validate(ws, scope, checks = c("all", "compliance", "lmh25"))`, `vpro_taxonomy()` |
+| **R10** | Summary Vegetation, Lifeform & Site Unit Reports | Short Veg, Lifeform, Subzone Matrix & `Table of SUs with Plots` Reports | **`Reports -> Vegetation -> Summary Vegetation`** (`%P & %C`, `P & S Class`, `P Class & %C`, `%C`, `Prominence`, `Goldstream`; `Show: Class \| Value`; `Use Constancy Format`; `By n Plots` vs `Characteristic`), **`Long Vegetation`**, **`Lifeform & Species Attributes`**, **`Reports -> Others -> Subzone Matrix of Units`**, & **`Table of SUs with Plots`** *(Export to Spreadsheet `.xlsx` & Display Report HTML preview)* | `vpro_summary_veg()`, `vpro_site_units()`, `vpro_bec_units()`, `vpro_export_xlsx()`, `vpro_prominence_class()`, `vpro_significance_class()`, `vpro_presence_class()`, `vpro_goldstream_class()` |
+| **R11** | Summary Environment & Unit Detail | `USysSuDetailReport`, `USysEnvReportOptions` | **`Reports -> Environment -> Summary Environment`** (`Min---Mean---Max` vs `Interquartile 25%–50%–75%`) & **`Long Environment`** *(Export to Spreadsheet & Display Report preview)* | `vpro_summary_env()`, `vpro_export_xlsx()` |
+| **R12** | BEC Diagnostic Synthesis, Pairwise & Outliers | VPro diagnostic Excel workbook (`.xlsx`) | **`Analysis -> BEC Diagnostic & Pairwise Synthesis`** (Matrix, Pairwise Similarity, Outlier Queue, Edatopic Grid) | `vpro_diagnostics()`, `vpro_classify_diagnostic_codes()`, `vpro_presence_class(..., format = c("roman", "numeric"))`, `vpro_pairwise()`, `vpro_outliers()` |
+| **R13** | Multivariate Clustering & Indicators | `frmR`, `frmRveg` export scripts | **`Analysis -> R Climate, aSMR & Multivariate Clustering`** (Clustering) | `vpro_matrix()`, `vpro_cluster()`, `vpro_indicators()`, `vpro_write_su(..., candidate = TRUE)` |
+| **R14** | Climate Normals (`climr`), `aSMR` & Edatopic Grids | External BEC R scripts | **`Analysis -> R Climate, aSMR & Multivariate Clustering`** (Climate / `aSMR` & Edatopic) | `vpro_climate()`, `vpro_cache_climate()`, `vpro_asmr()`, `vpro_evaluate_asmr()`, `vpro_edatopic_grid()`, `vpro_plot_edatope()` |
+| **R15** | Quarto BEC Field Guides & BC Gov Theme | Word / Excel exports | **`Reports -> Unit Reports -> Quarto Unit Report`** *(instant HTML preview even without local R/Quarto)* | `vpro_render_guide()`, `vpro_bcgov_theme()` |
+| **R16** | Spatial GIS, Geodesy & Google Earth | `frmGoogleEarth`, Location Report | Top-level **`Map`** tab (`Alt+M`: full-bleed BC BGC v13 map with offline map cache, transparent BC Roads & FSRs, inline Site & Veg previews, Draw & Measure lasso-to-SU, Coordinate & BGC Stamp, 1-step KML), **`Reports -> Others -> Plot Locations`**, & **`Reports -> Others -> Google Earth KML`** | `vpro_sf()`, `vpro_export_gpkg()`, `vpro_coordinate_decimal()`, `vpro_coordinate_dm()`, `vpro_coordinate_dms()` |
+| **R17** | VPro64 Export, Access, TurboVeg & `.rds` Interchange | Legacy Import / Compact Export | **`Work Space -> Export to VPro64`**, **`Interchange -> Export to VPro64 & Interchange Hub`** (`VPro64 Export (.db)`, `TurboVeg 3 / XML`, `User Species List`, `Long/Wide CSV & R .rds`, `GeoPackage (.gpkg)`), & **`Interchange -> Project Table CSV Archive`** | `vpro_access_inspect()`, `vpro_import_access()`, `vpro_export_rds()`, `vpro_import_rds()` |
+| **R18** | Audit Provenance, Metadata & Plot Pictures | `frmPlotPictures`, `USysAudit`, User Log | **`Forms -> Project Metadata`**, **`Forms -> Plot Pictures`** (single-photo attach plus opt-in `PlotNumber-1.jpg` bulk folder import), **`Project Management -> User Log`**, & **`FS882 Classic Form`** audit history | `vpro_audit()`, `vpro_metadata()` |
+| **R19** | VPro Account Sign-In, Cloud `BECMaster` Sync, Staging, 3-Way Merge, Redaction & Snapshots | None native (new in VPro 2.0) | Top-header **Sign In** / **`Project Management -> Sign In & Access`** (VPro Account & Custodian Users & Roles) & **`Project Management -> Cloud BECMaster Sync`** | `vpro_login()`, `vpro_auth_status()`, `vpro_logout()`, `vpro_master_connect()`, `vpro_master_disconnect()`, `vpro_master_status()`, `vpro_master_bootstrap()`, `vpro_master_standards()`, `vpro_master_standards_sync()`, `vpro_master_env()`, `vpro_master_veg()`, `vpro_master_soil()`, `vpro_master_audit(..., verify_chain = ...)`, `vpro_master_pull()`, `vpro_master_workspace()`, `vpro_staging_submit()`, `vpro_staging_list()`, `vpro_staging_inspect()`, `vpro_staging_diff()`, `vpro_staging_merge()`, `vpro_staging_reject()`, `vpro_master_publish_snapshot()`, `vpro_master_list_snapshots()`, `vpro_has_pg_credentials()` |
+
+---
+
+## Corrected Appendix 1 Report Codes & Formulas (Quick Reference)
+
+VPro 2.0 Desktop, the `vpro` R package, and `VPro64.db` share one authoritative set of BEC report codes and class cutoffs. In every class scale below, **upper boundaries belong to the lower class** (for example, `20%` presence is class `I`, `0.3%` mean cover is `+`, `15` prominence is class `1`, and `5` Goldstream is class `0`). This reference corrects four legacy omissions and typos from the 2004 *VProXP User's Guide* Appendix 1 (adding Lifeforms `0` and `13`, separating Layers `08`–`10` and `05a`–`05c`, restoring Significance `+` and `1 = >0.3–1.0%`, clarifying Prominence `1 <= 15`, and adding Goldstream `0 <= 5`).
+
+### Lifeform (`0`–`13`, 14 codes) & Vegetation Layer (`01`–`10` + `05a`–`05c`)
+
+| Lifeform Code | Meaning (`VPro64.db::LifeformCodes`) | Layer Code | Strata / Layer Meaning (`<Project>_Veg`) |
+|---|---|---|---|
+| `0` | Genus-level and mixed *(added since 2004)* | `01` | `A1` — Dominant trees (`Cover1`) |
+| `1` | Coniferous tree | `02` | `A2` — Main canopy trees (`Cover2`) |
+| `2` | Broad-leaved tree | `03` | `A3` — Subcanopy trees (`Cover3`) |
+| `3` | Evergreen shrub | `04` | `B1` — Tall shrub (`Cover4`) |
+| `4` | Deciduous shrub | `05` | `B2` — Low shrub (`Cover5`) |
+| `5` | Fern or fern-ally | `05a`, `05b`, `05c` | `B2a`, `B2b`, `B2c` — Extended CHARS shrub sub-layers (`Cover5a`–`Cover5c`) |
+| `6` | Graminoid | `06` | `C` — Herbs and dwarf shrubs (`Cover6`) |
+| `7` | Forb | `07` | `D` — Ground moss and lichen (`Cover7`) |
+| `8` | Parasite or saprophyte | `08` | `Dw` — Decayed wood (`Cover8`) |
+| `9` | Moss | `09` | `Dr` — Rock (`Cover9`) |
+| `10` | Hepatic | `10` | `Ep` — Epiphytes (`Cover10`) |
+| `11` | Lichen | *(Summary)* | `TotalA` / `TotalB` — Recorded tree / shrub strata totals |
+| `12` | Dwarf woody plant | *(Hierarchy)* | `UnitLevelCodes` `1`–`11`: `1` Superclass -> `11` Lower/Root Site Series |
+| `13` | Macro alga *(added since 2004)* | *(Diagnostics)* | Classic `d`, `dd`, `cd`, `c`, `ic`; BEC refined `d1`–`d3`, `dd1`–`dd4` |
+
+### Presence, Significance (Domin-Krajina), Prominence & Goldstream Cutoffs
+
+| Scale & R Function | Formula / Basis | Exact Cutoffs (Upper Bound -> Lower Class) |
+|---|---|---|
+| **Presence Class (`I`–`V`)** `vpro_presence_class()` | Proportion of plots in unit (`0` to `1`; `format = "roman"` or `"numeric"`) | **`I`** (`1`): `<= 20%` (`0.20`); **`II`** (`2`): `>20–40%`; **`III`** (`3`): `>40–60%`; **`IV`** (`4`): `>60–80%`; **`V`** (`5`): `>80–100%` |
+| **Significance (`+`, `1`–`9`)** `vpro_significance_class()` | Domin-Krajina mean percent cover (`By n Plots` or `Characteristic`) | **`+`**: `<= 0.3%`; **`1`**: `>0.3–1.0%`; **`2`**: `>1.0–2.2%`; **`3`**: `>2.2–5.0%`; **`4`**: `>5.0–10%`; **`5`**: `>10–20%`; **`6`**: `>20–33%`; **`7`**: `>33–50%`; **`8`**: `>50–75%`; **`9`**: `>75%` |
+| **Prominence (`1`–`5`)** `vpro_prominence_class()` | `Mean Cover * 10 * sqrt(Presence proportion)` *(use `return_score = TRUE` for Desktop `Show: Value`)* | **`1`**: `<= 15`; **`2`**: `>15–50`; **`3`**: `>50–100`; **`4`**: `>100–200`; **`5`**: `>200` |
+| **Goldstream (`0`–`6`)** `vpro_goldstream_class()` | `Presence % * sqrt(Mean Cover)` = `presence * 100 * sqrt(mean_cover)` *(use `return_score = TRUE` for raw score)* | **`0`**: `<= 5`; **`1`**: `>5–25`; **`2`**: `>25–75`; **`3`**: `>75–150`; **`4`**: `>150–300`; **`5`**: `>300–500`; **`6`**: `>500` |
 
 ---
 
@@ -68,7 +104,7 @@ VPro Desktop and the `vpro` R package enforce the exact same ecological and data
 | **Renamed** | `vpro_write_rds_snapshot(ws, dest_path = ...)` | `vpro_export_rds(ws, path = ...)` |
 | **Renamed** | `vpro_read_rds_project(path, su_table = ..., lump_table = ...)` | `vpro_import_rds(path, su = ..., lump = ...)` |
 | **Renamed** | `plot_edatope(...)` | `vpro_plot_edatope(...)` |
-| **Renamed** | `vpro_rule(table = ...)` | `vpro_profile_rule(table = ...)` *(supports `table = "Lump"`)* |
+| **Renamed** | `vpro_rule(table = ...)` | `vpro_profile_rule(table = ...)` *(supports all 6 tables incl. `"Lump"`, `"Humus"`, `"Mineral"`, `"Admin"`)* |
 | **Renamed** | `vpro_diagnostic_classify(...)` | `vpro_classify_diagnostic_codes(...)` |
 | **Merged (7)** | `vpro_master_verify_audit(pg, ...)` | `vpro_master_audit(pg, ..., verify_chain = TRUE)` |
 | **Merged** | `vpro_check_lmh25(ws)` | `vpro_validate(ws, scope, checks = "lmh25")$lmh25` |
@@ -87,7 +123,7 @@ library(vpro)
 ws <- vpro_connect("Sample")
 vpro_status(ws)
 
-# Cover precedence parity: strata_totals vs sublayer_sum on Sample plot 108050
+# 1. Cover precedence parity: strata_totals vs sublayer_sum on Sample plot 108050
 veg_strata <- vpro_veg(ws, strata = "total", combine = "sum", cover_precedence = "strata_totals")
 veg_subsum <- vpro_veg(ws, strata = "total", combine = "sum", cover_precedence = "sublayer_sum")
 
@@ -96,13 +132,47 @@ c(
   sublayer_sum = veg_subsum$Cover[veg_subsum$PlotNumber == "108050" & veg_subsum$Species == "ABIE_RK"]
 )
 
-# Profile rules differentiate Table = "Lump" vs raw Table = "Veg"
-prof_default <- vpro_profile(ws, lump = TRUE)
-length(prof_default$plots)
-
-rules_raw_vs_lump <- list(
-  vpro_profile_rule(table = "Lump", species = "EPILSPP", layer = "Any", operator = ">", value = 0, operation = "Add")
+# 2. Report code cutoffs match Corrected Appendix 1 exactly
+data.frame(
+  presence = c(0.20, 0.60, 0.85),
+  presence_class = vpro_presence_class(c(0.20, 0.60, 0.85)),
+  mean_cover = c(0.3, 4.0, 25.0),
+  significance = vpro_significance_class(c(0.3, 4.0, 25.0)),
+  prominence = vpro_prominence_class(c(0.3, 4.0, 25.0), c(0.20, 0.60, 0.85)),
+  goldstream = vpro_goldstream_class(c(0.3, 4.0, 25.0), c(0.20, 0.60, 0.85))
 )
-prof_lump <- vpro_profile(ws, rules = rules_raw_vs_lump, lump = TRUE)
-length(prof_lump$plots)
+
+# 3. 6-table Plot Profiling (Env, Veg, Lump, Humus, Mineral, Admin)
+rules_6tbl <- list(
+  vpro_profile_rule(table = "Lump", species = "EPILSPP", layer = "Any", operator = ">", value = 0, operation = "Add"),
+  vpro_profile_rule(table = "Humus", field = "Horizon", operator = "LIKE", value = "F*", operation = "Common")
+)
+prof_6tbl <- vpro_profile(ws, rules = rules_6tbl, lump = TRUE)
+prof_6tbl$steps[, c("step", "operation", "description", "matched_n", "retained_n")]
+
+# 4. Table of SUs with Plots parity (matching Reports -> Others -> Table of SUs with Plots)
+su_tbl <- vpro_site_units(ws)
+su_summary <- stats::aggregate(
+  PlotNumber ~ SiteUnit,
+  data = su_tbl,
+  FUN = function(x) {
+    lbl <- if (length(x) == 1L) "1 plot: " else paste0(length(x), " plots: ")
+    paste0(lbl, paste(utils::head(x, 3), collapse = ", "))
+  }
+)
+head(su_summary, 5)
+
+# 5. USysSppAttributes bulk lumping preview (e.g., Wetland_Ind = 1 -> AQUATICS)
+vl_con <- DBI::dbConnect(RSQLite::SQLite(), ws$vlists_path, flags = RSQLite::SQLITE_RO)
+wet_spp <- DBI::dbGetQuery(
+  vl_con,
+  'SELECT UPPER(TRIM("Code")) AS "SppCode" FROM "USysSppAttributes" WHERE "Wetland_Ind" = 1'
+)
+DBI::dbDisconnect(vl_con)
+
+aquatics_lump <- vpro_lump_map(
+  lump = data.frame(SppCode = wet_spp$SppCode, LumpCode = "AQUATICS", Use = TRUE)
+)
+nrow(aquatics_lump)
+head(aquatics_lump, 4)
 ```

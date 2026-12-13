@@ -44,7 +44,7 @@ head(tibble::as_tibble(out_q), 8)
 
 ## Set-Algebra Plot Profiling (`Add`, `Common`, `Subtract`)
 
-Matching **Work Space / FS882 Classic Form -> Plot Profile**, `vpro_profile()` evaluates either stored `*_Profile` tables in a VPro database or tidy R `vpro_profile_rule()` pipelines with step-by-step plot retention counts:
+Matching **Plot Profiling** in VPro Desktop across all six plot tables (`Env`, `Veg`, `Lump`, `Humus`, `Mineral`, and `Admin`), `vpro_profile()` evaluates either stored `*_Profile` tables in a VPro project file or tidy R `vpro_profile_rule()` pipelines with step-by-step plot retention counts:
 
 ```{r}
 prof_stored <- vpro_profile(ws, profile_table = "Sample_Profile")
