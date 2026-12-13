@@ -9,6 +9,10 @@ import { Call as $Call, CancellablePromise as $CancellablePromise } from "@wails
 // @ts-ignore: Unused imports
 import * as $models from "./models.js";
 
+export function BuildSUsWithPlotsReport(contextID: string, req: $models.SUsWithPlotsRequest): $CancellablePromise<$models.SUsWithPlotsReport | null> {
+    return $Call.ByID(421137243, contextID, req);
+}
+
 export function ComputePlotClimateAndDualEdatopic(contextID: string, request: $models.ClimateEdatopicRequest): $CancellablePromise<$models.ClimateEdatopicResult | null> {
     return $Call.ByID(3066977789, contextID, request);
 }
@@ -31,6 +35,10 @@ export function ExportReviewedSiteUnitSummaryWorkbook(contextID: string, request
 
 export function ExportReviewedSubzoneMatrix(contextID: string, requestJSON: string): $CancellablePromise<$models.SubzoneMatrixWorkbookOutcome | null> {
     return $Call.ByID(4152512754, contextID, requestJSON);
+}
+
+export function ExportSUsWithPlotsWorkbook(contextID: string, req: $models.SUsWithPlotsExportRequest): $CancellablePromise<$models.QuickEnvReportExportResult | null> {
+    return $Call.ByID(3480518895, contextID, req);
 }
 
 export function GetCachedPlotClimate(contextID: string, refPeriod: string): $CancellablePromise<$models.PlotClimateRow[] | null> {
@@ -123,6 +131,10 @@ export function RenderLongEnvironmentHTMLReport(contextID: string, request: $mod
 
 export function RenderQuartoGuide(contextID: string, request: $models.QuartoGuideRequest): $CancellablePromise<$models.QuartoGuideResult | null> {
     return $Call.ByID(1500506254, contextID, request);
+}
+
+export function RenderSUsWithPlotsHTML(contextID: string, req: $models.SUsWithPlotsRequest): $CancellablePromise<$models.HTMLReportResult | null> {
+    return $Call.ByID(1716623076, contextID, req);
 }
 
 export function RenderSubzoneMatrixHTMLReport(contextID: string): $CancellablePromise<$models.HTMLReportResult | null> {

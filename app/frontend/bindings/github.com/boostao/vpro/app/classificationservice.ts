@@ -13,6 +13,10 @@ export function AddHierarchyNode(contextID: string, request: $models.HierarchyAd
     return $Call.ByID(3610207003, contextID, request);
 }
 
+export function ApplyAttributeLump(contextID: string, lumpTable: string, req: $models.AttributeLumpRequest): $CancellablePromise<$models.AttributeLumpApplyResult> {
+    return $Call.ByID(3967157527, contextID, lumpTable, req);
+}
+
 export function AssignPlotsToSiteUnit(contextID: string, request: $models.AssignPlotsToSiteUnitRequest): $CancellablePromise<$models.AssignPlotsToSiteUnitResult | null> {
     return $Call.ByID(700659912, contextID, request);
 }
@@ -133,12 +137,28 @@ export function ListProjectPlotProfileLumpTables(contextID: string): $Cancellabl
     return $Call.ByID(906728021, contextID);
 }
 
+export function ListSpeciesAttributeFields(contextID: string): $CancellablePromise<$models.SpeciesAttributeFieldInfo[] | null> {
+    return $Call.ByID(119490914, contextID);
+}
+
+export function ListSpeciesAttributeValues(contextID: string, fieldName: string): $CancellablePromise<$models.SpeciesAttributeValueCount[] | null> {
+    return $Call.ByID(2410144369, contextID, fieldName);
+}
+
 export function ListSynthesisLumpTables(contextID: string): $CancellablePromise<$models.SynthesisLumpTableOption[] | null> {
     return $Call.ByID(626775006, contextID);
 }
 
 export function ListUserSiteUnitList(contextID: string): $CancellablePromise<$models.UserSiteUnitEntry[] | null> {
     return $Call.ByID(2260036011, contextID);
+}
+
+export function MergeHierarchyTables(contextID: string, req: $models.MergeHierarchyTablesRequest): $CancellablePromise<$models.MergeHierarchyTablesResult | null> {
+    return $Call.ByID(796458035, contextID, req);
+}
+
+export function PreviewAttributeLump(contextID: string, req: $models.AttributeLumpRequest): $CancellablePromise<$models.AttributeLumpPreview> {
+    return $Call.ByID(2090359027, contextID, req);
 }
 
 export function PreviewSpeciesPresence(contextID: string, requestJSON: string): $CancellablePromise<$models.ProjectProfileSpeciesPresencePreview | null> {
@@ -213,6 +233,10 @@ export function SaveHierarchyTableAs(contextID: string, request: $models.SaveHie
     return $Call.ByID(2080500769, contextID, request);
 }
 
+export function SaveHierarchyUnderNode(contextID: string, req: $models.SaveHierarchyUnderNodeRequest): $CancellablePromise<$models.SaveHierarchyUnderNodeResult | null> {
+    return $Call.ByID(4072426019, contextID, req);
+}
+
 export function SaveProjectPlotProfile(contextID: string, request: $models.ProjectPlotProfileEdit): $CancellablePromise<void> {
     return $Call.ByID(3380239779, contextID, request);
 }
@@ -243,6 +267,10 @@ export function SearchBECUnitPicker(contextID: string, request: $models.BECUnitP
 
 export function SelectPlotProfile(expectedID: string, requested: $models.PlotProfileSource): $CancellablePromise<$models.ProjectState> {
     return $Call.ByID(719802595, expectedID, requested);
+}
+
+export function SetHierarchyBreaksOnChildren(contextID: string, req: $models.SetHierarchyBreaksOnChildrenRequest): $CancellablePromise<$models.HierarchyBulkBreakResult | null> {
+    return $Call.ByID(3273816280, contextID, req);
 }
 
 export function SetPlotProfileEditing(expectedID: string, request: $models.PlotProfileWriteRequest): $CancellablePromise<$models.ProjectState> {

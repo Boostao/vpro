@@ -12,6 +12,15 @@ import (
 type PictureOptions = picturespkg.PictureOptions
 type PictureOptionsUpdate = picturespkg.PictureOptionsUpdate
 type PictureMetadataEdit = picturespkg.PictureMetadataEdit
+type BulkPhotoScanRequest = picturespkg.BulkPhotoScanRequest
+type BulkPhotoImportRequest = picturespkg.BulkPhotoImportRequest
+type BulkPhotoCandidate = picturespkg.BulkPhotoCandidate
+type BulkPhotoUnmatched = picturespkg.BulkPhotoUnmatched
+type BulkPhotoScanResult = picturespkg.BulkPhotoScanResult
+type BulkPhotoImportError = picturespkg.BulkPhotoImportError
+type BulkPhotoImportedItem = picturespkg.BulkPhotoImportedItem
+type BulkPhotoImportResult = picturespkg.BulkPhotoImportResult
+type BulkPhotoUndoResult = picturespkg.BulkPhotoUndoResult
 
 type PictureService struct {
 	runtime *runtimeShutdownTracker
@@ -273,4 +282,39 @@ func (s *PictureService) RestoreDeletedPicture(ctx context.Context, contextID, r
 		return nil, errors.New("picture deletion service is unavailable")
 	}
 	return s.core.RestoreDeletedPicture(ctx, contextID, requestJSON)
+}
+
+// Opt-in Bulk Plot Photo Import (desktop-only filesystem scan, atomic commit, and batch undo)
+
+func (s *PictureService) ScanBulkPhotoFolder(ctx context.Context, contextID string, req BulkPhotoScanRequest) (*BulkPhotoScanResult, error) {
+	s, release := s.acquire()
+	defer release()
+	if s == nil || s.core == nil {
+		return nil, errors.New("picture service is unavailable")
+	}
+	return picturespkg.ScanBulkPhotoFolderForService(s.core, ctx, contextID, req)
+}
+
+func (s *PictureService) ImportBulkPhotos(ctx context.Context, contextID string, req BulkPhotoImportRequest) (*BulkPhotoImportResult, error) {
+	s, release := s.acquire()
+	defer release()
+	if s == nil || s.core == nil {
+		return nil, errors.New("picture service is unavailable")
+	}
+	if err := requireContextEditLock(ctx, s.core.Contexts, contextID); err != nil {
+		return nil, err
+	}
+	return picturespkg.ImportBulkPhotosForService(s.core, ctx, contextID, req)
+}
+
+func (s *PictureService) UndoBulkPhotoImport(ctx context.Context, contextID, batchID string) (*BulkPhotoUndoResult, error) {
+	s, release := s.acquire()
+	defer release()
+	if s == nil || s.core == nil {
+		return nil, errors.New("picture service is unavailable")
+	}
+	if err := requireContextEditLock(ctx, s.core.Contexts, contextID); err != nil {
+		return nil, err
+	}
+	return picturespkg.UndoBulkPhotoImportForService(s.core, ctx, contextID, batchID)
 }

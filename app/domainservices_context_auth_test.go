@@ -23,6 +23,8 @@ import (
 	diagnosticspkg "github.com/boostao/vpro/app/internal/diagnostics"
 	interchangepkg "github.com/boostao/vpro/app/internal/interchange"
 	lifecyclepkg "github.com/boostao/vpro/app/internal/lifecycle"
+	lumpingpkg "github.com/boostao/vpro/app/internal/lumping"
+	picturespkg "github.com/boostao/vpro/app/internal/pictures"
 	projectopspkg "github.com/boostao/vpro/app/internal/projectops"
 	rsidecarpkg "github.com/boostao/vpro/app/internal/rsidecar"
 	spatialpkg "github.com/boostao/vpro/app/internal/spatial"
@@ -148,6 +150,7 @@ func TestDesktopEditLockEnforcedAcrossAllMutatingServicesAndBECMaster(t *testing
 	ieSvc := findRegisteredService[ImportExportService](t, services)
 	envRepSvc := findRegisteredService[EnvironmentReportService](t, services)
 	spatialSvc := findRegisteredService[SpatialService](t, services)
+	picSvc := findRegisteredService[PictureService](t, services)
 
 	// Switch to Sample with Sample SU and Sample Hierarchy active so SU/Hierarchy/Synthesis mutations
 	// exercise the real write path rather than failing early on "None".
@@ -349,6 +352,75 @@ func TestDesktopEditLockEnforcedAcrossAllMutatingServicesAndBECMaster(t *testing
 						PlotNumber:     firstPlot,
 						TargetSiteUnit: targetUnit,
 					})
+					return err
+				},
+			},
+			{
+				name: "ClassificationService.ApplyAttributeLump",
+				run: func() error {
+					_, err := classSvc.ApplyAttributeLump(ctx, contextID, "LockLump", lumpingpkg.AttributeLumpRequest{
+						Field:          "Lifeform",
+						Operator:       "=",
+						Value:          "1",
+						TargetLumpCode: "CONIF",
+					})
+					return err
+				},
+			},
+			{
+				name: "ClassificationService.SetHierarchyBreaksOnChildren",
+				run: func() error {
+					_, err := classSvc.SetHierarchyBreaksOnChildren(ctx, contextID, classificationpkg.SetHierarchyBreaksOnChildrenRequest{
+						ParentNodeID: 0,
+						SetBreak:     true,
+					})
+					return err
+				},
+			},
+			{
+				name: "ClassificationService.SaveHierarchyUnderNode(project)",
+				run: func() error {
+					_, err := classSvc.SaveHierarchyUnderNode(ctx, contextID, classificationpkg.SaveHierarchyUnderNodeRequest{
+						RootNodeID:  1,
+						NewName:     "LockSubtreeProj",
+						Destination: "project",
+					})
+					return err
+				},
+			},
+			{
+				name: "ClassificationService.SaveHierarchyUnderNode(new_file)",
+				run: func() error {
+					_, err := classSvc.SaveHierarchyUnderNode(ctx, contextID, classificationpkg.SaveHierarchyUnderNodeRequest{
+						RootNodeID:  1,
+						NewName:     "LockSubtreeFile",
+						Destination: "new_file",
+						FilePath:    filepath.Join(t.TempDir(), "locked_subtree.db"),
+					})
+					return err
+				},
+			},
+			{
+				name: "ClassificationService.MergeHierarchyTables",
+				run: func() error {
+					_, err := classSvc.MergeHierarchyTables(ctx, contextID, classificationpkg.MergeHierarchyTablesRequest{
+						SourceHierarchy: "Sample",
+						Mode:            "skip_existing",
+					})
+					return err
+				},
+			},
+			{
+				name: "PictureService.ImportBulkPhotos",
+				run: func() error {
+					_, err := picSvc.ImportBulkPhotos(ctx, contextID, picturespkg.BulkPhotoImportRequest{})
+					return err
+				},
+			},
+			{
+				name: "PictureService.UndoBulkPhotoImport",
+				run: func() error {
+					_, err := picSvc.UndoBulkPhotoImport(ctx, contextID, "batch-lock-probe")
 					return err
 				},
 			},

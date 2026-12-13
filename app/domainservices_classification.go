@@ -6,6 +6,7 @@ import (
 
 	classificationpkg "github.com/boostao/vpro/app/internal/classification"
 	diagnosticspkg "github.com/boostao/vpro/app/internal/diagnostics"
+	lumpingpkg "github.com/boostao/vpro/app/internal/lumping"
 	referencespkg "github.com/boostao/vpro/app/internal/references"
 	vprocorepkg "github.com/boostao/vpro/app/internal/vprocore"
 )
@@ -38,11 +39,25 @@ type HierarchyReparentNodeRequest = classificationpkg.HierarchyReparentNodeReque
 type HierarchyDeleteNodeRequest = classificationpkg.HierarchyDeleteNodeRequest
 type HierarchyMutationResult = classificationpkg.HierarchyMutationResult
 type SaveFlatHierarchyRequest = classificationpkg.SaveFlatHierarchyRequest
+type SetHierarchyBreaksOnChildrenRequest = classificationpkg.SetHierarchyBreaksOnChildrenRequest
+type HierarchyBulkBreakResult = classificationpkg.HierarchyBulkBreakResult
+type SaveHierarchyUnderNodeRequest = classificationpkg.SaveHierarchyUnderNodeRequest
+type SaveHierarchyUnderNodeResult = classificationpkg.SaveHierarchyUnderNodeResult
+type MergeHierarchyTablesRequest = classificationpkg.MergeHierarchyTablesRequest
+type HierarchyMergeConflict = classificationpkg.HierarchyMergeConflict
+type MergeHierarchyTablesResult = classificationpkg.MergeHierarchyTablesResult
 type UserSiteUnitEntry = classificationpkg.UserSiteUnitEntry
 type UpsertUserSiteUnitRequest = classificationpkg.UpsertUserSiteUnitRequest
 type DeleteUserSiteUnitRequest = classificationpkg.DeleteUserSiteUnitRequest
 type UserSiteUnitImportResult = classificationpkg.UserSiteUnitImportResult
 type ProfileLumpChoice = classificationpkg.ProfileLumpChoice
+
+type SpeciesAttributeFieldInfo = lumpingpkg.SpeciesAttributeFieldInfo
+type SpeciesAttributeValueCount = lumpingpkg.SpeciesAttributeValueCount
+type AttributeLumpRequest = lumpingpkg.AttributeLumpRequest
+type AttributeLumpMatch = lumpingpkg.AttributeLumpMatch
+type AttributeLumpPreview = lumpingpkg.AttributeLumpPreview
+type AttributeLumpApplyResult = lumpingpkg.AttributeLumpApplyResult
 
 type SynthesisLumpTableOption = diagnosticspkg.SynthesisLumpTableOption
 type SynthesisOptions = diagnosticspkg.SynthesisOptions
@@ -718,4 +733,111 @@ func (s *ClassificationService) ImportUserSiteUnitListCSV(ctx context.Context, c
 		return nil, errors.New("classification context is unavailable")
 	}
 	return classificationpkg.ImportUserSiteUnitListCSV(ctx, unwrapContextService(s.contexts), contextID, csvText, overwriteExisting)
+}
+
+// Attribute-Query Bulk Lumping (VLists.USysSppAttributes / USysAllSpecs)
+
+func (s *ClassificationService) ListSpeciesAttributeFields(ctx context.Context, contextID string) ([]SpeciesAttributeFieldInfo, error) {
+	s, release := s.acquire()
+	defer release()
+	if s == nil || s.contexts == nil {
+		return nil, errors.New("classification context is unavailable")
+	}
+	core := unwrapContextService(s.contexts)
+	if core == nil {
+		return nil, errors.New("classification context is unavailable")
+	}
+	return lumpingpkg.ListSpeciesAttributeFields(core, ctx, contextID)
+}
+
+func (s *ClassificationService) ListSpeciesAttributeValues(ctx context.Context, contextID, fieldName string) ([]SpeciesAttributeValueCount, error) {
+	s, release := s.acquire()
+	defer release()
+	if s == nil || s.contexts == nil {
+		return nil, errors.New("classification context is unavailable")
+	}
+	core := unwrapContextService(s.contexts)
+	if core == nil {
+		return nil, errors.New("classification context is unavailable")
+	}
+	return lumpingpkg.ListSpeciesAttributeValues(core, ctx, contextID, fieldName)
+}
+
+func (s *ClassificationService) PreviewAttributeLump(ctx context.Context, contextID string, req AttributeLumpRequest) (AttributeLumpPreview, error) {
+	s, release := s.acquire()
+	defer release()
+	if s == nil || s.contexts == nil {
+		return AttributeLumpPreview{}, errors.New("classification context is unavailable")
+	}
+	core := unwrapContextService(s.contexts)
+	if core == nil {
+		return AttributeLumpPreview{}, errors.New("classification context is unavailable")
+	}
+	return lumpingpkg.PreviewAttributeLump(core, ctx, contextID, req)
+}
+
+func (s *ClassificationService) ApplyAttributeLump(ctx context.Context, contextID, lumpTable string, req AttributeLumpRequest) (AttributeLumpApplyResult, error) {
+	s, release := s.acquire()
+	defer release()
+	if s == nil || s.contexts == nil {
+		return AttributeLumpApplyResult{}, errors.New("classification context is unavailable")
+	}
+	core := unwrapContextService(s.contexts)
+	if core == nil {
+		return AttributeLumpApplyResult{}, errors.New("classification context is unavailable")
+	}
+	if err := requireContextEditLock(ctx, core, contextID); err != nil {
+		return AttributeLumpApplyResult{}, err
+	}
+	return lumpingpkg.ApplyAttributeLump(core, ctx, contextID, lumpTable, req)
+}
+
+// Hierarchy Bulk Breakpoints, Subtree Extraction & Table Merge
+
+func (s *ClassificationService) SetHierarchyBreaksOnChildren(ctx context.Context, contextID string, req SetHierarchyBreaksOnChildrenRequest) (*HierarchyBulkBreakResult, error) {
+	s, release := s.acquire()
+	defer release()
+	if s == nil || s.contexts == nil {
+		return nil, errors.New("classification context is unavailable")
+	}
+	core := unwrapContextService(s.contexts)
+	if core == nil {
+		return nil, errors.New("classification context is unavailable")
+	}
+	if err := requireContextEditLock(ctx, core, contextID); err != nil {
+		return nil, err
+	}
+	return classificationpkg.SetHierarchyBreaksOnChildren(ctx, core, contextID, req)
+}
+
+func (s *ClassificationService) SaveHierarchyUnderNode(ctx context.Context, contextID string, req SaveHierarchyUnderNodeRequest) (*SaveHierarchyUnderNodeResult, error) {
+	s, release := s.acquire()
+	defer release()
+	if s == nil || s.contexts == nil {
+		return nil, errors.New("classification context is unavailable")
+	}
+	core := unwrapContextService(s.contexts)
+	if core == nil {
+		return nil, errors.New("classification context is unavailable")
+	}
+	if err := requireContextEditLock(ctx, core, contextID); err != nil {
+		return nil, err
+	}
+	return classificationpkg.SaveHierarchyUnderNode(ctx, core, contextID, req)
+}
+
+func (s *ClassificationService) MergeHierarchyTables(ctx context.Context, contextID string, req MergeHierarchyTablesRequest) (*MergeHierarchyTablesResult, error) {
+	s, release := s.acquire()
+	defer release()
+	if s == nil || s.contexts == nil {
+		return nil, errors.New("classification context is unavailable")
+	}
+	core := unwrapContextService(s.contexts)
+	if core == nil {
+		return nil, errors.New("classification context is unavailable")
+	}
+	if err := requireContextEditLock(ctx, core, contextID); err != nil {
+		return nil, err
+	}
+	return classificationpkg.MergeHierarchyTables(ctx, core, contextID, req)
 }
