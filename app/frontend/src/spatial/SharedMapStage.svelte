@@ -22,7 +22,7 @@
 
   const initialOnline = typeof navigator !== 'undefined' ? navigator.onLine !== false : true;
   const initialPrefs = eng.loadMapPrefs({ isOnline: initialOnline });
-  const explicitClusterPref = stage.hasExplicitClusterPreference();
+  const initialExplicitCluster = stage.hasExplicitClusterPreference() && Boolean(initialPrefs.clusterPlotsExplicit);
 
   let stageEl = $state<HTMLDivElement | undefined>(undefined);
   let canvasEl = $state<HTMLDivElement | undefined>(undefined);
@@ -40,7 +40,7 @@
   let opacity = $state<base.MapLayerOpacity>({ ...initialPrefs.opacity });
   let wmsLayer = $state<base.BCOpenMapsWMSLayerId>(initialPrefs.wmsLayer);
   let clusterPlots = $state(initialPrefs.clusterPlots);
-  let clusterOverride = $state<boolean | null>(null);
+  let clusterPlotsExplicit = $state(initialExplicitCluster);
   let colorBy = $state<eng.PlotColorMode>(initialPrefs.colorBy);
   let stageMounted = $state(false);
   let engineMounted = false;
@@ -72,11 +72,11 @@
 
   const plots = $derived(p.plots ?? []);
   const effectiveClusterPlots = $derived(
-    clusterOverride !== null
-      ? clusterOverride
-      : explicitClusterPref
-        ? clusterPlots
-        : clusterPlots || plots.length > eng.AUTO_CLUSTER_PLOT_THRESHOLD
+    stage.resolveEffectiveClusterPlots({
+      plotCount: plots.length,
+      storedClusterPlots: clusterPlots,
+      explicitClusterPref: clusterPlotsExplicit,
+    })
   );
   const isWebMode = $derived(Boolean(p.isWebMode));
   const showAdminBoundaries = $derived(p.showAdminBoundaries !== false);
@@ -118,7 +118,8 @@
       visibility: $state.snapshot(visibility),
       opacity: $state.snapshot(opacity),
       wmsLayer,
-      clusterPlots: effectiveClusterPlots,
+      clusterPlots: clusterPlotsExplicit ? clusterPlots : false,
+      clusterPlotsExplicit,
       colorBy,
     });
     notifyStateSync();
@@ -526,7 +527,7 @@
         }}
         onClusterPlotsChange={(clustered) => {
           clusterPlots = clustered;
-          clusterOverride = clustered;
+          clusterPlotsExplicit = true;
           runtime.setPlotAppearance({
             clusterPlots: clustered,
             clusterMaxZoom: clustered ? eng.AUTO_CLUSTER_MAX_ZOOM : eng.DEFAULT_CLUSTER_MAX_ZOOM,

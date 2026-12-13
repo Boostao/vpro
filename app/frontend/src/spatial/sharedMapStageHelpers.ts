@@ -1,9 +1,8 @@
-import { Popup, type Map as MapLibreMap, type PaddingOptions, type VectorTileSource } from 'maplibre-gl';
+import { Popup, type Map as MapLibreMap, type PaddingOptions } from 'maplibre-gl';
 import type { Snippet } from 'svelte';
 import type { PMTilesManifest } from '../../bindings/github.com/boostao/vpro/app';
 import * as base from './geospatialBasemaps';
 import type { BGCFeatureInspectInfo, MapBoundsLike } from './geospatialBgcCatalog';
-import { DEFAULT_LIVE_BGC_TILE_URL, DESKTOP_BGC_TILE_URL } from './geospatialBgcCatalog';
 import * as draw from './draw/drawKit';
 import * as eng from './engine/engineKit';
 import type { DroppedPinInfo, OverlapPlotItem, SearchPlotOption } from './overlays/overlayTypes';
@@ -365,47 +364,34 @@ export function hasExplicitClusterPreference(storage?: eng.MapPrefsStorageLike |
     const raw = store?.getItem(eng.MAP_PREFS_STORAGE_KEY);
     if (!raw) return false;
     const parsed = JSON.parse(raw) as Record<string, unknown> | null;
-    return Boolean(parsed && typeof parsed === 'object' && typeof parsed.clusterPlots === 'boolean');
+    return Boolean(
+      parsed &&
+      typeof parsed === 'object' &&
+      parsed.clusterPlotsExplicit === true &&
+      typeof parsed.clusterPlots === 'boolean'
+    );
   } catch {
     return false;
   }
 }
 
+export function resolveEffectiveClusterPlots(opts: {
+  plotCount: number;
+  storedClusterPlots: boolean;
+  explicitClusterPref: boolean;
+}): boolean {
+  return opts.explicitClusterPref ? opts.storedClusterPlots : opts.plotCount > eng.AUTO_CLUSTER_PLOT_THRESHOLD;
+}
+
 export function reloadBgcLayerInPlace(map: MapLibreMap, ctx: BgcReloadContext): 'in-place' | 'style-reset' | 'noop' {
   eng.evictSharedPMTilesCache('bc-bgc');
-  const wantFullRes = hasFullResBgcManifest(ctx.manifest);
-  const liveSrc = map.getSource(eng.MAP_SOURCE_IDS.bgcLive) as VectorTileSource | undefined;
-  if (!wantFullRes && liveSrc && typeof liveSrc.setTiles === 'function') {
-    const trimmedVer = (ctx.bgcCacheVersion ?? '').trim();
-    const verSuffix = trimmedVer ? `?v=${encodeURIComponent(trimmedVer)}` : '';
-    liveSrc.setTiles([ctx.isWebMode ? DEFAULT_LIVE_BGC_TILE_URL : `${DESKTOP_BGC_TILE_URL}${verSuffix}`]);
+  eng.evictSharedPMTilesCache('bc-overview');
+  const styleOpts: eng.UnifiedMapStyleOptions = { ...ctx, isWeb: ctx.isWebMode };
+  if (eng.swapBgcSourceIncremental(map as unknown as eng.MapStyleHost, styleOpts) === 'in-place') {
     return 'in-place';
   }
-  const pmSrc = map.getSource(eng.MAP_SOURCE_IDS.bgcPmtiles) as
-    (VectorTileSource & { url?: string; tiles?: string[] }) | undefined;
-  const wantSameOrigin = eng.isSameOriginPMTilesBaseUrl(ctx.pmtilesBaseUrl);
-  if (wantFullRes && pmSrc) {
-    if (wantSameOrigin && Array.isArray(pmSrc.tiles) && typeof pmSrc.setTiles === 'function') {
-      pmSrc.setTiles([
-        eng.resolvePMTilesTileUrlTemplate('bc-bgc-v13.pmtiles', ctx.pmtilesBaseUrl, ctx.bgcCacheVersion, ctx.isWebMode),
-      ]);
-      return 'in-place';
-    }
-    if (!wantSameOrigin && typeof pmSrc.url === 'string' && typeof pmSrc.setUrl === 'function') {
-      pmSrc.setUrl(
-        eng.resolvePMTilesArchiveUrl('bc-bgc-v13.pmtiles', ctx.pmtilesBaseUrl, ctx.bgcCacheVersion, ctx.isWebMode)
-      );
-      return 'in-place';
-    }
-  }
-  if (
-    typeof (map as unknown as eng.MapStyleHost).addSource === 'function' &&
-    typeof (map as unknown as eng.MapStyleHost).addLayer === 'function'
-  ) {
-    return eng.swapBgcSourceIncremental(map as unknown as eng.MapStyleHost, { ...ctx, isWeb: ctx.isWebMode });
-  }
   if (typeof map.setStyle === 'function') {
-    map.setStyle(eng.buildUnifiedMapStyle({ ...ctx, isWeb: ctx.isWebMode }));
+    map.setStyle(eng.buildUnifiedMapStyle(styleOpts));
     return 'style-reset';
   }
   return 'noop';

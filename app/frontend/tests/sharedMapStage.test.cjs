@@ -731,3 +731,337 @@ test('SharedMapStageRuntime: queues manifest/pmtilesBaseUrl arrival while engine
   assert.equal(reloadedContexts[0].manifest.archives['bc-bgc-v13.pmtiles'].fullResolution, true);
   rt.destroy();
 });
+
+test('SharedMapStageRuntime: queues flyToPlot / fitToBounds under deferEngineMount, latest wins, and clears on user pan/zoom', () => {
+  function createHarness() {
+    let loadedCb = null;
+    let engineLoaded = false;
+    const mapListeners = new Map();
+    const flyToCalls = [];
+    const fitBoundsCalls = [];
+    let fitToPlotsCalls = 0;
+
+    const fakeEngine = {
+      map: {
+        addControl() {},
+        on(evt, fn) {
+          if (!mapListeners.has(evt)) mapListeners.set(evt, []);
+          mapListeners.get(evt).push(fn);
+        },
+        once() {},
+        project: ([lon, lat]) => ({ x: lon, y: lat }),
+      },
+      plots: {
+        ensureMounted() {},
+        getPlotByNumber: (id) => SAMPLE_PLOTS.find((p) => p.plotNumber === id),
+      },
+      isLoaded: () => engineLoaded,
+      setPlots() {},
+      setActivePlot() {},
+      setMatchedPlotIds() {},
+      setUtmVectors() {},
+      flyTo: (center, zoom) => flyToCalls.push({ center, zoom }),
+      fitBounds: (bounds, opts) => fitBoundsCalls.push({ bounds, opts }),
+      fitToPlots: () => {
+        fitToPlotsCalls += 1;
+      },
+      getViewport: () => ({ zoom: 5, bearing: 0, pitch: 0, center: [-124, 54], bounds: [-139, 48, -114, 60] }),
+      queryPlotsAtPoint: () => [],
+      queryBgcAtPoint: () => null,
+      destroy() {},
+    };
+
+    const fakeDraw = {
+      getState: () => helpers.createEmptyDrawState(),
+      setPoints() {},
+      destroy() {},
+    };
+
+    const mod = loadTypeScript('spatial/sharedMapStageRuntime.ts', {
+      'maplibre-gl': mockMaplibre,
+      './draw/drawKit': { ...drawKit, createMapDrawController: () => fakeDraw },
+      './engine/engineKit': {
+        ...engineKit,
+        createMapEngine: (opts) => {
+          loadedCb = opts.onLoad;
+          return fakeEngine;
+        },
+      },
+      './sharedMapStageHelpers': helpers,
+    });
+
+    const rt = mod.createSharedMapStageRuntime({
+      getPlots: () => SAMPLE_PLOTS,
+      getActivePlotNumber: () => '',
+      getMatchedIds: () => ({ ids: null, dimUnmatched: false }),
+      getUtmVectors: () => ({ segments: [], visible: false }),
+      getIsWebMode: () => false,
+      getDeferInitialFit: () => false,
+      getBgcReloadContext: () => ({
+        visibility: engineKit.createDefaultMapPrefs().visibility,
+        basemap: 'esri-hybrid',
+        wmsLayer: 'bc-parks',
+        opacity: engineKit.createDefaultMapPrefs().opacity,
+      }),
+      getEnrichPin: () => undefined,
+      getWarmDesktopBgcCache: () => undefined,
+      getState: () => ({
+        isOffline: false,
+        liveBgcFallbackActive: false,
+        drawState: helpers.createEmptyDrawState(),
+        activePin: null,
+        overlapCount: 0,
+        zoom: 5,
+      }),
+      onDrawState() {},
+      onViewport() {},
+      onCursor() {},
+      onBgcHover() {},
+      onBgcClick() {},
+      onPlotSingleClick() {},
+      onPlotOverlapClick() {},
+      onPinChange() {},
+      onClearOverlap() {},
+      onRefreshAnchors() {},
+      onLiveBgcFallback() {},
+      onInitError(msg) {
+        throw new Error(msg);
+      },
+      onReady() {},
+    });
+
+    const mountStage = () =>
+      rt.mount({
+        canvasEl: {},
+        basemap: 'esri-hybrid',
+        visibility: engineKit.createDefaultMapPrefs().visibility,
+        opacity: engineKit.createDefaultMapPrefs().opacity,
+        wmsLayer: 'bc-parks',
+        isWebMode: false,
+        showAdminBoundaries: true,
+        showDiscrepancyVectors: true,
+        clusterPlots: false,
+        colorBy: 'status',
+        deferInitialFit: false,
+      });
+
+    const emitMap = (evt, payload) => {
+      for (const fn of mapListeners.get(evt) ?? []) fn(payload);
+    };
+    const triggerLoad = () => {
+      engineLoaded = true;
+      loadedCb(fakeEngine);
+    };
+
+    return { rt, mountStage, emitMap, triggerLoad, flyToCalls, fitBoundsCalls, getFitToPlotsCalls: () => fitToPlotsCalls };
+  }
+
+  // 1. Desktop "Go to Map": fitToBounds then flyToPlot queued while deferEngineMount is active -> latest wins on load
+  const h1 = createHarness();
+  h1.rt.fitToBounds(
+    [
+      [-125, 48],
+      [-121, 51],
+    ],
+    { duration: 0 }
+  );
+  assert.equal(h1.rt.flyToPlot('00337', 12), true);
+  assert.equal(h1.rt.flyToPlot('NONEXISTENT', 12), false, 'unknown plot must return false without clobbering queue');
+  h1.mountStage();
+  assert.equal(h1.flyToCalls.length, 0);
+  h1.triggerLoad();
+  assert.equal(h1.flyToCalls.length, 1);
+  assert.deepEqual(h1.flyToCalls[0], { center: [-123.3656, 48.4284], zoom: 12 });
+  assert.equal(h1.fitBoundsCalls.length, 0);
+  assert.equal(h1.getFitToPlotsCalls(), 0);
+  h1.rt.destroy();
+
+  // 2. Queued fitToBounds under deferEngineMount replays cleanly on handleEngineLoad
+  const h2 = createHarness();
+  h2.rt.fitToBounds(
+    [
+      [-124, 48.2],
+      [-122.5, 50.2],
+    ],
+    { padding: 48, maxZoom: 10, duration: 0 }
+  );
+  h2.mountStage();
+  h2.triggerLoad();
+  assert.equal(h2.fitBoundsCalls.length, 1);
+  assert.deepEqual(h2.fitBoundsCalls[0].bounds, [
+    [-124, 48.2],
+    [-122.5, 50.2],
+  ]);
+  h2.rt.destroy();
+
+  // 3. Manual user pan/zoom (movestart with originalEvent) clears pendingCameraAction so user camera is preserved
+  const h3 = createHarness();
+  h3.rt.flyToPlot('00337', 12);
+  h3.mountStage();
+  h3.emitMap('movestart', { originalEvent: { type: 'mousedown' } });
+  h3.triggerLoad();
+  assert.equal(h3.flyToCalls.length, 0, 'manual user pan/zoom must cancel queued camera replay');
+  h3.rt.destroy();
+});
+
+test('sharedMapStageHelpers: auto-clustering (>1000 plots) is never poisoned by unrelated basemap/opacity saves', () => {
+  const mem = new Map();
+  const storage = {
+    getItem: (k) => (mem.has(k) ? mem.get(k) : null),
+    setItem: (k, v) => mem.set(k, v),
+    removeItem: (k) => mem.delete(k),
+  };
+
+  // Unrelated basemap/opacity toggles on a 50-plot project write clusterPlotsExplicit: false -> BECMaster still auto-clusters
+  engineKit.saveMapPrefs(
+    {
+      basemap: 'bc-gov-topo',
+      opacity: { bgc: 0.55, admin: 0.85, wms: 0.72, roads: 0.85 },
+      clusterPlots: false,
+      clusterPlotsExplicit: false,
+    },
+    storage
+  );
+  assert.equal(helpers.hasExplicitClusterPreference(storage), false);
+  const loadedAfterSmall = engineKit.loadMapPrefs({ storage, isOnline: true });
+  assert.equal(
+    helpers.resolveEffectiveClusterPlots({
+      plotCount: 71_000,
+      storedClusterPlots: loadedAfterSmall.clusterPlots,
+      explicitClusterPref: helpers.hasExplicitClusterPreference(storage),
+    }),
+    true
+  );
+
+  // Legacy localStorage entries without clusterPlotsExplicit: true neither block BECMaster auto-cluster nor lock 50-plot projects ON
+  for (const legacyStored of [false, true]) {
+    mem.set(
+      engineKit.MAP_PREFS_STORAGE_KEY,
+      JSON.stringify({ version: 2, basemap: 'esri-hybrid', clusterPlots: legacyStored })
+    );
+    assert.equal(helpers.hasExplicitClusterPreference(storage), false);
+    const legacyLoaded = engineKit.loadMapPrefs({ storage, isOnline: true });
+    assert.equal(
+      helpers.resolveEffectiveClusterPlots({
+        plotCount: 71_000,
+        storedClusterPlots: legacyLoaded.clusterPlots,
+        explicitClusterPref: helpers.hasExplicitClusterPreference(storage),
+      }),
+      true
+    );
+    assert.equal(
+      helpers.resolveEffectiveClusterPlots({
+        plotCount: 50,
+        storedClusterPlots: legacyLoaded.clusterPlots,
+        explicitClusterPref: helpers.hasExplicitClusterPreference(storage),
+      }),
+      false
+    );
+  }
+
+  // Explicit user toggle (clusterPlotsExplicit: true) is honored for both disabling on BECMaster and enabling on small projects
+  engineKit.saveMapPrefs({ clusterPlots: false, clusterPlotsExplicit: true }, storage);
+  engineKit.saveMapPrefs({ basemap: 'carto-dark' }, storage);
+  assert.equal(helpers.hasExplicitClusterPreference(storage), true);
+  assert.equal(
+    helpers.resolveEffectiveClusterPlots({
+      plotCount: 71_000,
+      storedClusterPlots: engineKit.loadMapPrefs({ storage, isOnline: true }).clusterPlots,
+      explicitClusterPref: helpers.hasExplicitClusterPreference(storage),
+    }),
+    false
+  );
+
+  engineKit.saveMapPrefs({ clusterPlots: true, clusterPlotsExplicit: true }, storage);
+  assert.equal(
+    helpers.resolveEffectiveClusterPlots({
+      plotCount: 50,
+      storedClusterPlots: engineKit.loadMapPrefs({ storage, isOnline: true }).clusterPlots,
+      explicitClusterPref: helpers.hasExplicitClusterPreference(storage),
+    }),
+    true
+  );
+
+  // Source guards: SharedMapStage must never write computed effectiveClusterPlots into saveMapPrefs, and GeospatialWorkbench guards its 150ms timer
+  const stageSource = readFileSync(srcPath('spatial/SharedMapStage.svelte'), 'utf8');
+  assert.doesNotMatch(stageSource, /saveMapPrefs\(\{[^}]*clusterPlots:\s*effectiveClusterPlots/);
+  assert.match(stageSource, /saveMapPrefs\(\{[^}]*clusterPlotsExplicit/);
+  const workbenchSource = readFileSync(srcPath('spatial/GeospatialWorkbench.svelte'), 'utf8');
+  assert.match(workbenchSource, /alive && gen === loadGeneration && !selectedPlot/);
+  assert.match(workbenchSource, /clearTimeout\(autoInspectTimer\)/);
+});
+
+test('sharedMapStageHelpers: two-tier reloadBgcLayerInPlace refreshes both bgcOverview and lazy admin config', () => {
+  const overviewUpdates = [];
+  const liveUpdates = [];
+  const sources = new Map([
+    [
+      'bc_bgc_overview',
+      {
+        type: 'vector',
+        tiles: ['/pmtiles/bc-overview/{z}/{x}/{y}.pbf'],
+        setTiles(tiles) {
+          this.tiles = tiles;
+          overviewUpdates.push(tiles);
+        },
+      },
+    ],
+    [
+      'bc_bgc_live',
+      {
+        type: 'vector',
+        tiles: ['https://tileserver.thebeczone.ca/data/BC_BGC_v13_26/{z}/{x}/{y}.pbf'],
+        setTiles(tiles) {
+          this.tiles = tiles;
+          liveUpdates.push(tiles);
+        },
+      },
+    ],
+  ]);
+  const layers = [];
+  const mapHost = {
+    getSource: (id) => sources.get(id),
+    addSource: (id, spec) => sources.set(id, { ...spec }),
+    removeSource: (id) => sources.delete(id),
+    getLayer: (id) => layers.find((l) => l.id === id),
+    addLayer: (l) => layers.push(l),
+    removeLayer: (id) => {
+      const idx = layers.findIndex((l) => l.id === id);
+      if (idx >= 0) layers.splice(idx, 1);
+    },
+    setLayoutProperty() {},
+    setPaintProperty() {},
+    setStyle() {
+      throw new Error('setStyle must not be called');
+    },
+  };
+  engineKit.registerMapStyleAdminConfig(mapHost, {
+    pmtilesBaseUrl: '/pmtiles',
+    includeAdminLayers: true,
+    isWeb: true,
+  });
+
+  const outcome = helpers.reloadBgcLayerInPlace(mapHost, {
+    bgcCacheVersion: 'snap-42',
+    isWebMode: true,
+    manifest: null,
+    pmtilesBaseUrl: '/alt-pmtiles',
+    visibility: engineKit.createDefaultMapPrefs().visibility,
+    basemap: 'esri-hybrid',
+    wmsLayer: 'bc-parks',
+    opacity: engineKit.createDefaultMapPrefs().opacity,
+    includeAdminLayers: true,
+  });
+  assert.equal(outcome, 'in-place');
+  assert.deepEqual(overviewUpdates, [['/alt-pmtiles/bc-overview/{z}/{x}/{y}.pbf?v=snap-42']]);
+  assert.equal(liveUpdates.length, 1);
+
+  // Lazy-enabling admin boundaries picks up the refreshed /alt-pmtiles base URL and ?v=snap-42
+  engineKit.syncOverlaysIncremental(mapHost, {
+    ...engineKit.createDefaultMapPrefs().visibility,
+    forestRegions: true,
+  });
+  assert.deepEqual(JSON.parse(JSON.stringify(sources.get('bc_admin_pmtiles').tiles)), [
+    '/alt-pmtiles/bc-admin-ecosections-districts/{z}/{x}/{y}.pbf?v=snap-42',
+  ]);
+});

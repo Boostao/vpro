@@ -956,3 +956,183 @@ test('mapEngine: single-shot bounds, parallel requests, PMTiles eviction, Resize
   assert.equal(mockMapRef.isRemoved(), true);
   assert.equal(engine.isAlive(), false);
 });
+
+test('mapPrefs: clusterPlotsExplicit distinguishes explicit toggles from legacy/unrelated saves', () => {
+  const mem = new Map();
+  const storage = {
+    getItem: (k) => (mem.has(k) ? mem.get(k) : null),
+    setItem: (k, v) => mem.set(k, v),
+    removeItem: (k) => mem.delete(k),
+  };
+
+  // Legacy entries lacking clusterPlotsExplicit must NOT be flagged explicit
+  for (const legacyVal of [false, true]) {
+    mem.set(
+      prefs.MAP_PREFS_STORAGE_KEY,
+      JSON.stringify({ version: 2, basemap: 'carto-voyager', clusterPlots: legacyVal })
+    );
+    const loaded = prefs.loadMapPrefs({ storage, isOnline: true });
+    assert.equal(loaded.clusterPlotsExplicit, false);
+  }
+
+  // Unrelated basemap/opacity saves leave clusterPlotsExplicit false
+  prefs.resetMapPrefs(storage, true);
+  prefs.saveMapPrefs({ basemap: 'bc-gov-topo', opacity: { bgc: 0.6, admin: 0.85, wms: 0.72, roads: 0.85 } }, storage);
+  assert.equal(prefs.loadMapPrefs({ storage, isOnline: true }).clusterPlotsExplicit, false);
+
+  // Explicit user toggle persists clusterPlotsExplicit: true across subsequent unrelated saves
+  prefs.saveMapPrefs({ clusterPlots: false, clusterPlotsExplicit: true }, storage);
+  prefs.saveMapPrefs({ basemap: 'carto-dark' }, storage);
+  const afterUnrelated = prefs.loadMapPrefs({ storage, isOnline: true });
+  assert.equal(afterUnrelated.basemap, 'carto-dark');
+  assert.equal(afterUnrelated.clusterPlots, false);
+  assert.equal(afterUnrelated.clusterPlotsExplicit, true);
+});
+
+test('mapStyleBuilder: two-tier pmtilesBaseUrl swap refreshes bgcOverview, lazy/mounted admin config, and ?v= tokens', () => {
+  const diskManifest = {
+    schemaVersion: 1,
+    archives: {
+      'bc-overview.pmtiles': {
+        name: 'bc-overview.pmtiles',
+        url: '/pmtiles/bc-overview.pmtiles',
+        source: 'dataDir',
+        available: true,
+        fullResolution: false,
+        fallbackOverview: false,
+        minZoom: 3,
+        maxZoom: 6,
+        sizeBytes: 245_000,
+      },
+      'bc-admin-ecosections-districts.pmtiles': {
+        name: 'bc-admin-ecosections-districts.pmtiles',
+        url: '/pmtiles/bc-admin-ecosections-districts.pmtiles',
+        source: 'dataDir',
+        available: true,
+        fullResolution: true,
+        fallbackOverview: false,
+        minZoom: 3,
+        maxZoom: 8,
+        sizeBytes: 4_200_000,
+      },
+    },
+    ordered: [],
+  };
+
+  // 1. Disk bc-overview and bc-admin derive deterministic ?v= version tokens, while embedded-overview never does
+  const diskStyle = styleBuilder.buildUnifiedMapStyle({
+    visibility: { ...basemaps.INITIAL_LAYER_VISIBILITY, ecosections: true },
+    basemap: 'esri-hybrid',
+    isWeb: true,
+    pmtilesBaseUrl: '/pmtiles',
+    manifest: diskManifest,
+  });
+  assert.deepEqual(plain(diskStyle.sources.bc_bgc_overview.tiles), [
+    '/pmtiles/bc-overview/{z}/{x}/{y}.pbf?v=z6-245000',
+  ]);
+  assert.deepEqual(plain(diskStyle.sources.bc_admin_pmtiles.tiles), [
+    '/pmtiles/bc-admin-ecosections-districts/{z}/{x}/{y}.pbf?v=z8-4200000',
+  ]);
+
+  const embeddedStyle = styleBuilder.buildUnifiedMapStyle({
+    visibility: { ...basemaps.INITIAL_LAYER_VISIBILITY },
+    basemap: 'esri-hybrid',
+    isWeb: false,
+    bgcCacheVersion: 'rev-99',
+    manifest: {
+      schemaVersion: 1,
+      archives: {
+        'bc-overview.pmtiles': {
+          name: 'bc-overview.pmtiles',
+          url: '/maps/bc-overview.pmtiles',
+          source: 'embedded-overview',
+          available: true,
+          fullResolution: false,
+          fallbackOverview: true,
+          minZoom: 3,
+          maxZoom: 6,
+          sizeBytes: 180_000,
+        },
+      },
+      ordered: [],
+    },
+  });
+  assert.deepEqual(
+    plain(embeddedStyle.sources.bc_bgc_overview.tiles),
+    ['/maps/bc-overview/{z}/{x}/{y}.pbf'],
+    'embedded-overview fallback must never receive ?v= immutable cache token'
+  );
+
+  // 2. Two-tier swap updates BOTH bgcOverview (in-place setTiles & protocol switch) AND lazy admin config
+  const initialStyle = styleBuilder.buildUnifiedMapStyle({
+    visibility: { ...basemaps.INITIAL_LAYER_VISIBILITY },
+    basemap: 'esri-hybrid',
+    isWeb: true,
+    pmtilesBaseUrl: '/pmtiles',
+  });
+  const map = createMockMapLibreHost(initialStyle);
+  const overviewSetTilesCalls = [];
+  const liveSetTilesCalls = [];
+  map.getSource('bc_bgc_overview').setTiles = (tiles) => {
+    map.getSource('bc_bgc_overview').tiles = tiles;
+    overviewSetTilesCalls.push(tiles);
+  };
+  map.getSource('bc_bgc_live').setTiles = (tiles) => {
+    map.getSource('bc_bgc_live').tiles = tiles;
+    liveSetTilesCalls.push(tiles);
+  };
+  styleBuilder.registerMapStyleAdminConfig(map, {
+    pmtilesBaseUrl: '/pmtiles',
+    includeAdminLayers: true,
+    isWeb: true,
+  });
+
+  // Same-origin pmtilesBaseUrl change refreshes BOTH bgcOverview and bgcLive via setTiles (zero setStyle)
+  assert.equal(
+    styleBuilder.swapBgcSourceIncremental(map, {
+      visibility: { ...basemaps.INITIAL_LAYER_VISIBILITY },
+      basemap: 'esri-hybrid',
+      isWeb: true,
+      pmtilesBaseUrl: '/cdn-pmtiles',
+      bgcCacheVersion: 'v13-r2',
+      manifest: diskManifest,
+      includeAdminLayers: true,
+    }),
+    'in-place'
+  );
+  assert.equal(overviewSetTilesCalls.length, 1);
+  assert.deepEqual(overviewSetTilesCalls[0], ['/cdn-pmtiles/bc-overview/{z}/{x}/{y}.pbf?v=v13-r2']);
+  assert.equal(liveSetTilesCalls.length, 1);
+  assert.equal(map.getSetStyleCalls(), 0);
+
+  // Lazy-adding bc_admin_pmtiles now inherits the refreshed /cdn-pmtiles base URL, ?v=v13-r2, and maxzoom=8
+  assert.equal(map.getSource('bc_admin_pmtiles'), undefined);
+  styleBuilder.syncOverlaysIncremental(map, { ...basemaps.INITIAL_LAYER_VISIBILITY, ecosections: true });
+  assert.deepEqual(plain(map.getSource('bc_admin_pmtiles').tiles), [
+    '/cdn-pmtiles/bc-admin-ecosections-districts/{z}/{x}/{y}.pbf?v=v13-r2',
+  ]);
+  assert.equal(map.getSource('bc_admin_pmtiles').maxzoom, 8);
+
+  // Protocol switch to external CDN updates BOTH bgcOverview AND already-mounted bc_admin_pmtiles to pmtiles://
+  assert.equal(
+    styleBuilder.swapBgcSourceIncremental(map, {
+      visibility: { ...basemaps.INITIAL_LAYER_VISIBILITY, ecosections: true },
+      basemap: 'esri-hybrid',
+      isWeb: true,
+      pmtilesBaseUrl: 'https://cdn.example.com/pmtiles',
+      bgcCacheVersion: 'v13-r3',
+      manifest: diskManifest,
+      includeAdminLayers: true,
+    }),
+    'in-place'
+  );
+  assert.equal(
+    map.getSource('bc_bgc_overview').url,
+    'pmtiles://https://cdn.example.com/pmtiles/bc-overview.pmtiles?v=v13-r3'
+  );
+  assert.equal(
+    map.getSource('bc_admin_pmtiles').url,
+    'pmtiles://https://cdn.example.com/pmtiles/bc-admin-ecosections-districts.pmtiles?v=v13-r3'
+  );
+  assert.equal(map.getSetStyleCalls(), 0);
+});
