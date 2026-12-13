@@ -1,6 +1,5 @@
 <script lang="ts">
   import { onDestroy, onMount } from 'svelte';
-  import type { bindContextPlots } from '../shared/contextPlots';
   import { ReadRequests, formatError, trackIfCancellable } from '../shared/readRequests';
   import { projectState } from '../shared/state';
   import type { EditorCloseState } from '../shell/closeLifecycle';
@@ -13,7 +12,6 @@
   import {
     ClassificationService,
     type ProfileLumpChoice,
-    type ProjectMetadataTable,
     type ProjectPlotProfileFilterRequest,
     type ProjectPlotProfileRunRequest,
   } from '../../bindings/github.com/boostao/vpro/app';
@@ -32,20 +30,37 @@
     validateProjectProfileLump,
     type ProfileReviewTable,
     type ProfileRunResult,
+    type ProjectPlotProfileClient,
     type ValidatedProjectPlotProfileReview,
   } from './projectPlotProfileReview';
 
-  type ProfileClient = ReturnType<typeof bindContextPlots> & {
-    ListProjectPlotProfileLumpTables?: () => Promise<ProfileLumpChoice[] | null>;
-    ReviewProjectPlotProfileLumpTable?: (location: string) => Promise<ProjectMetadataTable>;
-  };
+  function createStandaloneProfileClient(cid: string): ProjectPlotProfileClient {
+    return {
+      ReviewProjectPlotProfile: () => ClassificationService.ReviewProjectPlotProfile(cid),
+      SaveProjectPlotProfile: (request) => ClassificationService.SaveProjectPlotProfile(cid, request),
+      CreateProjectPlotProfileRule: (request) => ClassificationService.CreateProjectPlotProfileRule(cid, request),
+      DeleteProjectPlotProfileRule: (request) => ClassificationService.DeleteProjectPlotProfileRule(cid, request),
+      ListProjectPlotProfileChoices: () => ClassificationService.ListProjectPlotProfileChoices(cid),
+      ReviewProjectPlotProfileLump: () => ClassificationService.ReviewProjectPlotProfileLump(cid),
+      RunProjectPlotProfile: (request) => ClassificationService.RunProjectPlotProfile(cid, request),
+      PreviewProjectProfileSpeciesPresence: (request) =>
+        ClassificationService.PreviewSpeciesPresence(cid, JSON.stringify(request)),
+      ListProjectPlotProfileLumpTables: () => ClassificationService.ListProjectPlotProfileLumpTables(cid),
+      ReviewProjectPlotProfileLumpTable: (location) =>
+        ClassificationService.ReviewProjectPlotProfileLumpTable(cid, location),
+    };
+  }
 
   let {
-    client,
+    client: providedClient,
     profileSelection,
+    standalone = false,
     onclosed,
-    onbusy,
-    onblocked,
+    onClose,
+    onbusy = () => {},
+    onblocked = () => {},
+    onBusyChange,
+    onDirtyChange,
     onapply,
     onsureview,
     contextId = '',
@@ -59,11 +74,15 @@
     allowCreation = false,
     allowDeletion = false,
   }: {
-    client: ProfileClient;
+    client?: ProjectPlotProfileClient;
     profileSelection?: PlotProfileSelectionController;
-    onclosed: () => void;
-    onbusy: (busy: boolean) => void;
-    onblocked: (blocked: boolean) => void;
+    standalone?: boolean;
+    onclosed?: () => void;
+    onClose?: () => void;
+    onbusy?: (busy: boolean) => void;
+    onblocked?: (blocked: boolean) => void;
+    onBusyChange?: (busy: boolean) => void;
+    onDirtyChange?: (dirty: boolean) => void;
     allowRun?: boolean;
     allowEditing?: boolean;
     allowCreation?: boolean;
@@ -77,6 +96,16 @@
     activeSU?: string;
     allowPresence?: boolean;
   } = $props();
+
+  const IS_WEB_READONLY = typeof __VPRO_WEB_READONLY__ !== 'undefined' && __VPRO_WEB_READONLY__ === true;
+  const client = $derived<ProjectPlotProfileClient | null>(
+    providedClient ?? (contextId ? createStandaloneProfileClient(contextId) : null)
+  );
+  const closeHandler = $derived(onclosed ?? onClose);
+  const effectiveAllowEditing = $derived(allowEditing && !IS_WEB_READONLY);
+  const effectiveAllowCreation = $derived(allowCreation && !IS_WEB_READONLY);
+  const effectiveAllowDeletion = $derived(allowDeletion && !IS_WEB_READONLY);
+  const effectiveAllowSaveSU = $derived(allowSaveSU && !IS_WEB_READONLY);
 
   let review = $state<ValidatedProjectPlotProfileReview | null>(null);
   let reading = $state(false);
@@ -107,18 +136,41 @@
   const errors = $derived(creation ? profileCreationErrors(creation) : draft ? profileRuleErrors(draft) : []);
   const blocked = $derived(dirty || creation !== null || deletion !== null || committedFailure);
   const busy = $derived(reading || saving);
+  const profileReloadKey = $derived(
+    `${contextId}::${activeProfileState?.source.name ?? ''}::${activeProfileState?.source.path ?? ''}::${activeProfileState?.available ?? ''}::${effectiveAllowEditing}`
+  );
   let generation = 0;
+  let mounted = false;
+  let lastLoadedKey = '';
   const reads = new ReadRequests();
 
   onMount(() => {
+    mounted = true;
+    lastLoadedKey = profileReloadKey;
     void reload();
   });
-  $effect(() => onblocked(blocked));
+  $effect(() => {
+    onblocked(blocked);
+    onDirtyChange?.(blocked);
+  });
+  $effect(() => {
+    onBusyChange?.(busy);
+  });
+  $effect(() => {
+    const key = profileReloadKey;
+    if (mounted && standalone && key !== lastLoadedKey && !busy && !blocked) {
+      lastLoadedKey = key;
+      void reload();
+    }
+  });
   onDestroy(() => {
+    mounted = false;
     generation++;
     reads.cancelAll();
     onbusy(false);
     onblocked(false);
+    onBusyChange?.(false);
+    onDirtyChange?.(false);
   });
 
   export function getCloseState(): EditorCloseState {
@@ -150,10 +202,11 @@
       error = 'Save or Undo profile drafts, or Reload committed rules, before closing this review.';
       return;
     }
-    onclosed();
+    closeHandler?.();
   }
 
   async function reload() {
+    if (!client) return;
     if (busy || dirty || creation || deletion !== null) {
       error = 'Save or Undo profile drafts before reloading; raw errors were retained.';
       return;
@@ -204,7 +257,7 @@
       if (request === generation) {
         review = validated;
         choices = validatedChoices;
-        draft = allowEditing ? { review: validated, cells: {} } : null;
+        draft = effectiveAllowEditing ? { review: validated, cells: {} } : null;
         if (Array.isArray(availableLumps) && availableLumps.length > 0) {
           lumpChoices = availableLumps;
           if (!selectedLumpLocation || !availableLumps.some((c) => c.location === selectedLumpLocation)) {
@@ -228,7 +281,7 @@
   }
 
   async function reviewLump() {
-    if ((!allowRun && !allowEditing && !allowPresence) || busy || !review) return;
+    if (!client || (!allowRun && !effectiveAllowEditing && !allowPresence) || busy || !review) return;
     if (selectedLumpLocation === 'None') {
       lump = null;
       result = null;
@@ -245,7 +298,7 @@
     onbusy(true);
     try {
       const reviewLumpFn = client.ReviewProjectPlotProfileLumpTable;
-      const rawLoader: PromiseLike<ProjectMetadataTable> =
+      const rawLoader =
         selectedLumpLocation && (reviewLumpFn || contextId)
           ? reviewLumpFn
             ? reviewLumpFn(selectedLumpLocation)
@@ -267,6 +320,7 @@
 
   async function run() {
     if (!allowRun || busy || blocked || !review) return;
+    if (!client) return;
     const source = review;
     const request = ++generation;
     const activeLumpChoice = selectedLumpLocation.trim();
@@ -318,6 +372,7 @@
 
   async function runPresence() {
     if (!allowPresence || busy || blocked || !review || subvarieties) return;
+    if (!client) return;
     const request = ++generation;
     const expected = { contextId, project: review.project, table: review.table, su: activeSU };
     result = null;
@@ -348,12 +403,20 @@
   }
 </script>
 
-<section class="vpro-prof-panel m-3 p-3 rounded-lg" aria-label="Project-local plot profile review">
+<section
+  class="vpro-prof-panel rounded-lg"
+  class:vpro-prof-standalone={standalone}
+  class:m-3={!standalone}
+  class:p-3={!standalone}
+  data-profile-workspace={standalone ? 'standalone' : 'embedded'}
+  aria-label="Project-local plot profile review"
+>
   <ProjectPlotProfileHeader
-    {allowEditing}
+    allowEditing={effectiveAllowEditing}
     {allowRun}
     {allowPresence}
     {noProfileSelected}
+    {standalone}
     {busy}
     {blocked}
     {dirty}
@@ -367,7 +430,7 @@
     onrun={() => void run()}
     oncancelrun={cancelRun}
     onrunpresence={() => void runPresence()}
-    onclose={close}
+    onclose={!standalone && closeHandler ? close : undefined}
   />
 
   {#if profileSelection}
@@ -466,38 +529,40 @@
     </div>
   {/if}
 
-  <ProjectPlotProfileRulesSection
-    {client}
-    {allowEditing}
-    {allowCreation}
-    {allowDeletion}
-    {authorityBlocked}
-    {busy}
-    {blocked}
-    {dirty}
-    {errors}
-    {choices}
-    bind:review
-    bind:draft
-    bind:creation
-    bind:deletion
-    bind:lump
-    bind:subvarieties
-    bind:result
-    bind:presenceResult
-    bind:saving
-    bind:committedFailure
-    bind:error
-    bind:success
-    {onbusy}
-    onundo={undo}
-  />
+  {#if client}
+    <ProjectPlotProfileRulesSection
+      {client}
+      allowEditing={effectiveAllowEditing}
+      allowCreation={effectiveAllowCreation}
+      allowDeletion={effectiveAllowDeletion}
+      {authorityBlocked}
+      {busy}
+      {blocked}
+      {dirty}
+      {errors}
+      {choices}
+      bind:review
+      bind:draft
+      bind:creation
+      bind:deletion
+      bind:lump
+      bind:subvarieties
+      bind:result
+      bind:presenceResult
+      bind:saving
+      bind:committedFailure
+      bind:error
+      bind:success
+      {onbusy}
+      onundo={undo}
+    />
+  {/if}
 
   <ProjectPlotProfilePreviewSection
     {allowRun}
-    {allowEditing}
+    allowEditing={effectiveAllowEditing}
     {allowPresence}
-    {allowSaveSU}
+    allowSaveSU={effectiveAllowSaveSU}
     {allowFiltering}
     {busy}
     {blocked}
@@ -518,6 +583,12 @@
     border: 1px solid var(--vpro-border);
     border-top: 4px solid var(--vpro-navy);
     color: var(--vpro-ink);
+  }
+  .vpro-prof-standalone {
+    border-top: 0;
+    border-radius: 0;
+    padding: 1rem;
+    min-width: 0;
   }
   .vpro-prof-btn {
     background: var(--vpro-surface);

@@ -1,4 +1,6 @@
 <script lang="ts">
+  import type { LumpEditorTab } from './lumpEditor';
+
   let {
     activeTab = $bindable(),
     busy,
@@ -7,7 +9,7 @@
     notice,
     onRefreshTables,
   }: {
-    activeTab: 'tables' | 'recipes';
+    activeTab: LumpEditorTab;
     busy: boolean;
     operationHeld: boolean;
     contextId: string;
@@ -39,6 +41,15 @@
       onclick={() => (activeTab = 'recipes')}
     >
       Lumping Presets &amp; Rules
+    </button>
+    <button
+      type="button"
+      role="tab"
+      aria-selected={activeTab === 'attributes'}
+      class:active={activeTab === 'attributes'}
+      onclick={() => (activeTab = 'attributes')}
+    >
+      By Species Attribute
     </button>
     <button
       type="button"

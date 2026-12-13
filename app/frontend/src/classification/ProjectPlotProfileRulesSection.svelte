@@ -1,5 +1,4 @@
 <script lang="ts">
-  import type { bindContextPlots } from '../shared/contextPlots';
   import { formatError } from '../shared/readRequests';
   import ProfileRuleInputs from './ProfileRuleInputs.svelte';
   import type { SpeciesPresencePreview } from './projectProfileSpeciesPresence';
@@ -27,6 +26,7 @@
     validateProjectPlotProfileReview,
     type ProfileReviewTable,
     type ProfileRunResult,
+    type ProjectPlotProfileClient,
     type ValidatedProjectPlotProfileReview,
   } from './projectPlotProfileReview';
 
@@ -56,7 +56,7 @@
     onbusy,
     onundo,
   }: {
-    client: ReturnType<typeof bindContextPlots>;
+    client: ProjectPlotProfileClient;
     allowEditing: boolean;
     allowCreation: boolean;
     allowDeletion: boolean;
@@ -438,8 +438,9 @@
     <p class="vpro-prof-muted mt-3 text-sm">
       Existing rules only. Table changes to Veg/Lump visibly propose Field=Species/LumpCode; no Layer, Species or
       Criteria is cleared. NULL differs from empty text. Only changed assignments are saved; stored PlotCount is
-      read-only. Env field suggestions come from this project; Veg species suggestions use grouped VLists codes, and
-      Lump species suggestions require explicit lump review. Suggestions do not restrict those literal fields.
+      read-only. Env, Humus, Mineral, and Admin field suggestions come from this project; Veg species suggestions use
+      grouped VLists codes, and Lump species suggestions require explicit lump review. Suggestions do not restrict those
+      literal fields.
     </p>
     {#if choices}
       <p class="vpro-prof-muted mt-1 text-xs">

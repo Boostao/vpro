@@ -1,6 +1,41 @@
-import { ImportExportService, PlotEntryService, type SpeciesItem } from '../../bindings/github.com/boostao/vpro/app';
+import {
+  ClassificationService,
+  ContextService,
+  ImportExportService,
+  PlotEntryService,
+  type AttributeLumpApplyResult,
+  type AttributeLumpPreview,
+  type AttributeLumpRequest,
+  type SpeciesAttributeFieldInfo,
+  type SpeciesAttributeValueCount,
+  type SpeciesItem,
+} from '../../bindings/github.com/boostao/vpro/app';
+import type { AttributeLumpMatch } from '../../bindings/github.com/boostao/vpro/app/internal/lumping/models';
+import type { EditLockState } from '../../bindings/github.com/boostao/vpro/app/internal/vprocore/models';
 
-export type { SpeciesItem };
+export type {
+  AttributeLumpApplyResult,
+  AttributeLumpMatch,
+  AttributeLumpPreview,
+  AttributeLumpRequest,
+  EditLockState,
+  SpeciesAttributeFieldInfo,
+  SpeciesAttributeValueCount,
+  SpeciesItem,
+};
+
+export type LumpEditorTab = 'tables' | 'recipes' | 'attributes';
+export type AttributeLumpOperator = '=' | '!=' | 'LIKE' | 'IN' | 'NOT_NULL';
+
+export const MAX_ATTRIBUTE_LUMP_CODE_LENGTH = 8;
+
+export const ATTRIBUTE_LUMP_OPERATORS: ReadonlyArray<{ value: AttributeLumpOperator; label: string }> = [
+  { value: '=', label: 'Equals (=)' },
+  { value: '!=', label: 'Not equal (!=)' },
+  { value: 'LIKE', label: 'Matches pattern (LIKE)' },
+  { value: 'IN', label: 'In list (IN)' },
+  { value: 'NOT_NULL', label: 'Has any value (Not blank)' },
+];
 
 export interface LumpTableSummary {
   name: string;
@@ -114,6 +149,15 @@ export interface LumpEditorPort {
     replaceExisting: boolean
   ): Promise<LumpMaterializeResult>;
   searchSpecies?: (query: string, limit: number) => Promise<SpeciesItem[]>;
+  listSpeciesAttributeFields?: (contextID: string) => Promise<SpeciesAttributeFieldInfo[] | null>;
+  listSpeciesAttributeValues?: (contextID: string, fieldName: string) => Promise<SpeciesAttributeValueCount[] | null>;
+  previewAttributeLump?: (contextID: string, req: AttributeLumpRequest) => Promise<AttributeLumpPreview>;
+  applyAttributeLump?: (
+    contextID: string,
+    lumpTable: string,
+    req: AttributeLumpRequest
+  ) => Promise<AttributeLumpApplyResult>;
+  getEditLockStatus?: (contextID: string) => Promise<EditLockState | null>;
 }
 
 export const defaultLumpEditorPort: LumpEditorPort = {
@@ -142,6 +186,16 @@ export const defaultLumpEditorPort: LumpEditorPort = {
   materializeLumpSpec: (contextID, targetName, spec, replaceExisting) =>
     ImportExportService.MaterializeLumpSpec(contextID, targetName, spec, replaceExisting) as never,
   searchSpecies: (query, limit) => PlotEntryService.SearchSpecies(query, limit) as never,
+  listSpeciesAttributeFields: (contextID) => ClassificationService.ListSpeciesAttributeFields(contextID) as never,
+  listSpeciesAttributeValues: (contextID, fieldName) =>
+    ClassificationService.ListSpeciesAttributeValues(contextID, fieldName) as never,
+  previewAttributeLump: (contextID, req) => ClassificationService.PreviewAttributeLump(contextID, req) as never,
+  applyAttributeLump: (contextID, lumpTable, req) =>
+    ClassificationService.ApplyAttributeLump(contextID, lumpTable, req) as never,
+  getEditLockStatus: (contextID) =>
+    typeof ContextService?.GetEditLockStatus === 'function'
+      ? (ContextService.GetEditLockStatus(contextID) as never)
+      : Promise.resolve(null),
 };
 
 const LUMP_NAME_PATTERN = /^[A-Za-z][A-Za-z0-9_]{0,30}$/;
@@ -244,6 +298,110 @@ export function parseGenusRollupTokens(raw: string): string[] {
     }
   }
   return out;
+}
+
+export function parseAttributeInValues(raw: string, selected: readonly string[] = []): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  const add = (item: string) => {
+    const trimmed = item.trim();
+    if (!trimmed) return;
+    const key = trimmed.toUpperCase();
+    if (!seen.has(key)) {
+      seen.add(key);
+      out.push(trimmed);
+    }
+  };
+  for (const item of selected) {
+    if (typeof item === 'string') add(item);
+  }
+  if (typeof raw === 'string' && raw.trim()) {
+    for (const part of raw.split(/[,;\n]+/)) add(part);
+  }
+  return out;
+}
+
+export function validateAttributeLumpDraft(params: {
+  field: string;
+  operator: AttributeLumpOperator;
+  value: string;
+  values?: readonly string[];
+  targetLumpCode: string;
+}): {
+  valid: boolean;
+  normalizedLumpCode: string;
+  normalizedValues: string[];
+  error: string;
+} {
+  const field = typeof params.field === 'string' ? params.field.trim() : '';
+  if (!field) {
+    return { valid: false, normalizedLumpCode: '', normalizedValues: [], error: 'Select a species attribute field.' };
+  }
+  if (typeof params.targetLumpCode !== 'string' || !hasWellFormedUnicode(params.targetLumpCode)) {
+    return {
+      valid: false,
+      normalizedLumpCode: '',
+      normalizedValues: [],
+      error: 'Target LumpCode must contain valid characters.',
+    };
+  }
+  const cleanLump = params.targetLumpCode.trim().toUpperCase();
+  if (!cleanLump) {
+    return {
+      valid: false,
+      normalizedLumpCode: '',
+      normalizedValues: [],
+      error: 'Enter a target LumpCode (1 to 8 characters).',
+    };
+  }
+  if (cleanLump.length > MAX_ATTRIBUTE_LUMP_CODE_LENGTH) {
+    return {
+      valid: false,
+      normalizedLumpCode: cleanLump,
+      normalizedValues: [],
+      error: `Target LumpCode must be at most ${MAX_ATTRIBUTE_LUMP_CODE_LENGTH} characters.`,
+    };
+  }
+  const op = params.operator;
+  const rawValue = typeof params.value === 'string' ? params.value.trim() : '';
+  if (op === '=' || op === '!=') {
+    if (!rawValue) {
+      return {
+        valid: false,
+        normalizedLumpCode: cleanLump,
+        normalizedValues: [],
+        error: 'Choose or enter an attribute value to match.',
+      };
+    }
+    return { valid: true, normalizedLumpCode: cleanLump, normalizedValues: [], error: '' };
+  }
+  if (op === 'LIKE') {
+    if (!rawValue) {
+      return {
+        valid: false,
+        normalizedLumpCode: cleanLump,
+        normalizedValues: [],
+        error: 'Enter a text pattern (use * or ? as wildcards).',
+      };
+    }
+    return { valid: true, normalizedLumpCode: cleanLump, normalizedValues: [], error: '' };
+  }
+  if (op === 'IN') {
+    const normalizedValues = parseAttributeInValues(rawValue, params.values ?? []);
+    if (normalizedValues.length === 0) {
+      return {
+        valid: false,
+        normalizedLumpCode: cleanLump,
+        normalizedValues: [],
+        error: 'Select or enter at least one attribute value.',
+      };
+    }
+    return { valid: true, normalizedLumpCode: cleanLump, normalizedValues, error: '' };
+  }
+  if (op === 'NOT_NULL') {
+    return { valid: true, normalizedLumpCode: cleanLump, normalizedValues: [], error: '' };
+  }
+  return { valid: false, normalizedLumpCode: cleanLump, normalizedValues: [], error: 'Choose a valid operator.' };
 }
 
 export function groupLumpRowsByCode(

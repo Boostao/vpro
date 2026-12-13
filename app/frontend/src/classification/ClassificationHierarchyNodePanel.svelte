@@ -2,6 +2,8 @@
   import { formatError } from '../shared/readRequests';
   import { IS_WEB_READONLY } from '../web/runtimeMode';
   import {
+    formatHierarchyBulkBreakSummary,
+    isValidHierarchyNodeId,
     wouldIntroduceHierarchyCycle,
     type ClassificationBackendPort,
     type HierarchyExplorerNode,
@@ -18,11 +20,15 @@
     renameDraft: string;
     reparentTargetId: string;
     mutating: boolean;
+    editLocked?: boolean;
+    editLockReason?: string;
     onMutatingChange: (v: boolean) => void;
     onError: (msg: string) => void;
     onStatus: (msg: string) => void;
     onClearSelection: () => void;
     onReloadHierarchy: () => Promise<void>;
+    onOpenSaveUnderBreak?: () => void;
+    onHierarchyMutated?: (historyId?: number) => void;
   }
 
   let {
@@ -35,25 +41,33 @@
     renameDraft = $bindable(),
     reparentTargetId = $bindable(),
     mutating,
+    editLocked = false,
+    editLockReason = '',
     onMutatingChange,
     onError,
     onStatus,
     onClearSelection,
     onReloadHierarchy,
+    onOpenSaveUnderBreak,
+    onHierarchyMutated,
   }: Props = $props();
 
   let addNodeName = $state('');
   let addNodeLevel = $state(11);
   let addNodeBreak = $state(false);
   let addAsRoot = $state(false);
+  let bulkBreakRecursive = $state(false);
+
+  const hasValidSelectedNode = $derived(isValidHierarchyNodeId(selectedHierarchyNodeId));
+  const writesBlocked = $derived(IS_WEB_READONLY || editLocked || mutating);
 
   async function submitAddHierarchyNode() {
     if (typeof IS_WEB_READONLY !== 'undefined' && IS_WEB_READONLY) return;
-    if (!addNodeName.trim() || mutating) return;
+    if (editLocked || !addNodeName.trim() || mutating) return;
     onMutatingChange(true);
     onError('');
     try {
-      const parentId = addAsRoot ? null : selectedHierarchyNodeId;
+      const parentId = addAsRoot ? null : hasValidSelectedNode ? selectedHierarchyNodeId : null;
       const res = await port.addHierarchyNode(effectiveContextId, {
         name: addNodeName.trim(),
         parentId,
@@ -61,9 +75,10 @@
         isBreakpoint: addNodeBreak,
       });
       addNodeName = '';
-      if (parentId !== null && !expandedHierarchyIds.includes(parentId)) {
+      if (isValidHierarchyNodeId(parentId) && !expandedHierarchyIds.includes(parentId)) {
         expandedHierarchyIds = [...expandedHierarchyIds, parentId];
       }
+      onHierarchyMutated?.();
       onStatus(`Added hierarchy node "${res.nodeName}".`);
       await onReloadHierarchy();
     } catch (err) {
@@ -75,7 +90,7 @@
 
   async function submitRenameNode() {
     if (typeof IS_WEB_READONLY !== 'undefined' && IS_WEB_READONLY) return;
-    if (selectedHierarchyNodeId === null || !renameDraft.trim() || mutating) return;
+    if (editLocked || !isValidHierarchyNodeId(selectedHierarchyNodeId) || !renameDraft.trim() || mutating) return;
     onMutatingChange(true);
     onError('');
     try {
@@ -83,6 +98,7 @@
         nodeId: selectedHierarchyNodeId,
         newName: renameDraft.trim(),
       });
+      onHierarchyMutated?.();
       onStatus(`Renamed node to "${res.nodeName}".`);
       await onReloadHierarchy();
     } catch (err) {
@@ -94,7 +110,7 @@
 
   async function submitReparentNode() {
     if (typeof IS_WEB_READONLY !== 'undefined' && IS_WEB_READONLY) return;
-    if (selectedHierarchyNodeId === null || mutating || !hierarchyView) return;
+    if (editLocked || !isValidHierarchyNodeId(selectedHierarchyNodeId) || mutating || !hierarchyView) return;
     const candidateParent = reparentTargetId === '' ? null : Number(reparentTargetId);
     if (wouldIntroduceHierarchyCycle(hierarchyView.flatNodes, selectedHierarchyNodeId, candidateParent)) {
       onError('Cannot reparent a node onto itself or one of its own descendants (cycle).');
@@ -107,6 +123,7 @@
         nodeId: selectedHierarchyNodeId,
         newParentId: candidateParent,
       });
+      onHierarchyMutated?.();
       onStatus('Reparented hierarchy node.');
       await onReloadHierarchy();
     } catch (err) {
@@ -118,7 +135,7 @@
 
   async function submitDeleteNode(cascade: boolean) {
     if (typeof IS_WEB_READONLY !== 'undefined' && IS_WEB_READONLY) return;
-    if (selectedHierarchyNodeId === null || mutating) return;
+    if (editLocked || !isValidHierarchyNodeId(selectedHierarchyNodeId) || mutating) return;
     onMutatingChange(true);
     onError('');
     try {
@@ -127,6 +144,7 @@
         cascadeChildren: cascade,
       });
       onClearSelection();
+      onHierarchyMutated?.();
       onStatus(`Deleted ${res.affectedRows} hierarchy node(s).`);
       await onReloadHierarchy();
     } catch (err) {
@@ -135,7 +153,42 @@
       onMutatingChange(false);
     }
   }
+
+  async function submitSetChildrenBreaks(parentNodeId: number, setBreak: boolean) {
+    if (typeof IS_WEB_READONLY !== 'undefined' && IS_WEB_READONLY) return;
+    if (editLocked || mutating || !port.setHierarchyBreaksOnChildren) return;
+    if (parentNodeId !== 0 && !isValidHierarchyNodeId(parentNodeId)) return;
+    onMutatingChange(true);
+    onError('');
+    try {
+      const res = await port.setHierarchyBreaksOnChildren(effectiveContextId, {
+        tableName: hierarchyView?.tableName || undefined,
+        parentNodeId,
+        setBreak,
+        recursive: bulkBreakRecursive,
+      });
+      onHierarchyMutated?.(res?.historyId);
+      onStatus(
+        res
+          ? formatHierarchyBulkBreakSummary(res)
+          : setBreak
+            ? 'Updated breakpoints on children.'
+            : 'Cleared breakpoints on children.'
+      );
+      await onReloadHierarchy();
+    } catch (err) {
+      onError(`Bulk breakpoint update failed: ${formatError(err)}`);
+    } finally {
+      onMutatingChange(false);
+    }
+  }
 </script>
+
+{#if !IS_WEB_READONLY && editLocked}
+  <p class="vpro-cls-status" role="status" data-hierarchy-edit-lock>
+    {editLockReason || 'Editing is locked. Sign in to modify hierarchy nodes or breakpoints.'}
+  </p>
+{/if}
 
 {#if !IS_WEB_READONLY}
   <section class="vpro-cls-card">
@@ -169,7 +222,7 @@
       <button
         type="button"
         class="vpro-btn-primary"
-        disabled={!addNodeName.trim() || mutating}
+        disabled={!addNodeName.trim() || writesBlocked}
         onclick={submitAddHierarchyNode}
       >
         Add Node
@@ -206,7 +259,7 @@
         <button
           type="button"
           class="vpro-btn-secondary"
-          disabled={mutating || !renameDraft.trim()}
+          disabled={writesBlocked || !renameDraft.trim()}
           onclick={submitRenameNode}
         >
           Apply Rename
@@ -214,27 +267,103 @@
 
         <label>
           <span>Reparent Under (Cycle-Checked)</span>
-          <select bind:value={reparentTargetId}>
+          <select bind:value={reparentTargetId} disabled={writesBlocked}>
             <option value="">(Root — No Parent)</option>
             {#each (hierarchyView?.flatNodes ?? []).filter((n) => !wouldIntroduceHierarchyCycle(hierarchyView!.flatNodes, selectedHierarchyNode!.id, n.id)) as candidate (candidate.id)}
               <option value={String(candidate.id)}>{candidate.name} ({candidate.rankName})</option>
             {/each}
           </select>
         </label>
-        <button type="button" class="vpro-btn-secondary" disabled={mutating} onclick={submitReparentNode}>
+        <button type="button" class="vpro-btn-secondary" disabled={writesBlocked} onclick={submitReparentNode}>
           Move Branch
         </button>
 
+        <div class="vpro-cls-bulk-group" data-hierarchy-bulk-breaks>
+          <p class="vpro-cls-subhead">Bulk Breakpoints &amp; Subtree Export</p>
+          <label class="vpro-cls-check">
+            <input type="checkbox" bind:checked={bulkBreakRecursive} disabled={writesBlocked} />
+            <span>Include nested descendants (recursive)</span>
+          </label>
+          <div class="vpro-cls-dialog-row">
+            <button
+              type="button"
+              class="vpro-btn-secondary"
+              data-set-children-breaks
+              disabled={writesBlocked || !hasValidSelectedNode || !port.setHierarchyBreaksOnChildren}
+              onclick={() => void submitSetChildrenBreaks(selectedHierarchyNode!.id, true)}
+            >
+              Set Breaks on All Children
+            </button>
+            <button
+              type="button"
+              class="vpro-btn-secondary"
+              data-clear-children-breaks
+              disabled={writesBlocked || !hasValidSelectedNode || !port.setHierarchyBreaksOnChildren}
+              onclick={() => void submitSetChildrenBreaks(selectedHierarchyNode!.id, false)}
+            >
+              Clear Breaks on All Children
+            </button>
+          </div>
+          {#if onOpenSaveUnderBreak}
+            <button
+              type="button"
+              class="vpro-btn-secondary"
+              data-save-hierarchy-under-break
+              disabled={writesBlocked || !hasValidSelectedNode}
+              onclick={onOpenSaveUnderBreak}
+            >
+              Save Hierarchy Under Break...
+            </button>
+          {/if}
+        </div>
+
         <div class="vpro-cls-dialog-row">
-          <button type="button" class="vpro-btn-secondary" disabled={mutating} onclick={() => submitDeleteNode(false)}>
+          <button
+            type="button"
+            class="vpro-btn-secondary"
+            disabled={writesBlocked}
+            onclick={() => submitDeleteNode(false)}
+          >
             Delete &amp; Promote Kids
           </button>
-          <button type="button" class="vpro-btn-danger" disabled={mutating} onclick={() => submitDeleteNode(true)}>
+          <button type="button" class="vpro-btn-danger" disabled={writesBlocked} onclick={() => submitDeleteNode(true)}>
             Delete Subtree
           </button>
         </div>
       </div>
     {/if}
+  </section>
+{:else if !IS_WEB_READONLY && (hierarchyView?.roots?.length ?? 0) > 0}
+  <section class="vpro-cls-card" data-hierarchy-root-breaks>
+    <h3>Root-Level Bulk Breakpoints</h3>
+    <p class="vpro-cls-muted">
+      Select any node in the tree to edit it or save its subtree, or toggle report breakpoints across all top-level root
+      nodes below.
+    </p>
+    <div class="vpro-cls-stack">
+      <label class="vpro-cls-check">
+        <input type="checkbox" bind:checked={bulkBreakRecursive} disabled={writesBlocked} />
+        <span>Include nested descendants (recursive)</span>
+      </label>
+      <div class="vpro-cls-dialog-row">
+        <button
+          type="button"
+          class="vpro-btn-secondary"
+          disabled={writesBlocked || !port.setHierarchyBreaksOnChildren}
+          onclick={() => void submitSetChildrenBreaks(0, true)}
+        >
+          Set Breaks on All Children
+        </button>
+        <button
+          type="button"
+          class="vpro-btn-secondary"
+          disabled={writesBlocked || !port.setHierarchyBreaksOnChildren}
+          onclick={() => void submitSetChildrenBreaks(0, false)}
+        >
+          Clear Breaks on All Children
+        </button>
+      </div>
+    </div>
   </section>
 {:else if IS_WEB_READONLY}
   <section class="vpro-cls-card">
@@ -244,3 +373,19 @@
     </p>
   </section>
 {/if}
+
+<style>
+  .vpro-cls-bulk-group {
+    display: grid;
+    gap: 0.45rem;
+    padding-top: 0.65rem;
+    margin-top: 0.35rem;
+    border-top: 1px solid var(--vpro-border);
+  }
+  .vpro-cls-subhead {
+    margin: 0;
+    font-size: 0.82rem;
+    font-weight: 700;
+    color: var(--vpro-navy);
+  }
+</style>

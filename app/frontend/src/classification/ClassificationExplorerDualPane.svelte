@@ -6,6 +6,7 @@
   import FlatSUTable from './FlatSUTable.svelte';
   import type {
     ClassificationBackendPort,
+    ClassificationDialogKind,
     ExplorerMode,
     FlattenedHierarchyTreeItem,
     FlatHierarchyRow,
@@ -55,6 +56,8 @@
     port,
     inspectedPlot,
     mutating,
+    editLocked = false,
+    editLockReason = '',
     onLoadSUTree,
     onOpenDialog,
     onUndoLast,
@@ -72,6 +75,7 @@
     onStatus,
     onActivated,
     onReloadHierarchy,
+    onHierarchyMutated,
     onAddSiteUnit,
     onRenameSiteUnit,
     onUnassignSiteUnit,
@@ -108,8 +112,10 @@
     port: ClassificationBackendPort;
     inspectedPlot: PlotInspectorSummary | null;
     mutating: boolean;
+    editLocked?: boolean;
+    editLockReason?: string;
     onLoadSUTree: () => Promise<void>;
-    onOpenDialog: (d: 'new_su' | 'save_su_as' | 'su_from_env' | 'new_hierarchy' | 'save_hierarchy_as') => void;
+    onOpenDialog: (d: Exclude<ClassificationDialogKind, 'none'>) => void;
     onUndoLast: () => Promise<void>;
     onToggleSUExpand: (folderId: string) => void;
     onPlotClick: (plotNumber: string, event: MouseEvent | KeyboardEvent) => void;
@@ -125,6 +131,7 @@
     onStatus: (msg: string) => void;
     onActivated?: (cid: string, st: unknown) => void;
     onReloadHierarchy: () => Promise<void>;
+    onHierarchyMutated?: (historyId?: number) => void;
     onAddSiteUnit?: (unitCode: string, assignSelected: boolean, overridePlots?: string[]) => void;
     onRenameSiteUnit?: (oldUnitCode: string, newUnitCode: string) => void;
     onUnassignSiteUnit?: (unitCode: string) => void;
@@ -154,6 +161,7 @@
     bind:flatDirty
     {flatValidationError}
     {mutating}
+    {editLocked}
     {onOpenDialog}
     {onSaveFlatRows}
   />
@@ -178,6 +186,7 @@
       bind:treeScrollTop
       bind:treeViewportHeight
       {mutating}
+      {editLocked}
       {onLoadSUTree}
       {onOpenDialog}
       {onUndoLast}
@@ -226,11 +235,15 @@
           bind:renameDraft
           bind:reparentTargetId
           {mutating}
+          {editLocked}
+          {editLockReason}
           {onMutatingChange}
           {onError}
           {onStatus}
           onClearSelection={() => (selectedHierarchyNodeId = null)}
           {onReloadHierarchy}
+          onOpenSaveUnderBreak={() => onOpenDialog('save_hierarchy_under_node')}
+          {onHierarchyMutated}
         />
       {/if}
     </section>

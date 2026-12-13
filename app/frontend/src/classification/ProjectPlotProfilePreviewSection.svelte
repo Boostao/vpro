@@ -220,12 +220,12 @@
 
 <p class="vpro-prof-muted mt-3 text-sm">
   This uses only explicitly selected stored rules and project data, never unsaved plot drafts. Ordered preview runs use
-  isolated temporary workspace results and source-scoped Env/Veg/Lump operations (including Lump/Any/=/Add fixed
-  equality semantics and Start with all plots); their text matching supports ASCII literals and simple * / ? patterns
-  only. Unsupported rules fail explicitly. Other-table/external writes require separate current-session authorization;
-  restoration remains unavailable. Save as SU creates only a new VPro project file (.db) after its separate opt-in and
-  explicit review. Profile selection, rule creation/deletion and navigation filtering require their separate opt-ins. No
-  stored PlotCount or shipped scratch table is changed.
+  isolated temporary workspace results and source-scoped Env/Humus/Mineral/Admin/Veg/Lump operations (including
+  Lump/Any/=/Add fixed equality semantics and Start with all plots); their text matching supports ASCII literals and
+  simple * / ? patterns only. Unsupported rules fail explicitly. Other-table/external writes require separate
+  current-session authorization; restoration remains unavailable. Save as SU creates only a new VPro project file (.db)
+  after its separate opt-in and explicit review. Profile selection, rule creation/deletion and navigation filtering
+  require their separate opt-ins. No stored PlotCount or shipped scratch table is changed.
 </p>
 
 <style>

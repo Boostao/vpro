@@ -9,13 +9,17 @@
     defaultClassificationBackendPort,
     flattenVisibleHierarchyTree,
     flattenVisibleSUTree,
+    isValidHierarchyNodeId,
     UNASSIGNED_BUCKET_ID,
     validateFlatHierarchyRows,
     validateNewSiteUnitCode,
     type ClassificationBackendPort,
+    type ClassificationDialogKind,
+    type EditLockState,
     type ExplorerMode,
     type FlatHierarchyRow,
     type HierarchyExplorerView,
+    type HierarchyInfo,
     type PlotInspectorSummary,
     type SUPlotTree,
   } from './classificationExplorer';
@@ -25,6 +29,7 @@
     project?: string;
     su?: string;
     hierarchy?: string;
+    availableHierarchies?: HierarchyInfo[];
     initialMode?: ExplorerMode;
     operationHeld?: boolean;
     port?: ClassificationBackendPort;
@@ -40,6 +45,7 @@
     project = '',
     su = 'None',
     hierarchy = 'None',
+    availableHierarchies = [],
     initialMode = 'su_tree',
     operationHeld = false,
     port = defaultClassificationBackendPort,
@@ -64,6 +70,8 @@
       if (contextId !== effectiveContextId) {
         effectiveContextId = contextId;
         stagedSiteUnits = [];
+        lastHistoryId = 0;
+        lastHierarchyHistoryId = 0;
         void reloadActivePane();
       }
     }
@@ -77,6 +85,8 @@
   let selectedPlots = $state<string[]>([]);
   let lastClickedPlot = $state('');
   let lastHistoryId = $state(0);
+  let lastHierarchyHistoryId = $state(0);
+  let editLock = $state.raw<EditLockState | null>(null);
 
   // Virtualized scroll state for tree pane
   let treeScrollTop = $state(0);
@@ -88,9 +98,7 @@
   let exclusionBusy = $state(false);
 
   // Create SU & modal dialogs
-  let activeDialog = $state<'none' | 'new_su' | 'save_su_as' | 'su_from_env' | 'new_hierarchy' | 'save_hierarchy_as'>(
-    'none'
-  );
+  let activeDialog = $state<ClassificationDialogKind>('none');
   let newSUName = $state('');
   let newSUDestination = $state<'project' | 'new_file'>('project');
   let newSUFilePath = $state('');
@@ -134,8 +142,12 @@
 
   const flatValidationError = $derived(flatDirty ? validateFlatHierarchyRows(flatDraftRows) : '');
   const selectedHierarchyNode = $derived(
-    hierarchyView?.flatNodes.find((n) => n.id === selectedHierarchyNodeId) ?? null
+    isValidHierarchyNodeId(selectedHierarchyNodeId)
+      ? (hierarchyView?.flatNodes.find((n) => n.id === selectedHierarchyNodeId) ?? null)
+      : null
   );
+  const editLocked = $derived(IS_WEB_READONLY || Boolean(editLock?.locked));
+  const editLockReason = $derived(editLock?.locked ? editLock.reason : '');
 
   $effect(() => {
     const anyDirty = flatDirty || flatSuDirty;
@@ -149,8 +161,23 @@
       .trim();
   }
 
+  async function refreshEditLock() {
+    if (IS_WEB_READONLY || !effectiveContextId || typeof port.getEditLockStatus !== 'function') {
+      editLock = null;
+      return;
+    }
+    const owner = effectiveContextId;
+    try {
+      const next = await port.getEditLockStatus(owner);
+      if (owner === effectiveContextId) editLock = next ?? null;
+    } catch {
+      if (owner === effectiveContextId) editLock = null;
+    }
+  }
+
   async function reloadActivePane() {
     if (!effectiveContextId) return;
+    void refreshEditLock();
     if (mode === 'su_tree' || mode === 'su_flat') {
       await loadSUTreeAndPicker();
     } else {
@@ -204,6 +231,17 @@
       hierarchyView = view;
       if (expandedHierarchyIds.length === 0 && view.flatNodes.length > 0) {
         expandedHierarchyIds = view.flatNodes.filter((n) => n.depth <= 2).map((n) => n.id);
+      }
+      if (isValidHierarchyNodeId(selectedHierarchyNodeId)) {
+        const refreshed = view.flatNodes.find((n) => n.id === selectedHierarchyNodeId) ?? null;
+        if (refreshed) {
+          renameDraft = refreshed.name;
+          reparentTargetId = refreshed.parent === null ? '' : String(refreshed.parent);
+        } else {
+          selectedHierarchyNodeId = null;
+          renameDraft = '';
+          reparentTargetId = '';
+        }
       }
       flatDraftRows = (view.flatRankRows ?? []).map((r) => ({ ...r }));
       flatDirty = false;
@@ -441,11 +479,12 @@
 
   async function submitToggleBreak(nodeId: number) {
     if (typeof IS_WEB_READONLY !== 'undefined' && IS_WEB_READONLY) return;
-    if (mutating) return;
+    if (editLocked || !isValidHierarchyNodeId(nodeId) || mutating) return;
     mutating = true;
     errorMessage = '';
     try {
       const res = await port.toggleHierarchyBreakpoint(effectiveContextId, nodeId);
+      lastHierarchyHistoryId = 0;
       statusBanner = `Updated breakpoint status: ${res.nodeName}.`;
       await loadHierarchy();
     } catch (err) {
@@ -457,7 +496,7 @@
 
   async function submitSaveFlatRows() {
     if (typeof IS_WEB_READONLY !== 'undefined' && IS_WEB_READONLY) return;
-    if (mutating || flatValidationError) return;
+    if (editLocked || mutating || flatValidationError) return;
     mutating = true;
     errorMessage = '';
     try {
@@ -465,6 +504,7 @@
         rows: $state.snapshot(flatDraftRows),
       });
       flatDirty = false;
+      lastHierarchyHistoryId = 0;
       statusBanner = `Synchronized ${res.affectedRows} hierarchy node(s) from flat phytosociological table.`;
       await loadHierarchy();
     } catch (err) {
@@ -472,6 +512,11 @@
     } finally {
       mutating = false;
     }
+  }
+
+  function handleHierarchyMutated(historyId?: number) {
+    lastHistoryId = 0;
+    lastHierarchyHistoryId = typeof historyId === 'number' && Number.isFinite(historyId) ? historyId : 0;
   }
 
   async function focusExplorerFilter() {
@@ -518,6 +563,7 @@
   bind:this={explorerEl}
   class="vpro-cls-explorer"
   data-tour="classification-explorer-root"
+  data-hierarchy-history-id={lastHierarchyHistoryId || undefined}
   aria-label="Dual-Pane Classification Explorer"
 >
   <ClassificationExplorerHeader
@@ -525,6 +571,10 @@
     activeSuLabel={suTree?.su || su}
     activeHierarchyLabel={hierarchyView?.hierarchy || hierarchy}
     activeHierarchy={hierarchyView?.hierarchy ?? ''}
+    {selectedHierarchyNode}
+    {availableHierarchies}
+    {editLocked}
+    {editLockReason}
     {mode}
     {operationHeld}
     errorMessage={errorMessage ? formatExplorerError(errorMessage) : ''}
@@ -551,10 +601,13 @@
     onStatus={(msg) => (statusBanner = msg)}
     onActivated={(cid, st) => {
       effectiveContextId = cid;
+      lastHistoryId = 0;
+      lastHierarchyHistoryId = 0;
       onContextChanged?.(cid, st);
     }}
     onReloadSU={loadSUTreeAndPicker}
     onReloadHierarchy={loadHierarchy}
+    onHierarchyMutated={handleHierarchyMutated}
   />
 
   <ClassificationExplorerDualPane
@@ -589,9 +642,11 @@
     {port}
     {inspectedPlot}
     {mutating}
+    {editLocked}
+    {editLockReason}
     onLoadSUTree={loadSUTreeAndPicker}
     onOpenDialog={(d) => {
-      if (!IS_WEB_READONLY) activeDialog = d;
+      if (!IS_WEB_READONLY && !editLocked) activeDialog = d;
     }}
     onUndoLast={undoLastAssignment}
     onToggleSUExpand={toggleSUExpand}
@@ -609,9 +664,12 @@
     onActivated={(cid, st) => {
       effectiveContextId = cid;
       stagedSiteUnits = [];
+      lastHistoryId = 0;
+      lastHierarchyHistoryId = 0;
       onContextChanged?.(cid, st);
     }}
     onReloadHierarchy={loadHierarchy}
+    onHierarchyMutated={handleHierarchyMutated}
     onAddSiteUnit={handleAddSiteUnit}
     onRenameSiteUnit={handleRenameSiteUnit}
     onUnassignSiteUnit={handleUnassignSiteUnit}

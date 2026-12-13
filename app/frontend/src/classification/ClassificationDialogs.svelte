@@ -1,13 +1,29 @@
 <script lang="ts">
   import { formatError } from '../shared/readRequests';
-  import type { ClassificationBackendPort, CreateSUFromEnvFieldsResult, SUFromEnvMode } from './classificationExplorer';
-
-  type DialogKind = 'none' | 'new_su' | 'save_su_as' | 'su_from_env' | 'new_hierarchy' | 'save_hierarchy_as';
+  import { projectState } from '../shared/state';
+  import {
+    formatHierarchyMergeSummary,
+    isValidHierarchyNodeId,
+    stripHierarchySuffix,
+    validateMergeHierarchyDraft,
+    validateSaveHierarchyUnderNodeDraft,
+    type ClassificationBackendPort,
+    type ClassificationDialogKind,
+    type CreateSUFromEnvFieldsResult,
+    type HierarchyExplorerNode,
+    type HierarchyInfo,
+    type HierarchyMergeMode,
+    type MergeHierarchyTablesResult,
+    type SUFromEnvMode,
+  } from './classificationExplorer';
 
   interface Props {
-    activeDialog: DialogKind;
+    activeDialog: ClassificationDialogKind;
     effectiveContextId: string;
     activeHierarchy: string;
+    selectedHierarchyNode?: HierarchyExplorerNode | null;
+    availableHierarchies?: HierarchyInfo[];
+    editLocked?: boolean;
     port: ClassificationBackendPort;
     mutating: boolean;
     newSUName: string;
@@ -23,12 +39,16 @@
     onActivated: (contextId: string, newState: unknown) => void;
     onReloadSU: () => Promise<void>;
     onReloadHierarchy: () => Promise<void>;
+    onHierarchyMutated?: (historyId?: number) => void;
   }
 
   let {
     activeDialog,
     effectiveContextId,
     activeHierarchy,
+    selectedHierarchyNode = null,
+    availableHierarchies = [],
+    editLocked = false,
     port,
     mutating,
     newSUName = $bindable(),
@@ -44,6 +64,7 @@
     onActivated,
     onReloadSU,
     onReloadHierarchy,
+    onHierarchyMutated,
   }: Props = $props();
 
   const AVAILABLE_ENV_FIELDS = [
@@ -81,6 +102,68 @@
   let saveHierarchyAsName = $state('');
   let saveHierarchyAsDestination = $state<'project' | 'new_file'>('project');
   let saveHierarchyAsFilePath = $state('');
+
+  let saveUnderName = $state('');
+  let saveUnderDestination = $state<'project' | 'new_file'>('project');
+  let saveUnderFilePath = $state('');
+  let saveUnderActivate = $state(true);
+
+  let mergeSourceChoice = $state('__custom__');
+  let mergeSourceCustom = $state('');
+  let mergeSourceDbPath = $state('');
+  let mergeMode = $state<HierarchyMergeMode>('skip_existing');
+  let mergeResult = $state.raw<MergeHierarchyTablesResult | null>(null);
+
+  const knownHierarchies = $derived.by(() => {
+    const raw = availableHierarchies.length > 0 ? availableHierarchies : ($projectState?.hierarchies ?? []);
+    const activeBase = stripHierarchySuffix(activeHierarchy).toLowerCase();
+    const activePath = ($projectState?.hierarchyPath ?? '').trim();
+    return raw.filter((item) => {
+      if (!item.name || item.name === 'None') return false;
+      const itemBase = stripHierarchySuffix(item.name).toLowerCase();
+      const itemPath = (item.path ?? '').trim();
+      if (itemBase === activeBase && (!itemPath || !activePath || itemPath === activePath)) return false;
+      return true;
+    });
+  });
+
+  const effectiveMergeSourceName = $derived.by(() => {
+    if (mergeSourceChoice !== '__custom__') {
+      const idx = Number(mergeSourceChoice);
+      if (Number.isInteger(idx) && idx >= 0 && idx < knownHierarchies.length) {
+        return knownHierarchies[idx].name;
+      }
+    }
+    return mergeSourceCustom;
+  });
+
+  const saveUnderValidationError = $derived(
+    validateSaveHierarchyUnderNodeDraft({
+      rootNodeId: selectedHierarchyNode?.id,
+      newName: saveUnderName,
+      destination: saveUnderDestination,
+      filePath: saveUnderFilePath,
+    })
+  );
+
+  const mergeValidationError = $derived(
+    validateMergeHierarchyDraft({
+      targetHierarchy: activeHierarchy,
+      sourceHierarchy: effectiveMergeSourceName,
+      sourceDbPath: mergeSourceDbPath,
+      mode: mergeMode,
+    })
+  );
+
+  async function browseAttachableHierarchyPath(applyPath: (picked: string) => void) {
+    if (!effectiveContextId || !port.chooseAttachableHierarchyFile) return;
+    try {
+      const picked = await port.chooseAttachableHierarchyFile(effectiveContextId);
+      if (picked) applyPath(picked);
+    } catch (err) {
+      onError(`Select source hierarchy file failed: ${formatError(err)}`);
+    }
+  }
 
   async function browseNewSQLitePath(suggestedName: string, applyPath: (picked: string) => void) {
     if (!effectiveContextId || !port.chooseNewSQLiteProjectFile) return;
@@ -219,6 +302,83 @@
       await onReloadHierarchy();
     } catch (err) {
       onError(`Save Hierarchy As failed: ${formatError(err)}`);
+    } finally {
+      onMutatingChange(false);
+    }
+  }
+
+  async function submitSaveHierarchyUnderNode() {
+    if (editLocked || mutating || !port.saveHierarchyUnderNode) return;
+    const validationErr = validateSaveHierarchyUnderNodeDraft({
+      rootNodeId: selectedHierarchyNode?.id,
+      newName: saveUnderName,
+      destination: saveUnderDestination,
+      filePath: saveUnderFilePath,
+    });
+    if (validationErr) {
+      onError(validationErr);
+      return;
+    }
+    if (!selectedHierarchyNode || !isValidHierarchyNodeId(selectedHierarchyNode.id)) return;
+    onMutatingChange(true);
+    onError('');
+    try {
+      const res = await port.saveHierarchyUnderNode(effectiveContextId, {
+        sourceHierarchy: activeHierarchy || undefined,
+        rootNodeId: selectedHierarchyNode.id,
+        newName: saveUnderName.trim(),
+        destination: saveUnderDestination,
+        filePath: saveUnderDestination === 'new_file' ? saveUnderFilePath.trim() : '',
+        activate: saveUnderActivate,
+      });
+      if (res?.activated) onActivated(res.contextId, res.newState);
+      onHierarchyMutated?.(res?.historyId);
+      const rootLabel = selectedHierarchyNode.name;
+      onClose();
+      saveUnderName = '';
+      saveUnderFilePath = '';
+      saveUnderDestination = 'project';
+      onStatus(
+        res
+          ? `Saved ${res.nodeCount} node(s) under "${rootLabel}" as ${res.tableName}.`
+          : `Saved subtree under "${rootLabel}".`
+      );
+      await onReloadHierarchy();
+    } catch (err) {
+      onError(`Save Hierarchy Under Break failed: ${formatError(err)}`);
+    } finally {
+      onMutatingChange(false);
+    }
+  }
+
+  async function submitMergeHierarchy() {
+    if (editLocked || mutating || !port.mergeHierarchyTables) return;
+    const validationErr = validateMergeHierarchyDraft({
+      targetHierarchy: activeHierarchy,
+      sourceHierarchy: effectiveMergeSourceName,
+      sourceDbPath: mergeSourceDbPath,
+      mode: mergeMode,
+    });
+    if (validationErr) {
+      onError(validationErr);
+      return;
+    }
+    onMutatingChange(true);
+    onError('');
+    mergeResult = null;
+    try {
+      const res = await port.mergeHierarchyTables(effectiveContextId, {
+        targetHierarchy: activeHierarchy || undefined,
+        sourceHierarchy: effectiveMergeSourceName.trim(),
+        sourceDbPath: mergeSourceDbPath.trim() || undefined,
+        mode: mergeMode,
+      });
+      mergeResult = res ?? null;
+      onHierarchyMutated?.(res?.historyId);
+      onStatus(res ? formatHierarchyMergeSummary(res) : 'Merged hierarchy tables.');
+      await onReloadHierarchy();
+    } catch (err) {
+      onError(`Merge Hierarchy failed: ${formatError(err)}`);
     } finally {
       onMutatingChange(false);
     }
@@ -503,7 +663,7 @@
       <button
         type="button"
         class="vpro-btn-primary"
-        disabled={mutating || !saveHierarchyAsName.trim()}
+        disabled={mutating || editLocked || !saveHierarchyAsName.trim()}
         onclick={submitSaveHierarchyAs}
       >
         Save Copy &amp; Activate
@@ -511,4 +671,236 @@
       <button type="button" class="vpro-btn-secondary" onclick={onClose}>Cancel</button>
     </div>
   </section>
+{:else if activeDialog === 'save_hierarchy_under_node'}
+  <section class="vpro-cls-dialog" aria-label="Save Hierarchy Under Break" data-save-hierarchy-under-dialog>
+    <h3>Save Hierarchy Under Selected Node</h3>
+    {#if selectedHierarchyNode && isValidHierarchyNodeId(selectedHierarchyNode.id)}
+      <p class="vpro-cls-preview-note">
+        Subtree root: <strong>{selectedHierarchyNode.name}</strong> ({selectedHierarchyNode.rankName}, ID
+        <code class="mono">{selectedHierarchyNode.id}</code>)
+      </p>
+    {:else}
+      <p role="alert" class="vpro-cls-alert">Select a hierarchy node in the tree before saving a subtree.</p>
+    {/if}
+    <div class="vpro-cls-dialog-row">
+      <label>
+        <span>New Hierarchy Name (without _Hierarchy)</span>
+        <input
+          type="text"
+          aria-label="New subtree hierarchy name"
+          bind:value={saveUnderName}
+          placeholder="e.g. Subtree2026"
+          disabled={mutating || editLocked}
+        />
+      </label>
+      <label>
+        <span>Destination</span>
+        <select aria-label="Subtree destination" bind:value={saveUnderDestination} disabled={mutating || editLocked}>
+          <option value="project">Active Project DB</option>
+          <option value="new_file">External .db File</option>
+        </select>
+      </label>
+      {#if saveUnderDestination === 'new_file'}
+        <label class="vpro-cls-filepath-field">
+          <span>External .db Path</span>
+          <div class="vpro-cls-inline-browse">
+            <input
+              type="text"
+              aria-label="External database path for saved subtree"
+              bind:value={saveUnderFilePath}
+              placeholder="/path/to/Subtree2026.db"
+              disabled={mutating || editLocked}
+            />
+            {#if port.chooseNewSQLiteProjectFile}
+              <button
+                type="button"
+                class="vpro-btn-secondary"
+                disabled={mutating || editLocked}
+                onclick={() =>
+                  browseNewSQLitePath(saveUnderName || 'SubtreeHierarchy', (picked) => {
+                    saveUnderFilePath = picked;
+                  })}
+              >
+                Browse...
+              </button>
+            {/if}
+          </div>
+        </label>
+      {/if}
+      <label class="vpro-cls-check">
+        <input type="checkbox" bind:checked={saveUnderActivate} disabled={mutating || editLocked} />
+        <span>Activate saved hierarchy</span>
+      </label>
+      <button
+        type="button"
+        class="vpro-btn-primary"
+        data-confirm-save-under-node
+        disabled={mutating || editLocked || Boolean(saveUnderValidationError) || !port.saveHierarchyUnderNode}
+        onclick={() => void submitSaveHierarchyUnderNode()}
+      >
+        Save Subtree
+      </button>
+      <button type="button" class="vpro-btn-secondary" onclick={onClose}>Cancel</button>
+    </div>
+  </section>
+{:else if activeDialog === 'merge_hierarchy'}
+  <section class="vpro-cls-dialog" aria-label="Merge Hierarchy Tables" data-merge-hierarchy-dialog>
+    <h3>Merge Hierarchy into {activeHierarchy || 'Active Hierarchy'}</h3>
+    <div class="vpro-cls-dialog-row">
+      {#if knownHierarchies.length > 0}
+        <label>
+          <span>Source Hierarchy</span>
+          <select
+            aria-label="Source hierarchy selection"
+            value={mergeSourceChoice}
+            disabled={mutating || editLocked}
+            onchange={(e) => {
+              mergeSourceChoice = e.currentTarget.value;
+              mergeResult = null;
+              if (mergeSourceChoice !== '__custom__') {
+                const picked = knownHierarchies[Number(mergeSourceChoice)];
+                const activeProjPath = ($projectState?.projectPath ?? '').trim();
+                const pickedPath = (picked?.path ?? '').trim();
+                mergeSourceDbPath = pickedPath && pickedPath !== activeProjPath ? pickedPath : '';
+              }
+            }}
+          >
+            <option value="__custom__">Enter custom hierarchy name...</option>
+            {#each knownHierarchies as item, idx (`${item.name}::${item.path ?? item.file}`)}
+              <option value={String(idx)}>
+                {item.name} ({item.file || 'project'})
+              </option>
+            {/each}
+          </select>
+        </label>
+      {/if}
+
+      {#if mergeSourceChoice === '__custom__' || knownHierarchies.length === 0}
+        <label>
+          <span>Source Hierarchy Name</span>
+          <input
+            type="text"
+            aria-label="Source hierarchy name"
+            bind:value={mergeSourceCustom}
+            placeholder="e.g. Regional2026"
+            disabled={mutating || editLocked}
+          />
+        </label>
+      {/if}
+
+      <label class="vpro-cls-filepath-field">
+        <span>External Source .db File (optional)</span>
+        <div class="vpro-cls-inline-browse">
+          <input
+            type="text"
+            aria-label="External source database path"
+            bind:value={mergeSourceDbPath}
+            placeholder="Leave blank to read from active project file"
+            disabled={mutating || editLocked}
+          />
+          {#if port.chooseAttachableHierarchyFile}
+            <button
+              type="button"
+              class="vpro-btn-secondary"
+              disabled={mutating || editLocked}
+              onclick={() =>
+                browseAttachableHierarchyPath((picked) => {
+                  mergeSourceDbPath = picked;
+                })}
+            >
+              Browse...
+            </button>
+          {/if}
+        </div>
+      </label>
+
+      <label>
+        <span>Conflict Strategy</span>
+        <select aria-label="Merge conflict strategy" bind:value={mergeMode} disabled={mutating || editLocked}>
+          <option value="skip_existing">Skip conflicting nodes (keep existing target)</option>
+          <option value="overwrite_existing">Overwrite conflicting nodes (use source)</option>
+        </select>
+      </label>
+
+      <button
+        type="button"
+        class="vpro-btn-primary"
+        data-confirm-merge-hierarchy
+        disabled={mutating || editLocked || Boolean(mergeValidationError) || !port.mergeHierarchyTables}
+        onclick={() => void submitMergeHierarchy()}
+      >
+        Merge into Active Hierarchy
+      </button>
+      <button
+        type="button"
+        class="vpro-btn-secondary"
+        onclick={() => {
+          mergeResult = null;
+          onClose();
+        }}
+      >
+        {mergeResult ? 'Close' : 'Cancel'}
+      </button>
+    </div>
+
+    {#if mergeResult}
+      <div class="vpro-cls-merge-summary" data-hierarchy-merge-summary>
+        <p class="vpro-cls-preview-note">
+          <strong>Merge Result ({mergeResult.sourceTable} -&gt; {mergeResult.targetTable}):</strong>
+          <strong>{mergeResult.addedCount}</strong> added,
+          <strong>{mergeResult.overwrittenCount}</strong> overwritten,
+          <strong>{mergeResult.skippedCount}</strong> skipped,
+          <strong>{mergeResult.conflicts?.length ?? 0}</strong> conflict(s).
+        </p>
+        {#if (mergeResult.conflicts?.length ?? 0) > 0}
+          <div class="table-scroll">
+            <table class="vpro-cls-conflict-table">
+              <thead>
+                <tr>
+                  <th>Source Node</th>
+                  <th>Target Node</th>
+                  <th>Resolution</th>
+                  <th>Reason</th>
+                </tr>
+              </thead>
+              <tbody>
+                {#each mergeResult.conflicts ?? [] as conflict (`${conflict.sourceId}::${conflict.targetId}`)}
+                  <tr>
+                    <td><span class="mono">#{conflict.sourceId}</span> {conflict.sourceName}</td>
+                    <td><span class="mono">#{conflict.targetId}</span> {conflict.targetName}</td>
+                    <td>{conflict.resolution}</td>
+                    <td>{conflict.reason}</td>
+                  </tr>
+                {/each}
+              </tbody>
+            </table>
+          </div>
+        {/if}
+      </div>
+    {/if}
+  </section>
 {/if}
+
+<style>
+  .vpro-cls-merge-summary {
+    margin-top: 0.75rem;
+    display: grid;
+    gap: 0.5rem;
+  }
+  .vpro-cls-conflict-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.8rem;
+  }
+  .vpro-cls-conflict-table th,
+  .vpro-cls-conflict-table td {
+    border: 1px solid var(--vpro-border);
+    padding: 0.35rem 0.5rem;
+    text-align: left;
+  }
+  .vpro-cls-conflict-table thead th {
+    background: var(--vpro-canvas);
+    color: var(--vpro-navy);
+    font-weight: 600;
+  }
+</style>

@@ -4,13 +4,31 @@ import {
   ContextService,
   type BECSiteSeries,
   type DeleteUserSiteUnitRequest,
+  type HierarchyBulkBreakResult,
+  type MergeHierarchyTablesRequest,
+  type MergeHierarchyTablesResult,
   type SaveHierarchyTableAsRequest,
+  type SaveHierarchyUnderNodeRequest,
+  type SaveHierarchyUnderNodeResult,
+  type SetHierarchyBreaksOnChildrenRequest,
   type UpsertUserSiteUnitRequest,
   type UserSiteUnitEntry,
   type UserSiteUnitImportResult,
 } from '../../bindings/github.com/boostao/vpro/app';
+import type { HierarchyMergeConflict } from '../../bindings/github.com/boostao/vpro/app/internal/classification/models';
+import type { EditLockState, HierarchyInfo } from '../../bindings/github.com/boostao/vpro/app/internal/vprocore/models';
 
 export type ExplorerMode = 'su_tree' | 'su_flat' | 'hierarchy_tree' | 'hierarchy_flat';
+export type ClassificationDialogKind =
+  | 'none'
+  | 'new_su'
+  | 'save_su_as'
+  | 'su_from_env'
+  | 'new_hierarchy'
+  | 'save_hierarchy_as'
+  | 'save_hierarchy_under_node'
+  | 'merge_hierarchy';
+export type HierarchyMergeMode = 'skip_existing' | 'overwrite_existing';
 
 export const PHYTOSOCIOLOGICAL_RANK_COLUMNS = [
   { key: 'superclass', label: 'Superclass', level: 1 },
@@ -307,7 +325,16 @@ interface SaveFlatHierarchyRequest {
 export type {
   BECSiteSeries,
   DeleteUserSiteUnitRequest,
+  EditLockState,
+  HierarchyBulkBreakResult,
+  HierarchyInfo,
+  HierarchyMergeConflict,
+  MergeHierarchyTablesRequest,
+  MergeHierarchyTablesResult,
   SaveHierarchyTableAsRequest,
+  SaveHierarchyUnderNodeRequest,
+  SaveHierarchyUnderNodeResult,
+  SetHierarchyBreaksOnChildrenRequest,
   UpsertUserSiteUnitRequest,
   UserSiteUnitEntry,
   UserSiteUnitImportResult,
@@ -341,6 +368,8 @@ export interface ClassificationBackendPort {
     overwriteExisting: boolean
   ) => Promise<UserSiteUnitImportResult | null>;
   chooseNewSQLiteProjectFile?: (contextId: string, suggestedProject: string) => Promise<string>;
+  chooseAttachableHierarchyFile?: (contextId: string) => Promise<string>;
+  getEditLockStatus?: (contextId: string) => Promise<EditLockState | null>;
   assignPlotsToSiteUnit(contextId: string, req: AssignPlotsToSiteUnitRequest): Promise<AssignPlotsToSiteUnitResult>;
   undoSUAssignment(contextId: string, historyId: number): Promise<AssignPlotsToSiteUnitResult>;
   createSUFromEnvFields(contextId: string, req: CreateSUFromEnvFieldsRequest): Promise<CreateSUFromEnvFieldsResult>;
@@ -354,6 +383,18 @@ export interface ClassificationBackendPort {
   renameHierarchyNode(contextId: string, req: HierarchyRenameNodeRequest): Promise<HierarchyMutationResult>;
   reparentHierarchyNode(contextId: string, req: HierarchyReparentNodeRequest): Promise<HierarchyMutationResult>;
   toggleHierarchyBreakpoint(contextId: string, nodeId: number): Promise<HierarchyMutationResult>;
+  setHierarchyBreaksOnChildren?: (
+    contextId: string,
+    req: SetHierarchyBreaksOnChildrenRequest
+  ) => Promise<HierarchyBulkBreakResult | null>;
+  saveHierarchyUnderNode?: (
+    contextId: string,
+    req: SaveHierarchyUnderNodeRequest
+  ) => Promise<SaveHierarchyUnderNodeResult | null>;
+  mergeHierarchyTables?: (
+    contextId: string,
+    req: MergeHierarchyTablesRequest
+  ) => Promise<MergeHierarchyTablesResult | null>;
   deleteHierarchyNode(contextId: string, req: HierarchyDeleteNodeRequest): Promise<HierarchyMutationResult>;
   saveFlatHierarchyRows(contextId: string, req: SaveFlatHierarchyRequest): Promise<HierarchyMutationResult>;
 }
@@ -413,6 +454,11 @@ export const defaultClassificationBackendPort: ClassificationBackendPort = {
     ClassificationService.ImportUserSiteUnitListCSV(contextId, csvText, overwriteExisting) as never,
   chooseNewSQLiteProjectFile: (contextId, suggestedProject) =>
     ContextService.ChooseNewSQLiteProjectFile(contextId, suggestedProject) as never,
+  chooseAttachableHierarchyFile: (contextId) => ContextService.ChooseAttachableFile(contextId, 'hierarchy') as never,
+  getEditLockStatus: (contextId) =>
+    typeof ContextService?.GetEditLockStatus === 'function'
+      ? (ContextService.GetEditLockStatus(contextId) as never)
+      : Promise.resolve(null),
   assignPlotsToSiteUnit: (contextId, req) => ClassificationService.AssignPlotsToSiteUnit(contextId, req) as never,
   undoSUAssignment: (contextId, historyId) => ClassificationService.UndoSUAssignment(contextId, historyId) as never,
   createSUFromEnvFields: (contextId, req) => ClassificationService.CreateSUFromEnvFields(contextId, req) as never,
@@ -424,6 +470,10 @@ export const defaultClassificationBackendPort: ClassificationBackendPort = {
   reparentHierarchyNode: (contextId, req) => ClassificationService.ReparentHierarchyNode(contextId, req) as never,
   toggleHierarchyBreakpoint: (contextId, nodeId) =>
     ClassificationService.ToggleHierarchyBreakpoint(contextId, nodeId) as never,
+  setHierarchyBreaksOnChildren: (contextId, req) =>
+    ClassificationService.SetHierarchyBreaksOnChildren(contextId, req) as never,
+  saveHierarchyUnderNode: (contextId, req) => ClassificationService.SaveHierarchyUnderNode(contextId, req) as never,
+  mergeHierarchyTables: (contextId, req) => ClassificationService.MergeHierarchyTables(contextId, req) as never,
   deleteHierarchyNode: (contextId, req) => ClassificationService.DeleteHierarchyNode(contextId, req) as never,
   saveFlatHierarchyRows: (contextId, req) => ClassificationService.SaveFlatHierarchyRows(contextId, req) as never,
 };
@@ -768,6 +818,74 @@ export function validateFlatHierarchyRows(rows: readonly FlatHierarchyRow[]): st
     }
   }
   return '';
+}
+
+export function isValidHierarchyNodeId(nodeId: number | null | undefined): nodeId is number {
+  return typeof nodeId === 'number' && Number.isInteger(nodeId) && nodeId !== 0;
+}
+
+export function stripHierarchySuffix(raw: string): string {
+  const trimmed = (raw ?? '').trim();
+  if (trimmed.length > '_Hierarchy'.length && trimmed.toLowerCase().endsWith('_hierarchy')) {
+    return trimmed.slice(0, -'_Hierarchy'.length);
+  }
+  return trimmed;
+}
+
+export function validateSaveHierarchyUnderNodeDraft(params: {
+  rootNodeId: number | null | undefined;
+  newName: string;
+  destination: 'project' | 'new_file';
+  filePath: string;
+}): string {
+  if (!isValidHierarchyNodeId(params.rootNodeId)) {
+    return 'Select a hierarchy node before saving a subtree.';
+  }
+  const base = stripHierarchySuffix(params.newName);
+  if (!base) {
+    return 'Enter a new hierarchy name.';
+  }
+  if (/[\x00.`"]/.test(base) || base.toLowerCase() === 'none') {
+    return 'Enter a valid hierarchy name without quotes, dots, or reserved names.';
+  }
+  if (params.destination === 'new_file' && !params.filePath.trim()) {
+    return 'Enter or browse a .db file path for the new hierarchy file.';
+  }
+  return '';
+}
+
+export function validateMergeHierarchyDraft(params: {
+  targetHierarchy: string;
+  sourceHierarchy: string;
+  sourceDbPath: string;
+  mode: string;
+}): string {
+  const sourceBase = stripHierarchySuffix(params.sourceHierarchy);
+  if (!sourceBase) {
+    return 'Select or enter a source hierarchy table to merge.';
+  }
+  if (/[\x00.`"]/.test(sourceBase) || sourceBase.toLowerCase() === 'none') {
+    return 'Enter a valid source hierarchy name.';
+  }
+  if (params.mode !== 'skip_existing' && params.mode !== 'overwrite_existing') {
+    return 'Choose a conflict strategy (Skip or Overwrite).';
+  }
+  const targetBase = stripHierarchySuffix(params.targetHierarchy);
+  if (!params.sourceDbPath.trim() && targetBase && sourceBase.toLowerCase() === targetBase.toLowerCase()) {
+    return 'Source and target hierarchy cannot be the same table in the active project file.';
+  }
+  return '';
+}
+
+export function formatHierarchyBulkBreakSummary(res: HierarchyBulkBreakResult): string {
+  const verb = res.setBreak ? 'Set' : 'Cleared';
+  const scope = res.recursive ? 'descendant' : 'child';
+  return `${verb} '~' breaks on ${res.affectedRows} ${scope} node(s) (${res.unchangedRows} unchanged).`;
+}
+
+export function formatHierarchyMergeSummary(res: MergeHierarchyTablesResult): string {
+  const conflictCount = res.conflicts?.length ?? 0;
+  return `Merged ${res.sourceTable} into ${res.targetTable}: ${res.addedCount} added, ${res.overwrittenCount} overwritten, ${res.skippedCount} skipped${conflictCount > 0 ? `, ${conflictCount} conflict(s)` : ''}.`;
 }
 
 export function createEmptyFlatHierarchyRow(): FlatHierarchyRow {

@@ -2,8 +2,10 @@
   import { IS_WEB_READONLY } from '../web/runtimeMode';
   import {
     isValidBECUnitMask,
+    isValidHierarchyNodeId,
     resolveAriaTreeKeyAction,
     validateNewSiteUnitCode,
+    type ClassificationDialogKind,
     type ExplorerMode,
     type FlattenedHierarchyTreeItem,
     type FlattenedSUTreeItem,
@@ -37,8 +39,9 @@
     treeScrollTop: number;
     treeViewportHeight: number;
     mutating: boolean;
+    editLocked?: boolean;
     onLoadSUTree: () => void;
-    onOpenDialog: (dialog: 'new_su' | 'save_su_as' | 'su_from_env' | 'new_hierarchy' | 'save_hierarchy_as') => void;
+    onOpenDialog: (dialog: Exclude<ClassificationDialogKind, 'none'>) => void;
     onUndoLast: () => void;
     onToggleSUExpand: (folderId: string) => void;
     onPlotClick: (plotNumber: string, event: MouseEvent | KeyboardEvent) => void;
@@ -74,6 +77,7 @@
     treeScrollTop = $bindable(),
     treeViewportHeight = $bindable(),
     mutating,
+    editLocked = false,
     onLoadSUTree,
     onOpenDialog,
     onUndoLast,
@@ -662,11 +666,42 @@
   {:else}
     <div class="vpro-cls-subtoolbar">
       {#if !IS_WEB_READONLY}
-        <button type="button" class="vpro-btn-secondary" onclick={() => onOpenDialog('new_hierarchy')}>
+        <button
+          type="button"
+          class="vpro-btn-secondary"
+          disabled={mutating || editLocked}
+          onclick={() => onOpenDialog('new_hierarchy')}
+        >
           New Hierarchy
         </button>
-        <button type="button" class="vpro-btn-secondary" onclick={() => onOpenDialog('save_hierarchy_as')}>
+        <button
+          type="button"
+          class="vpro-btn-secondary"
+          disabled={mutating || editLocked}
+          onclick={() => onOpenDialog('save_hierarchy_as')}
+        >
           Save Hierarchy As
+        </button>
+        <button
+          type="button"
+          class="vpro-btn-secondary"
+          data-open-save-under-break
+          disabled={mutating || editLocked || !isValidHierarchyNodeId(selectedHierarchyNodeId)}
+          title={isValidHierarchyNodeId(selectedHierarchyNodeId)
+            ? 'Save the subtree under the selected hierarchy node'
+            : 'Select a hierarchy node first to save its subtree'}
+          onclick={() => onOpenDialog('save_hierarchy_under_node')}
+        >
+          Save Under Break
+        </button>
+        <button
+          type="button"
+          class="vpro-btn-secondary"
+          data-open-merge-hierarchy
+          disabled={mutating || editLocked}
+          onclick={() => onOpenDialog('merge_hierarchy')}
+        >
+          Merge Hierarchy
         </button>
       {/if}
       <button
@@ -800,7 +835,7 @@
                 class="vpro-tilde-btn"
                 class:active={item.isBreakpoint}
                 title="Toggle '~' Report Breakpoint"
-                disabled={mutating}
+                disabled={mutating || editLocked}
                 onclick={(e) => {
                   e.stopPropagation();
                   onToggleBreak(item.nodeId);
