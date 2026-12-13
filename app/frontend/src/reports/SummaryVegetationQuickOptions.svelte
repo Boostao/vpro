@@ -18,8 +18,20 @@
     hierarchy: 'Hierarchy Breakpoints (~)',
   };
 
+  const constancyOn = $derived(Boolean(draft.constancy));
+  const showClassApplicable = $derived(!constancyOn && (draft.display === 4 || draft.display === 5));
+  const showClassChoice = $derived(draft.showClass === 20 ? '20' : '10');
+
   function patch(partial: Partial<SummaryVegQuickDraft>) {
     onChange({ ...draft, ...partial });
+  }
+
+  function handleConstancyToggle(checked: boolean) {
+    if (checked) {
+      patch({ constancy: true, groupBy: 3, display: 1, showCommon: false });
+      return;
+    }
+    patch({ constancy: false });
   }
 </script>
 
@@ -68,8 +80,9 @@
     <span>Group By</span>
     <select
       data-quick-sv-group
-      value={`g${draft.groupBy}`}
-      {disabled}
+      value={`g${constancyOn ? 3 : draft.groupBy}`}
+      title={constancyOn ? 'Fixed to Lifeform while Use Constancy Format is enabled.' : undefined}
+      disabled={disabled || constancyOn}
       onchange={(e) => patch({ groupBy: Number(e.currentTarget.value.slice(1)) || 1 })}
     >
       <option value="g1">Layer</option>
@@ -82,8 +95,9 @@
     <span>Display Values</span>
     <select
       data-quick-sv-display
-      value={`d${draft.display}`}
-      {disabled}
+      value={`d${constancyOn ? 1 : draft.display}`}
+      title={constancyOn ? 'Fixed to % Presence & % Cover while Use Constancy Format is enabled.' : undefined}
+      disabled={disabled || constancyOn}
       onchange={(e) => patch({ display: Number(e.currentTarget.value.slice(1)) || 1 })}
     >
       <option value="d1">% Presence &amp; % Cover</option>
@@ -92,6 +106,21 @@
       <option value="d6">% Cover Only</option>
       <option value="d4">Prominence Class</option>
       <option value="d5">Goldstream Class</option>
+    </select>
+  </label>
+  <label>
+    <span>Show</span>
+    <select
+      data-quick-sv-show-class
+      value={showClassChoice}
+      title={showClassApplicable
+        ? 'Show class code or numeric value for Prominence and Goldstream displays.'
+        : 'Applies when Display Values is set to Prominence Class or Goldstream Class.'}
+      disabled={disabled || !showClassApplicable}
+      onchange={(e) => patch({ showClass: Number(e.currentTarget.value) === 20 ? 20 : 10 })}
+    >
+      <option value="10">Class</option>
+      <option value="20">Value</option>
     </select>
   </label>
   <label>
@@ -126,9 +155,22 @@
   <label class="check-item">
     <input
       type="checkbox"
-      data-quick-sv-common
-      checked={draft.showCommon}
+      data-quick-sv-constancy
+      checked={constancyOn}
       {disabled}
+      onchange={(e) => handleConstancyToggle(e.currentTarget.checked)}
+    />
+    <span>Use Constancy Format</span>
+  </label>
+  <label
+    class="check-item"
+    title={constancyOn ? 'Common names are turned off while Use Constancy Format is enabled.' : undefined}
+  >
+    <input
+      type="checkbox"
+      data-quick-sv-common
+      checked={constancyOn ? false : draft.showCommon}
+      disabled={disabled || constancyOn}
       onchange={(e) => patch({ showCommon: e.currentTarget.checked })}
     />
     <span>Show Common Names</span>

@@ -31,6 +31,7 @@
     onBusyChange,
     metadataSession,
     observeMutationReceipts = true,
+    refreshNonce = 0,
   }: {
     contextId: string;
     project: string;
@@ -41,6 +42,7 @@
     onBusyChange: (busy: boolean) => void;
     metadataSession?: PictureMetadataSession;
     observeMutationReceipts?: boolean;
+    refreshNonce?: number;
   } = $props();
 
   const IS_WEB_READONLY = typeof __VPRO_WEB_READONLY__ !== 'undefined' && __VPRO_WEB_READONLY__ === true;
@@ -398,6 +400,17 @@
       'The owned picture bytes could not be displayed; metadata and files are unchanged.'
     );
   }
+
+  let appliedRefreshNonce = 0;
+  $effect(() => {
+    const nonce = refreshNonce;
+    if (nonce > 0 && nonce !== appliedRefreshNonce) {
+      appliedRefreshNonce = nonce;
+      untrack(() => {
+        void load();
+      });
+    }
+  });
 
   $effect(() => {
     if (viewerOpen && currentImage && viewer && !viewer.open) viewer.showModal();

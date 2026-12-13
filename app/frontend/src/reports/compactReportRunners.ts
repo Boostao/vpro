@@ -29,6 +29,7 @@ export interface SummaryVegQuickDraft extends Record<string, unknown> {
   showClass: number;
   average: number;
   showCommon: boolean;
+  constancy: boolean;
   includeEnv: boolean;
   combineVariants: boolean;
   lumpTable: string;
@@ -43,6 +44,7 @@ export const DEFAULT_SUMMARY_VEG_QUICK: SummaryVegQuickDraft = {
   showClass: 10,
   average: 1,
   showCommon: false,
+  constancy: false,
   includeEnv: false,
   combineVariants: false,
   lumpTable: '',
@@ -202,21 +204,30 @@ export async function exportSubzoneMatrixSpreadsheet(
   });
 }
 
+function normalizeQuickShowClass(raw: unknown): number {
+  const num = Number(raw);
+  if (num === 20) return 20;
+  if (num === 1) return 1;
+  return 10;
+}
+
 export function buildSummaryVegQuickRequest(
   draft: SummaryVegQuickDraft,
   _project: string,
   forExport: boolean
 ): QuickSummaryVegetationRequest {
   const webReadOnly = typeof IS_WEB_READONLY !== 'undefined' && IS_WEB_READONLY;
+  const constancy = Boolean(draft.constancy);
   return {
     title: draft.title.trim() || 'Summary Vegetation Report',
     unitScope: draft.unitScope,
     unitField: draft.unitScope === 'field' ? draft.unitField.trim() : '',
-    groupBy: Number(draft.groupBy) || 1,
-    display: Number(draft.display) || 1,
-    showClass: Number(draft.showClass) || 10,
+    groupBy: constancy ? 3 : Number(draft.groupBy) || 1,
+    display: constancy ? 1 : Number(draft.display) || 1,
+    showClass: normalizeQuickShowClass(draft.showClass),
     average: Number(draft.average) || 1,
-    showCommon: Boolean(draft.showCommon),
+    showCommon: constancy ? false : Boolean(draft.showCommon),
+    constancy,
     includeEnv: Boolean(draft.includeEnv),
     combineVariants: Boolean(draft.combineVariants),
     lumpTable: draft.lumpTable.trim(),
@@ -372,26 +383,51 @@ export async function hydrateSummaryVegQuickDraft(
   contextId: string,
   current: SummaryVegQuickDraft
 ): Promise<SummaryVegQuickDraft> {
-  if (!contextId || typeof VegetationReportService?.GetSummaryVegetationPreferences !== 'function') return current;
-  try {
-    const review = await VegetationReportService.GetSummaryVegetationPreferences(contextId);
-    const saved = review?.values;
-    if (!saved) return current;
-    return {
-      ...current,
-      groupBy:
-        typeof saved.groupBy === 'number' && saved.groupBy >= 1 && saved.groupBy <= 4 ? saved.groupBy : current.groupBy,
-      average:
-        typeof saved.average === 'number' && (saved.average === 1 || saved.average === 2)
-          ? saved.average
-          : current.average,
-      display:
-        typeof saved.display === 'number' && saved.display >= 1 && saved.display <= 6 ? saved.display : current.display,
-      showClass: typeof saved.showClass === 'number' && saved.showClass > 0 ? saved.showClass : current.showClass,
-    };
-  } catch {
-    return current;
+  if (!contextId) return current;
+  let next: SummaryVegQuickDraft = { ...current };
+  if (typeof VegetationReportService?.GetSummaryVegetationPreferences === 'function') {
+    try {
+      const review = await VegetationReportService.GetSummaryVegetationPreferences(contextId);
+      const saved = review?.values;
+      if (saved) {
+        next = {
+          ...next,
+          groupBy:
+            typeof saved.groupBy === 'number' && saved.groupBy >= 1 && saved.groupBy <= 4
+              ? saved.groupBy
+              : next.groupBy,
+          average:
+            typeof saved.average === 'number' && (saved.average === 1 || saved.average === 2)
+              ? saved.average
+              : next.average,
+          display:
+            typeof saved.display === 'number' && saved.display >= 1 && saved.display <= 6
+              ? saved.display
+              : next.display,
+          showClass:
+            saved.showClass === 1 || saved.showClass === 10 || saved.showClass === 20
+              ? saved.showClass
+              : next.showClass,
+        };
+      }
+    } catch {
+      // Keep cached or default quick options when core preferences are unavailable.
+    }
   }
+  if (typeof VegetationReportService?.GetSummaryVegetationPresentationPreferences === 'function') {
+    try {
+      const pres = await VegetationReportService.GetSummaryVegetationPresentationPreferences(contextId);
+      const vals = pres?.values;
+      if (vals && typeof vals.constancy === 'boolean') {
+        next = vals.constancy
+          ? { ...next, constancy: true, groupBy: 3, display: 1, showCommon: false }
+          : { ...next, constancy: false };
+      }
+    } catch {
+      // Keep cached or default constancy setting when presentation preferences are unavailable.
+    }
+  }
+  return next;
 }
 
 export async function hydrateLongEnvQuickDraft(

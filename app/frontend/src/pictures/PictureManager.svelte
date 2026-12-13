@@ -4,6 +4,9 @@
   import { formatError } from '../shared/readRequests';
   import { plotLookupInputError } from '../shared/scopedPlotLookup';
   import { notifications } from '../shell/notificationService.svelte';
+  import BulkPhotoImportModal from './BulkPhotoImportModal.svelte';
+  import BulkPhotoSummaryBanner from './BulkPhotoSummaryBanner.svelte';
+  import { defaultBulkPhotoImportPort, type NormalizedBulkPhotoImportResult } from './bulkPhotoImport';
   import PictureCreationPanel from './PictureCreationPanel.svelte';
   import { pictureCreationSession } from './pictureCreationSessions';
   import PictureLifecyclePanel from './PictureLifecyclePanel.svelte';
@@ -71,8 +74,14 @@
       (metadataClose.current.unsaved || metadataClose.current.busy || metadataClose.current.blocked === true)
   );
 
+  let bulkModalOpen = $state(false);
+  let bulkBusy = $state(false);
+  let undoBusy = $state(false);
+  let galleryRefreshNonce = $state(0);
+  let lastBulkImport = $state.raw<NormalizedBulkPhotoImportResult | null>(null);
+
   $effect(() => {
-    onBusyChange(busy || metadataBlocked || creationBlocked || lifecycleBlocked);
+    onBusyChange(busy || metadataBlocked || creationBlocked || lifecycleBlocked || bulkBusy || undoBusy);
   });
 
   function selectPlot() {
@@ -187,6 +196,46 @@
       optionsBusy = false;
     }
   }
+  function handleBulkImported(result: NormalizedBulkPhotoImportResult) {
+    bulkModalOpen = false;
+    lastBulkImport = result;
+    if (selected) {
+      galleryRefreshNonce += 1;
+    }
+    notifications.success(
+      'Bulk photo import complete',
+      `Imported ${result.importedCount} photo${result.importedCount === 1 ? '' : 's'} into ${result.project || project}.`,
+      { category: 'entry', source: 'Plot Pictures', contextTag: project || undefined }
+    );
+  }
+
+  async function undoLastBulkImport() {
+    if (IS_WEB_READONLY || !lastBulkImport?.batchId || undoBusy || bulkBusy) return;
+    if (busy || metadataBlocked || creationBlocked || lifecycleBlocked) return;
+    const batchId = lastBulkImport.batchId;
+    undoBusy = true;
+    try {
+      const undone = await defaultBulkPhotoImportPort.undoImport(contextId, batchId);
+      const removed = undone?.removedCount ?? lastBulkImport.importedCount;
+      lastBulkImport = null;
+      if (selected) {
+        galleryRefreshNonce += 1;
+      }
+      notifications.success(
+        'Bulk photo import undone',
+        `Removed ${removed} imported photo${removed === 1 ? '' : 's'} from ${project}.`,
+        { category: 'entry', source: 'Plot Pictures', contextTag: project || undefined }
+      );
+    } catch (cause) {
+      notifications.error('Undo bulk photo import failed', formatError(cause), {
+        category: 'entry',
+        source: 'Plot Pictures',
+        contextTag: project || undefined,
+      });
+    } finally {
+      undoBusy = false;
+    }
+  }
 </script>
 
 <section class="manager" data-picture-manager aria-label="Plot Pictures">
@@ -218,8 +267,33 @@
       <button type="submit" disabled={busy || metadataBlocked || creationBlocked || lifecycleBlocked}>
         Select exact plot
       </button>
+      {#if !IS_WEB_READONLY}
+        <button
+          type="button"
+          class="bulk-import-trigger"
+          data-bulk-photo-open
+          disabled={busy || metadataBlocked || creationBlocked || lifecycleBlocked || bulkBusy || undoBusy}
+          onclick={() => (bulkModalOpen = true)}
+        >
+          Import Folder (Plot-1.jpg)
+        </button>
+      {/if}
     </form>
   </header>
+  {#if !IS_WEB_READONLY && lastBulkImport}
+    <BulkPhotoSummaryBanner
+      result={lastBulkImport}
+      {project}
+      disabled={busy || metadataBlocked || creationBlocked || lifecycleBlocked}
+      undoing={undoBusy}
+      onSelectPlot={(plotId) => {
+        plot = plotId;
+        selectPlot();
+      }}
+      onUndo={undoLastBulkImport}
+      onDismiss={() => (lastBulkImport = null)}
+    />
+  {/if}
   {#if !IS_WEB_READONLY}
     <details
       class="library-options"
@@ -304,6 +378,7 @@
         metadataSession={IS_WEB_READONLY ? undefined : metadataSession}
         observeMutationReceipts={!IS_WEB_READONLY}
         disabled={creationBlocked}
+        refreshNonce={galleryRefreshNonce}
       />
     {/key}
   {/if}
@@ -311,6 +386,17 @@
     {'Plot photos are linked by PlotNumber across the whole project without Site Unit or profile filtering.'}
     {'Selecting a plot or loading previews never modifies plot records or image files on disk.'}
   </p>
+  {#if !IS_WEB_READONLY}
+    <BulkPhotoImportModal
+      open={bulkModalOpen}
+      {contextId}
+      {project}
+      initialDir={activeManagerDir}
+      onBusyChange={(value) => (bulkBusy = value)}
+      onImported={handleBulkImported}
+      onClose={() => (bulkModalOpen = false)}
+    />
+  {/if}
 </section>
 
 <style>
@@ -382,5 +468,12 @@
     flex-wrap: wrap;
     align-items: end;
     gap: 0.5rem;
+  }
+  .bulk-import-trigger {
+    border-color: var(--vpro-navy);
+    background: var(--vpro-navy);
+    color: var(--vpro-surface);
+    font-weight: 600;
+    cursor: pointer;
   }
 </style>
