@@ -832,15 +832,28 @@ func TestVProSecurityAuditRegressions(t *testing.T) {
 
 	t.Run("ConcurrentGetSessionSerializesSingleUseRefreshRotation", func(t *testing.T) {
 		srv := newMockVProAuthServer(t, func() time.Time { return now })
+		baseTransport := srv.server.Client().Transport
+		client := &http.Client{
+			Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+				if req.URL.Path == "/api/auth/refresh" {
+					// Hold the refresh request briefly so all concurrent callers observe the
+					// pre-refresh sessionGen and coalesce onto wave #1 under -race.
+					time.Sleep(50 * time.Millisecond)
+				}
+				return baseTransport.RoundTrip(req)
+			}),
+		}
 		cfgDir := t.TempDir()
 		env := mapEnv(map[string]string{"VPRO_AUTH_BASE_URL": srv.server.URL})
 
-		mgr := NewManager(cfgDir, env, WithHTTPClient(srv.server.Client()), WithClock(func() time.Time { return now }))
+		mgr := NewManager(cfgDir, env, WithHTTPClient(client), WithClock(func() time.Time { return now }))
 		if _, err := mgr.RegisterAccount(context.Background(), "race@bc.ca", "Race User", "Concurrency!2026"); err != nil {
 			t.Fatalf("RegisterAccount: %v", err)
 		}
 
 		const workers = 8
+		var ready sync.WaitGroup
+		ready.Add(workers)
 		startCh := make(chan struct{})
 		results := make(chan SessionSummary, workers)
 		errs := make(chan error, workers)
@@ -849,6 +862,7 @@ func TestVProSecurityAuditRegressions(t *testing.T) {
 			wg.Add(1)
 			go func() {
 				defer wg.Done()
+				ready.Done()
 				<-startCh
 				s, err := mgr.GetSession(context.Background())
 				if err != nil {
@@ -858,6 +872,7 @@ func TestVProSecurityAuditRegressions(t *testing.T) {
 				results <- s
 			}()
 		}
+		ready.Wait()
 		close(startCh)
 		wg.Wait()
 		close(results)
