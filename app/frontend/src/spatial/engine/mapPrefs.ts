@@ -24,6 +24,7 @@ export interface MapUserPreferences {
   opacity: MapLayerOpacity;
   wmsLayer: BCOpenMapsWMSLayerId;
   clusterPlots: boolean;
+  clusterPlotsExplicit?: boolean;
   colorBy: PlotColorMode;
 }
 
@@ -59,6 +60,7 @@ export function createDefaultMapPrefs(isOnline?: boolean, overrides?: Partial<Ma
     opacity: { ...INITIAL_LAYER_OPACITY },
     wmsLayer: DEFAULT_BC_WMS_LAYER,
     clusterPlots: false,
+    clusterPlotsExplicit: false,
     colorBy: 'status',
   };
   if (!overrides) return base;
@@ -74,6 +76,7 @@ export function sanitizeMapPrefs(raw: unknown, fallback?: MapUserPreferences): M
       opacity: { ...base.opacity },
       wmsLayer: base.wmsLayer,
       clusterPlots: base.clusterPlots,
+      clusterPlotsExplicit: Boolean(base.clusterPlotsExplicit),
       colorBy: base.colorBy,
     };
   }
@@ -89,6 +92,15 @@ export function sanitizeMapPrefs(raw: unknown, fallback?: MapUserPreferences): M
 
   const rawColorBy = typeof obj.colorBy === 'string' ? obj.colorBy : '';
   const colorBy: PlotColorMode = VALID_COLOR_MODES.has(rawColorBy) ? (rawColorBy as PlotColorMode) : base.colorBy;
+
+  const hasValidClusterBool = typeof obj.clusterPlots === 'boolean';
+  const clusterPlots = asBool(obj.clusterPlots, base.clusterPlots);
+  const clusterPlotsExplicit =
+    obj.clusterPlotsExplicit === true
+      ? hasValidClusterBool || Boolean(base.clusterPlotsExplicit)
+      : obj.clusterPlotsExplicit === false
+        ? false
+        : Boolean(base.clusterPlotsExplicit);
 
   return {
     basemap,
@@ -110,7 +122,8 @@ export function sanitizeMapPrefs(raw: unknown, fallback?: MapUserPreferences): M
       roads: clampLayerOpacity(typeof opa.roads === 'number' ? opa.roads : undefined, base.opacity.roads),
     },
     wmsLayer,
-    clusterPlots: asBool(obj.clusterPlots, base.clusterPlots),
+    clusterPlots,
+    clusterPlotsExplicit,
     colorBy,
   };
 }

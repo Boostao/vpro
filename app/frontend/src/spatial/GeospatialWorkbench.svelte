@@ -71,6 +71,7 @@
   let alive = true;
   let initialFitDone = false;
   let lastFocusedKey = '';
+  let autoInspectTimer: ReturnType<typeof setTimeout> | null = null;
   let unregisterBoundsGetter: (() => void) | null = null;
   let [loadGeneration, qaGeneration, inspectorGeneration, syncStatusGeneration] = [0, 0, 0, 0];
   const plotSummaryCache = new Map<string, PlotQuickSummary>();
@@ -189,6 +190,10 @@
   async function loadWorkbenchData() {
     if (!contextId) return;
     const gen = ++loadGeneration;
+    if (typeof autoInspectTimer !== 'undefined' && autoInspectTimer !== null) {
+      clearTimeout(autoInspectTimer);
+      autoInspectTimer = null;
+    }
     const bgOpt = { category: 'background' as const, source: '3D Map', contextTag: project || undefined, toast: true };
     [loading, errorMsg] = [true, ''];
     setBusyState(true);
@@ -227,9 +232,11 @@
         }
         if (plotPoints.length > 0 && !selectedPlot) {
           const firstPlot = plotPoints[0];
-          setTimeout(() => {
-            if (alive && !selectedPlot) void inspectPlotPin(firstPlot, false, false);
+          const timer = setTimeout(() => {
+            if (typeof autoInspectTimer !== 'undefined') autoInspectTimer = null;
+            if (alive && gen === loadGeneration && !selectedPlot) void inspectPlotPin(firstPlot, false, false);
           }, 150);
+          if (typeof autoInspectTimer !== 'undefined') autoInspectTimer = timer;
         }
       }
     } catch (cause) {
@@ -761,6 +768,10 @@
 
   onDestroy(() => {
     alive = false;
+    if (autoInspectTimer !== null) {
+      clearTimeout(autoInspectTimer);
+      autoInspectTimer = null;
+    }
     unregisterBoundsGetter?.();
     unregisterBoundsGetter = null;
     [loadGeneration, qaGeneration, inspectorGeneration, syncStatusGeneration] = [

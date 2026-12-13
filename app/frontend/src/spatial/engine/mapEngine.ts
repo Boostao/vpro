@@ -58,7 +58,7 @@ export const DEFAULT_ENGINE_MIN_ZOOM = 3;
 export const DEFAULT_ENGINE_MAX_ZOOM = 19;
 export const DEFAULT_MAX_PARALLEL_IMAGE_REQUESTS = 16;
 export const DEFAULT_MAX_TILE_CACHE_SIZE = 2048;
-export const DEFAULT_MAX_TILE_CACHE_ZOOM_LEVELS = 10;
+const DEFAULT_MAX_TILE_CACHE_ZOOM_LEVELS = 10;
 export const LIVE_BGC_ERROR_THRESHOLD = 3;
 export const LIVE_BGC_ERROR_WINDOW_MS = 15_000;
 export const LIVE_BGC_RETRY_DELAY_MS = 1_200;
@@ -418,11 +418,12 @@ export function createMapEngine(options: CreateMapEngineOptions): VProMapEngine 
 
   const MapCtor = deps?.MapCtor ?? MapLibreMap;
   const map = new MapCtor(mapOptions);
-  const adminMaxZoom = options.manifest?.archives?.['bc-admin-ecosections-districts.pmtiles']?.maxZoom;
   registerMapStyleAdminConfig(map, {
     pmtilesBaseUrl: options.pmtilesBaseUrl,
-    adminMaxZoom: adminMaxZoom && adminMaxZoom > 0 ? adminMaxZoom : 6,
+    manifest: options.manifest,
+    bgcCacheVersion: options.bgcCacheVersion,
     includeAdminLayers: options.includeAdminLayers !== false,
+    isWeb: options.isWeb,
     darkSurface:
       Boolean(currentVisibility.hillshade3D) ||
       initialStyle.layers.some(

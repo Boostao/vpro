@@ -61,6 +61,16 @@ export interface StageMountConfig {
   deferInitialFit: boolean;
 }
 
+type PendingCameraAction =
+  | { kind: 'flyToPlot'; plotNumber: string; zoom: number; fallbackCoord: [number, number] }
+  | { kind: 'flyToCoordinate'; lat: number; lon: number; opts?: { zoom?: number; dropPin?: boolean; label?: string } }
+  | {
+      kind: 'fitToBounds';
+      bounds: [[number, number], [number, number]];
+      opts?: { padding?: number | PaddingOptions; maxZoom?: number; duration?: number };
+    }
+  | { kind: 'fitToPlots'; targetPlots?: readonly eng.MapPlotPoint[] };
+
 class SharedMapStageRuntime {
   private engine: eng.VProMapEngine | null = null;
   private drawCtrl: draw.MapDrawController | null = null;
@@ -72,10 +82,12 @@ class SharedMapStageRuntime {
   private pinEnrichGen = 0;
   private lastBgcCacheVersion = '';
   private lastManifestFullRes = false;
+  private lastManifest: PMTilesManifest | null | undefined = undefined;
   private lastPmtilesBaseUrl: string | undefined = undefined;
   private pendingBgcReload = false;
   private pendingBgcReloadVersion: string | undefined = undefined;
   private lastSyncedPlots: readonly eng.MapPlotPoint[] | null = null;
+  private pendingCameraAction: PendingCameraAction | null = null;
   private pendingRect: { bbox: draw.RectangleBBox; replaceSelection?: boolean } | null = null;
   private pendingRing: {
     ring: ReadonlyArray<draw.LonLat>;
@@ -89,12 +101,15 @@ class SharedMapStageRuntime {
   mount(cfg: StageMountConfig): void {
     this.lastBgcCacheVersion = cfg.bgcCacheVersion ?? '';
     this.lastManifestFullRes = stage.hasFullResBgcManifest(cfg.manifest);
+    this.lastManifest = cfg.manifest;
     this.lastPmtilesBaseUrl = cfg.pmtilesBaseUrl;
     this.pendingBgcReload = false;
     this.pendingBgcReloadVersion = undefined;
     const plots = this.host.getPlots();
     this.lastSyncedPlots = plots;
-    this.hasAutoFitted = Boolean(cfg.initialBounds || cfg.initialCenter || (!cfg.deferInitialFit && plots.length > 0));
+    this.hasAutoFitted = Boolean(
+      this.pendingCameraAction || cfg.initialBounds || cfg.initialCenter || (!cfg.deferInitialFit && plots.length > 0)
+    );
 
     try {
       const created = eng.createMapEngine({
@@ -154,6 +169,9 @@ class SharedMapStageRuntime {
         onLiveBgcFallback: (active) => this.host.onLiveBgcFallback(active),
       });
       created.map.addControl(new ScaleControl({ unit: 'metric' }), 'bottom-right');
+      created.map.on('movestart', (evt?: { originalEvent?: unknown }) => {
+        if (evt?.originalEvent) this.pendingCameraAction = null;
+      });
       this.engine = created;
     } catch (cause) {
       const detail = cause instanceof Error ? cause.message : String(cause ?? 'Unknown error');
@@ -207,7 +225,13 @@ class SharedMapStageRuntime {
       }
     });
 
-    this.tryDeferredAutoFit();
+    if (this.pendingCameraAction) {
+      const action = this.pendingCameraAction;
+      this.pendingCameraAction = null;
+      this.runCameraAction(action);
+    } else {
+      this.tryDeferredAutoFit();
+    }
     if (this.pendingBgcReload) {
       const pendingVer = this.pendingBgcReloadVersion;
       this.pendingBgcReload = false;
@@ -327,6 +351,18 @@ class SharedMapStageRuntime {
   syncBgcVersionOrManifest(ver: string, manifest?: PMTilesManifest | null, pmtilesBaseUrl?: string): void {
     const nextFullRes = stage.hasFullResBgcManifest(manifest);
     const baseChanged = pmtilesBaseUrl !== undefined && pmtilesBaseUrl !== this.lastPmtilesBaseUrl;
+    const manifestChanged = manifest !== this.lastManifest;
+    this.lastManifest = manifest;
+    if (this.engine && (ver !== this.lastBgcCacheVersion || baseChanged || manifestChanged)) {
+      const ctx = this.host.getBgcReloadContext(ver);
+      eng.registerMapStyleAdminConfig(this.engine.map, {
+        pmtilesBaseUrl: ctx.pmtilesBaseUrl,
+        manifest: ctx.manifest,
+        bgcCacheVersion: ctx.bgcCacheVersion,
+        includeAdminLayers: ctx.includeAdminLayers,
+        isWeb: ctx.isWebMode,
+      });
+    }
     if (ver !== this.lastBgcCacheVersion || nextFullRes !== this.lastManifestFullRes || baseChanged) {
       this.lastManifestFullRes = nextFullRes;
       if (pmtilesBaseUrl !== undefined) this.lastPmtilesBaseUrl = pmtilesBaseUrl;
@@ -387,34 +423,59 @@ class SharedMapStageRuntime {
   removePin(pinId: string): void {
     this.drawCtrl?.removeFeature(pinId);
   }
+  private runCameraAction(action: PendingCameraAction): void {
+    this.hasAutoFitted = true;
+    if (!this.engine || !this.engine.isLoaded()) {
+      this.pendingCameraAction = action;
+      return;
+    }
+    this.pendingCameraAction = null;
+    if (action.kind === 'flyToPlot') {
+      const target =
+        this.engine.plots.getPlotByNumber(action.plotNumber) ??
+        this.host.getPlots().find((pt) => pt.plotNumber === action.plotNumber);
+      const coord: [number, number] =
+        target && Number.isFinite(target.lon) && Number.isFinite(target.lat)
+          ? [target.lon, target.lat]
+          : action.fallbackCoord;
+      this.engine.flyTo(coord, Math.max(this.host.getState().zoom, action.zoom));
+    } else if (action.kind === 'flyToCoordinate') {
+      this.engine.flyTo([action.lon, action.lat], action.opts?.zoom ?? Math.max(this.host.getState().zoom, 12));
+      if (action.opts?.dropPin !== false) {
+        this.openPinCard(
+          this.drawCtrl?.addPin(action.lon, action.lat) ?? {
+            id: `jump-${Date.now()}`,
+            lon: action.lon,
+            lat: action.lat,
+          },
+          { label: action.opts?.label }
+        );
+      }
+    } else if (action.kind === 'fitToBounds') {
+      this.engine.fitBounds(action.bounds, action.opts);
+    } else {
+      this.engine.fitToPlots(action.targetPlots ?? this.host.getPlots());
+    }
+  }
   fitToBounds(
     bounds: [[number, number], [number, number]],
     opts?: { padding?: number | PaddingOptions; maxZoom?: number; duration?: number }
   ): void {
-    this.hasAutoFitted = true;
-    this.engine?.fitBounds(bounds, opts);
+    this.runCameraAction({ kind: 'fitToBounds', bounds, opts });
   }
   fitToPlots(targetPlots?: readonly eng.MapPlotPoint[]): void {
-    this.hasAutoFitted = true;
-    this.engine?.fitToPlots(targetPlots ?? this.host.getPlots());
+    this.runCameraAction({ kind: 'fitToPlots', targetPlots });
   }
   flyToPlot(plotNumber: string, zoom = 12): boolean {
     const target =
       this.engine?.plots.getPlotByNumber(plotNumber) ?? this.host.getPlots().find((pt) => pt.plotNumber === plotNumber);
     if (!target || !Number.isFinite(target.lon) || !Number.isFinite(target.lat)) return false;
-    this.hasAutoFitted = true;
-    this.engine?.flyTo([target.lon, target.lat], Math.max(this.host.getState().zoom, zoom));
+    this.runCameraAction({ kind: 'flyToPlot', plotNumber, zoom, fallbackCoord: [target.lon, target.lat] });
     return true;
   }
   flyToCoordinate(lat: number, lon: number, opts?: { zoom?: number; dropPin?: boolean; label?: string }): void {
     if (!Number.isFinite(lat) || !Number.isFinite(lon)) return;
-    this.hasAutoFitted = true;
-    this.engine?.flyTo([lon, lat], opts?.zoom ?? Math.max(this.host.getState().zoom, 12));
-    if (opts?.dropPin !== false) {
-      this.openPinCard(this.drawCtrl?.addPin(lon, lat) ?? { id: `jump-${Date.now()}`, lon, lat }, {
-        label: opts?.label,
-      });
-    }
+    this.runCameraAction({ kind: 'flyToCoordinate', lat, lon, opts });
   }
   loadRectangleBBox(bbox: draw.RectangleBBox, opts?: { replaceSelection?: boolean }): string | null {
     if (!this.drawCtrl) {
@@ -482,6 +543,7 @@ class SharedMapStageRuntime {
   }
   destroy(): void {
     this.alive = false;
+    this.pendingCameraAction = null;
     if (this.warmTimer) clearTimeout(this.warmTimer);
     this.hoverPopup?.remove();
     this.hoverPopup = null;
