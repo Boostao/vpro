@@ -3,8 +3,11 @@ package classification
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/boostao/vpro/app/internal/sqlutil"
@@ -499,5 +502,453 @@ func TestMergeHierarchyTablesSkipOverwriteCycleGuardAndMonotonicIDs(t *testing.T
 	var req3 MergeHierarchyTablesRequest
 	if err := json.Unmarshal([]byte(`{"sourceHierarchy":"X","mode":"skip_existing","unknown":1}`), &req3); err == nil {
 		t.Fatal("expected strict JSON rejection on MergeHierarchyTablesRequest")
+	}
+}
+
+func TestHierarchyBulkOpsSupportNegativeAccessRandomAutoNumberIDs(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	service, state := classificationContextServiceFixture(t)
+
+	// 1. Real bundled Sample_Hierarchy regression: RootNodeID = -768677056 (ClassB, child of -1316663489 Conifer Forests)
+	//    contains interleaved negative and positive MS Access Random AutoNumber IDs and '~' breakpoints.
+	sampleSub, err := SaveHierarchyUnderNode(ctx, service, state.ContextID, SaveHierarchyUnderNodeRequest{
+		SourceHierarchy: "Sample",
+		RootNodeID:      -768677056,
+		NewName:         "SampleClassBSub",
+		Destination:     "project",
+		Activate:        false,
+	})
+	if err != nil {
+		t.Fatalf("SaveHierarchyUnderNode on bundled Sample_Hierarchy negative ID -768677056 failed: %v", err)
+	}
+	if sampleSub.RootNodeID != -768677056 || sampleSub.NewRootID != 1 || sampleSub.NodeCount < 10 {
+		t.Fatalf("unexpected Sample_Hierarchy subtree result: %+v", sampleSub)
+	}
+
+	// 2. Seed synthetic hierarchy using negative MS Access Random AutoNumber IDs mixed with positive IDs:
+	//    -1316663489 NegRoot (L2)
+	//      ├── -987654321 NegOrderA (L4)
+	//      │     ├── -543210987 ~NegAssoc1 (L8, breakpoint)
+	//      │     └── 420001 PosAssoc2 (L8) -> -111222333 ~~NegLeaf (L11, legacy double-tilde)
+	//      └── -654321987 NegOrderB (L4)
+	created, err := CreateHierarchyTable(ctx, service, state.ContextID, CreateHierarchyTableRequest{
+		Name:        "NegAutoNum",
+		Destination: "project",
+		Activate:    true,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctxID := created.ContextID
+
+	db, _, release, err := service.Plots.GetActiveDB()
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, seedErr := db.Exec(`
+		INSERT INTO NegAutoNum_Hierarchy (ID, Name, Parent, Level) VALUES
+			(-1316663489, 'NegRoot',    NULL,        2),
+			(-987654321,  'NegOrderA',  -1316663489, 4),
+			(-543210987,  '~NegAssoc1', -987654321,  8),
+			(420001,      'PosAssoc2',  -987654321,  8),
+			(-111222333,  '~~NegLeaf',  420001,      11),
+			(-654321987,  'NegOrderB',  -1316663489, 4);
+		PRAGMA wal_checkpoint(PASSIVE);
+	`)
+	release()
+	if seedErr != nil {
+		t.Fatal(seedErr)
+	}
+
+	// 2a. SetHierarchyBreaksOnChildren: direct children under negative ParentNodeID (-1316663489)
+	directRes, err := SetHierarchyBreaksOnChildren(ctx, service, ctxID, SetHierarchyBreaksOnChildrenRequest{
+		ParentNodeID: -1316663489,
+		SetBreak:     true,
+		Recursive:    false,
+	})
+	if err != nil {
+		t.Fatalf("SetHierarchyBreaksOnChildren(negative ParentNodeID direct) failed: %v", err)
+	}
+	if directRes.ParentNodeID != -1316663489 || directRes.AffectedRows != 2 || directRes.UnchangedRows != 0 {
+		t.Fatalf("expected 2 direct children updated under -1316663489, got %+v", directRes)
+	}
+	viewDirect, err := GetHierarchyExplorer(ctx, service, ctxID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	byIDDirect := w1FlatNodeIDs(t, viewDirect)
+	if byIDDirect[-1316663489].Name != "NegRoot" || byIDDirect[-987654321].Name != "~NegOrderA" ||
+		byIDDirect[-654321987].Name != "~NegOrderB" || byIDDirect[420001].Name != "PosAssoc2" {
+		t.Fatalf("unexpected names after negative direct break set: root=%q orderA=%q orderB=%q pos=%q",
+			byIDDirect[-1316663489].Name, byIDDirect[-987654321].Name, byIDDirect[-654321987].Name, byIDDirect[420001].Name)
+	}
+
+	// 2b. SetHierarchyBreaksOnChildren: recursive set under -1316663489 updates PosAssoc2 and normalizes ~~NegLeaf -> ~NegLeaf
+	recSetRes, err := SetHierarchyBreaksOnChildren(ctx, service, ctxID, SetHierarchyBreaksOnChildrenRequest{
+		ParentNodeID: -1316663489,
+		SetBreak:     true,
+		Recursive:    true,
+	})
+	if err != nil {
+		t.Fatalf("SetHierarchyBreaksOnChildren(negative ParentNodeID recursive set) failed: %v", err)
+	}
+	if recSetRes.AffectedRows != 2 || recSetRes.UnchangedRows != 3 {
+		t.Fatalf("expected 2 updated (PosAssoc2, ~~NegLeaf->~NegLeaf) and 3 unchanged, got %+v", recSetRes)
+	}
+	viewRecSet, err := GetHierarchyExplorer(ctx, service, ctxID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	byIDRecSet := w1FlatNodeIDs(t, viewRecSet)
+	if byIDRecSet[-1316663489].Name != "NegRoot" || byIDRecSet[420001].Name != "~PosAssoc2" || byIDRecSet[-111222333].Name != "~NegLeaf" {
+		t.Fatalf("unexpected names after negative recursive set: root=%q pos=%q leaf=%q",
+			byIDRecSet[-1316663489].Name, byIDRecSet[420001].Name, byIDRecSet[-111222333].Name)
+	}
+
+	// 2c. SetHierarchyBreaksOnChildren: ParentNodeID == 0 targets root-level negative-ID node(s)
+	rootBreakRes, err := SetHierarchyBreaksOnChildren(ctx, service, ctxID, SetHierarchyBreaksOnChildrenRequest{
+		ParentNodeID: 0,
+		SetBreak:     true,
+		Recursive:    false,
+	})
+	if err != nil || rootBreakRes.AffectedRows != 1 || rootBreakRes.UnchangedRows != 0 {
+		t.Fatalf("expected ParentNodeID=0 direct to set break on negative root -1316663489, got %+v err=%v", rootBreakRes, err)
+	}
+	clearAllRes, err := SetHierarchyBreaksOnChildren(ctx, service, ctxID, SetHierarchyBreaksOnChildrenRequest{
+		ParentNodeID: 0,
+		SetBreak:     false,
+		Recursive:    true,
+	})
+	if err != nil || clearAllRes.AffectedRows != 6 || clearAllRes.UnchangedRows != 0 {
+		t.Fatalf("expected ParentNodeID=0 recursive clear to clear all 6 nodes, got %+v err=%v", clearAllRes, err)
+	}
+
+	// Non-existent negative ParentNodeID must still be rejected cleanly.
+	if _, err := SetHierarchyBreaksOnChildren(ctx, service, ctxID, SetHierarchyBreaksOnChildrenRequest{
+		ParentNodeID: -777777777,
+		SetBreak:     true,
+	}); err == nil || !strings.Contains(err.Error(), "does not exist") {
+		t.Fatalf("expected non-existent negative ParentNodeID to fail with does not exist, got %v", err)
+	}
+
+	// Restore ~ breakpoint on -987654321 and -543210987 before subtree export.
+	if _, err := ToggleHierarchyBreakpoint(ctx, service, ctxID, -987654321); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ToggleHierarchyBreakpoint(ctx, service, ctxID, -543210987); err != nil {
+		t.Fatal(err)
+	}
+
+	// 3. SaveHierarchyUnderNode with negative RootNodeID (-987654321) into both project and new_file,
+	//    plus rejection of RootNodeID == 0 and non-existent negative RootNodeID.
+	if _, err := SaveHierarchyUnderNode(ctx, service, ctxID, SaveHierarchyUnderNodeRequest{
+		RootNodeID: 0,
+		NewName:    "ShouldFailZeroRoot",
+	}); err == nil {
+		t.Fatal("expected SaveHierarchyUnderNode(RootNodeID=0) to fail")
+	}
+	if _, err := SaveHierarchyUnderNode(ctx, service, ctxID, SaveHierarchyUnderNodeRequest{
+		RootNodeID: -777777777,
+		NewName:    "ShouldFailMissingNeg",
+	}); err == nil || !strings.Contains(err.Error(), "does not exist") {
+		t.Fatalf("expected missing negative RootNodeID to fail, got %v", err)
+	}
+
+	subProj, err := SaveHierarchyUnderNode(ctx, service, ctxID, SaveHierarchyUnderNodeRequest{
+		RootNodeID:  -987654321,
+		NewName:     "NegSubtreeProj",
+		Destination: "project",
+		Activate:    true,
+	})
+	if err != nil {
+		t.Fatalf("SaveHierarchyUnderNode(negative RootNodeID -> project) failed: %v", err)
+	}
+	if subProj.RootNodeID != -987654321 || subProj.NewRootID != 1 || subProj.NodeCount != 4 || !subProj.Activated {
+		t.Fatalf("unexpected negative subtree project export result: %+v", subProj)
+	}
+	subView, err := GetHierarchyExplorer(ctx, service, subProj.ContextID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if subView.Diagnostics.TotalNodes != 4 || len(subView.Roots) != 1 || len(subView.Diagnostics.CycleNodeIDs) != 0 || len(subView.Diagnostics.OrphanNodes) != 0 {
+		t.Fatalf("unexpected negative subtree diagnostics: %+v", subView.Diagnostics)
+	}
+	if subView.Roots[0].Name != "~NegOrderA" || subView.Roots[0].Parent != nil || subView.Roots[0].Level != 4 {
+		t.Fatalf("unexpected re-rooted negative node: %+v", subView.Roots[0])
+	}
+	for _, n := range subView.FlatNodes {
+		if n.CleanName == "NegRoot" || n.CleanName == "NegOrderB" {
+			t.Fatalf("unrelated ancestor/sibling %q leaked into negative subtree", n.CleanName)
+		}
+	}
+
+	extNegFile := filepath.Join(t.TempDir(), "NegSubtreeExt.db")
+	subFile, err := SaveHierarchyUnderNode(ctx, service, subProj.ContextID, SaveHierarchyUnderNodeRequest{
+		SourceHierarchy: "NegAutoNum",
+		RootNodeID:      -987654321,
+		NewName:         "NegSubtreeExt",
+		Destination:     "new_file",
+		FilePath:        extNegFile,
+	})
+	if err != nil || subFile.RootNodeID != -987654321 || subFile.NodeCount != 4 {
+		t.Fatalf("SaveHierarchyUnderNode(negative RootNodeID -> new_file) failed: %+v err=%v", subFile, err)
+	}
+	extRO, err := sqlutil.OpenReadOnly(extNegFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var extMeta string
+	if err := extRO.QueryRow(`SELECT description FROM _table_metadata WHERE table_name='NegSubtreeExt_Hierarchy'`).Scan(&extMeta); err != nil || extMeta != "VP08" {
+		extRO.Close()
+		t.Fatalf("expected VP08 metadata stamp in new_file export, got %q (err=%v)", extMeta, err)
+	}
+	extRO.Close()
+
+	// 4. Negative-ID cycle safety across SetHierarchyBreaksOnChildren, SaveHierarchyUnderNode, and MergeHierarchyTables.
+	cycNeg, err := CreateHierarchyTable(ctx, service, subProj.ContextID, CreateHierarchyTableRequest{
+		Name:        "NegCyclic",
+		Destination: "project",
+		Activate:    false,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	dbCyc, _, relCyc, err := service.Plots.GetActiveDB()
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, cycSeedErr := dbCyc.Exec(`
+		INSERT INTO NegCyclic_Hierarchy (ID, Name, Parent, Level) VALUES
+			(-3001, 'NegCycA', -3002, 2),
+			(-3002, 'NegCycB', -3001, 4);
+		PRAGMA wal_checkpoint(PASSIVE);
+	`)
+	relCyc()
+	if cycSeedErr != nil {
+		t.Fatal(cycSeedErr)
+	}
+	cycBreakRes, err := SetHierarchyBreaksOnChildren(ctx, service, subProj.ContextID, SetHierarchyBreaksOnChildrenRequest{
+		TableName:    cycNeg.Name,
+		ParentNodeID: -3001,
+		SetBreak:     true,
+		Recursive:    true,
+	})
+	if err != nil || cycBreakRes.AffectedRows != 1 || len(cycBreakRes.UpdatedIDs) != 1 || cycBreakRes.UpdatedIDs[0] != -3002 {
+		t.Fatalf("expected cycle-safe recursive break under -3001 to update only -3002, got %+v err=%v", cycBreakRes, err)
+	}
+	if _, err := SaveHierarchyUnderNode(ctx, service, subProj.ContextID, SaveHierarchyUnderNodeRequest{
+		SourceHierarchy: cycNeg.Name,
+		RootNodeID:      -3001,
+		NewName:         "NegCyclicFail",
+	}); err == nil || !strings.Contains(strings.ToLower(err.Error()), "cycle") {
+		t.Fatalf("expected SaveHierarchyUnderNode to reject negative-ID cyclic subtree, got err=%v", err)
+	}
+
+	// 5. MergeHierarchyTables with negative Random AutoNumber IDs in both Target and Source
+	//    (skip_existing, overwrite_existing, inverted overwrite cycle guard, and cyclic source guard).
+	mergeTgt, err := CreateHierarchyTable(ctx, service, subProj.ContextID, CreateHierarchyTableRequest{
+		Name:        "NegMergeTarget",
+		Destination: "project",
+		Activate:    false,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	mergeSrc, err := CreateHierarchyTable(ctx, service, subProj.ContextID, CreateHierarchyTableRequest{
+		Name:        "NegMergeSource",
+		Destination: "project",
+		Activate:    false,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	mergeInv, err := CreateHierarchyTable(ctx, service, subProj.ContextID, CreateHierarchyTableRequest{
+		Name:        "NegMergeInv",
+		Destination: "project",
+		Activate:    false,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	dbM, _, relM, err := service.Plots.GetActiveDB()
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, mSeedErr := dbM.Exec(`
+		INSERT INTO NegMergeTarget_Hierarchy (ID, Name, Parent, Level) VALUES
+			(-1316663489, 'RootClass',    NULL,        2),
+			(-987654321,  'SharedOrder',  -1316663489, 4),
+			(-543210987,  'ExistingUnit', -987654321,  11);
+		INSERT INTO NegMergeSource_Hierarchy (ID, Name, Parent, Level) VALUES
+			(-888888888, '~SharedOrder',  NULL,       4),
+			(-777777777, 'NewUnitA',      -888888888, 11),
+			(-666666666, 'SeparateOrder', NULL,       4),
+			(-555555555, 'NewUnitB',      -666666666, 11);
+		INSERT INTO NegMergeInv_Hierarchy (ID, Name, Parent, Level) VALUES
+			(-444444444, 'SharedOrder', NULL,       4),
+			(-333333333, 'RootClass',   -444444444, 2);
+		PRAGMA wal_checkpoint(PASSIVE);
+	`)
+	relM()
+	if mSeedErr != nil {
+		t.Fatal(mSeedErr)
+	}
+
+	skipRes, err := MergeHierarchyTables(ctx, service, subProj.ContextID, MergeHierarchyTablesRequest{
+		TargetHierarchy: mergeTgt.Name,
+		SourceHierarchy: mergeSrc.Name,
+		Mode:            "skip_existing",
+	})
+	if err != nil {
+		t.Fatalf("MergeHierarchyTables(negative IDs skip_existing) failed: %v", err)
+	}
+	if skipRes.AddedCount != 3 || skipRes.SkippedCount != 1 || skipRes.OverwrittenCount != 0 || len(skipRes.Conflicts) != 1 {
+		t.Fatalf("unexpected negative skip_existing counts: %+v", skipRes)
+	}
+	if skipRes.Conflicts[0].SourceID != -888888888 || skipRes.Conflicts[0].TargetID != -987654321 {
+		t.Fatalf("expected conflict IDs (-888888888 -> -987654321), got %+v", skipRes.Conflicts[0])
+	}
+
+	swTgt, err := service.SwitchContext(subProj.ContextID, stateSelectionWithHierarchy(service.Projects.Sqlite.Selection, mergeTgt.Name, state.ProjectPath))
+	if err != nil {
+		t.Fatal(err)
+	}
+	viewNegSkip, err := GetHierarchyExplorer(ctx, service, swTgt.ContextID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if viewNegSkip.Diagnostics.TotalNodes != 6 || len(viewNegSkip.Diagnostics.CycleNodeIDs) != 0 || len(viewNegSkip.Diagnostics.OrphanNodes) != 0 {
+		t.Fatalf("unexpected post-merge negative target diagnostics: %+v", viewNegSkip.Diagnostics)
+	}
+	byNameNeg := map[string]HierarchyExplorerNode{}
+	for _, n := range viewNegSkip.FlatNodes {
+		byNameNeg[n.CleanName] = n
+	}
+	if byNameNeg["NewUnitA"].Parent == nil || *byNameNeg["NewUnitA"].Parent != -987654321 || byNameNeg["NewUnitA"].ID <= 0 {
+		t.Fatalf("expected NewUnitA to attach under negative parent -987654321 with positive allocated ID, got %+v", byNameNeg["NewUnitA"])
+	}
+
+	owRes, err := MergeHierarchyTables(ctx, service, swTgt.ContextID, MergeHierarchyTablesRequest{
+		TargetHierarchy: mergeTgt.Name,
+		SourceHierarchy: mergeSrc.Name,
+		Mode:            "overwrite_existing",
+	})
+	if err != nil || owRes.AddedCount != 0 || owRes.OverwrittenCount != 4 || owRes.SkippedCount != 0 {
+		t.Fatalf("MergeHierarchyTables(negative IDs overwrite_existing) failed: %+v err=%v", owRes, err)
+	}
+	viewNegOW, err := GetHierarchyExplorer(ctx, service, swTgt.ContextID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	byIDNegOW := w1FlatNodeIDs(t, viewNegOW)
+	if !byIDNegOW[-987654321].IsBreakpoint || byIDNegOW[-987654321].Parent == nil || *byIDNegOW[-987654321].Parent != -1316663489 {
+		t.Fatalf("expected overwrite_existing to set '~' on -987654321 while preserving negative parent -1316663489, got %+v", byIDNegOW[-987654321])
+	}
+
+	if _, err := MergeHierarchyTables(ctx, service, swTgt.ContextID, MergeHierarchyTablesRequest{
+		TargetHierarchy: mergeTgt.Name,
+		SourceHierarchy: mergeInv.Name,
+		Mode:            "overwrite_existing",
+	}); err == nil || !strings.Contains(strings.ToLower(err.Error()), "cycle") {
+		t.Fatalf("expected inverted negative-ID overwrite merge to be rejected for cycle, got err=%v", err)
+	}
+	if _, err := MergeHierarchyTables(ctx, service, swTgt.ContextID, MergeHierarchyTablesRequest{
+		TargetHierarchy: mergeTgt.Name,
+		SourceHierarchy: cycNeg.Name,
+		Mode:            "skip_existing",
+	}); err == nil || !strings.Contains(strings.ToLower(err.Error()), "cycle") {
+		t.Fatalf("expected negative-ID cyclic source merge to be rejected, got err=%v", err)
+	}
+}
+
+func TestSaveHierarchyUnderNodeEnforcesEditLockForProjectAndNewFile(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	service, state := classificationContextServiceFixture(t)
+
+	var mu sync.Mutex
+	snap := vprocore.EditLockSnapshot{
+		SignedIn:             false,
+		OIDCConfigured:       true,
+		DevFallbackAvailable: false,
+	}
+	setSnap := func(next vprocore.EditLockSnapshot) {
+		mu.Lock()
+		snap = next
+		mu.Unlock()
+	}
+	vprocore.SetContextEditLockProvider(service, true, func() vprocore.EditLockSnapshot {
+		mu.Lock()
+		defer mu.Unlock()
+		return snap
+	})
+
+	// 1. Unsigned + edit lock active: destination="new_file" must fail closed and NOT create the file.
+	lockedFile := filepath.Join(t.TempDir(), "LockedSubtree.db")
+	_, err := SaveHierarchyUnderNode(ctx, service, state.ContextID, SaveHierarchyUnderNodeRequest{
+		SourceHierarchy: "Sample",
+		RootNodeID:      -1316663489,
+		NewName:         "LockedExt",
+		Destination:     "new_file",
+		FilePath:        lockedFile,
+	})
+	if !errors.Is(err, vprocore.ErrEditingLockedSignInRequired) {
+		t.Fatalf("SaveHierarchyUnderNode(new_file) while unsigned = %v, want ErrEditingLockedSignInRequired", err)
+	}
+	if _, statErr := os.Stat(lockedFile); !os.IsNotExist(statErr) {
+		t.Fatalf("expected locked new_file destination %q not to be created, statErr=%v", lockedFile, statErr)
+	}
+
+	// 2. Unsigned + edit lock active: destination="project" must also fail closed consistently.
+	_, err = SaveHierarchyUnderNode(ctx, service, state.ContextID, SaveHierarchyUnderNodeRequest{
+		SourceHierarchy: "Sample",
+		RootNodeID:      -1316663489,
+		NewName:         "LockedProj",
+		Destination:     "project",
+	})
+	if !errors.Is(err, vprocore.ErrEditingLockedSignInRequired) {
+		t.Fatalf("SaveHierarchyUnderNode(project) while unsigned = %v, want ErrEditingLockedSignInRequired", err)
+	}
+
+	// 3. Signed-in contributor on local working project: destination="new_file" succeeds with negative RootNodeID.
+	setSnap(vprocore.EditLockSnapshot{
+		SignedIn:         true,
+		UserID:           "CONTRIB1",
+		DisplayName:      "Field Ecologist",
+		Role:             vprocore.AuthRoleContributor,
+		IdentityProvider: "vpro_account",
+	})
+	unlockedFile := filepath.Join(t.TempDir(), "UnlockedSubtree.db")
+	saved, err := SaveHierarchyUnderNode(ctx, service, state.ContextID, SaveHierarchyUnderNodeRequest{
+		SourceHierarchy: "Sample",
+		RootNodeID:      -1316663489,
+		NewName:         "UnlockedExt",
+		Destination:     "new_file",
+		FilePath:        unlockedFile,
+	})
+	if err != nil {
+		t.Fatalf("SaveHierarchyUnderNode(new_file) after sign-in failed: %v", err)
+	}
+	if saved.RootNodeID != -1316663489 || saved.NewRootID != 1 || saved.NodeCount != 43 {
+		t.Fatalf("unexpected unlocked new_file result: %+v", saved)
+	}
+
+	// 4. Read-only context must reject destination="new_file" consistently without creating any file.
+	roService, roState := classificationContextServiceFixture(t)
+	roService.Projects.Sqlite.ReadOnly = true
+	roFile := filepath.Join(t.TempDir(), "ReadOnlySubtree.db")
+	_, err = SaveHierarchyUnderNode(ctx, roService, roState.ContextID, SaveHierarchyUnderNodeRequest{
+		SourceHierarchy: "Sample",
+		RootNodeID:      -1316663489,
+		NewName:         "ROExt",
+		Destination:     "new_file",
+		FilePath:        roFile,
+	})
+	if !errors.Is(err, vprocore.ErrReadOnlyContext) {
+		t.Fatalf("SaveHierarchyUnderNode(new_file) on ReadOnly context = %v, want ErrReadOnlyContext", err)
+	}
+	if _, statErr := os.Stat(roFile); !os.IsNotExist(statErr) {
+		t.Fatalf("expected ReadOnly new_file destination %q not to be created, statErr=%v", roFile, statErr)
 	}
 }

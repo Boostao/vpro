@@ -368,9 +368,6 @@ func SetHierarchyBreaksOnChildren(
 	if contexts == nil {
 		return nil, errors.New("classification context service is unavailable")
 	}
-	if request.ParentNodeID < 0 {
-		return nil, fmt.Errorf("invalid parent hierarchy node ID %d", request.ParentNodeID)
-	}
 
 	return vprocore.WithContextPlotRequest(ctx, contexts, contextID, func(plots *vprocore.PlotService) (*HierarchyBulkBreakResult, error) {
 		owner := plots.Projects.Sqlite
@@ -532,8 +529,8 @@ func SaveHierarchyUnderNode(
 	if contexts == nil {
 		return nil, errors.New("classification context service is unavailable")
 	}
-	if request.RootNodeID <= 0 {
-		return nil, fmt.Errorf("valid positive rootNodeId is required, got %d", request.RootNodeID)
+	if request.RootNodeID == 0 {
+		return nil, errors.New("valid non-zero rootNodeId is required")
 	}
 	newName, err := validateClassificationObjectName(stripHierarchySuffix(request.NewName), "Hierarchy")
 	if err != nil {
@@ -557,6 +554,12 @@ func SaveHierarchyUnderNode(
 
 	_, err = vprocore.WithContextPlotRequest(ctx, contexts, contextID, func(plots *vprocore.PlotService) (struct{}, error) {
 		owner := plots.Projects.Sqlite
+		if owner.ReadOnly {
+			return struct{}{}, vprocore.ErrReadOnlyContext
+		}
+		if err := plots.CheckEditLock(); err != nil {
+			return struct{}{}, err
+		}
 		currentSelection = owner.Selection
 		srcRole, _, srcTable, rErr := resolveHierarchyTargetRoleAndTable(owner, request.SourceHierarchy)
 		if rErr != nil {
