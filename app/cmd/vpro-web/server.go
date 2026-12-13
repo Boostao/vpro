@@ -519,23 +519,7 @@ var apiGzipWriterPool = sync.Pool{
 }
 
 func clientAcceptsGzip(acceptEncoding string) bool {
-	if acceptEncoding == "" {
-		return false
-	}
-	for _, part := range strings.Split(acceptEncoding, ",") {
-		enc := strings.TrimSpace(strings.ToLower(part))
-		if semi := strings.IndexByte(enc, ';'); semi >= 0 {
-			params := enc[semi+1:]
-			enc = strings.TrimSpace(enc[:semi])
-			if strings.Contains(params, "q=0") && !strings.Contains(params, "q=0.") {
-				continue
-			}
-		}
-		if enc == "gzip" {
-			return true
-		}
-	}
-	return false
+	return spatial.ClientAcceptsGzip(acceptEncoding)
 }
 
 func isGzipCompressibleContentType(ct string) bool {
@@ -554,6 +538,7 @@ func isGzipCompressibleContentType(ct string) bool {
 
 type gzipAPIResponseWriter struct {
 	w           http.ResponseWriter
+	acceptsGzip bool
 	status      int
 	wroteHeader bool
 	decided     bool
@@ -571,29 +556,37 @@ func (g *gzipAPIResponseWriter) Unwrap() http.ResponseWriter {
 }
 
 func (g *gzipAPIResponseWriter) WriteHeader(statusCode int) {
-	if g.decided {
-		if !g.wroteHeader {
-			g.wroteHeader = true
-			g.w.WriteHeader(statusCode)
-		}
+	if g.wroteHeader || g.decided || g.status != 0 {
 		return
 	}
 	g.status = statusCode
 	g.wroteHeader = true
 	if statusCode == http.StatusNoContent || statusCode == http.StatusNotModified || statusCode < 200 {
+		if statusCode == http.StatusNotModified && isGzipCompressibleContentType(g.w.Header().Get("Content-Type")) {
+			spatial.AppendVaryAcceptEncoding(g.w.Header())
+		}
+		g.decided = true
+		g.useGzip = false
+		g.w.WriteHeader(statusCode)
+		return
+	}
+	if !g.acceptsGzip {
+		if isGzipCompressibleContentType(g.w.Header().Get("Content-Type")) {
+			spatial.AppendVaryAcceptEncoding(g.w.Header())
+		}
 		g.decided = true
 		g.useGzip = false
 		g.w.WriteHeader(statusCode)
 	}
 }
 
-func (g *gzipAPIResponseWriter) enableGzip(extra int) {
+func (g *gzipAPIResponseWriter) enableGzip() {
 	g.decided = true
 	g.useGzip = true
 	h := g.w.Header()
 	h.Del("Content-Length")
 	h.Set("Content-Encoding", "gzip")
-	h.Add("Vary", "Accept-Encoding")
+	spatial.AppendVaryAcceptEncoding(h)
 	status := g.status
 	if status == 0 {
 		status = http.StatusOK
@@ -608,17 +601,20 @@ func (g *gzipAPIResponseWriter) enableGzip(extra int) {
 		_, _ = g.gz.Write(g.buf)
 		g.buf = nil
 	}
-	_ = extra
 }
 
 func (g *gzipAPIResponseWriter) disableGzip() {
 	g.decided = true
 	g.useGzip = false
+	if isGzipCompressibleContentType(g.w.Header().Get("Content-Type")) {
+		spatial.AppendVaryAcceptEncoding(g.w.Header())
+	}
 	if g.wroteHeader || g.status != 0 {
 		status := g.status
 		if status == 0 {
 			status = http.StatusOK
 		}
+		g.wroteHeader = true
 		g.w.WriteHeader(status)
 	}
 	if len(g.buf) > 0 {
@@ -638,12 +634,16 @@ func (g *gzipAPIResponseWriter) Write(p []byte) (int, error) {
 		g.status = http.StatusOK
 	}
 	h := g.w.Header()
-	if h.Get("Content-Encoding") != "" || !isGzipCompressibleContentType(h.Get("Content-Type")) {
+	compressible := isGzipCompressibleContentType(h.Get("Content-Type"))
+	if compressible {
+		spatial.AppendVaryAcceptEncoding(h)
+	}
+	if !g.acceptsGzip || h.Get("Content-Encoding") != "" || !compressible {
 		g.disableGzip()
 		return g.w.Write(p)
 	}
 	if len(g.buf)+len(p) >= apiGzipThresholdBytes {
-		g.enableGzip(len(p))
+		g.enableGzip()
 		return g.gz.Write(p)
 	}
 	g.buf = append(g.buf, p...)
@@ -671,6 +671,11 @@ func (g *gzipAPIResponseWriter) finish() {
 		return
 	}
 	if !g.decided {
+		if g.wroteHeader || len(g.buf) > 0 {
+			if isGzipCompressibleContentType(g.w.Header().Get("Content-Type")) {
+				spatial.AppendVaryAcceptEncoding(g.w.Header())
+			}
+		}
 		if g.wroteHeader {
 			g.w.WriteHeader(g.status)
 		}
@@ -683,14 +688,16 @@ func (g *gzipAPIResponseWriter) finish() {
 
 func gzipAPIMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method == http.MethodHead ||
-			!strings.HasPrefix(r.URL.Path, "/api/") ||
-			strings.HasPrefix(r.URL.Path, "/api/downloads/") ||
-			!clientAcceptsGzip(r.Header.Get("Accept-Encoding")) {
+		if !strings.HasPrefix(r.URL.Path, "/api/") ||
+			strings.HasPrefix(r.URL.Path, "/api/downloads/") {
 			next.ServeHTTP(w, r)
 			return
 		}
-		gw := &gzipAPIResponseWriter{w: w}
+		acceptsGzip := r.Method != http.MethodHead && clientAcceptsGzip(strings.Join(r.Header.Values("Accept-Encoding"), ","))
+		gw := &gzipAPIResponseWriter{
+			w:           w,
+			acceptsGzip: acceptsGzip,
+		}
 		defer gw.finish()
 		next.ServeHTTP(gw, r)
 	})
@@ -729,24 +736,24 @@ func (s *WebServer) handleReadyz(w http.ResponseWriter, r *http.Request) {
 
 // MetaResponse is the JSON payload returned by GET /api/meta.
 type MetaResponse struct {
-	Env               string                 `json:"env"`
-	ReadOnly          bool                   `json:"readOnly"`
-	SnapshotID        string                 `json:"snapshotId"`
-	Generation        string                 `json:"generation"`
-	PublishedAt       string                 `json:"publishedAt"`
-	Redacted          bool                   `json:"redacted"`
-	RedactedPlotCount int                    `json:"redactedPlotCount"`
-	Standards         SnapshotStandardsStamp `json:"standards"`
-	Datasets          []MetaDatasetSummary   `json:"datasets"`
-	PicturesAvailable bool                    `json:"picturesAvailable"`
-	PMTilesBaseURL    string                  `json:"pmtilesBaseUrl"`
+	Env               string                   `json:"env"`
+	ReadOnly          bool                     `json:"readOnly"`
+	SnapshotID        string                   `json:"snapshotId"`
+	Generation        string                   `json:"generation"`
+	PublishedAt       string                   `json:"publishedAt"`
+	Redacted          bool                     `json:"redacted"`
+	RedactedPlotCount int                      `json:"redactedPlotCount"`
+	Standards         SnapshotStandardsStamp   `json:"standards"`
+	Datasets          []MetaDatasetSummary     `json:"datasets"`
+	PicturesAvailable bool                     `json:"picturesAvailable"`
+	PMTilesBaseURL    string                   `json:"pmtilesBaseUrl"`
 	PMTilesManifest   *spatial.PMTilesManifest `json:"pmtilesManifest,omitempty"`
-	RAvailable        bool                    `json:"rAvailable"`
-	AuthEnabled       bool                   `json:"authEnabled"`
-	ExternalLinks     []ExternalLink         `json:"externalLinks"`
-	LicenceName       string                 `json:"licenceName"`
-	LicenceURL        string                 `json:"licenceUrl"`
-	Citation          string                 `json:"citation"`
+	RAvailable        bool                     `json:"rAvailable"`
+	AuthEnabled       bool                     `json:"authEnabled"`
+	ExternalLinks     []ExternalLink           `json:"externalLinks"`
+	LicenceName       string                   `json:"licenceName"`
+	LicenceURL        string                   `json:"licenceUrl"`
+	Citation          string                   `json:"citation"`
 }
 
 type MetaDatasetSummary struct {

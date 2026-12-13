@@ -606,16 +606,18 @@ func TestBECMasterHTTPPreviewCacheETagAndGzip(t *testing.T) {
 	optReq2 := httptest.NewRequest(http.MethodGet, "/api/becmaster/filter-options?contextId="+state.ContextID, nil)
 	optRec2 := httptest.NewRecorder()
 	pub.ServeHTTP(optRec2, optReq2)
-	if optRec2.Code != http.StatusOK || optRec2.Header().Get("X-VPro-Cache") != "HIT" {
-		t.Fatalf("expected X-VPro-Cache: HIT on second filter-options, got code=%d cache=%q", optRec2.Code, optRec2.Header().Get("X-VPro-Cache"))
+	if optRec2.Code != http.StatusOK || optRec2.Header().Get("X-VPro-Cache") != "HIT" ||
+		!strings.Contains(optRec2.Header().Get("Vary"), "Accept-Encoding") {
+		t.Fatalf("expected X-VPro-Cache: HIT + Vary on non-gzip filter-options, got code=%d cache=%q vary=%q",
+			optRec2.Code, optRec2.Header().Get("X-VPro-Cache"), optRec2.Header().Get("Vary"))
 	}
 
 	optReq304 := httptest.NewRequest(http.MethodGet, "/api/becmaster/filter-options?contextId="+state.ContextID, nil)
 	optReq304.Header.Set("If-None-Match", optRec1.Header().Get("ETag"))
 	optRec304 := httptest.NewRecorder()
 	pub.ServeHTTP(optRec304, optReq304)
-	if optRec304.Code != http.StatusNotModified {
-		t.Fatalf("expected 304 on matching ETag for filter-options, got %d", optRec304.Code)
+	if optRec304.Code != http.StatusNotModified || !strings.Contains(optRec304.Header().Get("Vary"), "Accept-Encoding") {
+		t.Fatalf("expected 304 + Vary on matching ETag for filter-options, got %d vary=%q", optRec304.Code, optRec304.Header().Get("Vary"))
 	}
 
 	// 2. POST /api/becmaster/filter caches in PreviewCache (flat & nested hit same key) and supports gzip + 304
@@ -644,8 +646,8 @@ func TestBECMasterHTTPPreviewCacheETagAndGzip(t *testing.T) {
 	fReq304.Header.Set("If-None-Match", fRec1.Header().Get("ETag"))
 	fRec304 := httptest.NewRecorder()
 	pub.ServeHTTP(fRec304, fReq304)
-	if fRec304.Code != http.StatusNotModified {
-		t.Fatalf("expected 304 on matching ETag for filter, got %d", fRec304.Code)
+	if fRec304.Code != http.StatusNotModified || !strings.Contains(fRec304.Header().Get("Vary"), "Accept-Encoding") {
+		t.Fatalf("expected 304 + Vary on matching ETag for filter, got %d vary=%q", fRec304.Code, fRec304.Header().Get("Vary"))
 	}
 
 	// 3. Small JSON responses (< 1024 bytes, e.g. /healthz) are NOT gzipped

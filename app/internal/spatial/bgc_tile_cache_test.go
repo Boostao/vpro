@@ -367,41 +367,70 @@ func TestDynamicPMTilesAssetHandlerBGCTilesRoute(t *testing.T) {
 
 	h := NewDynamicPMTilesAssetHandler(http.NotFoundHandler(), dataDir, nil, cache)
 
-	// 1. Gzipped tile sets Content-Encoding: gzip + Content-Type: application/x-protobuf + Cache-Control + ETag (and 304)
+	// 1. Gzipped tile sets Content-Encoding: gzip + Content-Type: application/x-protobuf + Vary + Cache-Control + ETag (and 304)
 	recGz := httptest.NewRecorder()
-	h.ServeHTTP(recGz, httptest.NewRequest(http.MethodGet, "/bgc-tiles/5/4/10.pbf", nil))
+	reqGz := httptest.NewRequest(http.MethodGet, "/bgc-tiles/5/4/10.pbf", nil)
+	reqGz.Header.Set("Accept-Encoding", "gzip")
+	h.ServeHTTP(recGz, reqGz)
 	if recGz.Code != http.StatusOK {
 		t.Fatalf("gzip tile status = %d, want 200", recGz.Code)
 	}
 	if recGz.Header().Get("Content-Encoding") != "gzip" || recGz.Header().Get("Content-Type") != "application/x-protobuf" ||
+		!strings.Contains(recGz.Header().Get("Vary"), "Accept-Encoding") ||
 		recGz.Header().Get("Cache-Control") == "" || recGz.Header().Get("ETag") == "" {
 		t.Fatalf("unexpected gzip tile headers: %+v", recGz.Header())
 	}
 	if !bytes.Equal(recGz.Body.Bytes(), gzTile) {
 		t.Fatalf("gzip tile body mismatch")
 	}
+
+	// 1b. Non-gzip clients (empty Accept-Encoding and gzip;q=0.0) receive decompressed MVT + Vary: Accept-Encoding
+	wantDecompGzTile, err := gunzipBoundedTilePayload(gzTile)
+	if err != nil {
+		t.Fatalf("gunzip test tile: %v", err)
+	}
+	for _, ae := range []string{"", "identity", "gzip;q=0", "gzip;q=0.0"} {
+		recPlain := httptest.NewRecorder()
+		reqPlain := httptest.NewRequest(http.MethodGet, "/bgc-tiles/5/4/10.pbf", nil)
+		if ae != "" {
+			reqPlain.Header.Set("Accept-Encoding", ae)
+		}
+		h.ServeHTTP(recPlain, reqPlain)
+		if recPlain.Code != http.StatusOK || recPlain.Header().Get("Content-Encoding") != "" ||
+			recPlain.Header().Get("Content-Type") != "application/x-protobuf" ||
+			!strings.Contains(recPlain.Header().Get("Vary"), "Accept-Encoding") ||
+			!bytes.Equal(recPlain.Body.Bytes(), wantDecompGzTile) {
+			t.Fatalf("non-gzip bgc-tile (AE=%q) mismatch: code=%d headers=%+v len=%d", ae, recPlain.Code, recPlain.Header(), recPlain.Body.Len())
+		}
+	}
+
 	req304 := httptest.NewRequest(http.MethodGet, "/bgc-tiles/5/4/10.pbf", nil)
 	req304.Header.Set("If-None-Match", recGz.Header().Get("ETag"))
 	rec304 := httptest.NewRecorder()
 	h.ServeHTTP(rec304, req304)
-	if rec304.Code != http.StatusNotModified {
-		t.Fatalf("bgc-tile 304 status = %d, want 304", rec304.Code)
+	if rec304.Code != http.StatusNotModified || !strings.Contains(rec304.Header().Get("Vary"), "Accept-Encoding") {
+		t.Fatalf("bgc-tile 304 status = %d vary=%q, want 304 + Vary", rec304.Code, rec304.Header().Get("Vary"))
 	}
 
-	// 2. Uncompressed tile omits Content-Encoding header
+	// 2. Uncompressed tile omits Content-Encoding header and still includes Vary: Accept-Encoding
 	recRaw := httptest.NewRecorder()
 	h.ServeHTTP(recRaw, httptest.NewRequest(http.MethodGet, "/bgc-tiles/5/5/10.pbf", nil))
-	if recRaw.Code != http.StatusOK || recRaw.Header().Get("Content-Encoding") != "" || recRaw.Header().Get("Content-Type") != "application/x-protobuf" {
+	if recRaw.Code != http.StatusOK || recRaw.Header().Get("Content-Encoding") != "" ||
+		recRaw.Header().Get("Content-Type") != "application/x-protobuf" ||
+		!strings.Contains(recRaw.Header().Get("Vary"), "Accept-Encoding") {
 		t.Fatalf("unexpected raw tile response: code=%d headers=%+v", recRaw.Code, recRaw.Header())
 	}
 	if !bytes.Equal(recRaw.Body.Bytes(), rawTile) {
 		t.Fatalf("raw tile body mismatch")
 	}
 
-	// 3. HEAD request returns headers with empty body
+	// 3. HEAD request returns negotiated headers with empty body
 	recHead := httptest.NewRecorder()
-	h.ServeHTTP(recHead, httptest.NewRequest(http.MethodHead, "/bgc-tiles/5/4/10.pbf", nil))
-	if recHead.Code != http.StatusOK || recHead.Body.Len() != 0 || recHead.Header().Get("Content-Encoding") != "gzip" {
+	reqHead := httptest.NewRequest(http.MethodHead, "/bgc-tiles/5/4/10.pbf", nil)
+	reqHead.Header.Set("Accept-Encoding", "gzip")
+	h.ServeHTTP(recHead, reqHead)
+	if recHead.Code != http.StatusOK || recHead.Body.Len() != 0 || recHead.Header().Get("Content-Encoding") != "gzip" ||
+		!strings.Contains(recHead.Header().Get("Vary"), "Accept-Encoding") {
 		t.Fatalf("HEAD response unexpected: code=%d len=%d headers=%+v", recHead.Code, recHead.Body.Len(), recHead.Header())
 	}
 
@@ -443,9 +472,11 @@ func TestDynamicPMTilesAssetHandlerBGCTilesRoute(t *testing.T) {
 	// 7. Offline serve after upstream server shuts down
 	srv.Close()
 	recOffline := httptest.NewRecorder()
-	h.ServeHTTP(recOffline, httptest.NewRequest(http.MethodGet, "/bgc-tiles/5/4/10.pbf", nil))
-	if recOffline.Code != http.StatusOK || !bytes.Equal(recOffline.Body.Bytes(), gzTile) {
-		t.Fatalf("offline tile serve failed: code=%d len=%d", recOffline.Code, recOffline.Body.Len())
+	reqOffline := httptest.NewRequest(http.MethodGet, "/bgc-tiles/5/4/10.pbf", nil)
+	reqOffline.Header.Set("Accept-Encoding", "gzip")
+	h.ServeHTTP(recOffline, reqOffline)
+	if recOffline.Code != http.StatusOK || recOffline.Header().Get("Content-Encoding") != "gzip" || !bytes.Equal(recOffline.Body.Bytes(), gzTile) {
+		t.Fatalf("offline tile serve failed: code=%d ce=%q len=%d", recOffline.Code, recOffline.Header().Get("Content-Encoding"), recOffline.Body.Len())
 	}
 }
 

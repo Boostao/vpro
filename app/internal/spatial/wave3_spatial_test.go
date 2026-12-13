@@ -1155,12 +1155,22 @@ func TestWave3OracleProvincialPMTiles(t *testing.T) {
 	// 4. Validate direct /maps/{archive}/{z}/{x}/{y}.pbf vector tile serving from cached disk PMTiles reader.
 	tx10, ty10, _, _ := LatLonToWebMercatorTile(53.9171, -122.7497, 10, 4096)
 	pbfURL := fmt.Sprintf("/maps/bc-bgc-v13/10/%d/%d.pbf", tx10, ty10)
+	pbfReq := httptest.NewRequest(http.MethodGet, pbfURL, nil)
+	pbfReq.Header.Set("Accept-Encoding", "gzip")
 	pbfRec := httptest.NewRecorder()
-	handler.ServeHTTP(pbfRec, httptest.NewRequest(http.MethodGet, pbfURL, nil))
+	handler.ServeHTTP(pbfRec, pbfReq)
 	if pbfRec.Code != http.StatusOK || pbfRec.Header().Get("Content-Type") != "application/x-protobuf" ||
-		pbfRec.Header().Get("ETag") == "" || !strings.Contains(pbfRec.Header().Get("Cache-Control"), "immutable") || pbfRec.Body.Len() == 0 {
-		t.Fatalf("direct PMTiles PBF failed: code=%d ct=%q cc=%q etag=%q len=%d",
-			pbfRec.Code, pbfRec.Header().Get("Content-Type"), pbfRec.Header().Get("Cache-Control"), pbfRec.Header().Get("ETag"), pbfRec.Body.Len())
+		pbfRec.Header().Get("ETag") == "" || !strings.Contains(pbfRec.Header().Get("Cache-Control"), "must-revalidate") ||
+		!strings.Contains(pbfRec.Header().Get("Vary"), "Accept-Encoding") || pbfRec.Body.Len() == 0 {
+		t.Fatalf("direct unversioned PMTiles PBF failed: code=%d ct=%q cc=%q vary=%q etag=%q len=%d",
+			pbfRec.Code, pbfRec.Header().Get("Content-Type"), pbfRec.Header().Get("Cache-Control"), pbfRec.Header().Get("Vary"), pbfRec.Header().Get("ETag"), pbfRec.Body.Len())
+	}
+	pbfVerReq := httptest.NewRequest(http.MethodGet, pbfURL+"?v=oracle1", nil)
+	pbfVerReq.Header.Set("Accept-Encoding", "gzip")
+	pbfVerRec := httptest.NewRecorder()
+	handler.ServeHTTP(pbfVerRec, pbfVerReq)
+	if pbfVerRec.Code != http.StatusOK || !strings.Contains(pbfVerRec.Header().Get("Cache-Control"), "immutable") {
+		t.Fatalf("direct versioned PMTiles PBF failed: code=%d cc=%q", pbfVerRec.Code, pbfVerRec.Header().Get("Cache-Control"))
 	}
 	pbf304Req := httptest.NewRequest(http.MethodGet, pbfURL, nil)
 	pbf304Req.Header.Set("If-None-Match", pbfRec.Header().Get("ETag"))
