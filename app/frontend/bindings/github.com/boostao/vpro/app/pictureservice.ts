@@ -45,6 +45,10 @@ export function GetSelectedCreationImage(token: string, requestJSON: string): $C
     return $Call.ByID(2383290342, token, requestJSON);
 }
 
+export function ImportBulkPhotos(contextID: string, req: $models.BulkPhotoImportRequest): $CancellablePromise<$models.BulkPhotoImportResult | null> {
+    return $Call.ByID(1522176859, contextID, req);
+}
+
 export function LookupCreationReceipt(requestJSON: string): $CancellablePromise<$models.PictureCreationResult | null> {
     return $Call.ByID(313519788, requestJSON);
 }
@@ -83,4 +87,12 @@ export function SaveMetadata(contextID: string, plot: string, request: $models.P
 
 export function SavePictureOptions(update: $models.PictureOptionsUpdate): $CancellablePromise<$models.PictureOptions | null> {
     return $Call.ByID(1461048654, update);
+}
+
+export function ScanBulkPhotoFolder(contextID: string, req: $models.BulkPhotoScanRequest): $CancellablePromise<$models.BulkPhotoScanResult | null> {
+    return $Call.ByID(948540042, contextID, req);
+}
+
+export function UndoBulkPhotoImport(contextID: string, batchID: string): $CancellablePromise<$models.BulkPhotoUndoResult | null> {
+    return $Call.ByID(1388520990, contextID, batchID);
 }

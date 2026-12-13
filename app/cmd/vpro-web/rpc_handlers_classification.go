@@ -8,6 +8,7 @@ import (
 
 	"github.com/boostao/vpro/app/internal/classification"
 	"github.com/boostao/vpro/app/internal/diagnostics"
+	"github.com/boostao/vpro/app/internal/lumping"
 	"github.com/boostao/vpro/app/internal/vprocore"
 )
 
@@ -712,5 +713,63 @@ func (r *RPCRouter) registerClassificationHandlers() {
 				Filename:    safeName,
 			}, nil
 		})
+	})
+
+	// Attribute-Query Bulk Lumping (read-only discovery & preview)
+
+	r.register(svc, "ListSpeciesAttributeFields", "rpc", true, func(c *rpcCall) (any, error) {
+		if err := c.requireArgCount(1); err != nil {
+			return nil, err
+		}
+		contextID, err := decodeArg[string](c, 0)
+		if err != nil {
+			return nil, err
+		}
+		lease, err := c.acquireByContextID(contextID)
+		if err != nil {
+			return nil, err
+		}
+		defer lease.Release()
+		return lumping.ListSpeciesAttributeFields(lease.Context, c.ctx, contextID)
+	})
+
+	r.register(svc, "ListSpeciesAttributeValues", "rpc", true, func(c *rpcCall) (any, error) {
+		if err := c.requireArgCount(2); err != nil {
+			return nil, err
+		}
+		contextID, err := decodeArg[string](c, 0)
+		if err != nil {
+			return nil, err
+		}
+		fieldName, err := decodeArg[string](c, 1)
+		if err != nil {
+			return nil, err
+		}
+		lease, err := c.acquireByContextID(contextID)
+		if err != nil {
+			return nil, err
+		}
+		defer lease.Release()
+		return lumping.ListSpeciesAttributeValues(lease.Context, c.ctx, contextID, fieldName)
+	})
+
+	r.register(svc, "PreviewAttributeLump", "rpc", true, func(c *rpcCall) (any, error) {
+		if err := c.requireArgCount(2); err != nil {
+			return nil, err
+		}
+		contextID, err := decodeArg[string](c, 0)
+		if err != nil {
+			return nil, err
+		}
+		req, err := decodeArg[lumping.AttributeLumpRequest](c, 1)
+		if err != nil {
+			return nil, err
+		}
+		lease, err := c.acquireByContextID(contextID)
+		if err != nil {
+			return nil, err
+		}
+		defer lease.Release()
+		return lumping.PreviewAttributeLump(lease.Context, c.ctx, contextID, req)
 	})
 }

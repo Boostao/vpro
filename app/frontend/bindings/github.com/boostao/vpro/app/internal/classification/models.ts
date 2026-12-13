@@ -220,6 +220,20 @@ export interface HierarchyAddNodeRequest {
     "isBreakpoint": boolean;
 }
 
+export interface HierarchyBulkBreakResult {
+    "contextId": string;
+    "hierarchy": string;
+    "tableName": string;
+    "parentNodeId": number;
+    "setBreak": boolean;
+    "recursive": boolean;
+    "affectedRows": number;
+    "unchangedRows": number;
+    "updatedIds": number[] | null;
+    "historyId"?: number;
+    "auditRowId"?: number;
+}
+
 export interface HierarchyDeleteNodeRequest {
     "nodeId": number;
     "cascadeChildren": boolean;
@@ -259,6 +273,19 @@ export interface HierarchyExplorerView {
     "diagnostics": HierarchyDiagnostics;
 }
 
+export interface HierarchyMergeConflict {
+    "sourceId": number;
+    "sourceName": string;
+    "targetId": number;
+    "targetName": string;
+
+    /**
+     * "skipped" | "overwritten"
+     */
+    "resolution": string;
+    "reason": string;
+}
+
 export interface HierarchyMutationResult {
     "contextId": string;
     "hierarchy": string;
@@ -286,6 +313,31 @@ export interface HierarchyTableLifecycleResult {
     "filePath": string;
     "activated": boolean;
     "newState"?: vprocore$0.ProjectState | null;
+}
+
+export interface MergeHierarchyTablesRequest {
+    "targetHierarchy"?: string;
+    "sourceHierarchy": string;
+    "sourceDbPath"?: string;
+
+    /**
+     * "skip_existing" | "overwrite_existing"
+     */
+    "mode": string;
+}
+
+export interface MergeHierarchyTablesResult {
+    "contextId": string;
+    "targetHierarchy": string;
+    "targetTable": string;
+    "sourceTable": string;
+    "mode": string;
+    "addedCount": number;
+    "overwrittenCount": number;
+    "skippedCount": number;
+    "conflicts": HierarchyMergeConflict[] | null;
+    "historyId"?: number;
+    "auditRowId"?: number;
 }
 
 export interface PlotInspectorSpecies {
@@ -467,6 +519,9 @@ export interface ProjectMetadataTemplateCreate {
 
 export interface ProjectPlotProfileChoices {
     "envFields": string[] | null;
+    "humusFields": string[] | null;
+    "mineralFields": string[] | null;
+    "adminFields": string[] | null;
     "species": vprocore$0.ProjectMetadataCell[] | null;
 }
 
@@ -628,6 +683,34 @@ export interface SaveHierarchyTableAsRequest {
     "activate": boolean;
 }
 
+export interface SaveHierarchyUnderNodeRequest {
+    "sourceHierarchy"?: string;
+    "rootNodeId": number;
+    "newName": string;
+
+    /**
+     * "project" (default) | "new_file"
+     */
+    "destination"?: string;
+    "filePath"?: string;
+    "activate"?: boolean;
+}
+
+export interface SaveHierarchyUnderNodeResult {
+    "contextId": string;
+    "name": string;
+    "tableName": string;
+    "filePath": string;
+    "sourceTable": string;
+    "rootNodeId": number;
+    "newRootId": number;
+    "nodeCount": number;
+    "activated": boolean;
+    "newState"?: vprocore$0.ProjectState | null;
+    "historyId"?: number;
+    "auditRowId"?: number;
+}
+
 export interface SaveSUTableAsRequest {
     /**
      * defaults to active SU when empty
@@ -641,6 +724,13 @@ export interface SaveSUTableAsRequest {
     "destination": string;
     "filePath": string;
     "activate": boolean;
+}
+
+export interface SetHierarchyBreaksOnChildrenRequest {
+    "tableName"?: string;
+    "parentNodeId": number;
+    "setBreak": boolean;
+    "recursive"?: boolean;
 }
 
 export interface SiteUnitEnvironmentChange {

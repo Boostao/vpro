@@ -209,13 +209,13 @@ func TestAllowlist100PercentCoverageAnd403Rejection(t *testing.T) {
 			}
 		}
 	}
-	if total != 308 {
-		t.Fatalf("expected 308 allowlisted methods, got %d", total)
+	if total != 314 {
+		t.Fatalf("expected 314 allowlisted methods, got %d", total)
 	}
 	if srv.router.RegisteredCount() != total {
 		t.Fatalf("registered count %d != allowlist total %d", srv.router.RegisteredCount(), total)
 	}
-	if counts["rpc"] != 231 || counts["prefs"] != 50 || counts["download"] != 27 {
+	if counts["rpc"] != 236 || counts["prefs"] != 50 || counts["download"] != 28 {
 		t.Fatalf("unexpected kind breakdown: %+v", counts)
 	}
 
@@ -308,6 +308,14 @@ func TestAllowlist100PercentCoverageAnd403Rejection(t *testing.T) {
 		{"LifecycleService", "ChooseDirectory"},
 		{"LifecycleService", "OpenFileInDefaultApp"},
 		{"LifecycleService", "OpenFileWithOSDefault"},
+		// Newly landed Option C Wave 2A mutating & desktop-only filesystem RPCs (strictly excluded)
+		{"ClassificationService", "ApplyAttributeLump"},
+		{"ClassificationService", "SetHierarchyBreaksOnChildren"},
+		{"ClassificationService", "SaveHierarchyUnderNode"},
+		{"ClassificationService", "MergeHierarchyTables"},
+		{"PictureService", "ScanBulkPhotoFolder"},
+		{"PictureService", "ImportBulkPhotos"},
+		{"PictureService", "UndoBulkPhotoImport"},
 	}
 
 	for _, pair := range forbiddenRPCs {
@@ -1176,5 +1184,120 @@ func TestWebRPCListPlotCatalogAndListAllPlotNumbers(t *testing.T) {
 	allPlots := decodeRPCResult[[]string](t, allRec)
 	if len(allPlots) != cat.Total {
 		t.Fatalf("ListAllPlotNumbers len=%d, want %d", len(allPlots), cat.Total)
+	}
+}
+
+func TestWebROOptionCEndpointsAndDownloadSecurity(t *testing.T) {
+	t.Parallel()
+	srv := sharedTestDevSampleServer(t)
+	pub := srv.PublicHandler()
+
+	stateRec := doRPC(t, pub, "optc-sess", "ContextService", "GetState")
+	state := decodeRPCResult[struct {
+		ContextID string `json:"contextId"`
+	}](t, stateRec)
+	if state.ContextID == "" {
+		t.Fatal("expected non-empty contextId")
+	}
+
+	// 1. 6-table ListProjectPlotProfileChoices returns humusFields, mineralFields, adminFields.
+	choicesRec := doRPC(t, pub, "optc-sess", "ClassificationService", "ListProjectPlotProfileChoices", state.ContextID)
+	choices := decodeRPCResult[struct {
+		EnvFields     []string `json:"envFields"`
+		HumusFields   []string `json:"humusFields"`
+		MineralFields []string `json:"mineralFields"`
+		AdminFields   []string `json:"adminFields"`
+	}](t, choicesRec)
+	if len(choices.EnvFields) == 0 || len(choices.HumusFields) == 0 || len(choices.MineralFields) == 0 || len(choices.AdminFields) == 0 {
+		t.Fatalf("expected non-empty 6-table profile choices over Web RO, got %+v", choices)
+	}
+
+	// 2. Attribute-Query Bulk Lumping RO endpoints: ListSpeciesAttributeFields, ListSpeciesAttributeValues, PreviewAttributeLump.
+	fieldsRec := doRPC(t, pub, "optc-sess", "ClassificationService", "ListSpeciesAttributeFields", state.ContextID)
+	fields := decodeRPCResult[[]struct {
+		Field          string `json:"field"`
+		DistinctValues int    `json:"distinctValues"`
+	}](t, fieldsRec)
+	if len(fields) == 0 {
+		t.Fatal("expected non-empty ListSpeciesAttributeFields response")
+	}
+	var chosenField, chosenVal string
+	for _, f := range fields {
+		if f.DistinctValues > 0 {
+			valsRec := doRPC(t, pub, "optc-sess", "ClassificationService", "ListSpeciesAttributeValues", state.ContextID, f.Field)
+			vals := decodeRPCResult[[]struct {
+				Value        string `json:"value"`
+				SpeciesCount int    `json:"speciesCount"`
+			}](t, valsRec)
+			if len(vals) > 0 {
+				chosenField = f.Field
+				chosenVal = vals[0].Value
+				break
+			}
+		}
+	}
+	if chosenField == "" {
+		t.Fatalf("expected at least one populated attribute field over Web RO, got %+v", fields)
+	}
+	prevRec := doRPC(t, pub, "optc-sess", "ClassificationService", "PreviewAttributeLump", state.ContextID, map[string]any{
+		"field":          chosenField,
+		"operator":       "=",
+		"value":          chosenVal,
+		"targetLumpCode": "WEBLUMP",
+	})
+	prev := decodeRPCResult[struct {
+		MatchedCount int `json:"matchedCount"`
+	}](t, prevRec)
+	if prev.MatchedCount == 0 {
+		t.Fatalf("expected non-zero PreviewAttributeLump match count for %s=%q", chosenField, chosenVal)
+	}
+
+	// 3. Table of SUs with Plots RO endpoints: BuildSUsWithPlotsReport, RenderSUsWithPlotsHTML, ExportSUsWithPlotsWorkbook.
+	repRec := doRPC(t, pub, "optc-sess", "EnvironmentReportService", "BuildSUsWithPlotsReport", state.ContextID, map[string]any{
+		"title":             "Web SUs with Plots",
+		"includeUnassigned": true,
+	})
+	rep := decodeRPCResult[struct {
+		Title             string `json:"title"`
+		TotalProjectPlots int    `json:"totalProjectPlots"`
+	}](t, repRec)
+	if rep.Title != "Web SUs with Plots" || rep.TotalProjectPlots == 0 {
+		t.Fatalf("unexpected BuildSUsWithPlotsReport result: %+v", rep)
+	}
+
+	htmlRec := doRPC(t, pub, "optc-sess", "EnvironmentReportService", "RenderSUsWithPlotsHTML", state.ContextID, map[string]any{
+		"title": "Web SUs HTML",
+	})
+	htmlRes := decodeRPCResult[struct {
+		HTML string `json:"html"`
+	}](t, htmlRec)
+	if !strings.Contains(htmlRes.HTML, "Web SUs HTML") {
+		t.Fatalf("RenderSUsWithPlotsHTML missing expected title")
+	}
+
+	// Workbook export MUST ignore client-supplied destinationPath and serve single-use .xlsx download.
+	evilPath := filepath.Join(t.TempDir(), "must-not-exist-sus.xlsx")
+	expRec := doRPC(t, pub, "optc-sess", "EnvironmentReportService", "ExportSUsWithPlotsWorkbook", state.ContextID, map[string]any{
+		"title":             "Web SUs Export",
+		"destinationPath":   evilPath,
+		"openInSpreadsheet": true,
+	})
+	_, dlURL, filename := decodeDownloadResponse(t, expRec)
+	if !strings.HasSuffix(filename, ".xlsx") {
+		t.Fatalf("expected .xlsx filename, got %q", filename)
+	}
+	if _, err := os.Stat(evilPath); !os.IsNotExist(err) {
+		t.Fatalf("SECURITY FAILURE: client-supplied destinationPath %q was written!", evilPath)
+	}
+
+	dlRec := httptest.NewRecorder()
+	pub.ServeHTTP(dlRec, httptest.NewRequest(http.MethodGet, dlURL, nil))
+	if dlRec.Code != http.StatusOK || !bytes.HasPrefix(dlRec.Body.Bytes(), []byte("PK\x03\x04")) {
+		t.Fatalf("expected valid XLSX download, got code=%d len=%d", dlRec.Code, dlRec.Body.Len())
+	}
+	dlRec2 := httptest.NewRecorder()
+	pub.ServeHTTP(dlRec2, httptest.NewRequest(http.MethodGet, dlURL, nil))
+	if dlRec2.Code != http.StatusNotFound {
+		t.Fatalf("expected 404 on second fetch of single-use XLSX download, got %d", dlRec2.Code)
 	}
 }

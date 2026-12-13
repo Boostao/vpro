@@ -391,6 +391,101 @@ func (r *RPCRouter) registerEnvReportClimateAndQuickRunHandlers() {
 		return envreport.RenderSubzoneMatrixHTMLReport(lease.Context, c.ctx, contextID)
 	})
 
+	// --- Table of Site Units with Plots (read-only report, HTML, and workbook download) ---
+
+	r.register(svc, "BuildSUsWithPlotsReport", "rpc", true, func(c *rpcCall) (any, error) {
+		if err := c.requireArgCount(2); err != nil {
+			return nil, err
+		}
+		contextID, err := decodeArg[string](c, 0)
+		if err != nil {
+			return nil, err
+		}
+		req, err := decodeArg[envreport.SUsWithPlotsRequest](c, 1)
+		if err != nil {
+			return nil, err
+		}
+		lease, err := c.acquireByContextID(contextID)
+		if err != nil {
+			return nil, err
+		}
+		defer lease.Release()
+		return envreport.BuildSUsWithPlotsReport(lease.Context, c.ctx, contextID, req)
+	})
+
+	r.register(svc, "RenderSUsWithPlotsHTML", "rpc", true, func(c *rpcCall) (any, error) {
+		if err := c.requireArgCount(2); err != nil {
+			return nil, err
+		}
+		contextID, err := decodeArg[string](c, 0)
+		if err != nil {
+			return nil, err
+		}
+		req, err := decodeArg[envreport.SUsWithPlotsRequest](c, 1)
+		if err != nil {
+			return nil, err
+		}
+		lease, err := c.acquireByContextID(contextID)
+		if err != nil {
+			return nil, err
+		}
+		defer lease.Release()
+		return envreport.RenderSUsWithPlotsHTML(lease.Context, c.ctx, contextID, req)
+	})
+
+	r.register(svc, "ExportSUsWithPlotsWorkbook", "download", false, func(c *rpcCall) (any, error) {
+		if err := c.requireArgCount(2); err != nil {
+			return nil, err
+		}
+		contextID, err := decodeArg[string](c, 0)
+		if err != nil {
+			return nil, err
+		}
+		req, err := decodeArg[envreport.SUsWithPlotsExportRequest](c, 1)
+		if err != nil {
+			return nil, err
+		}
+		return c.withExportSlot(func(ctx context.Context) (*downloadResult, error) {
+			lease, err := c.server.pool.AcquireByContextID(ctx, contextID, c.session.Prefs)
+			if err != nil {
+				return nil, err
+			}
+			defer lease.Release()
+
+			filename := sanitizeDownloadFilename(lease.Dataset.Project + "-sus-with-plots.xlsx")
+			filePath, dirPath, cleanup, err := c.server.downloads.MintTempPath(filename)
+			if err != nil {
+				return nil, err
+			}
+			req.OpenInSpreadsheet = false
+			req.DestinationPath = filePath // Strictly ignore any client-supplied destinationPath.
+
+			outcome, err := envreport.ExportSUsWithPlotsWorkbook(lease.Context, ctx, contextID, req)
+			if err != nil {
+				cleanup()
+				return nil, err
+			}
+			if outcome == nil || outcome.Path == "" {
+				cleanup()
+				return nil, errors.New("Table of Site Units with Plots workbook export did not produce a file")
+			}
+			_, dlURL, safeName, err := c.server.downloads.Register(outcome.Path, dirPath, filename)
+			if err != nil {
+				cleanup()
+				return nil, err
+			}
+			outcome.Path = safeName
+			outcome.PreferencesSaved = false
+			outcome.OpenedInSpreadsheet = false
+			outcome.SpreadsheetNotice = ""
+			return &downloadResult{
+				Outcome:     outcome,
+				DownloadURL: dlURL,
+				Filename:    safeName,
+			}, nil
+		})
+	})
+
 }
 
 func packageGuideBundleZIP(zipPath string, files ...string) error {

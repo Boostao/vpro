@@ -136,6 +136,77 @@ export interface QuickSummaryEnvironmentRequest {
     "openInSpreadsheet"?: boolean;
 }
 
+/**
+ * SUsWithPlotsExportRequest configures one-step Excel (.xlsx) export for the Table of Site Units with Plots.
+ */
+export interface SUsWithPlotsExportRequest {
+    "title"?: string;
+
+    /**
+     * "auto" (default) | "su" | "zone-subzone" | "all-plots"
+     */
+    "scopeMode"?: string;
+    "excludeModifiers"?: boolean;
+    "exclusionPatterns"?: string[] | null;
+    "includeUnassigned"?: boolean;
+    "onlyProjectPlots"?: boolean | null;
+    "destinationPath"?: string;
+    "openInSpreadsheet"?: boolean;
+}
+
+/**
+ * SUsWithPlotsReport holds the complete structured data for the Table of Site Units with Plots.
+ */
+export interface SUsWithPlotsReport {
+    "contextId": string;
+    "title": string;
+    "project": string;
+    "su": string;
+    "scopeLabel": string;
+    "fallbackNotice"?: string;
+    "totalUnits": number;
+    "totalAssignedPlots": number;
+    "totalProjectPlots": number;
+    "unassignedCount": number;
+    "unassignedPlots": string[] | null;
+    "excludedUnitCount": number;
+    "excludedPlotCount": number;
+    "appliedExclusions"?: string[] | null;
+    "rows": SUsWithPlotsRow[] | null;
+}
+
+/**
+ * SUsWithPlotsRequest configures the Table of Site Units with Plots report.
+ */
+export interface SUsWithPlotsRequest {
+    "title"?: string;
+
+    /**
+     * "auto" (default) | "su" | "zone-subzone" | "all-plots"
+     */
+    "scopeMode"?: string;
+    "excludeModifiers"?: boolean;
+    "exclusionPatterns"?: string[] | null;
+    "includeUnassigned"?: boolean;
+    "onlyProjectPlots"?: boolean | null;
+}
+
+/**
+ * SUsWithPlotsRow represents one Site Unit row in the Table of Site Units with Plots report.
+ */
+export interface SUsWithPlotsRow {
+    "siteUnit": string;
+    "unitName": string;
+
+    /**
+     * "master" | "user" | ""
+     */
+    "nameSource"?: string;
+    "plotCount": number;
+    "plotNumbers": string[] | null;
+    "plotList": string;
+}
+
 export interface SiteUnitSpeciesListGroup {
     "index": number;
     "caption": string;

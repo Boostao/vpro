@@ -5,6 +5,116 @@
 // @ts-ignore: Unused imports
 import * as vprocore$0 from "../vprocore/models.js";
 
+/**
+ * BulkPhotoCandidate describes one scanned image matched to a project plot.
+ */
+export interface BulkPhotoCandidate {
+    "sourcePath": string;
+    "relativePath": string;
+    "fileName": string;
+    "folderPath"?: string;
+    "plotNumber": string;
+    "sequenceLabel"?: string;
+
+    /**
+     * "exact" | "case_insensitive"
+     */
+    "matchKind": string;
+    "comment"?: string;
+    "mime": string;
+    "width": number;
+    "height": number;
+    "fileSize": number;
+    "sha256": string;
+    "duplicateReason"?: string;
+}
+
+/**
+ * BulkPhotoImportError describes a validation or import error for a specific candidate.
+ */
+export interface BulkPhotoImportError {
+    "sourcePath": string;
+    "fileName": string;
+    "plotNumber"?: string;
+    "message": string;
+}
+
+/**
+ * BulkPhotoImportRequest configures a confirmed bulk photo import commit via PictureService.
+ */
+export interface BulkPhotoImportRequest {
+    "folderPath"?: string;
+    "confirmed": BulkPhotoCandidate[] | null;
+}
+
+/**
+ * BulkPhotoImportResult summarizes the atomic commit outcome of ImportBulkPhotos.
+ */
+export interface BulkPhotoImportResult {
+    "batchId"?: string;
+    "undoGroupId"?: string;
+    "project": string;
+    "importedCount": number;
+    "skippedCount": number;
+    "imported": BulkPhotoImportedItem[] | null;
+    "errors": BulkPhotoImportError[] | null;
+}
+
+/**
+ * BulkPhotoImportedItem describes one photo committed to tblVPics during a bulk import.
+ */
+export interface BulkPhotoImportedItem {
+    "id": number;
+    "plotNumber": string;
+    "picDir": string;
+    "picName": string;
+    "comment"?: string;
+    "sha256": string;
+    "width": number;
+    "height": number;
+}
+
+/**
+ * BulkPhotoScanRequest configures a read-only bulk photo folder preview via PictureService.
+ */
+export interface BulkPhotoScanRequest {
+    "folderPath": string;
+    "recursive"?: boolean;
+}
+
+/**
+ * BulkPhotoScanResult is the read-only preview returned by ScanBulkPhotoFolder before any write occurs.
+ */
+export interface BulkPhotoScanResult {
+    "folderPath": string;
+    "project": string;
+    "recursive": boolean;
+    "totalFilesScanned": number;
+    "matched": BulkPhotoCandidate[] | null;
+    "alreadyImported": BulkPhotoCandidate[] | null;
+    "unmatched": BulkPhotoUnmatched[] | null;
+}
+
+/**
+ * BulkPhotoUndoResult summarizes the rollback of a previously imported photo batch.
+ */
+export interface BulkPhotoUndoResult {
+    "batchId": string;
+    "undoGroupId": string;
+    "removedCount": number;
+}
+
+/**
+ * BulkPhotoUnmatched describes one scanned image (or rejected symlink) that could not be matched.
+ */
+export interface BulkPhotoUnmatched {
+    "sourcePath": string;
+    "relativePath": string;
+    "fileName": string;
+    "parsedPlotHint"?: string;
+    "reason": string;
+}
+
 export type PictureCreationResult = pictureCreationResult;
 
 export interface PictureCreationSelection {

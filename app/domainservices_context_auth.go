@@ -259,6 +259,28 @@ func (s *ContextService) GetEditLockStatus(ctx context.Context, contextID string
 	return vprocorepkg.GetContextEditLockStatus(core, ctx, contextID)
 }
 
+// requireContextEditLock enforces the desktop auth/BECMaster edit lock for mutating RPC facades
+// before executing any local project write or standalone file creation. Unbound test graphs
+// (where auth edit-lock enforcement is disabled) pass through unchanged.
+func requireContextEditLock(ctx context.Context, core *vprocorepkg.ContextService, contextID string) error {
+	if err := requireContextArg(ctx); err != nil {
+		return err
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if core == nil || core.Plots == nil {
+		return nil
+	}
+	if strings.TrimSpace(contextID) != "" {
+		_, err := vprocorepkg.WithContextPlotRequest(ctx, core, contextID, func(plots *vprocorepkg.PlotService) (struct{}, error) {
+			return struct{}{}, plots.CheckEditLock()
+		})
+		return err
+	}
+	return core.Plots.CheckEditLock()
+}
+
 // BeginOIDCSignIn initiates the BC Gov OIDC Authorization Code + PKCE browser flow on 127.0.0.1:0.
 func (s *ContextService) BeginOIDCSignIn(ctx context.Context, providerHint string) (authpkg.SignInResult, error) {
 	if err := requireContextArg(ctx); err != nil {

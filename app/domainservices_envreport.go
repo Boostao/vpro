@@ -13,6 +13,10 @@ type QuickEnvReportExportResult = envreportpkg.QuickEnvReportExportResult
 type QuickLongEnvironmentRequest = envreportpkg.QuickLongEnvironmentRequest
 type QuickSummaryEnvironmentRequest = envreportpkg.QuickSummaryEnvironmentRequest
 type QuickSubzoneMatrixRequest = envreportpkg.QuickSubzoneMatrixRequest
+type SUsWithPlotsRequest = envreportpkg.SUsWithPlotsRequest
+type SUsWithPlotsExportRequest = envreportpkg.SUsWithPlotsExportRequest
+type SUsWithPlotsRow = envreportpkg.SUsWithPlotsRow
+type SUsWithPlotsReport = envreportpkg.SUsWithPlotsReport
 
 type RPackageStatus = rsidecarpkg.RPackageStatus
 type RRuntimeStatus = rsidecarpkg.RRuntimeStatus
@@ -429,4 +433,45 @@ func (s *EnvironmentReportService) OpenReportInSpreadsheet(ctx context.Context, 
 		return errors.New("environment report context is unavailable")
 	}
 	return unwrapContextService(s.contexts).OpenReportInSpreadsheet(ctx, contextID, filePath)
+}
+
+// Table of Site Units with Plots (structured report, print-ready HTML, and Excel workbook)
+
+func (s *EnvironmentReportService) BuildSUsWithPlotsReport(ctx context.Context, contextID string, req SUsWithPlotsRequest) (*SUsWithPlotsReport, error) {
+	s, release := s.acquire()
+	defer release()
+	if s == nil || s.contexts == nil {
+		return nil, errors.New("environment report context is unavailable")
+	}
+	core := unwrapContextService(s.contexts)
+	if core == nil {
+		return nil, errors.New("environment report context is unavailable")
+	}
+	return envreportpkg.BuildSUsWithPlotsReport(core, ctx, contextID, req)
+}
+
+func (s *EnvironmentReportService) RenderSUsWithPlotsHTML(ctx context.Context, contextID string, req SUsWithPlotsRequest) (*HTMLReportResult, error) {
+	s, release := s.acquire()
+	defer release()
+	if s == nil || s.contexts == nil {
+		return nil, errors.New("environment report context is unavailable")
+	}
+	core := unwrapContextService(s.contexts)
+	if core == nil {
+		return nil, errors.New("environment report context is unavailable")
+	}
+	return envreportpkg.RenderSUsWithPlotsHTML(core, ctx, contextID, req)
+}
+
+func (s *EnvironmentReportService) ExportSUsWithPlotsWorkbook(ctx context.Context, contextID string, req SUsWithPlotsExportRequest) (*QuickEnvReportExportResult, error) {
+	s, release := s.acquire()
+	defer release()
+	if s == nil || s.contexts == nil {
+		return nil, errors.New("environment report context is unavailable")
+	}
+	core := unwrapContextService(s.contexts)
+	if core == nil {
+		return nil, errors.New("environment report context is unavailable")
+	}
+	return envreportpkg.ExportSUsWithPlotsWorkbook(core, ctx, contextID, req)
 }

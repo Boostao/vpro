@@ -21,6 +21,9 @@ import * as interchange$0 from "./internal/interchange/models.js";
 import * as lifecycle$0 from "./internal/lifecycle/models.js";
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
+import * as lumping$0 from "./internal/lumping/models.js";
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore: Unused imports
 import * as pictures$0 from "./internal/pictures/models.js";
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
@@ -110,6 +113,12 @@ export interface AttachableFileInspection {
     "accessInspection"?: interchange$0.AccessDatabaseInspection | null;
 }
 
+export type AttributeLumpApplyResult = lumping$0.AttributeLumpApplyResult;
+
+export type AttributeLumpPreview = lumping$0.AttributeLumpPreview;
+
+export type AttributeLumpRequest = lumping$0.AttributeLumpRequest;
+
 export type AuditEntry = vprocore$0.AuditEntry;
 
 export enum AuditRestoreAction {
@@ -150,6 +159,16 @@ export type BGCMapSyncStatus = spatial$0.BGCMapSyncStatus;
 export type BGCTileCacheOpResult = spatial$0.BGCTileCacheOpResult;
 
 export type BGCTileCacheStatus = spatial$0.BGCTileCacheStatus;
+
+export type BulkPhotoImportRequest = pictures$0.BulkPhotoImportRequest;
+
+export type BulkPhotoImportResult = pictures$0.BulkPhotoImportResult;
+
+export type BulkPhotoScanRequest = pictures$0.BulkPhotoScanRequest;
+
+export type BulkPhotoScanResult = pictures$0.BulkPhotoScanResult;
+
+export type BulkPhotoUndoResult = pictures$0.BulkPhotoUndoResult;
 
 export type ClimateEdatopicRequest = rsidecar$0.ClimateEdatopicRequest;
 
@@ -276,6 +295,8 @@ export type HierarchyBreakpointRequest = vegreport$0.HierarchyBreakpointRequest;
 
 export type HierarchyBreakpointResolution = vegreport$0.HierarchyBreakpointResolution;
 
+export type HierarchyBulkBreakResult = classification$0.HierarchyBulkBreakResult;
+
 export type HierarchyDeleteNodeRequest = classification$0.HierarchyDeleteNodeRequest;
 
 export type HierarchyExplorerView = classification$0.HierarchyExplorerView;
@@ -395,6 +416,10 @@ export type LongVegetationThresholdPreferencesReview = vegreport$0.LongVegetatio
 export type LongVegetationUnitPreferencesOutcome = vegreport$0.LongVegetationUnitPreferencesOutcome;
 
 export type LongVegetationUnitPreferencesReview = vegreport$0.LongVegetationUnitPreferencesReview;
+
+export type MergeHierarchyTablesRequest = classification$0.MergeHierarchyTablesRequest;
+
+export type MergeHierarchyTablesResult = classification$0.MergeHierarchyTablesResult;
 
 export type MineralRecord = vprocore$0.MineralRecord;
 
@@ -628,11 +653,23 @@ export type SUPlotTree = classification$0.SUPlotTree;
 
 export type SUTableLifecycleResult = classification$0.SUTableLifecycleResult;
 
+export type SUsWithPlotsExportRequest = envreport$0.SUsWithPlotsExportRequest;
+
+export type SUsWithPlotsReport = envreport$0.SUsWithPlotsReport;
+
+export type SUsWithPlotsRequest = envreport$0.SUsWithPlotsRequest;
+
 export type SaveFlatHierarchyRequest = classification$0.SaveFlatHierarchyRequest;
 
 export type SaveHierarchyTableAsRequest = classification$0.SaveHierarchyTableAsRequest;
 
+export type SaveHierarchyUnderNodeRequest = classification$0.SaveHierarchyUnderNodeRequest;
+
+export type SaveHierarchyUnderNodeResult = classification$0.SaveHierarchyUnderNodeResult;
+
 export type SaveSUTableAsRequest = classification$0.SaveSUTableAsRequest;
+
+export type SetHierarchyBreaksOnChildrenRequest = classification$0.SetHierarchyBreaksOnChildrenRequest;
 
 export type SiteCodeChoice = references$0.SiteCodeChoice;
 
@@ -682,7 +719,11 @@ export type SpatialBatchAuditReport = spatial$0.SpatialBatchAuditReport;
 
 export type SpatialWorkbenchPayload = spatial$0.SpatialWorkbenchPayload;
 
+export type SpeciesAttributeFieldInfo = lumping$0.SpeciesAttributeFieldInfo;
+
 export type SpeciesAttributeSummaryPreview = vegreport$0.SpeciesAttributeSummaryPreview;
+
+export type SpeciesAttributeValueCount = lumping$0.SpeciesAttributeValueCount;
 
 export type SpeciesCodeCheckOption = validation$0.SpeciesCodeCheckOption;
 
