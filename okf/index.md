@@ -2,14 +2,14 @@
 okf_version: "0.3"
 title: "VPro 2.0 — Operational Knowledge Framework"
 description: "Master knowledge manifest, Past/Present/Future trajectory, document index, and starter prompt for Boostao/vpro."
-verified_at: "2026-12-12"
+verified_at: "2026-12-13"
 ---
 
 # VPro 2.0 — Operational Knowledge Framework (`okf`)
 
 **System:** VPro (*VENUS — Vegetation and Environment NexUS — Professional*) — B.C. Ministry of Forests BEC Program (Will H. MacKenzie, Contract `RE26OCF433`)  
 **Lineage:** Russell Klassen (`VENUSPro 97` → `VPro 64`, `1997–2023`) → BooSTAO IT Consultancy Ltd. (`Boostao/vpro`, `2026`)  
-**Baseline (`2026-12-12`):** Desktop `app/` (`v2.1.0-preview`, `12` Wails services) · `vpro-web` (`/api/auth/*`) + `vpro-sync` (`/api/cloud/v1/*`) / `vpro-snapshot` · R SDK `r/` (`95` exports, `65` files)
+**Baseline (`2026-12-13`):** Desktop `app/` (`v2.1.0-preview`, `12` Wails services) · `vpro-web` (`/api/auth/*`) + `vpro-sync` (`/api/cloud/v1/*`) / `vpro-snapshot` · R SDK `r/` (`95` exports, `65` files)
 
 ## 1. Executive Summary
 
@@ -17,7 +17,7 @@ VPro is BC's ecological informatics platform (**TurboVeg + JUICE** equivalent) f
 
 1. **Past (`1997–2023`):** `VENUSPro 97` → `VPro 64` (`VP01`–`VP08`) hit x64 `PtrSafe` crashes, dead 32-bit ActiveX, `2 GB` Access caps (`545 MB` `BECMaster`), single-user `QueryDef` mutation, and `11` confirmed VBA bugs ([Legacy Architecture](./01_history_and_evolution/legacy_architecture.md)).
 2. **Present (`2026` — Unified `Boostao/vpro`):** Three schema-compatible surfaces share one **7-DB SQLite `VP08` (`WAL`) + `config.yml` + Cloud `BECMaster`** contract ([System Architecture](./02_present_state/system_architecture.md), [Capability Matrix](./02_present_state/capability_matrix.md)):
-   - **`app/` Desktop Workstation:** Go `1.27+`, Wails `v3.1.0`, Svelte 5 (top-level `SU / Hierarchy`, Back/Forward, User Settings, GitHub Feedback), 4-layer DAG (`12` Wails services), CGO `libmdb` (`_TreePlot`/`_Trees` & standalone `*_SU`/`*_Hierarchy`), 2026 `BECdb v13` + `BCPlantTaxonomy v19` + `LMH25 (2023)`, Classic 4-Card FS882 (`LibraryCombobox`, `USysAllSpecs`, on-demand Review Plots) + SIVI card, VPro Account login & edit lock, compact Datasheet, Dual-Pane + Flat SU, 6-table Profiling, Attr Lumping, 7 Reports + Quarto, MapLibre v6 (DRA Roads WMS, z8+ BGC, 1-step KML, Site+Veg), Cloud `BECMaster` (`D-18`), VPro64/`TurboVeg 3`, 50-card F1 help & 8 tours, and `site/`.
+   - **`app/` Desktop Workstation:** Go `1.27+`, Wails `v3.1.0`, Svelte 5 (top-level `SU / Hierarchy`, Back/Forward, User Settings, GitHub Feedback), 4-layer DAG (`12` Wails services), CGO `libmdb` (`_TreePlot`/`_Trees` & standalone `*_SU`/`*_Hierarchy`), 2026 `BECdb v13` + `BCPlantTaxonomy v19` + `LMH25 (2023)`, Classic 4-Card FS882 (`LibraryCombobox`, `USysAllSpecs`, on-demand Review Plots) + SIVI card, VPro Account login & edit lock, compact Datasheet, Dual-Pane + Flat SU, 6-table Profiling, Attr Lumping, 7 Reports + Quarto, MapLibre v6 (worker `.pbf`, DRA Roads, z8+ BGC, 1-step KML, Site+Veg), Cloud `BECMaster` (`D-18`), VPro64/`TurboVeg 3`, 50-card F1 help & 8 tours, and `site/`.
    - **`r/` Headless R SDK (`95` exports):** Zero-Shiny `R >= 4.4.0` (`65` `r/R/*.R` files, `46` S3 methods, `0E/0W/0N` `R CMD check`) for WAL & mensuration reads, shared `config.yml` `System.DataDir`, `vegan`/`vegclust`, `climr` → `aSMR`, diagnostics, guarded `*_SU`, `vpro_login()` + HTTPS/PG Cloud `BECMaster`, `6` vignettes, and Quarto guides.
    - **`vpro-web`, `vpro-sync` & `vpro-snapshot` (`deploy/vpro-web/`):** `-tags vpro_headless` services behind Caddy: read-only `vpro-web` (`ReadOnlyContextPool`, `314` RO RPCs, Map-First Explorer + Feedback, `/api/auth/*`, `RedBlueList`-redacted snapshots, optional R sidecar) and `vpro-sync` (`/api/cloud/v1/*` HTTPS gateway, live `auth.users` RBAC, compliance & redaction, VPC PG pools).
 3. **Future (`2026–2027+`):** `BECWeb 2.0`, enterprise code signing, offline Field Tablet PWA + HITL card OCR (`Outcome 6`), and Phase 2 `VTrees`/CWD/WHA ([Target Stack](./03_future_architecture/target_stack_recommendation.md)).
@@ -71,7 +71,7 @@ Agent contracts: [`AGENTS.md`](../AGENTS.md) · [`app/AGENTS.md`](../app/AGENTS.
 | `03.5` | [Automations](./03_future_architecture/intelligent_automation_and_abstractions.md) | `Auto-1`..`Auto-7` (`PMTiles`, `LMH25`, Diagnostics, 3-way merge, `LumpSpec`, R). |
 | `03.6` | [Docs, Help & Portal](./03_future_architecture/documentation_help_and_release_portal.md) | `docs-src/` offline `F1` help, tours, BC Gov portal (`site/`), signing. |
 | `04.1` | [Citations Index](./04_evidence_and_sources/citations_index.md) | Mapping to contracts, 106 emails, manuals, `vuser.ca`, source lines. |
-| `04.2` | [Decisions & Gaps](./04_evidence_and_sources/decisions_and_gaps.md) | ADR register (`D-01`–`D-21`) & open client/cloud sign-offs. |
+| `04.2` | [Decisions & Gaps](./04_evidence_and_sources/decisions_and_gaps.md) | ADR register (`D-01`–`D-22`) & open client/cloud sign-offs. |
 | `05.1` | [Desktop Engineering](./05_engineering_and_agents/desktop_app_engineering.md) | Go 4-layer DAG, 12 services, CGO `libmdb`, COM, Svelte 5, `cloudsync`. |
 | `05.2` | [R SDK Engineering](./05_engineering_and_agents/r_sdk_engineering.md) | Zero-Shiny, WAL guards, oracles, Cloud `BECMaster`, `R CMD check`. |
 | `05.3` | [Web Read-Only Runbook](./05_engineering_and_agents/web_readonly_deployment.md) | `vpro-web` / `vpro-snapshot` DigitalOcean, Caddy, Docker, `RedBlueList`. |
