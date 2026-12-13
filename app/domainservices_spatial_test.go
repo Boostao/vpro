@@ -79,12 +79,21 @@ func TestSpatialServiceBGCTileCacheRPCsAndHandlerWiring(t *testing.T) {
 		t.Fatalf("unexpected PreCacheBGCArea result: %+v", areaRes)
 	}
 
-	// 3. Asset handler serves /bgc-tiles/{z}/{x}/{y}.pbf from the shared cache
+	// 3. Asset handler serves /bgc-tiles/{z}/{x}/{y}.pbf from the shared cache with negotiated gzip & Vary
 	hdl := NewDynamicPMTilesAssetHandler(http.NotFoundHandler(), dataDir, graph.tracker.currentExtraDirs, graph.bgcTileCache)
 	rec := httptest.NewRecorder()
-	hdl.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/bgc-tiles/5/4/10.pbf", nil))
-	if rec.Code != http.StatusOK || rec.Header().Get("Content-Encoding") != "gzip" || !bytes.Equal(rec.Body.Bytes(), tilePayload) {
-		t.Fatalf("asset handler /bgc-tiles response unexpected: code=%d headers=%+v len=%d", rec.Code, rec.Header(), rec.Body.Len())
+	reqGz := httptest.NewRequest(http.MethodGet, "/bgc-tiles/5/4/10.pbf", nil)
+	reqGz.Header.Set("Accept-Encoding", "gzip")
+	hdl.ServeHTTP(rec, reqGz)
+	if rec.Code != http.StatusOK || rec.Header().Get("Content-Encoding") != "gzip" ||
+		!strings.Contains(rec.Header().Get("Vary"), "Accept-Encoding") || !bytes.Equal(rec.Body.Bytes(), tilePayload) {
+		t.Fatalf("asset handler /bgc-tiles gzip response unexpected: code=%d headers=%+v len=%d", rec.Code, rec.Header(), rec.Body.Len())
+	}
+	recPlain := httptest.NewRecorder()
+	hdl.ServeHTTP(recPlain, httptest.NewRequest(http.MethodGet, "/bgc-tiles/5/4/10.pbf", nil))
+	if recPlain.Code != http.StatusOK || recPlain.Header().Get("Content-Encoding") != "" ||
+		!strings.Contains(recPlain.Header().Get("Vary"), "Accept-Encoding") || recPlain.Body.String() != "synthetic-pbf-payload" {
+		t.Fatalf("asset handler /bgc-tiles non-gzip response unexpected: code=%d headers=%+v body=%q", recPlain.Code, recPlain.Header(), recPlain.Body.String())
 	}
 
 	// 4. PreCacheBGCOverview populates BC overview and sets OverviewCached=true

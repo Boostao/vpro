@@ -20,8 +20,10 @@
 		-Server
 	}
 
-	# Immutable long-lived cache headers for hashed SPA assets, PMTiles archives, glyphs, and fonts
-	@immutable_assets path /assets/* /pmtiles/* /glyphs/* /fonts/*
+	# Immutable long-lived cache headers for hashed SPA assets, full PMTiles archives, glyphs, and fonts.
+	# Individual /pmtiles/*/*.pbf vector tiles and manifest.json inherit Cache-Control from vpro-web so
+	# embedded-overview fallbacks and unversioned requests revalidate immediately via ETag.
+	@immutable_assets path /assets/* /pmtiles/*.pmtiles /glyphs/* /fonts/*
 	header @immutable_assets Cache-Control "public, max-age=31536000, immutable"
 
 	# Defense-in-depth: never expose internal control endpoints over the public ingress

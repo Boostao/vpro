@@ -121,7 +121,7 @@ type PMTilesAttributor struct {
 	dataDir   string
 	extraDirs []string
 
-	mu                sync.Mutex
+	mu                sync.RWMutex
 	loaded            bool
 	bgcRdr            *pmtilesReader
 	adminRdr          *pmtilesReader
@@ -149,6 +149,7 @@ func (a *PMTilesAttributor) SetBGCTileCache(cache *BGCTileCache) {
 		return
 	}
 	a.mu.Lock()
+	defer a.mu.Unlock()
 	a.bgcTileCache = cache
 	if a.diskBGCDB != nil {
 		_ = a.diskBGCDB.Close()
@@ -157,7 +158,6 @@ func (a *PMTilesAttributor) SetBGCTileCache(cache *BGCTileCache) {
 	a.diskBGCMaxZ = 0
 	a.diskBGCCheckedAt = time.Time{}
 	a.diskBGCMissedOnce = false
-	a.mu.Unlock()
 	a.bgcDecodedCache.reset()
 }
 
@@ -193,6 +193,12 @@ func (a *PMTilesAttributor) Close() error {
 }
 
 func (a *PMTilesAttributor) ensureLoaded() error {
+	a.mu.RLock()
+	allLoaded := a.ovwRdr != nil && a.bgcRdr != nil && a.adminRdr != nil
+	a.mu.RUnlock()
+	if allLoaded {
+		return nil
+	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	if a.ovwRdr == nil && len(resources.BCOverviewPMTiles) >= 127 {
@@ -216,6 +222,25 @@ func (a *PMTilesAttributor) ensureLoaded() error {
 	}
 	a.loaded = a.ovwRdr != nil || a.bgcRdr != nil || a.adminRdr != nil
 	return nil
+}
+
+func (a *PMTilesAttributor) needsDiskBGCCacheProbeLocked() bool {
+	if a.bgcTileCache != nil || a.diskBGCDB != nil {
+		return false
+	}
+	if strings.TrimSpace(a.dataDir) == "" {
+		return false
+	}
+	return !a.diskBGCMissedOnce || time.Since(a.diskBGCCheckedAt) >= 2*time.Second
+}
+
+func (a *PMTilesAttributor) ensureDiskBGCCache() {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.bgcTileCache != nil || a.diskBGCDB != nil {
+		return
+	}
+	_, _ = a.getDiskBGCCacheLocked()
 }
 
 func (a *PMTilesAttributor) getDiskBGCCacheLocked() (*sql.DB, int) {
@@ -293,6 +318,16 @@ func (a *PMTilesAttributor) suggestSpatialAttributesNormalized(normLat, normLon 
 		}
 	}
 
+	// Hold a shared read lock across all PMTiles/SQLite cache queries so concurrent
+	// SetBGCTileCache() or Close() waits for in-flight lookups before closing handles.
+	a.mu.RLock()
+	rlocked := true
+	defer func() {
+		if rlocked {
+			a.mu.RUnlock()
+		}
+	}()
+
 	// 1. BGC v13 lookup: full-res bc-bgc-v13.pmtiles -> local SQLite MBTiles cache (z14..z5) -> embedded overview z=6 fallback
 	var bgcProps map[string]any
 	if a.bgcRdr != nil {
@@ -303,16 +338,15 @@ func (a *PMTilesAttributor) suggestSpatialAttributesNormalized(normLat, normLon 
 		}
 	}
 	if bgcProps == nil {
-		a.mu.Lock()
-		tileCache := a.bgcTileCache
-		var diskDB *sql.DB
-		var diskMaxZ int
-		if tileCache == nil {
-			diskDB, diskMaxZ = a.getDiskBGCCacheLocked()
+		if a.needsDiskBGCCacheProbeLocked() {
+			rlocked = false
+			a.mu.RUnlock()
+			a.ensureDiskBGCCache()
+			a.mu.RLock()
+			rlocked = true
 		}
-		a.mu.Unlock()
-		if tileCache != nil || diskDB != nil {
-			if p, z, hit, err := queryBGCTileCacheWithDBAtLatLon(tileCache, diskDB, diskMaxZ, normLat, normLon, &a.bgcDecodedCache); err == nil && hit {
+		if a.bgcTileCache != nil || a.diskBGCDB != nil {
+			if p, z, hit, err := queryBGCTileCacheWithDBAtLatLon(a.bgcTileCache, a.diskBGCDB, a.diskBGCMaxZ, normLat, normLon, &a.bgcDecodedCache); err == nil && hit {
 				bgcProps = p
 				out.BGCZoom = z
 				out.BGCSource = BGCTileCacheFileName

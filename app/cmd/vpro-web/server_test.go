@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/boostao/vpro/app/internal/authserver"
+	"github.com/boostao/vpro/app/internal/spatial"
 )
 
 func newTestDevSampleServer(t *testing.T, mutateCfg func(*WebConfig)) *WebServer {
@@ -1351,22 +1352,36 @@ func TestPMTilesDirectVectorTileServing(t *testing.T) {
 	if rec.Header().Get("Content-Type") != "application/x-protobuf" {
 		t.Fatalf("expected application/x-protobuf, got %q", rec.Header().Get("Content-Type"))
 	}
-	if !strings.Contains(rec.Header().Get("Cache-Control"), "immutable") {
-		t.Fatalf("expected immutable Cache-Control, got %q", rec.Header().Get("Cache-Control"))
+	if rec.Header().Get("Cache-Control") != "public, max-age=3600, must-revalidate" {
+		t.Fatalf("embedded-overview tile must return must-revalidate Cache-Control, got %q", rec.Header().Get("Cache-Control"))
 	}
 	etag := rec.Header().Get("ETag")
 	if etag == "" || rec.Body.Len() == 0 {
 		t.Fatalf("expected non-empty ETag and body, got etag=%q len=%d", etag, rec.Body.Len())
 	}
-	if rec.Header().Get("Vary") != "" {
-		t.Fatalf("PMTiles route must not pass through gzipAPIMiddleware Vary header, got %q", rec.Header().Get("Vary"))
+	if rec.Header().Get("Content-Encoding") != "gzip" || !strings.Contains(rec.Header().Get("Vary"), "Accept-Encoding") {
+		t.Fatalf("expected gzip + Vary: Accept-Encoding on negotiated PMTiles route, got ce=%q vary=%q", rec.Header().Get("Content-Encoding"), rec.Header().Get("Vary"))
+	}
+
+	// Non-gzip client receives decompressed MVT without Content-Encoding + Vary: Accept-Encoding
+	recPlain := httptest.NewRecorder()
+	pub.ServeHTTP(recPlain, httptest.NewRequest(http.MethodGet, tileURL, nil))
+	if recPlain.Code != http.StatusOK || recPlain.Header().Get("Content-Encoding") != "" ||
+		!strings.Contains(recPlain.Header().Get("Vary"), "Accept-Encoding") || recPlain.Body.Len() == 0 ||
+		spatial.IsGzipPayload(recPlain.Body.Bytes()) {
+		t.Fatalf("non-gzip PMTiles route mismatch: code=%d ce=%q vary=%q len=%d",
+			recPlain.Code, recPlain.Header().Get("Content-Encoding"), recPlain.Header().Get("Vary"), recPlain.Body.Len())
 	}
 
 	// HEAD returns headers with empty body
 	headRec := httptest.NewRecorder()
-	pub.ServeHTTP(headRec, httptest.NewRequest(http.MethodHead, "/maps/bc-overview/5/5/10.pbf", nil))
-	if headRec.Code != http.StatusOK || headRec.Body.Len() != 0 || headRec.Header().Get("ETag") != etag {
-		t.Fatalf("HEAD /maps/bc-overview/5/5/10.pbf unexpected: code=%d len=%d etag=%q", headRec.Code, headRec.Body.Len(), headRec.Header().Get("ETag"))
+	headReq := httptest.NewRequest(http.MethodHead, "/maps/bc-overview/5/5/10.pbf", nil)
+	headReq.Header.Set("Accept-Encoding", "gzip")
+	pub.ServeHTTP(headRec, headReq)
+	if headRec.Code != http.StatusOK || headRec.Body.Len() != 0 || headRec.Header().Get("ETag") != etag ||
+		!strings.Contains(headRec.Header().Get("Vary"), "Accept-Encoding") {
+		t.Fatalf("HEAD /maps/bc-overview/5/5/10.pbf unexpected: code=%d len=%d etag=%q vary=%q",
+			headRec.Code, headRec.Body.Len(), headRec.Header().Get("ETag"), headRec.Header().Get("Vary"))
 	}
 
 	// If-None-Match -> 304 Not Modified
@@ -1374,15 +1389,15 @@ func TestPMTilesDirectVectorTileServing(t *testing.T) {
 	req304.Header.Set("If-None-Match", etag)
 	rec304 := httptest.NewRecorder()
 	pub.ServeHTTP(rec304, req304)
-	if rec304.Code != http.StatusNotModified {
-		t.Fatalf("expected 304 Not Modified on matching ETag, got %d", rec304.Code)
+	if rec304.Code != http.StatusNotModified || !strings.Contains(rec304.Header().Get("Vary"), "Accept-Encoding") {
+		t.Fatalf("expected 304 Not Modified + Vary on matching ETag, got %d vary=%q", rec304.Code, rec304.Header().Get("Vary"))
 	}
 
-	// Out-of-zoom / empty tile -> 204 No Content with immutable Cache-Control
+	// Out-of-zoom / empty tile -> 204 No Content with must-revalidate Cache-Control (embedded-overview)
 	recOOB := httptest.NewRecorder()
 	pub.ServeHTTP(recOOB, httptest.NewRequest(http.MethodGet, "/pmtiles/bc-overview/20/0/0.pbf", nil))
-	if recOOB.Code != http.StatusNoContent || !strings.Contains(recOOB.Header().Get("Cache-Control"), "immutable") {
-		t.Fatalf("expected 204 + immutable for out-of-zoom tile, got %d cc=%q", recOOB.Code, recOOB.Header().Get("Cache-Control"))
+	if recOOB.Code != http.StatusNoContent || recOOB.Header().Get("Cache-Control") != "public, max-age=3600, must-revalidate" {
+		t.Fatalf("expected 204 + must-revalidate for embedded-overview out-of-zoom tile, got %d cc=%q", recOOB.Code, recOOB.Header().Get("Cache-Control"))
 	}
 
 	// Invalid path/coords -> 400; missing archive -> 404; POST -> 405
@@ -1402,5 +1417,109 @@ func TestPMTilesDirectVectorTileServing(t *testing.T) {
 		if r.Code != tc.want {
 			t.Fatalf("%s %s -> %d, want %d", tc.method, tc.path, r.Code, tc.want)
 		}
+	}
+}
+
+func TestClientAcceptsGzipAndGzipAPIMiddlewareVary(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct {
+		header string
+		want   bool
+	}{
+		{"", false},
+		{"gzip;q=0", false},
+		{"gzip;q=0.0", false},
+		{"gzip;q=0.00", false},
+		{"*;q=0", false},
+		{"gzip;q=0, *", false},
+		{"gzip;q=0.5", true},
+		{"gzip", true},
+		{"deflate, gzip", true},
+		{"*", true},
+	} {
+		if got := clientAcceptsGzip(tc.header); got != tc.want {
+			t.Errorf("clientAcceptsGzip(%q) = %v, want %v", tc.header, got, tc.want)
+		}
+	}
+
+	largeBody := strings.Repeat(`{"plot":"00337","bgc":"SBSmk1"}`, 60) // > 1024 B
+	smallBody := `{"ok":true}`                                         // < 1024 B
+	mw := gzipAPIMiddleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/api/test/large":
+			w.Header().Set("Content-Type", "application/json; charset=utf-8")
+			w.WriteHeader(http.StatusOK)
+			_, _ = w.Write([]byte(largeBody))
+		case "/api/test/small":
+			w.Header().Set("Content-Type", "application/json; charset=utf-8")
+			w.WriteHeader(http.StatusOK)
+			_, _ = w.Write([]byte(smallBody))
+		case "/api/test/not-modified":
+			w.Header().Set("ETag", `"v1"`)
+			w.WriteHeader(http.StatusNotModified)
+		case "/api/test/binary":
+			w.Header().Set("Content-Type", "application/octet-stream")
+			w.WriteHeader(http.StatusOK)
+			_, _ = w.Write([]byte(largeBody))
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+
+	// 1. Large compressible + gzip;q=0.5 -> gzipped + single Vary: Accept-Encoding
+	reqGz := httptest.NewRequest(http.MethodGet, "/api/test/large", nil)
+	reqGz.Header.Set("Accept-Encoding", "gzip;q=0.5")
+	recGz := httptest.NewRecorder()
+	mw.ServeHTTP(recGz, reqGz)
+	if recGz.Code != http.StatusOK || recGz.Header().Get("Content-Encoding") != "gzip" ||
+		len(recGz.Header().Values("Vary")) != 1 || recGz.Header().Get("Vary") != "Accept-Encoding" {
+		t.Fatalf("large gzip response mismatch: code=%d headers=%+v", recGz.Code, recGz.Header())
+	}
+
+	// 2. Large compressible + gzip;q=0.00 or omitted -> uncompressed + Vary: Accept-Encoding
+	for _, ae := range []string{"", "gzip;q=0", "gzip;q=0.0", "gzip;q=0.00"} {
+		req := httptest.NewRequest(http.MethodGet, "/api/test/large", nil)
+		if ae != "" {
+			req.Header.Set("Accept-Encoding", ae)
+		}
+		rec := httptest.NewRecorder()
+		mw.ServeHTTP(rec, req)
+		if rec.Code != http.StatusOK || rec.Header().Get("Content-Encoding") != "" ||
+			rec.Header().Get("Vary") != "Accept-Encoding" || rec.Body.String() != largeBody {
+			t.Fatalf("non-gzip /api/test/large (AE=%q) mismatch: code=%d headers=%+v len=%d", ae, rec.Code, rec.Header(), rec.Body.Len())
+		}
+	}
+
+	// 3. Small compressible (< 1024 B) with Accept-Encoding: gzip -> uncompressed + Vary: Accept-Encoding
+	reqSmall := httptest.NewRequest(http.MethodGet, "/api/test/small", nil)
+	reqSmall.Header.Set("Accept-Encoding", "gzip")
+	recSmall := httptest.NewRecorder()
+	mw.ServeHTTP(recSmall, reqSmall)
+	if recSmall.Code != http.StatusOK || recSmall.Header().Get("Content-Encoding") != "" ||
+		recSmall.Header().Get("Vary") != "Accept-Encoding" || recSmall.Body.String() != smallBody {
+		t.Fatalf("small /api/test/small mismatch: code=%d headers=%+v body=%q", recSmall.Code, recSmall.Header(), recSmall.Body.String())
+	}
+
+	// 4. 304 Not Modified (both with and without Accept-Encoding) -> Vary: Accept-Encoding
+	for _, ae := range []string{"", "gzip"} {
+		req304 := httptest.NewRequest(http.MethodGet, "/api/test/not-modified", nil)
+		if ae != "" {
+			req304.Header.Set("Accept-Encoding", ae)
+		}
+		rec304 := httptest.NewRecorder()
+		mw.ServeHTTP(rec304, req304)
+		if rec304.Code != http.StatusNotModified || rec304.Header().Get("Vary") != "Accept-Encoding" {
+			t.Fatalf("304 /api/test/not-modified (AE=%q) mismatch: code=%d headers=%+v", ae, rec304.Code, rec304.Header())
+		}
+	}
+
+	// 5. Non-compressible binary /api/* response -> no Content-Encoding, no Vary
+	reqBin := httptest.NewRequest(http.MethodGet, "/api/test/binary", nil)
+	reqBin.Header.Set("Accept-Encoding", "gzip")
+	recBin := httptest.NewRecorder()
+	mw.ServeHTTP(recBin, reqBin)
+	if recBin.Code != http.StatusOK || recBin.Header().Get("Content-Encoding") != "" || recBin.Header().Get("Vary") != "" {
+		t.Fatalf("binary /api/test/binary should not be gzipped or vary: code=%d headers=%+v", recBin.Code, recBin.Header())
 	}
 }

@@ -802,20 +802,28 @@ func normalizeCachedBGCProperties(raw map[string]any) map[string]any {
 
 const maxBGCMVTDecompressedBytes = 16 * 1024 * 1024
 
+func gunzipBoundedTilePayload(raw []byte) ([]byte, error) {
+	zr, err := gzip.NewReader(bytes.NewReader(raw))
+	if err != nil {
+		return nil, fmt.Errorf("gzip header error: %w", err)
+	}
+	defer zr.Close()
+	decomp, err := io.ReadAll(io.LimitReader(zr, maxBGCMVTDecompressedBytes+1))
+	if err != nil {
+		return nil, fmt.Errorf("gzip read error: %w", err)
+	}
+	if len(decomp) > maxBGCMVTDecompressedBytes {
+		return nil, fmt.Errorf("decompressed BGC tile exceeds %d-byte safety limit", maxBGCMVTDecompressedBytes)
+	}
+	return decomp, nil
+}
+
 func decodeRawBGCMVTBytes(raw []byte) (map[string]*mvtDecodedLayer, error) {
 	mvtBytes := raw
 	if IsGzipPayload(raw) {
-		zr, err := gzip.NewReader(bytes.NewReader(raw))
+		decomp, err := gunzipBoundedTilePayload(raw)
 		if err != nil {
-			return nil, fmt.Errorf("gzip header error: %w", err)
-		}
-		defer zr.Close()
-		decomp, err := io.ReadAll(io.LimitReader(zr, maxBGCMVTDecompressedBytes+1))
-		if err != nil {
-			return nil, fmt.Errorf("gzip read error: %w", err)
-		}
-		if len(decomp) > maxBGCMVTDecompressedBytes {
-			return nil, fmt.Errorf("decompressed BGC tile exceeds %d-byte safety limit", maxBGCMVTDecompressedBytes)
+			return nil, err
 		}
 		mvtBytes = decomp
 	}

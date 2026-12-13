@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -254,6 +255,96 @@ func etagMatchesHeader(ifNoneMatch, etag string) bool {
 		}
 	}
 	return false
+}
+
+// AppendVaryAcceptEncoding ensures Accept-Encoding is present in the Vary response header without duplicates.
+func AppendVaryAcceptEncoding(h http.Header) {
+	if h == nil {
+		return
+	}
+	for _, existing := range h.Values("Vary") {
+		for _, part := range strings.Split(existing, ",") {
+			if strings.EqualFold(strings.TrimSpace(part), "Accept-Encoding") {
+				return
+			}
+		}
+	}
+	h.Add("Vary", "Accept-Encoding")
+}
+
+// ClientAcceptsGzip reports whether an HTTP Accept-Encoding header accepts gzip per RFC 9110 §12.5.3.
+// Explicit gzip/x-gzip q-values (including q=0 / q=0.0 / q=0.00) take precedence over wildcard "*".
+func ClientAcceptsGzip(acceptEncoding string) bool {
+	if strings.TrimSpace(acceptEncoding) == "" {
+		return false
+	}
+	var (
+		explicitSeen bool
+		explicitZero bool
+		explicitPos  bool
+		wildcardSeen bool
+		wildcardPos  bool
+	)
+	for _, rawPart := range strings.Split(acceptEncoding, ",") {
+		part := strings.TrimSpace(rawPart)
+		if part == "" {
+			continue
+		}
+		segments := strings.Split(part, ";")
+		coding := strings.TrimSpace(strings.ToLower(segments[0]))
+		if coding != "gzip" && coding != "x-gzip" && coding != "*" {
+			continue
+		}
+		q := 1.0
+		validQ := true
+		for _, rawParam := range segments[1:] {
+			param := strings.TrimSpace(rawParam)
+			if param == "" {
+				continue
+			}
+			k, v, hasEq := strings.Cut(param, "=")
+			if !hasEq || !strings.EqualFold(strings.TrimSpace(k), "q") {
+				continue
+			}
+			parsed, err := strconv.ParseFloat(strings.TrimSpace(v), 64)
+			if err != nil || math.IsNaN(parsed) || math.IsInf(parsed, 0) || parsed < 0 || parsed > 1 {
+				validQ = false
+				break
+			}
+			q = parsed
+		}
+		if !validQ {
+			continue
+		}
+		if coding == "*" {
+			wildcardSeen = true
+			if q > 0 {
+				wildcardPos = true
+			}
+			continue
+		}
+		explicitSeen = true
+		if q == 0 {
+			explicitZero = true
+		} else {
+			explicitPos = true
+		}
+	}
+	if explicitSeen {
+		return explicitPos && !explicitZero
+	}
+	return wildcardSeen && wildcardPos
+}
+
+func requestAcceptsGzip(r *http.Request) bool {
+	if r == nil {
+		return false
+	}
+	vals := r.Header.Values("Accept-Encoding")
+	if len(vals) == 0 {
+		return false
+	}
+	return ClientAcceptsGzip(strings.Join(vals, ","))
 }
 
 func validatePMTilesBasename(raw string) (string, bool) {
@@ -684,10 +775,12 @@ func serveBGCTileRequest(w http.ResponseWriter, r *http.Request, rawURI string, 
 	}
 	if isEmpty || len(data) == 0 {
 		w.Header().Set("Cache-Control", "public, max-age=86400")
+		AppendVaryAcceptEncoding(w.Header())
 		w.WriteHeader(http.StatusNoContent)
 		return
 	}
 	w.Header().Set("Cache-Control", "public, max-age=86400")
+	AppendVaryAcceptEncoding(w.Header())
 	if etag != "" {
 		w.Header().Set("ETag", etag)
 		if etagMatchesHeader(r.Header.Get("If-None-Match"), etag) {
@@ -695,15 +788,29 @@ func serveBGCTileRequest(w http.ResponseWriter, r *http.Request, rawURI string, 
 			return
 		}
 	}
+	payload := data
+	contentEncoding := ""
+	if IsGzipPayload(data) {
+		if requestAcceptsGzip(r) {
+			contentEncoding = "gzip"
+		} else {
+			decomp, dErr := gunzipBoundedTilePayload(data)
+			if dErr != nil {
+				http.Error(w, "failed to decompress BGC tile", http.StatusInternalServerError)
+				return
+			}
+			payload = decomp
+		}
+	}
 	w.Header().Set("Content-Type", "application/x-protobuf")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
-	if IsGzipPayload(data) {
-		w.Header().Set("Content-Encoding", "gzip")
+	if contentEncoding != "" {
+		w.Header().Set("Content-Encoding", contentEncoding)
 	}
-	w.Header().Set("Content-Length", strconv.Itoa(len(data)))
+	w.Header().Set("Content-Length", strconv.Itoa(len(payload)))
 	w.WriteHeader(http.StatusOK)
 	if r.Method != http.MethodHead {
-		_, _ = w.Write(data)
+		_, _ = w.Write(payload)
 	}
 }
 
@@ -732,7 +839,7 @@ func parsePMTilesVectorTilePath(rel string) (archive string, z, x, y int, ok boo
 }
 
 // ServePMTilesVectorTile serves an individual MVT tile ({z}/{x}/{y}.pbf) directly from a cached PMTiles v3 archive
-// with immutable Cache-Control, strong ETag, 304 Not Modified, HEAD, and gzip Content-Encoding passthrough.
+// with version-gated Cache-Control, strong ETag, 304 Not Modified, HEAD, Vary: Accept-Encoding, and negotiated gzip passthrough.
 func ServePMTilesVectorTile(w http.ResponseWriter, r *http.Request, archive string, z, x, y int, dataDir string, extraDirs []string) {
 	if r.Method != http.MethodGet && r.Method != http.MethodHead {
 		w.Header().Set("Allow", "GET, HEAD")
@@ -761,8 +868,13 @@ func ServePMTilesVectorTile(w http.ResponseWriter, r *http.Request, archive stri
 		return
 	}
 
-	w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+	cacheControl := "public, max-age=3600, must-revalidate"
+	if resolved.source != "embedded-overview" && strings.TrimSpace(r.URL.Query().Get("v")) != "" {
+		cacheControl = "public, max-age=31536000, immutable"
+	}
+	w.Header().Set("Cache-Control", cacheControl)
 	w.Header().Set("X-VPro-PMTiles-Source", resolved.source)
+	AppendVaryAcceptEncoding(w.Header())
 
 	if z < resolved.minZoom || z > resolved.maxZoom {
 		w.WriteHeader(http.StatusNoContent)
@@ -796,15 +908,40 @@ func ServePMTilesVectorTile(w http.ResponseWriter, r *http.Request, archive stri
 		return
 	}
 
+	acceptsGzip := requestAcceptsGzip(r)
+	payload := raw
+	isGzip := compression == 2 || (compression == 1 && IsGzipPayload(raw))
+	contentEncoding := ""
+	switch {
+	case compression != 1 && compression != 2:
+		// Brotli (3), Zstd (4), or other archive compression: decompress so we never send raw
+		// compressed bytes without a matching Content-Encoding header.
+		decomp, dErr := decompressPMTilesChunk(raw, compression)
+		if dErr != nil {
+			http.Error(w, "failed to decompress PMTiles tile", http.StatusInternalServerError)
+			return
+		}
+		payload = decomp
+	case isGzip && acceptsGzip:
+		contentEncoding = "gzip"
+	case isGzip && !acceptsGzip:
+		decomp, dErr := decompressPMTilesChunk(raw, 2)
+		if dErr != nil {
+			http.Error(w, "failed to decompress PMTiles tile", http.StatusInternalServerError)
+			return
+		}
+		payload = decomp
+	}
+
 	w.Header().Set("Content-Type", "application/x-protobuf")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
-	if compression == 2 || IsGzipPayload(raw) {
-		w.Header().Set("Content-Encoding", "gzip")
+	if contentEncoding != "" {
+		w.Header().Set("Content-Encoding", contentEncoding)
 	}
-	w.Header().Set("Content-Length", strconv.Itoa(len(raw)))
+	w.Header().Set("Content-Length", strconv.Itoa(len(payload)))
 	w.WriteHeader(http.StatusOK)
 	if r.Method != http.MethodHead {
-		_, _ = w.Write(raw)
+		_, _ = w.Write(payload)
 	}
 }
 
