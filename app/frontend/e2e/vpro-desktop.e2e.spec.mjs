@@ -10,6 +10,7 @@ const siviLayoutPath = path.resolve(frontendDir, '..', 'resources', 'fs1333-sivi
 const helpBundlePath = path.resolve(frontendDir, '..', 'resources', 'help_bundle.json');
 
 const SCREENSHOT_DIR = (process.env.VPRO_E2E_SCREENSHOT_DIR || '').trim();
+const OPTC_SHOT_DIR = (process.env.VPRO_OPTC_SHOT_DIR || '').trim();
 
 /**
  * Dynamically extracts Wails v3 numeric RPC IDs -> "Service.Method" from the generated
@@ -71,6 +72,19 @@ async function maybeCaptureScreenshot(page, filename) {
   fs.mkdirSync(SCREENSHOT_DIR, { recursive: true });
   await page.screenshot({
     path: path.join(SCREENSHOT_DIR, filename),
+    fullPage: false,
+  });
+}
+
+async function maybeCaptureOptcScreenshot(page, filename) {
+  if (!OPTC_SHOT_DIR) return;
+  fs.mkdirSync(OPTC_SHOT_DIR, { recursive: true });
+  const closeBtns = page.locator('[data-notification-toast-host] .vpro-toast-close');
+  while ((await closeBtns.count()) > 0) {
+    await closeBtns.first().click();
+  }
+  await page.screenshot({
+    path: path.join(OPTC_SHOT_DIR, filename),
     fullPage: false,
   });
 }
@@ -1008,6 +1022,74 @@ async function installDesktopWailsMock(page) {
         activeHierarchy: 'Sample',
         hierarchyPath: '/synthetic/vpro/projects/Sample.db',
         historySeq: 1,
+        hierarchies: [
+          {
+            name: 'Sample',
+            file: 'Sample.db',
+            path: '/synthetic/vpro/projects/Sample.db',
+            compatible: true,
+          },
+          {
+            name: 'Regional_2026',
+            file: 'Regional_2026.db',
+            path: '/synthetic/vpro/projects/Regional_2026.db',
+            compatible: true,
+          },
+        ],
+        hierarchyNodes: [
+          {
+            id: -1316663489,
+            name: '~CWHvm1',
+            cleanName: 'CWHvm1',
+            parent: null,
+            level: 7,
+            rankName: 'SubAlliance',
+            depth: 1,
+            isBreakpoint: true,
+          },
+          {
+            id: -1316663488,
+            name: 'CWHvm1/01',
+            cleanName: 'CWHvm1/01',
+            parent: -1316663489,
+            level: 11,
+            rankName: 'SiteSeries',
+            depth: 2,
+            isBreakpoint: false,
+          },
+          {
+            id: -1316663487,
+            name: 'CWHvm1/05',
+            cleanName: 'CWHvm1/05',
+            parent: -1316663489,
+            level: 11,
+            rankName: 'SiteSeries',
+            depth: 2,
+            isBreakpoint: false,
+          },
+        ],
+        lumpRows: [
+          {
+            lumpCode: 'ABIESPP',
+            sppCode: 'ABIEAMA',
+            use: true,
+            scientificName: 'Abies amabilis',
+            englishName: 'Amabilis Fir',
+            lifeform: 1,
+            sourceCatalog: 'BCPlantTaxonomy v19',
+            lumpKnown: true,
+          },
+          {
+            lumpCode: 'VACCSPP',
+            sppCode: 'VACCALA',
+            use: true,
+            scientificName: 'Vaccinium alaskaense',
+            englishName: 'Alaskan Blueberry',
+            lifeform: 4,
+            sourceCatalog: 'BCPlantTaxonomy v19',
+            lumpKnown: true,
+          },
+        ],
         userSettings: {
           dataDir: '',
           rscriptPath: '',
@@ -1061,19 +1143,16 @@ async function installDesktopWailsMock(page) {
               compatible: true,
             },
           ],
-          hierarchies: [
-            {
-              name: 'Sample',
-              file: 'Sample.db',
-              path: '/synthetic/vpro/projects/Sample.db',
-              compatible: true,
-            },
-          ],
+          hierarchies: structuredClone(state.hierarchies),
           plotProfile: {
-            active: false,
+            source: {
+              name: state.activeProject,
+              path: state.projectPath,
+            },
+            table: `${state.activeProject}_Profile`,
+            available: true,
             writable: true,
-            name: '',
-            filterSummary: '',
+            reason: '',
           },
         };
       }
@@ -1487,8 +1566,13 @@ async function installDesktopWailsMock(page) {
             };
             return { ...state.userSettings };
           }
-          case 'LifecycleService.ChooseDirectory':
+          case 'LifecycleService.ChooseDirectory': {
+            const title = String(args?.[0] ?? '');
+            if (/photo/i.test(title)) {
+              return '/synthetic/field-photos/2026-cwh';
+            }
             return '';
+          }
 
           // --- HelpService ---
           case 'HelpService.GetWhatsNewStatus':
@@ -1557,6 +1641,34 @@ async function installDesktopWailsMock(page) {
               .toLowerCase();
             if (!q) return [];
             const hits = [];
+            for (const f of helpBundle.fields || []) {
+              const hay = [
+                f.id,
+                f.code,
+                f.title,
+                f.section,
+                f.column,
+                f.unit,
+                f.summary,
+                ...(f.rules || []),
+                ...((f.codes || []).map((c) => `${c.code} ${c.label}`)),
+              ]
+                .filter(Boolean)
+                .join(' ')
+                .toLowerCase();
+              if (hay.includes(q)) {
+                hits.push({
+                  kind: 'field',
+                  id: f.id,
+                  code: f.code,
+                  title: f.title,
+                  section: f.section,
+                  lmh25Page: f.lmh25Page,
+                  snippet: f.summary,
+                  score: 400,
+                });
+              }
+            }
             for (const g of helpBundle.guides) {
               for (const sec of g.sections || []) {
                 if (`${g.title} ${sec.heading} ${sec.body}`.toLowerCase().includes(q)) {
@@ -2047,53 +2159,347 @@ async function installDesktopWailsMock(page) {
           }
           case 'ClassificationService.GetHierarchyExplorer': {
             const [ctxId] = args;
+            const byId = new Map();
+            const flatNodes = state.hierarchyNodes.map((n) => {
+              const clone = { ...n, children: [] };
+              byId.set(clone.id, clone);
+              return clone;
+            });
+            const roots = [];
+            for (const node of flatNodes) {
+              if (node.parent !== null && byId.has(node.parent)) {
+                byId.get(node.parent).children.push(node);
+              } else {
+                roots.push(node);
+              }
+            }
+            const breakpointNodes = flatNodes.filter((n) => n.isBreakpoint).length;
             return {
               contextId: ctxId,
               project: state.activeProject,
               hierarchy: state.activeHierarchy,
+              hierarchyPath: state.hierarchyPath,
               tableName: `${state.activeHierarchy}_Hierarchy`,
-              roots: [
-                {
-                  id: 1,
-                  name: '~CWHvm1',
-                  parent: null,
-                  level: 7,
-                  rankName: 'Subzone',
-                  depth: 1,
-                  isBreakpoint: true,
-                  children: [
-                    {
-                      id: 2,
-                      name: 'CWHvm1/01',
-                      parent: 1,
-                      level: 11,
-                      rankName: 'SiteSeries',
-                      depth: 2,
-                      isBreakpoint: false,
-                      children: [],
-                    },
-                  ],
-                },
-              ],
-              flatNodes: [
-                { id: 1, name: '~CWHvm1', parent: null, level: 7, rankName: 'Subzone', depth: 1, isBreakpoint: true },
-                {
-                  id: 2,
-                  name: 'CWHvm1/01',
-                  parent: 1,
-                  level: 11,
-                  rankName: 'SiteSeries',
-                  depth: 2,
-                  isBreakpoint: false,
-                },
-              ],
+              roots,
+              flatNodes,
               flatRankRows: [],
               diagnostics: {
-                totalNodes: 2,
-                breakpointNodes: 1,
+                totalNodes: flatNodes.length,
+                rootNodes: roots.length,
+                breakpointNodes,
+                blankNameNodes: 0,
                 cycleNodeIds: [],
                 orphanNodes: [],
               },
+            };
+          }
+          case 'ClassificationService.SetHierarchyBreaksOnChildren': {
+            const [ctxId, req] = args;
+            const parentId = Number(req?.parentNodeId ?? 0);
+            const setBreak = Boolean(req?.setBreak);
+            const recursive = Boolean(req?.recursive);
+            const updatedIds = [];
+            let unchangedRows = 0;
+            const targets = new Set();
+            const collectChildren = (pid) => {
+              for (const n of state.hierarchyNodes) {
+                const match = pid === 0 ? n.parent === null : n.parent === pid;
+                if (match && !targets.has(n.id)) {
+                  targets.add(n.id);
+                  if (recursive) collectChildren(n.id);
+                }
+              }
+            };
+            collectChildren(parentId);
+            for (const n of state.hierarchyNodes) {
+              if (!targets.has(n.id)) continue;
+              const base = n.cleanName || n.name.replace(/^~+/, '');
+              const nextName = setBreak ? `~${base}` : base;
+              if (n.name !== nextName || n.isBreakpoint !== setBreak) {
+                n.name = nextName;
+                n.cleanName = base;
+                n.isBreakpoint = setBreak;
+                updatedIds.push(n.id);
+              } else {
+                unchangedRows += 1;
+              }
+            }
+            state.historySeq += 1;
+            return {
+              contextId: ctxId,
+              hierarchy: state.activeHierarchy,
+              tableName: `${state.activeHierarchy}_Hierarchy`,
+              parentNodeId: parentId,
+              setBreak,
+              recursive,
+              affectedRows: updatedIds.length,
+              unchangedRows,
+              updatedIds,
+              historyId: state.historySeq,
+              auditRowId: 800 + state.historySeq,
+            };
+          }
+          case 'ClassificationService.SaveHierarchyUnderNode': {
+            const [ctxId, req] = args;
+            const cleanName = String(req?.newName || 'Subtree').replace(/_Hierarchy$/i, '');
+            const tableName = `${cleanName}_Hierarchy`;
+            const activate = Boolean(req?.activate);
+            const entry = {
+              name: cleanName,
+              file: `${state.activeProject}.db`,
+              path: state.projectPath,
+              compatible: true,
+            };
+            if (!state.hierarchies.some((h) => h.name === cleanName)) {
+              state.hierarchies.push(entry);
+            }
+            if (activate) {
+              state.activeHierarchy = cleanName;
+              state.hierarchyPath = state.projectPath;
+            }
+            state.historySeq += 1;
+            return {
+              contextId: ctxId,
+              name: cleanName,
+              tableName,
+              filePath: state.projectPath,
+              sourceTable: `${state.activeHierarchy}_Hierarchy`,
+              rootNodeId: Number(req?.rootNodeId ?? 0),
+              newRootId: 1,
+              nodeCount: state.hierarchyNodes.length,
+              activated: activate,
+              newState: activate ? buildProjectState() : null,
+              historyId: state.historySeq,
+              auditRowId: 810 + state.historySeq,
+            };
+          }
+          case 'ClassificationService.MergeHierarchyTables': {
+            const [ctxId, req] = args;
+            const sourceName = String(req?.sourceHierarchy || 'Regional_2026');
+            const sourceTable = sourceName.endsWith('_Hierarchy') ? sourceName : `${sourceName}_Hierarchy`;
+            const mode = String(req?.mode || 'skip_existing');
+            const addedId = -768677056;
+            if (!state.hierarchyNodes.some((n) => n.id === addedId)) {
+              state.hierarchyNodes.push({
+                id: addedId,
+                name: 'CWHvm1/03',
+                cleanName: 'CWHvm1/03',
+                parent: -1316663489,
+                level: 11,
+                rankName: 'SiteSeries',
+                depth: 2,
+                isBreakpoint: false,
+              });
+            }
+            state.historySeq += 1;
+            return {
+              contextId: ctxId,
+              targetHierarchy: state.activeHierarchy,
+              targetTable: `${state.activeHierarchy}_Hierarchy`,
+              sourceTable,
+              mode,
+              addedCount: 1,
+              overwrittenCount: mode === 'overwrite_existing' ? 1 : 0,
+              skippedCount: mode === 'overwrite_existing' ? 0 : 1,
+              conflicts: [
+                {
+                  sourceId: -768677055,
+                  sourceName: 'CWHvm1/01',
+                  targetId: -1316663488,
+                  targetName: 'CWHvm1/01',
+                  resolution: mode === 'overwrite_existing' ? 'overwritten' : 'skipped',
+                  reason: 'Same parent + unit name already exists in target hierarchy',
+                },
+              ],
+              historyId: state.historySeq,
+              auditRowId: 820 + state.historySeq,
+            };
+          }
+          case 'ClassificationService.ReviewProjectPlotProfile': {
+            const cols = [
+              { name: 'Order', declaredType: 'INTEGER' },
+              { name: 'Table', declaredType: 'TEXT' },
+              { name: 'Field', declaredType: 'TEXT' },
+              { name: 'Operator', declaredType: 'TEXT' },
+              { name: 'Layer', declaredType: 'TEXT' },
+              { name: 'Species', declaredType: 'TEXT' },
+              { name: 'Criteria', declaredType: 'TEXT' },
+              { name: 'Operation', declaredType: 'TEXT' },
+              { name: 'PlotCount', declaredType: 'INTEGER' },
+            ];
+            const makeRuleRow = (rowId, order, tbl, field, op, layer, spp, crit, operation) => ({
+              rowId,
+              cells: [
+                makeCell('integer', String(order)),
+                makeCell('text', tbl),
+                makeCell('text', field),
+                makeCell('text', op),
+                layer ? makeCell('text', layer) : makeCell('null'),
+                spp ? makeCell('text', spp) : makeCell('null'),
+                makeCell('text', crit),
+                makeCell('text', operation),
+                makeCell('null'),
+              ],
+            });
+            return {
+              project: state.activeProject,
+              table: `${state.activeProject}_Profile`,
+              rules: {
+                columns: cols,
+                rows: [
+                  makeRuleRow('1', 1, 'Env', 'Zone', '=', null, null, 'CWH', 'Add plots'),
+                  makeRuleRow('2', 2, 'Humus', 'Horizon', 'Like', null, null, 'LFH*', 'Common plots'),
+                  makeRuleRow('3', 3, 'Admin', 'SitePlotQuality', '=', null, null, 'Good', 'Common plots'),
+                ],
+              },
+              descriptions: { columns: [], rows: [] },
+              source: buildProjectState().plotProfile,
+            };
+          }
+          case 'ClassificationService.ListProjectPlotProfileChoices':
+            return {
+              envFields: ['Zone', 'SubZone', 'SiteSeries', 'Elevation', 'MoistureRegime', 'NutrientRegime'],
+              humusFields: ['Horizon', 'UpperDepth', 'LowerDepth', 'VonPost', 'HumusFormpH'],
+              mineralFields: ['Horizon', 'UpperDepth', 'LowerDepth', 'Texture', 'Colour', 'PercentCoarseFragsTotal'],
+              adminFields: ['PlotQuality', 'SitePlotQuality', 'VegPlotQuality', 'SoilPlotQuality', 'EnteredBy'],
+              species: [makeCell('text', 'TSUGHET'), makeCell('text', 'THUJPLI'), makeCell('text', 'VACCALA')],
+            };
+          case 'ClassificationService.ListProjectPlotProfileLumpTables':
+            return [
+              { role: 'Project', table: `${state.activeProject}_Lump`, location: `Project:${state.activeProject}_Lump`, rowCount: state.lumpRows.length },
+              { role: 'None', table: 'None', location: 'None', rowCount: 0 },
+            ];
+          case 'ClassificationService.RunProjectPlotProfile': {
+            const [, req] = args;
+            const rows = req?.originalRules?.rows ?? [];
+            const steps = rows.map((row, idx) => ({
+              rowId: row.rowId,
+              order: idx + 1,
+              operation: idx === 0 ? 'Add plots' : 'Common plots',
+              plotCount: idx === 0 ? 3 : 2,
+              remaining: idx === 0 ? 3 : 2,
+            }));
+            return {
+              project: state.activeProject,
+              table: `${state.activeProject}_Profile`,
+              su: state.activeSU,
+              totalPlots: Object.keys(activePlotStore()).length,
+              plotNumbers: ['0002801', '0002802'],
+              steps,
+            };
+          }
+          case 'ClassificationService.ListSpeciesAttributeFields':
+            return [
+              {
+                field: 'Wetland_Ind',
+                originalName: 'Wetland_Ind',
+                shortName: 'Wetland_Ind',
+                label: 'Wetland Indicator',
+                sourceTable: 'USysSppAttributes',
+                distinctValues: 5,
+                populatedCount: 412,
+              },
+              {
+                field: 'WeedStatus',
+                originalName: 'WeedStatus',
+                shortName: 'WeedStatus',
+                label: 'Weed Status',
+                sourceTable: 'USysSppAttributes',
+                distinctValues: 4,
+                populatedCount: 186,
+              },
+              {
+                field: 'RedBlueList',
+                originalName: 'RedBlueList',
+                shortName: 'RedBlueList',
+                label: 'Red / Blue Conservation List',
+                sourceTable: 'USysSppAttributes',
+                distinctValues: 3,
+                populatedCount: 642,
+              },
+            ];
+          case 'ClassificationService.ListSpeciesAttributeValues': {
+            const [, fieldName] = args;
+            if (fieldName === 'Wetland_Ind') {
+              return [
+                { value: '1', speciesCount: 124 },
+                { value: '2', speciesCount: 98 },
+                { value: '3', speciesCount: 190 },
+              ];
+            }
+            return [{ value: 'Exotic', speciesCount: 92 }];
+          }
+          case 'ClassificationService.PreviewAttributeLump': {
+            const [, req] = args;
+            const target = String(req?.targetLumpCode || 'AQUATICS').trim().toUpperCase();
+            return {
+              field: req?.field || 'Wetland_Ind',
+              operator: req?.operator || '=',
+              targetLumpCode: target,
+              matchedCount: 3,
+              matches: [
+                {
+                  sppCode: 'LYSIAME',
+                  targetLumpCode: target,
+                  attributeValue: String(req?.value || '1'),
+                  scientificName: 'Lysichiton americanus',
+                  englishName: 'Skunk Cabbage',
+                  lifeform: 7,
+                  sourceCatalog: 'BCPlantTaxonomy v19',
+                },
+                {
+                  sppCode: 'CARESIT',
+                  targetLumpCode: target,
+                  attributeValue: String(req?.value || '1'),
+                  scientificName: 'Carex sitchensis',
+                  englishName: 'Sitka Sedge',
+                  lifeform: 6,
+                  sourceCatalog: 'BCPlantTaxonomy v19',
+                },
+                {
+                  sppCode: 'MENYTRI',
+                  targetLumpCode: target,
+                  attributeValue: String(req?.value || '1'),
+                  scientificName: 'Menyanthes trifoliata',
+                  englishName: 'Buckbean',
+                  lifeform: 7,
+                  sourceCatalog: 'BCPlantTaxonomy v19',
+                },
+              ],
+            };
+          }
+          case 'ClassificationService.ApplyAttributeLump': {
+            const [, tableName, req] = args;
+            const target = String(req?.targetLumpCode || 'AQUATICS').trim().toUpperCase();
+            const newEntries = [
+              { sppCode: 'LYSIAME', scientificName: 'Lysichiton americanus', englishName: 'Skunk Cabbage', lifeform: 7 },
+              { sppCode: 'CARESIT', scientificName: 'Carex sitchensis', englishName: 'Sitka Sedge', lifeform: 6 },
+              { sppCode: 'MENYTRI', scientificName: 'Menyanthes trifoliata', englishName: 'Buckbean', lifeform: 7 },
+            ];
+            let inserted = 0;
+            for (const entry of newEntries) {
+              if (!state.lumpRows.some((r) => r.sppCode === entry.sppCode)) {
+                state.lumpRows.push({
+                  lumpCode: target,
+                  sppCode: entry.sppCode,
+                  use: true,
+                  scientificName: entry.scientificName,
+                  englishName: entry.englishName,
+                  lifeform: entry.lifeform,
+                  sourceCatalog: 'BCPlantTaxonomy v19',
+                  lumpKnown: true,
+                });
+                inserted += 1;
+              }
+            }
+            return {
+              tableName: tableName || `${state.activeProject}_Lump`,
+              targetLumpCode: target,
+              matchedCount: newEntries.length,
+              insertedCount: inserted,
+              updatedCount: 0,
+              skippedCount: newEntries.length - inserted,
+              auditRowId: 901,
             };
           }
           case 'ClassificationService.ListUserSiteUnitList':
@@ -2131,6 +2537,28 @@ async function installDesktopWailsMock(page) {
             ];
 
           // --- VegetationReportService ---
+          case 'VegetationReportService.GetSummaryVegetationPreferences':
+            return {
+              contextId: args?.[0] ?? state.contextId,
+              values: { groupBy: 1, average: 1, display: 1, showClass: 10 },
+            };
+          case 'VegetationReportService.GetSummaryVegetationPresentationPreferences':
+            return {
+              contextId: args?.[0] ?? state.contextId,
+              values: { constancy: false, showCommon: false, includeEnv: false },
+            };
+          case 'VegetationReportService.RenderSummaryVegetationHTMLReport':
+            return {
+              title: 'Summary Vegetation Report',
+              project: state.activeProject,
+              scopeLabel: `SU: ${state.activeSU}`,
+              unitCount: 2,
+              plotCount: 3,
+              tableCount: 1,
+              html: '<!doctype html><html><body><h1>Summary Vegetation Report</h1><p>TSUGHET — Western Hemlock</p></body></html>',
+              suggestedFilename: `${state.activeProject}-summary-veg.html`,
+              notice: '',
+            };
           case 'VegetationReportService.PreviewSiteUnitExclusions': {
             const [ctxId, req] = args;
             const tree = buildSUTree(ctxId, '');
@@ -2148,6 +2576,267 @@ async function installDesktopWailsMock(page) {
                 retainedUnits,
                 excludedUnits: [],
               },
+            };
+          }
+
+          // --- EnvironmentReportService ---
+          case 'EnvironmentReportService.GetSpreadsheetAppPreference':
+            return { programPath: '', autoOpenExports: true };
+          case 'EnvironmentReportService.BuildSUsWithPlotsReport': {
+            const [ctxId, req] = args;
+            const title = req?.title || 'Table of Site Units with Plots';
+            return {
+              contextId: ctxId,
+              title,
+              project: state.activeProject,
+              su: state.activeSU,
+              scopeLabel: `Site Unit Table: ${state.activeSU}_SU`,
+              fallbackNotice: '',
+              totalUnits: 2,
+              totalAssignedPlots: 3,
+              totalProjectPlots: 4,
+              unassignedCount: req?.includeUnassigned ? 1 : 0,
+              unassignedPlots: req?.includeUnassigned ? ['0002803'] : [],
+              excludedUnitCount: 0,
+              excludedPlotCount: 0,
+              appliedExclusions: [],
+              rows: [
+                {
+                  siteUnit: 'CWHvm1/01',
+                  unitName: 'HwBa - Blueberry',
+                  nameSource: 'master',
+                  plotCount: 2,
+                  plotNumbers: ['00337', '0002801'],
+                  plotList: '00337, 0002801',
+                },
+                {
+                  siteUnit: 'CWHvm1/05',
+                  unitName: 'BaCw - Foamflower',
+                  nameSource: 'master',
+                  plotCount: 1,
+                  plotNumbers: ['0002802'],
+                  plotList: '0002802',
+                },
+              ],
+            };
+          }
+          case 'EnvironmentReportService.RenderSUsWithPlotsHTML': {
+            const [, req] = args;
+            const title = req?.title || 'Table of Site Units with Plots';
+            return {
+              title,
+              project: state.activeProject,
+              scopeLabel: `Site Unit Table: ${state.activeSU}_SU`,
+              unitCount: 2,
+              plotCount: 3,
+              tableCount: 1,
+              html: `<!doctype html><html><body><h1>${title}</h1><table><tr><td>CWHvm1/01</td><td>HwBa - Blueberry</td><td>00337, 0002801</td></tr></table></body></html>`,
+              suggestedFilename: `${state.activeProject}-sus-with-plots.html`,
+              notice: '',
+            };
+          }
+          case 'EnvironmentReportService.ExportSUsWithPlotsWorkbook': {
+            const [, req] = args;
+            return {
+              title: req?.title || 'Table of Site Units with Plots',
+              project: state.activeProject,
+              scopeLabel: `Site Unit Table: ${state.activeSU}_SU`,
+              unitCount: 2,
+              plotCount: 3,
+              path: `/synthetic/exports/${state.activeProject}-sus-with-plots.xlsx`,
+              sha256: '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef',
+              bytes: 18432,
+              preferencesSaved: true,
+              openedInSpreadsheet: false,
+            };
+          }
+
+          // --- ImportExportService (Lump Editor) ---
+          case 'ImportExportService.DiscoverLumpTables':
+            return [
+              {
+                name: `${state.activeProject}_Lump`,
+                tableName: `${state.activeProject}_Lump`,
+                databasePath: state.projectPath,
+                isActiveProject: true,
+                metadataVersion: 'VP08',
+                rowCount: state.lumpRows.length,
+                activeCount: state.lumpRows.filter((r) => r.use).length,
+                distinctLumpCodes: new Set(state.lumpRows.map((r) => r.lumpCode)).size,
+              },
+            ];
+          case 'ImportExportService.ListLumpPresets':
+            return [
+              {
+                id: 'BEC_Provincial_Correlation_2026',
+                title: 'BEC Provincial Correlation (2026)',
+                description: 'Standard BC BEC correlation lumping preset',
+                spec: {
+                  preset: 'BEC_Provincial_Correlation_2026',
+                  collapseInfraspecific: true,
+                  collapseSeedlingAndDeadSuffixes: true,
+                  scopeToProjectSpecies: true,
+                },
+              },
+            ];
+          case 'ImportExportService.GetLumpTableRows':
+            return structuredClone(state.lumpRows);
+          case 'ImportExportService.PreviewLumpImpact':
+            return {
+              tableName: `${state.activeProject}_Lump`,
+              databasePath: state.projectPath,
+              totalPlots: Object.keys(activePlotStore()).length,
+              distinctRawSpecies: 8,
+              distinctFoldedSpecies: 6,
+              speciesFoldedCount: 2,
+              rawObservations: 14,
+              foldedObservations: 12,
+              mergedCells: 2,
+              cappedCells: 0,
+              coverCap: 99,
+              groups: [],
+            };
+
+          // --- PictureService (Bulk Photo Folder Importer) ---
+          case 'PictureService.GetMetadata': {
+            const [ctxId, plotNumber] = args;
+            const importedForPlot = (state.bulkImportedPhotos ?? []).filter(
+              (item) => item.plotNumber === String(plotNumber ?? '')
+            );
+            return {
+              contextId: ctxId,
+              project: state.activeProject,
+              plotNumber: String(plotNumber ?? ''),
+              records: {
+                columns: [
+                  { name: 'ID', declaredType: 'INTEGER' },
+                  { name: 'PicDir', declaredType: 'TEXT' },
+                  { name: 'PicName', declaredType: 'TEXT' },
+                  { name: 'PlotNumber', declaredType: 'TEXT' },
+                  { name: 'PicComment', declaredType: 'TEXT' },
+                ],
+                rows: importedForPlot.map((item) => ({
+                  rowId: String(item.id),
+                  cells: [
+                    makeCell('integer', String(item.id)),
+                    makeCell('text', item.picDir),
+                    makeCell('text', item.picName),
+                    makeCell('text', item.plotNumber),
+                    makeCell('text', 'Bulk imported from field folder'),
+                  ],
+                })),
+              },
+            };
+          }
+          case 'PictureService.GetPictureOptions':
+            return {
+              pictureLibraryPath: '/synthetic/vpro/pics/VPics.db',
+              childDirectory: '/synthetic/vpro/pics/images',
+              managerDirectory: '/synthetic/vpro/pics/images',
+              effectiveLibraryPath: '/synthetic/vpro/pics/VPics.db',
+              effectiveChildDirectory: '/synthetic/vpro/pics/images',
+              effectiveManagerDirectory: '/synthetic/vpro/pics/images',
+              defaultLibraryPath: '/synthetic/vpro/pics/VPics.db',
+              defaultImagesDirectory: '/synthetic/vpro/pics/images',
+              envOverride: false,
+            };
+          case 'PictureService.ScanBulkPhotoFolder': {
+            const [, req] = args;
+            const folderPath = req?.folderPath || '/synthetic/field-photos/2026-cwh';
+            return {
+              folderPath,
+              project: state.activeProject,
+              recursive: Boolean(req?.recursive),
+              totalFilesScanned: 4,
+              matched: [
+                {
+                  sourcePath: `${folderPath}/00337-1.jpg`,
+                  relativePath: '00337-1.jpg',
+                  fileName: '00337-1.jpg',
+                  folderPath,
+                  plotNumber: '00337',
+                  sequenceLabel: '1',
+                  matchKind: 'exact',
+                  mime: 'image/jpeg',
+                  width: 4032,
+                  height: 3024,
+                  fileSize: 1845200,
+                  sha256: 'aa11bb22cc33dd44',
+                },
+                {
+                  sourcePath: `${folderPath}/0002801-1.jpg`,
+                  relativePath: '0002801-1.jpg',
+                  fileName: '0002801-1.jpg',
+                  folderPath,
+                  plotNumber: '0002801',
+                  sequenceLabel: '1',
+                  matchKind: 'exact',
+                  mime: 'image/jpeg',
+                  width: 4032,
+                  height: 3024,
+                  fileSize: 1620400,
+                  sha256: 'ee55ff6677889900',
+                },
+              ],
+              alreadyImported: [
+                {
+                  sourcePath: `${folderPath}/0002802-1.jpg`,
+                  relativePath: '0002802-1.jpg',
+                  fileName: '0002802-1.jpg',
+                  folderPath,
+                  plotNumber: '0002802',
+                  sequenceLabel: '1',
+                  matchKind: 'exact',
+                  mime: 'image/jpeg',
+                  width: 4032,
+                  height: 3024,
+                  fileSize: 1510000,
+                  sha256: '1122334455667788',
+                  duplicateReason: 'Identical SHA-256 already linked to plot 0002802',
+                },
+              ],
+              unmatched: [
+                {
+                  sourcePath: `${folderPath}/camp_lunch.jpg`,
+                  relativePath: 'camp_lunch.jpg',
+                  fileName: 'camp_lunch.jpg',
+                  parsedPlotHint: 'camp_lunch',
+                  reason: 'Filename does not match any PlotNumber in Sample',
+                },
+              ],
+            };
+          }
+          case 'PictureService.ImportBulkPhotos': {
+            const [, req] = args;
+            const confirmed = Array.isArray(req?.confirmed) ? req.confirmed : [];
+            const imported = confirmed.map((c, idx) => ({
+              id: 700 + idx,
+              plotNumber: c.plotNumber,
+              picDir: req?.folderPath || '/synthetic/field-photos/2026-cwh',
+              picName: c.fileName,
+              sha256: c.sha256,
+              width: c.width,
+              height: c.height,
+            }));
+            state.bulkImportedPhotos = imported;
+            return {
+              batchId: 'batch-optc-001',
+              undoGroupId: 'undo-optc-001',
+              project: state.activeProject,
+              importedCount: confirmed.length,
+              skippedCount: 0,
+              imported,
+              errors: [],
+            };
+          }
+          case 'PictureService.UndoBulkPhotoImport': {
+            const [, batchId] = args;
+            const removedCount = Array.isArray(state.bulkImportedPhotos) ? state.bulkImportedPhotos.length : 2;
+            state.bulkImportedPhotos = [];
+            return {
+              batchId: String(batchId || 'batch-optc-001'),
+              undoGroupId: 'undo-optc-001',
+              removedCount,
             };
           }
 
@@ -2738,5 +3427,222 @@ test.describe('VPro 2.0 Desktop Shell E2E (Chromium)', () => {
     await expect(catalog).toHaveCount(0);
 
     await watcher.assertClean('Test 6: Bidirectional Guide<->Tour Deep-Linking & Micro-Tours');
+  });
+
+  test('7. Option C Parity & 50 F1 Field Cards (6-Table Profiling, Attribute Lumping, Hierarchy Bulk/Merge, Summary Veg, SUs with Plots, Bulk Photos & F1 Cards)', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    const watcher = attachRuntimeWatchers(page);
+    await bootDesktopShell(page);
+
+    // 7a. Open top-level Plot Profiling from main nav and verify all 6 tables + field choices populate cleanly.
+    const profilingTopTab = page.locator('[data-nav-top="Plot Profiling"]');
+    await expect(profilingTopTab).toBeVisible();
+    await profilingTopTab.click();
+    const profWorkspace = page.locator('[data-profile-workspace="standalone"]');
+    await expect(profWorkspace).toBeVisible();
+    await expect(profilingTopTab).toHaveAttribute('aria-current', 'page');
+
+    const tableChoices = await page.locator('#profile-1-Table-choices option').evaluateAll((opts) =>
+      opts.map((o) => o.value)
+    );
+    expect(tableChoices).toEqual(['Env', 'Veg', 'Lump', 'Humus', 'Mineral', 'Admin']);
+
+    // Verify per-table field choices across all 6 tables via Review new profile rule proposal.
+    await profWorkspace.getByRole('button', { name: /Review new profile rule/i }).click();
+    const nullTableCheckbox = profWorkspace.getByLabel('NULL Table, new proposal');
+    await nullTableCheckbox.uncheck();
+    const newTableInput = page.locator('#new-profile-rule-Table');
+    const getNewFieldChoices = () =>
+      page.locator('#new-profile-rule-Field-choices option').evaluateAll((opts) => opts.map((o) => o.value));
+
+    await newTableInput.fill('Env');
+    expect(await getNewFieldChoices()).toContain('Elevation');
+    await newTableInput.fill('Veg');
+    expect(await getNewFieldChoices()).toEqual(['Species']);
+    await newTableInput.fill('Lump');
+    expect(await getNewFieldChoices()).toEqual(['LumpCode']);
+    await newTableInput.fill('Humus');
+    expect(await getNewFieldChoices()).toContain('VonPost');
+    await newTableInput.fill('Mineral');
+    expect(await getNewFieldChoices()).toContain('Texture');
+    await newTableInput.fill('Admin');
+    expect(await getNewFieldChoices()).toContain('PlotQuality');
+
+    await profWorkspace.getByRole('button', { name: /Undo profile drafts/i }).click();
+    await profWorkspace.getByRole('button', { name: /Reload profile review/i }).click();
+    await profWorkspace.getByRole('button', { name: /Run stored profile preview/i }).click();
+    await expect(profWorkspace).toContainText('0002801');
+    await maybeCaptureOptcScreenshot(page, '01_plot_profiling_6tables.png');
+
+    // 7b. Open Combine Species -> By Species Attribute -> Wetland_Ind -> preview -> Aquatics -> Apply to Lump Table.
+    await page.locator('details[data-nav-group="Project Management"] > summary').click();
+    await page.locator('details[data-nav-group="Project Management"] [data-nav-item="lump-editor"]').click();
+    await expect(page.locator('[data-lump-editor]')).toBeVisible();
+
+    await page.getByRole('tab', { name: 'By Species Attribute' }).click();
+    const attrTab = page.locator('[data-lump-attributes-tab]');
+    await expect(attrTab).toBeVisible();
+    await attrTab.getByLabel('Species attribute field').selectOption('Wetland_Ind');
+    await attrTab.getByLabel('Target LumpCode').fill('Aquatics');
+    await attrTab.getByRole('button', { name: /Preview Matched Species/i }).click();
+
+    const attrPreview = attrTab.locator('[data-attr-lump-preview]');
+    await expect(attrPreview).toBeVisible();
+    await expect(attrPreview).toContainText('LYSIAME');
+    await expect(attrPreview).toContainText('AQUATICS');
+
+    await attrTab.locator('[data-apply-attribute-lump]').click();
+    const appliedNotice = attrTab.locator('[data-attr-lump-applied]');
+    await expect(appliedNotice).toBeVisible();
+    await expect(appliedNotice).toContainText('AQUATICS');
+    await expect(appliedNotice).toContainText('Sample_Lump');
+    await maybeCaptureOptcScreenshot(page, '02_lump_species_attributes.png');
+
+    // 7c. Open SU / Hierarchy -> Hierarchy view with real negative Access Random AutoNumber node ID (-1316663489)
+    //     and exercise Set/Clear Breaks on All Children, Save Hierarchy Under Break, and Merge Hierarchy.
+    await page.locator('[data-nav-top="SU / Hierarchy"]').click();
+    await expect(page.locator('[data-tour="classification-explorer-root"]')).toBeVisible();
+    await page.getByRole('tab', { name: /Hierarchy Tree/i }).click();
+
+    const negRootNode = page.locator('[role="treeitem"]', { hasText: '~CWHvm1' }).first();
+    await expect(negRootNode).toBeVisible();
+    await negRootNode.click();
+    await expect(page.locator('.vpro-cls-card h3', { hasText: 'Selected Node #-1316663489' })).toBeVisible();
+
+    // Set & Clear Breaks on All Children under negative node ID -1316663489
+    await page.locator('[data-set-children-breaks]').click();
+    await expect(page.locator('.vpro-cls-status')).toContainText(/2/i);
+    await expect(page.locator('[role="tree"]')).toContainText('~CWHvm1/01');
+
+    await page.locator('[data-clear-children-breaks]').click();
+    await expect(page.locator('.vpro-cls-status')).toContainText(/2/i);
+
+    // Save Hierarchy Under Break using negative rootNodeId -1316663489
+    await page.locator('[data-save-hierarchy-under-break]').click();
+    const saveUnderDialog = page.locator('[data-save-hierarchy-under-dialog]');
+    await expect(saveUnderDialog).toBeVisible();
+    await expect(saveUnderDialog).toContainText('-1316663489');
+    await saveUnderDialog.getByLabel('New subtree hierarchy name').fill('CWHvm1_Subtree');
+    await saveUnderDialog.getByLabel('Activate saved hierarchy').uncheck();
+    await saveUnderDialog.locator('[data-confirm-save-under-node]').click();
+    await expect(saveUnderDialog).toHaveCount(0);
+    await expect(page.locator('.vpro-cls-status')).toContainText('CWHvm1_Subtree_Hierarchy');
+
+    // Merge Hierarchy using availableHierarchies populated from shell ProjectState
+    await page.locator('[data-open-merge-hierarchy]').click();
+    const mergeDialog = page.locator('[data-merge-hierarchy-dialog]');
+    await expect(mergeDialog).toBeVisible();
+    const sourceSelect = mergeDialog.getByLabel('Source hierarchy selection');
+    await expect(sourceSelect).toContainText('Regional_2026');
+    await sourceSelect.selectOption('0');
+    await mergeDialog.locator('[data-confirm-merge-hierarchy]').click();
+    const mergeSummary = mergeDialog.locator('[data-hierarchy-merge-summary]');
+    await expect(mergeSummary).toBeVisible();
+    await expect(mergeSummary).toContainText('Regional_2026_Hierarchy');
+    await expect(mergeSummary).toContainText('1 added');
+    await expect(mergeSummary).toContainText('CWHvm1/01');
+    await maybeCaptureOptcScreenshot(page, '03_hierarchy_bulk_merge.png');
+    await mergeDialog.getByRole('button', { name: /^Close$/i }).click();
+
+    // 7d. Open Summary Vegetation report -> verify Show: Class | Value and Use Constancy Format quick options.
+    await page.locator('details[data-nav-group="Reports"] > summary').click();
+    await page.locator('details[data-nav-group="Reports"] [data-nav-item="summary-vegetation"]').click();
+    await expect(page.locator('[data-summary-veg-quick-options]')).toBeVisible();
+
+    const displaySelect = page.locator('[data-quick-sv-display]');
+    const showClassSelect = page.locator('[data-quick-sv-show-class]');
+    const constancyCheck = page.locator('[data-quick-sv-constancy]');
+    await expect(showClassSelect).toBeDisabled();
+    await displaySelect.selectOption('d4'); // Prominence Class
+    await expect(showClassSelect).toBeEnabled();
+    await expect(showClassSelect).toContainText('Class');
+    await expect(showClassSelect).toContainText('Value');
+    await showClassSelect.selectOption('20');
+    await expect(showClassSelect).toHaveValue('20');
+
+    await constancyCheck.check();
+    await expect(page.locator('[data-quick-sv-group]')).toHaveValue('g3');
+    await expect(displaySelect).toHaveValue('d1');
+    await expect(page.locator('[data-quick-sv-common]')).toBeDisabled();
+
+    // 7e. Open Table of SUs with Plots from Reports menu -> verify literal leading-zero '00337', HTML preview & .xlsx export.
+    await page.locator('details[data-nav-group="Reports"] > summary').click();
+    await page.locator('details[data-nav-group="Reports"] [data-nav-item="sus-with-plots"]').click();
+    const susReport = page.locator('[data-sus-with-plots-report]');
+    await expect(susReport).toBeVisible();
+    await expect(susReport.locator('[data-sus-plot-number="00337"]')).toHaveText('00337');
+
+    await susReport.locator('[data-compact-export-spreadsheet]').click();
+    await expect(susReport).toContainText(/Sample-sus-with-plots\.xlsx/i);
+    const exportedCalls = await page.evaluate(() =>
+      (window.__VPRO_E2E_MOCK__?.rpcCalls ?? []).filter(
+        (c) => c.methodName === 'EnvironmentReportService.ExportSUsWithPlotsWorkbook'
+      ).length
+    );
+    expect(exportedCalls).toBe(1);
+    await maybeCaptureOptcScreenshot(page, '04_sus_with_plots_report.png');
+
+    await susReport.locator('[data-compact-display-report]').click();
+    const htmlModal = page.locator('[data-html-report-modal]');
+    await expect(htmlModal).toBeVisible();
+    const srcdoc = await htmlModal.locator('[data-html-report-iframe]').getAttribute('srcdoc');
+    expect(srcdoc).toContain('00337');
+    expect(srcdoc).toContain('Table of Site Units with Plots');
+    await htmlModal.locator('[data-html-report-close]').click();
+    await expect(htmlModal).toHaveCount(0);
+
+    // 7f. Open Pictures -> Import Folder (Plot-1.jpg) -> verify preview modal with matched & unmatched -> import -> summary banner + Undo Import.
+    await openFormsMenuItem(page, 'picture-manager');
+    await expect(page.locator('[data-picture-manager]')).toBeVisible();
+    await page.locator('[data-bulk-photo-open]').click();
+    const bulkModal = page.locator('[data-bulk-photo-modal]');
+    await expect(bulkModal).toBeVisible();
+
+    await bulkModal.locator('[data-bulk-photo-choose-folder]').click();
+    await expect(bulkModal.locator('[data-bulk-photo-matched-table]')).toBeVisible();
+    await expect(bulkModal.locator('[data-bulk-candidate-plot="00337"]')).toHaveText('00337');
+    await expect(bulkModal.locator('[data-bulk-photo-unmatched-table]')).toContainText('camp_lunch.jpg');
+    await maybeCaptureOptcScreenshot(page, '05_bulk_photo_folder_import.png');
+
+    await bulkModal.locator('[data-bulk-photo-confirm]').click();
+    await expect(bulkModal).toHaveCount(0);
+    const summaryBanner = page.locator('[data-bulk-photo-summary-banner]');
+    await expect(summaryBanner).toBeVisible();
+    await expect(summaryBanner).toContainText('Imported 2 photos into Sample');
+    await expect(summaryBanner.locator('[data-bulk-imported-plot="00337"]')).toHaveText('00337');
+
+    await summaryBanner.locator('[data-bulk-photo-undo]').click();
+    await expect(summaryBanner).toHaveCount(0);
+    const undoCalls = await page.evaluate(() =>
+      (window.__VPRO_E2E_MOCK__?.rpcCalls ?? []).filter(
+        (c) => c.methodName === 'PictureService.UndoBulkPhotoImport'
+      ).length
+    );
+    expect(undoCalls).toBe(1);
+
+    // 7g. Open F1 Help Drawer -> verify 50 LMH25/VP08 field cards are loaded and searchable (AuditStrength & Humus).
+    await page.keyboard.press('F1');
+    const drawer = page.locator('[data-help-drawer]');
+    await expect(drawer).toBeVisible();
+    const fieldOptionCount = await drawer.locator('#help-field-selector option').count();
+    expect(fieldOptionCount).toBe(50);
+
+    const helpSearch = drawer.locator('[data-help-search-input]');
+    await helpSearch.fill('AuditStrength');
+    const auditHit = drawer.locator('[data-help-search-hit="audit.change_history"]').first();
+    await expect(auditHit).toBeVisible();
+    await auditHit.click();
+    await expect(drawer.locator('[data-help-active-field="audit.change_history"]')).toBeVisible();
+    await expect(drawer.locator('[data-help-active-field="audit.change_history"]')).toContainText('AUDIT 1');
+    await maybeCaptureOptcScreenshot(page, '06_f1_50_field_cards.png');
+
+    await helpSearch.fill('Humus');
+    await expect(drawer.locator('[data-help-search-hit="humus.horizon"]').first()).toBeVisible();
+    await drawer.locator('[data-help-drawer-close]').click();
+    await expect(drawer).toHaveCount(0);
+
+    await watcher.assertClean('Test 7: Option C Parity & 50 F1 Field Cards');
   });
 });

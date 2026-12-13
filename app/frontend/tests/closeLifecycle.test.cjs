@@ -232,7 +232,7 @@ test('unsaved valid drafts in UniversalDatasheetGrid and ClassificationExplorer 
   assert.match(app, /onOpenPlot=\{\((?:p|plotNumber)\)\s*=>\s*void ui\.openPlotInFS882\(/);
   const uiCtrlSrc = read('shell/shellUiController.svelte.ts');
   assert.match(uiCtrlSrc, /async function openPlotInFS882[\s\S]*?bridge\.requestTransition\(/);
-  assert.equal((deferredViews.match(/\{onOpenPlot\}/g) ?? []).length, 4, 'all 4 workbench onOpenPlot callbacks must use shared requestTransition');
+  assert.equal((deferredViews.match(/\{onOpenPlot\}/g) ?? []).length, 5, 'all 5 workbench onOpenPlot callbacks must use shared requestTransition');
 
   // Actionable dirty-workbench error messages on close and transition
   const cancelled = [];

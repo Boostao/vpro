@@ -93,9 +93,17 @@ test('Exact 9-tab architecture: Work Space toggle beside Forms + Forms, SU / Hie
   for (const match of html.matchAll(/data-nav-group="([^"]+)"|data-nav-top="([^"]+)"/g)) {
     const token = match[1] || match[2];
     if (
-      ['Forms', 'SU / Hierarchy', 'Reports', 'Analysis', 'Project Management', 'Map', 'Interchange', 'Help'].includes(
-        token
-      )
+      [
+        'Forms',
+        'SU / Hierarchy',
+        'Plot Profiling',
+        'Reports',
+        'Analysis',
+        'Project Management',
+        'Map',
+        'Interchange',
+        'Help',
+      ].includes(token)
     ) {
       if (topTokens[topTokens.length - 1] !== token) topTokens.push(token);
     }
@@ -103,6 +111,7 @@ test('Exact 9-tab architecture: Work Space toggle beside Forms + Forms, SU / Hie
   assert.deepEqual(topTokens, [
     'Forms',
     'SU / Hierarchy',
+    'Plot Profiling',
     'Reports',
     'Analysis',
     'Project Management',
@@ -127,6 +136,7 @@ test('Exact 9-tab architecture: Work Space toggle beside Forms + Forms, SU / Hie
   assert.match(reportsBlock, /Summary Environment/);
   assert.match(reportsBlock, /Quarto Unit Report/);
   assert.match(reportsBlock, /Subzone Matrix of Units/);
+  assert.match(reportsBlock, /Table of SUs with Plots/);
   assert.match(reportsBlock, /Hierarchy Table/);
   assert.match(reportsBlock, /Plot Label PDF/);
   assert.match(reportsBlock, /Plot Locations/);

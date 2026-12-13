@@ -449,7 +449,7 @@ test('URL length cap enforces <= 3000 chars safely with multi-byte Unicode while
   assert.doesNotMatch(payload.offlineMarkdown, /Trimmed to fit browser link limit/);
 });
 
-test('all 25 Desktop ShellViewId values, Web Explorer tabs, OS variants, and offline Markdown format cleanly', () => {
+test('all 27 Desktop ShellViewId values, Web Explorer tabs, OS variants, and offline Markdown format cleanly', () => {
   const feedbackMod = runTsModule('shared/feedbackLink.ts');
 
   const allDesktopViews = [
@@ -463,6 +463,7 @@ test('all 25 Desktop ShellViewId values, Web Explorer tabs, OS variants, and off
     'fs882',
     'datasheet',
     'classification-explorer',
+    'plot-profiling',
     'project-admin',
     'lump-editor',
     'interchange-hub',
@@ -472,6 +473,7 @@ test('all 25 Desktop ShellViewId values, Web Explorer tabs, OS variants, and off
     'summary-vegetation',
     'lifeform-summary',
     'subzone-matrix',
+    'sus-with-plots',
     'table-csv',
     'user-log',
     'plot-locations',

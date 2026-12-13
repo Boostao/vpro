@@ -7,6 +7,7 @@
     ClipboardList,
     Compass,
     FileText,
+    Filter,
     FolderKanban,
     Globe,
     HelpCircle,
@@ -45,6 +46,7 @@
     | 'fs882-twopage'
     | 'datasheet'
     | 'classification-explorer'
+    | 'plot-profiling'
     | 'project-admin'
     | 'lump-editor'
     | 'interchange-hub'
@@ -54,6 +56,7 @@
     | 'summary-vegetation'
     | 'lifeform-summary'
     | 'subzone-matrix'
+    | 'sus-with-plots'
     | 'table-csv'
     | 'user-log'
     | 'plot-locations'
@@ -177,6 +180,7 @@
           label: 'Others',
           items: [
             { name: 'Subzone Matrix of Units', icon: Table, view: 'subzone-matrix' },
+            { name: 'Table of SUs with Plots', icon: TableProperties, view: 'sus-with-plots' },
             { name: 'Hierarchy Table', icon: Network, view: 'hierarchy' },
             { name: 'Plot Label PDF', icon: Tag, view: 'plot-label-preview' },
             { name: 'Plot Locations', icon: FileText, view: 'plot-locations' },
@@ -637,6 +641,17 @@
     onkeydown={(event) => handleTopTriggerKeydown(event)}
   >
     <Network size={16} aria-hidden="true" />SU / Hierarchy
+  </button>
+  <button
+    type="button"
+    data-nav-top="Plot Profiling"
+    class:current={view === 'plot-profiling'}
+    aria-current={view === 'plot-profiling' ? 'page' : undefined}
+    title="Plot Profiling across Env, Veg, Lump, Humus, Mineral, and Admin"
+    onclick={() => navigate('plot-profiling')}
+    onkeydown={(event) => handleTopTriggerKeydown(event)}
+  >
+    <Filter size={16} aria-hidden="true" />Plot Profiling
   </button>
   {#each menusMid as menu (menu.label)}
     {@render navMenuBlock(menu)}

@@ -299,6 +299,14 @@ export function buildCommandPaletteCatalog(input: BuildCommandPaletteInput): Com
       action: { kind: 'navigate-view', view: 'classification-explorer' },
     },
     {
+      id: 'view-plot-profiling',
+      title: 'Plot Profiling (6-Table Query)',
+      subtitle: 'Filter and combine plots across Env, Veg, Lump, Humus, Mineral & Admin',
+      badge: 'Profile',
+      keywords: 'plot profiling profile query filter env veg lump humus mineral admin add common subtract',
+      action: { kind: 'navigate-view', view: 'plot-profiling' },
+    },
+    {
       id: 'view-project-admin',
       title: 'Project Admin, Compliance QA, Splinter & Merge',
       subtitle: 'Create, Save As, Splinter, Compare, Merge & LMH25 batch QA',
@@ -369,6 +377,14 @@ export function buildCommandPaletteCatalog(input: BuildCommandPaletteInput): Com
       badge: 'Report',
       keywords: 'subzone matrix units report xlsx',
       action: { kind: 'navigate-view', view: 'subzone-matrix' },
+    },
+    {
+      id: 'view-sus-with-plots',
+      title: 'Table of SUs with Plots (.xlsx)',
+      subtitle: 'Site Units with official BEC names, plot counts & exact PlotNumbers',
+      badge: 'Report',
+      keywords: 'table of sus with plots site units plot list report xlsx html',
+      action: { kind: 'navigate-view', view: 'sus-with-plots' },
     },
     {
       id: 'view-plot-labels',
