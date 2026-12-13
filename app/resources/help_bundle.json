@@ -106,10 +106,11 @@
       "section": "Site and Plot Identification",
       "title": "Field Number & Project ID",
       "column": "FieldNumber / ProjectID",
-      "unit": "Text",
+      "unit": "Text (FieldNumber up to 50 chars; ProjectID up to 30 chars)",
       "lmh25Page": 15,
       "summary": "Original field card number assigned by the sampling crew and parent project code.",
       "rules": [
+        "FieldNumber holds up to 50 characters; ProjectID holds up to 30 characters on _Env (keep ProjectID to 20 characters or fewer so it matches _Metadata.ProjectID cleanly).",
         "Retained unchanged when plots are merged into regional or provincial BECMaster compilations."
       ],
       "codes": []
@@ -120,11 +121,29 @@
       "section": "Site and Plot Identification",
       "title": "Survey Date & Surveyors",
       "column": "Date / SiteSurveyor / VegSurveyor / SoilSurveyor",
-      "unit": "ISO Date (YYYY-MM-DD)",
+      "unit": "ISO Date (YYYY-MM-DD) & Surveyor Names (up to 30 characters each)",
       "lmh25Page": 16,
       "summary": "Sampling date and lead ecological, botanical, and pedological surveyors.",
       "rules": [
+        "New or edited survey dates must use a valid calendar date in YYYY-MM-DD format.",
+        "SiteSurveyor, VegSurveyor, and SoilSurveyor each hold up to 30 characters (initials or full names) and stay separate from _Admin.EnteredBy (data entry technician).",
         "Used to align historical species taxonomy synonyms and seasonal phenology notes."
+      ],
+      "codes": []
+    },
+    {
+      "id": "site.representing_and_notes",
+      "code": "SITE 4",
+      "section": "Site and Plot Identification",
+      "title": "Plot Representativeness, General Location & Photo References",
+      "column": "PlotRepresenting / Location / AirPhotoNum / Photo / SiteNotes",
+      "unit": "Text (PlotRepresenting & Location up to 255 chars; AirPhotoNum 20; Photo 50; SiteNotes memo)",
+      "lmh25Page": 17,
+      "summary": "Plain-language description of the plant community or site unit the plot represents, geographic landmark location, aerial and ground photo references, and general site field notes.",
+      "rules": [
+        "Record what the plot represents in PlotRepresenting (for example zonal mature stand, seepage draw, or rich fen margin) so reviewers can judge representativeness during correlation.",
+        "Use Location for human-readable geographic landmarks (watershed, road, or drainage) alongside exact geodetic coordinates.",
+        "Record aerial photo flight-line or frame numbers in AirPhotoNum (up to 20 characters), ground photo roll/frame notes in Photo (up to 50 characters), and detailed site observations in SiteNotes."
       ],
       "codes": []
     },
@@ -134,7 +153,7 @@
       "section": "Biogeoclimatic and Administrative Classification",
       "title": "Biogeoclimatic Zone, Subzone, Variant & Phase",
       "column": "Zone / SubZone / SiteSeries",
-      "unit": "BEC v13 Code",
+      "unit": "BEC v13 Code (Zone up to 4 chars; SubZone 8; SiteSeries 5)",
       "lmh25Page": 19,
       "summary": "Regional climate unit from BECdb v13 (for example SBS dk, CWH vm 1, ESSF wk 1a) and field-assigned site series.",
       "rules": [
@@ -205,12 +224,57 @@
       ]
     },
     {
+      "id": "site.modifiers_transition",
+      "code": "SITE 8",
+      "section": "Biogeoclimatic and Administrative Classification",
+      "title": "Site Modifiers, Transitional Distribution & Map Unit",
+      "column": "SiteModifier1 / SiteModifier2 / TransDistrib / MapUnit",
+      "unit": "LMH25 Codes (SiteModifier1..2 up to 5 chars; TransDistrib 3; MapUnit 15)",
+      "lmh25Page": 20,
+      "summary": "Site-series terrain or aspect modifiers, plot homogeneity and transitional composition code, and TEM/PEM ecosystem map unit label.",
+      "rules": [
+        "Record up to two site modifiers (SiteModifier1, SiteModifier2) when topography, soil depth, or flooding departs from typical site-series conditions (such as cool aspect, warm aspect, ridge, fan, or active floodplain).",
+        "Use TransDistrib (1–8) to flag whether the plot samples a homogeneous ecosystem (1–2) or a mosaic/transition between units (3–8) so analysts can screen transitional plots during synthesis.",
+        "MapUnit (up to 15 characters) links the ground plot to a Terrestrial or Predictive Ecosystem Mapping polygon label."
+      ],
+      "codes": [
+        {
+          "code": "a / n / t",
+          "label": "Site Modifiers — Active floodplain (a), Fan (n), Terrace (t)"
+        },
+        {
+          "code": "k / w / q / z",
+          "label": "Site Modifiers — Cool aspect (k), Warm aspect (w), Very steep cool (q), Very steep warm (z)"
+        },
+        {
+          "code": "g / h / i / r",
+          "label": "Site Modifiers — Gullying (g), Hummocky terrain (h), Gentle slope (i), Ridge (r)"
+        },
+        {
+          "code": "1 / 2",
+          "label": "TransDistrib — Homogeneous (1) or 90% Homogeneous (2)"
+        },
+        {
+          "code": "3 / 4",
+          "label": "TransDistrib — Homo-Transitional (3) or Gradation (4)"
+        },
+        {
+          "code": "5 / 6",
+          "label": "TransDistrib — Complex mosaic 70%/30% (5) or 70%/20%/10% (6)"
+        },
+        {
+          "code": "7 / 8",
+          "label": "TransDistrib — 50%+/50% transition (7) or 50%+ transition/50% other (8)"
+        }
+      ]
+    },
+    {
       "id": "site.ecosection",
       "code": "SITE 9",
       "section": "Biogeoclimatic and Administrative Classification",
       "title": "Ecosection & Forest District",
       "column": "Ecosection / FSRegionDistrict",
-      "unit": "BC Demarchi Ecosection / NR District Code",
+      "unit": "BC Demarchi Ecosection (3 chars) / NR District Code (up to 7 chars)",
       "lmh25Page": 21,
       "summary": "Physiographic ecosection (139 provincial polygons) and Natural Resource District (23 provincial polygons).",
       "rules": [
@@ -223,14 +287,14 @@
       "code": "SITE 11",
       "section": "Location and Topography",
       "title": "Latitude, Longitude & NAD83 UTM Coordinates",
-      "column": "Latitude / Longitude / UTMZone / UTMEasting / UTMNorthing",
-      "unit": "Decimal Degrees (WGS84/NAD83) or Metres (UTM Zones 7N–11N)",
+      "column": "Latitude / Longitude / UTMZone / UTMEasting / UTMNorthing / LocationAccuracy / NtsMapSheet / XCoord / YCoord",
+      "unit": "Decimal Degrees (WGS84/NAD83), Metres (UTM Zones 7N–11N), Accuracy (m)",
       "lmh25Page": 23,
-      "summary": "Geodetic plot location stored in NAD83 decimal degrees (West longitude negative in B.C.) and/or UTM Zone, Easting, and Northing.",
+      "summary": "Geodetic plot location stored in NAD83 decimal degrees (West longitude negative in B.C.) and/or UTM Zone, Easting, Northing, horizontal GPS accuracy, and NTS/BCGS mapsheet.",
       "rules": [
         "Built-in NAD83 coordinate conversion keeps UTM and Decimal Degrees in sync automatically.",
         "Positive longitudes inside B.C. bounding latitudes are flagged by Spatial QA as sign-inverted.",
-        "New entries check standard UTM Zone (1–60), 6-digit Easting, and 7-digit Northing formats without blocking unchanged historical records."
+        "New entries check standard UTM Zone (1–60), 6-digit Easting, 7-digit Northing, non-negative LocationAccuracy (m), and NtsMapSheet (up to 8 characters) without blocking unchanged historical records."
       ],
       "codes": []
     },
@@ -245,6 +309,7 @@
       "summary": "Plot elevation in metres above sea level, percent slope gradient, and azimuth aspect in degrees.",
       "rules": [
         "Aspect accepts 0–359 degrees clockwise from true north, or 999 (or blank) for level ground (Slope = 0%); 360 is rejected so due north is recorded consistently as 0.",
+        "Elevation accepts 0 to 9000 m above sea level and SlopeGradient must be 0% or higher.",
         "Steep slopes (> 35%) on warm SW aspects (180–270 deg) vs. cool N/NE aspects (315–45 deg) adjust solar CMD in Ministry aSMR modelling."
       ],
       "codes": [
@@ -268,11 +333,12 @@
       "section": "Location and Topography",
       "title": "Meso Slope Position & Surface Shape",
       "column": "MesoSlopePosition / SurfaceShape",
-      "unit": "LMH25 Code",
+      "unit": "LMH25 Code (up to 3 characters each)",
       "lmh25Page": 29,
-      "summary": "Relative position of the plot along the local catchment slope segment affecting lateral water movement.",
+      "summary": "Relative position of the plot along the local catchment slope segment and overall slope curvature affecting lateral water movement.",
       "rules": [
-        "Primary topographic input to Key 9.3 / Key 9.4 Relative Soil Moisture Regime (rSMR) estimation."
+        "Primary topographic input to Key 9.3 / Key 9.4 Relative Soil Moisture Regime (rSMR) estimation.",
+        "Pair MesoSlopePosition with SurfaceShape: Concave (CC) concentrates moisture, Convex (CV) sheds moisture, and Straight (ST) transports moisture evenly."
       ],
       "codes": [
         {
@@ -302,6 +368,54 @@
         {
           "code": "LV",
           "label": "Level — flat plain/terrace (< 2–5%)"
+        },
+        {
+          "code": "CC / CV / ST",
+          "label": "SurfaceShape — Concave (CC), Convex (CV), Straight (ST)"
+        }
+      ]
+    },
+    {
+      "id": "site.microtopography_exposure",
+      "code": "SITE 18",
+      "section": "Location and Topography",
+      "title": "Microtopography & Local Site Exposure",
+      "column": "SurfaceTopographyType / SurfaceTopographySize / Exposure1 / Exposure2",
+      "unit": "LMH25 Codes (Type up to 3 chars; Size & Exposure up to 2 chars)",
+      "lmh25Page": 31,
+      "summary": "Ground-surface micro-relief pattern and height amplitude (mounds, hummocks, channels, polygons) plus up to two local climatic or physical exposure factors.",
+      "rules": [
+        "Record both microtopography form (SurfaceTopographyType, up to 3 characters) and relief class (SurfaceTopographySize, up to 2 characters) when mounds, tip-up pits, tussocks, or permafrost polygons create contrasting dry and wet microsites.",
+        "Record up to two site exposure codes (Exposure1, Exposure2, up to 2 characters each) when wind, frost, cold air drainage, cold aspect, insolation, snow load, or spray shapes plant composition."
+      ],
+      "codes": [
+        {
+          "code": "smo / mnd / hmk",
+          "label": "Microtopography — Smooth (smo), Mounded (mnd), Hummocked (hmk)"
+        },
+        {
+          "code": "cha / gul / rib",
+          "label": "Microtopography — Channeled (cha), Gullied (gul), Ribbed (rib)"
+        },
+        {
+          "code": "dom / lob / net",
+          "label": "Microtopography — Domed (dom), Lobed (lob), Netted (net)"
+        },
+        {
+          "code": "phi / plo",
+          "label": "Microtopography — Polygonal high-centred (phi) or low-centred (plo)"
+        },
+        {
+          "code": "mc / sl / md / st / sv / ex / ul",
+          "label": "Microtopography size — Micro (mc), Slightly (sl), Moderately (md), Strongly (st), Severely (sv), Extremely (ex), Ultra (ul)"
+        },
+        {
+          "code": "WI / FR / CA / IN",
+          "label": "Exposure — Wind (WI), Frost (FR), Cold air drainage (CA), Insolation (IN)"
+        },
+        {
+          "code": "SN / RN / SA / SF / AT",
+          "label": "Exposure — Snow accumulation (SN), Rainshadow (RN), Salt spray (SA), Fresh spray (SF), Atmospheric toxicity (AT)"
         }
       ]
     },
@@ -400,6 +514,47 @@
       ]
     },
     {
+      "id": "site.hydrology_flooding",
+      "code": "SITE 22",
+      "section": "Edaphic and Hydrologic Regime",
+      "title": "Water Source, Flooding Regime & Hydrogeomorphic System",
+      "column": "WaterSource / FloodingRegimeFreq / HydroGeoSystem / HydroGeoSubSystem / MoistureRegimeSub",
+      "unit": "LMH25 Codes (WaterSource 5 chars; Freq 7; System 3; SubSystem 2; MoistureRegimeSub 3)",
+      "lmh25Page": 41,
+      "summary": "Primary water supply driving site moisture, overbank or tidal flooding frequency and duration, wetland hydrogeomorphic basin type, and optional sub-moisture regime.",
+      "rules": [
+        "Record WaterSource whenever groundwater, stream flooding, snowmelt, mineral springs, permafrost thaw, or tidal water supplements precipitation.",
+        "Pair FloodingRegimeFreq with FloodingRegimeDur (SOIL 30) on floodplains, marshes, and riparian terraces to separate brief spring freshets from extended or permanent standing water.",
+        "HydroGeoSystem and HydroGeoSubSystem classify wetland basin hydrology (such as palustrine linked basin, closed basin, fluvial alluvial, or lacustrine) alongside SubstrateWater (%) for standing water cover."
+      ],
+      "codes": [
+        {
+          "code": "P / G / F / S",
+          "label": "WaterSource — Precipitation (P), Groundwater (G), Stream sub-irrigation/flooding (F), Snowmelt (S)"
+        },
+        {
+          "code": "M / T / E / Z",
+          "label": "WaterSource — Mineral spring (M), Freshwater tidal (T), Saltwater tidal (E), Permafrost (Z)"
+        },
+        {
+          "code": "A / F / O / R / X",
+          "label": "FloodingRegimeFreq — Annual (A), Frequent (F), Occasional (O), Rare (R), Never (X); use S for subirrigated"
+        },
+        {
+          "code": "B / M / E / P / T / D / W",
+          "label": "FloodingRegimeDur — Brief (B), Moderate (M), Extended (E), Permanent (P), Temporary (T), Diurnal (D), Winter (W)"
+        },
+        {
+          "code": "U / P / F / L / E / M",
+          "label": "HydroGeoSystem — Upland (U), Palustrine (P), Fluvial (F), Lacustrine (L), Estuarine (E), Marine (M)"
+        },
+        {
+          "code": "a / cb / lb / ob / tb / bs",
+          "label": "HydroGeoSubSystem — Alluvial (a), Closed basin (cb), Linked basin (lb), Overflow basin (ob), Terminal basin (tb), Blanket slope (bs)"
+        }
+      ]
+    },
+    {
       "id": "site.substrate_cover",
       "code": "SITE 28",
       "section": "Surface Substrate and Ground Cover",
@@ -420,11 +575,12 @@
       "section": "Stand Structure and Disturbance",
       "title": "Structural Stage & Successional Status",
       "column": "StructuralStage / SuccessionalStatus",
-      "unit": "LMH25 Structural Stage (1–7)",
+      "unit": "LMH25 Structural Stage (1–7, up to 6 chars) & Successional Status (up to 3 chars)",
       "lmh25Page": 52,
-      "summary": "Physiognomic stand development stage from Non-vegetated/Sparse (1) through Old Forest (7).",
+      "summary": "Physiognomic stand development stage from Non-vegetated/Sparse (1) through Old Forest (7) and successional trajectory toward climatic or edaphic climax.",
       "rules": [
-        "Used to filter climax/late-seral plots during BEC site unit synthesis."
+        "Used to filter climax/late-seral plots during BEC site unit synthesis.",
+        "SuccessionalStatus distinguishes seral stages (PS, YS, MS, OS) from climax stands (YC, MC, OC), disclimax (DC), and non-vegetated (NV) sites."
       ],
       "codes": [
         {
@@ -474,18 +630,106 @@
       ]
     },
     {
+      "id": "site.disturbance_and_stand_age",
+      "code": "SITE 34",
+      "section": "Stand Structure and Disturbance",
+      "title": "Site Disturbance Factors, Stand Age & Structural Modifier",
+      "column": "SiteDisturbance1 / SiteDisturbance2 / SiteDisturbance3 / StructuralStageMod / StandAge",
+      "unit": "Disturbance Codes (up to 8 chars each), StructuralStageMod (1 char), StandAge (years >= 0)",
+      "lmh25Page": 55,
+      "summary": "Up to three natural or human disturbance agents affecting the plot, optional canopy-layer structural stage modifier, and estimated main-canopy stand age in years.",
+      "rules": [
+        "Record up to three disturbance codes in SiteDisturbance1..3 (up to 8 characters each), listing the most ecologically influential disturbance first.",
+        "StandAge records a non-negative whole-number main-canopy age in years; leave blank on non-forested sites rather than entering zero.",
+        "StructuralStageMod (1 character) qualifies vertical canopy layering (such as single-storied, two-storied, multi-storied, or irregular) when StructuralStage is forested (4–7)."
+      ],
+      "codes": [
+        {
+          "code": "F / L / G",
+          "label": "Disturbance prefixes — Fire (F), Logging/harvesting (L), Grazing/browsing (G)"
+        },
+        {
+          "code": "I / P / M / W",
+          "label": "Disturbance prefixes — Insects (I), Pathogens/disease (P), Mass wasting (M), Water/flooding (W)"
+        },
+        {
+          "code": "PS / YS / MS / OS",
+          "label": "SuccessionalStatus — Pioneer seral (PS), Young seral (YS), Maturing seral (MS), Overmature seral (OS)"
+        },
+        {
+          "code": "YC / MC / OC / DC / NV",
+          "label": "SuccessionalStatus — Young climax (YC), Maturing climax (MC), Old climax (OC), Disclimax (DC), Non-vegetated (NV)"
+        }
+      ]
+    },
+    {
       "id": "site.realm_class",
       "code": "SITE 36",
       "section": "Realm and Wetland/Terrestrial Classification",
       "title": "Realm / Group / Class & Snow/Permafrost (CHARS)",
       "column": "RealmClass / SnowCoverRegime / ActiveLayerDepth",
-      "unit": "LMH25 Ecosystem Realm + Optional Extended Arctic/Alpine Fields",
+      "unit": "LMH25 Realm Code (up to 5 chars), SnowCoverregime (1 char), ActiveLayerDepth (cm >= 0)",
       "lmh25Page": 58,
-      "summary": "High-level Terrestrial, Wetland, Estuarine, Marine, or Alpine realm code, plus optional extended arctic/alpine snow cover and active layer depth.",
+      "summary": "High-level Terrestrial, Wetland, Estuarine, Marine, or Alpine realm code, plus optional extended arctic/alpine snow cover regime and permafrost active layer depth.",
       "rules": [
-        "Extended CHARS fields are tucked behind \"Show extended shrub layers\" so standard forest plots stay uncluttered."
+        "Extended CHARS fields (SnowCoverregime A–E and ActiveLayerDepth in cm >= 0) are tucked behind \"Show extended shrub layers\" so standard forest plots stay uncluttered.",
+        "RealmClass records non-forested and specialized ecosystem classes such as Alpine (Af, Ag, Ah, Am, As, At), Estuarine (Ed, Em), Beachland (Bb, Br), and Wetland classes."
       ],
-      "codes": []
+      "codes": [
+        {
+          "code": "Af / Ag / Ah / Am / As / At",
+          "label": "Alpine RealmClass — Fellfield (Af), Grassland (Ag), Heather (Ah), Meadow (Am), Snowbed (As), Tundra (At)"
+        },
+        {
+          "code": "Ed / Em / Bb / Br",
+          "label": "Coastal RealmClass — Estuarine Meadow (Ed), Estuarine Marsh (Em), Beachland Typic (Bb), Headland (Br)"
+        },
+        {
+          "code": "A / B / C / D / E",
+          "label": "SnowCoverregime (CHARS) — Very exposed (A), Exposed (B), Neutral (C), Protected (D), Very protected (E)"
+        }
+      ]
+    },
+    {
+      "id": "soil.surficial_bedrock",
+      "code": "SOIL 1",
+      "section": "Surficial Geology and Parent Material",
+      "title": "Bedrock Geology, Coarse-Fragment Lithology & Two-Stratum Terrain",
+      "column": "BedrockGeology1..3 / CoarseFragLith1..3 / SurficialMaterialSurf / TerrainTextureSurf / SurfaceExpSurf / GeoMorProSurf / SurficialMaterialSubSurf / TerrainTextureSubSurf / SurfaceExpSubSurf / GeoMorProSubSurf",
+      "unit": "B.C. Terrain Classification Codes (Bedrock 4; Lith 12; Material 6; Texture/Exp/Pro 3 chars)",
+      "lmh25Page": 66,
+      "summary": "Underlying bedrock geology, rock types in soil coarse fragments, and two-stratum (surface and subsurface) B.C. Terrain Classification System parent material, texture, surface expression, and geomorphological processes.",
+      "rules": [
+        "Record up to three bedrock types in BedrockGeology1..3 (up to 4 characters each) and up to three coarse-fragment lithologies in CoarseFragLith1..3 (up to 12 characters each) to capture nutrient-supplying mineralogy (calcareous, mafic, granitic, or ultramafic).",
+        "Use the Surficial*Surf / Terrain*Surf / SurfaceExpSurf / GeoMorProSurf fields for the dominant upper parent material, and the *SubSurf fields when a contrasting deposit underlies a veneer or blanket (for example fluvial veneer over morainal blanket).",
+        "Surficial material and coarse-fragment mineralogy are key inputs when interpreting base richness in Key 9.6 and drainage in Key 9.4."
+      ],
+      "codes": [
+        {
+          "code": "M / F / FG / C",
+          "label": "SurficialMaterial — Morainal/till (M), Fluvial (F), Glaciofluvial (FG), Colluvium (C)"
+        },
+        {
+          "code": "L / LG / O / E / R / D / V / A",
+          "label": "SurficialMaterial — Lacustrine (L), Glaciolacustrine (LG), Organic (O), Eolian (E), Bedrock (R), Weathered bedrock (D), Volcanic (V), Anthropogenic (A)"
+        },
+        {
+          "code": "s / g / k / b / c / m / r / a / d",
+          "label": "TerrainTexture — Sand (s), Gravel (g), Cobble (k), Boulders (b), Clay (c), Mud (m), Rubble (r), Blocks (a), Mixed fragments (d)"
+        },
+        {
+          "code": "e / u / h",
+          "label": "Organic TerrainTexture — Fibric (e), Mesic (u), Humic (h)"
+        },
+        {
+          "code": "b / p / h / r / m / f / c / d / a / j / k",
+          "label": "SurfaceExp — Blanket (b), Plain (p), Hummocks (h), Ridges (r), Rolling (m), Fans (f), Cones (c), Depressions (d), Moderate/gentle/steep slopes (a/j/k)"
+        },
+        {
+          "code": "A / C / D / E / F / H / K / L",
+          "label": "GeoMorPro — Avalanches (A), Cryoturbation (C), Deflation (D), Channeled (E), Slow mass movement (F), Kettle (H), Karst (K), Surface seepage (L)"
+        }
+      ]
     },
     {
       "id": "humus.horizon",
@@ -539,17 +783,31 @@
       "id": "humus.upper_lower_depth",
       "code": "SOIL 5",
       "section": "Organic and Humus Horizons",
-      "title": "Organic Horizon Upper & Lower Depth (LMH25 Sign Rule)",
+      "title": "Organic Horizon Upper & Lower Depth (Upland Upward vs. Wetland Downward)",
       "column": "UpperDepth / LowerDepth",
-      "unit": "cm from Mineral-Organic Interface (Upland) or Surface (Wetland)",
+      "unit": "cm >= 0 from Mineral-Organic Interface (Upland) or Peat Surface (Wetland)",
       "lmh25Page": 80,
-      "summary": "Directional depth boundaries in centimetres obeying the Canadian System of Soil Classification & LMH25 zero-datum convention.",
+      "summary": "Directional organic horizon depth boundaries in centimetres obeying the Canadian System of Soil Classification & LMH25 (2023) zero-datum convention for upland forest floors vs. wetland peat profiles.",
       "rules": [
-        "Upland L, F, and H horizons measure from 0 cm upward from the mineral contact: UpperDepth is greater than LowerDepth (for example L: 8 to 6 cm, Fm: 6 to 1 cm, Hh: 1 to 0 cm), ordered from top down.",
-        "Wetland Of, Om, and Oh horizons measure downward from the peat surface (0 cm): UpperDepth is less than LowerDepth (for example Of1: 0 to 25 cm, Om1: 25 to 65 cm), ordered from top down.",
-        "LMH25 Field Checks calculate total HumusThickness automatically from valid upland L, F, and H spans."
+        "Upland organic horizons (L, F, H — including Lv, Fm, Fa, Fz, Hh, Hz, Hr) measure UPWARD from 0 cm at the mineral-soil contact: UpperDepth MUST be greater than LowerDepth (for example L: 8 to 6 cm, Fm: 6 to 1 cm, Hh: 1 to 0 cm), and VPro orders them top-down by UpperDepth descending.",
+        "Wetland organic peat horizons (Of, Om, Oh, plus Hydric, Limno, and Cumulo organic layers) measure DOWNWARD from 0 cm at the peat surface: UpperDepth MUST be less than LowerDepth (for example Of1: 0 to 25 cm, Om1: 25 to 65 cm, Oh1: 65 to 110 cm), and VPro orders them top-down by UpperDepth ascending.",
+        "All entered depths must be 0 cm or greater; lithologic discontinuity prefixes (such as 2Of or IIOf) are stripped automatically when VPro checks whether a horizon is upland or wetland.",
+        "LMH25 Field Checks calculate total HumusThickness automatically from valid upland L, F, and H spans, while wetland peat profiles pair downward organic depth with water-table depth (SeepageDepth or SV_WaterTableCM) and von Post classes."
       ],
-      "codes": []
+      "codes": [
+        {
+          "code": "Upland (L-F-H)",
+          "label": "Measured UPWARD from 0 cm mineral contact (UpperDepth > LowerDepth; ordered descending from top down)"
+        },
+        {
+          "code": "Wetland (O-peat)",
+          "label": "Measured DOWNWARD from 0 cm peat surface (UpperDepth < LowerDepth; ordered ascending from top down)"
+        },
+        {
+          "code": "0 cm Datum",
+          "label": "Mineral-organic contact on upland forest floors; living moss/peat surface on wetland organic soils"
+        }
+      ]
     },
     {
       "id": "humus.von_post",
@@ -557,10 +815,11 @@
       "section": "Organic and Humus Horizons",
       "title": "von Post Humification Scale (1–10)",
       "column": "VonPost",
-      "unit": "Integer 1–10",
+      "unit": "Whole Number 1–10 (stored in column vonPost)",
       "lmh25Page": 84,
       "summary": "Ten-class field squeeze test measuring peat decomposition and water/paste extrusion for Of, Om, and Oh horizons.",
       "rules": [
+        "Accepts whole numbers from 1 to 10 (or blank for upland L, F, H layers).",
         "Of requires von Post 1–4; Om requires von Post 5–6; Oh requires von Post 7–10.",
         "LMH25 Field Checks highlight horizon and von Post mismatches immediately during soil entry."
       ],
@@ -580,16 +839,47 @@
       ]
     },
     {
+      "id": "humus.structure_fabric",
+      "code": "SOIL 11",
+      "section": "Organic and Humus Horizons",
+      "title": "Humus Structure, Mycelia, Fecal Material, Roots & Horizon pH",
+      "column": "HumusStructureDegree / HumusStructureKind / MycelAbundance / FecalAbundance / RootsAbundance / RootsSize / HumusFormpH / Consistence / Character / Fauna / Comment",
+      "unit": "LMH25 Codes & pH (0–14)",
+      "lmh25Page": 86,
+      "summary": "Detailed fabric and biological attributes for each _Humus horizon row: structure degree and kind, fungal mycelia, soil fauna and droppings, root abundance and size, consistence, tactile character, horizon pH, and comments.",
+      "rules": [
+        "HumusStructureDegree (1 character: W, M, S) and HumusStructureKind (up to 5 characters) distinguish matted Mor fabrics (CM, NM) from loose granular Moder/Mull fabrics (GR, BL).",
+        "MycelAbundance and FecalAbundance (1 character each: X, F, C, A) document fungal vs. faunal decomposition dominance.",
+        "HumusFormpH accepts values from 0 to 14; RootsAbundance and RootsSize accept up to 6 characters each; Consistence (2), Character (2), and Fauna (4) capture tactile and biological observations."
+      ],
+      "codes": [
+        {
+          "code": "W / M / S",
+          "label": "HumusStructureDegree — Weak (W), Moderate (M), Strong (S)"
+        },
+        {
+          "code": "CM / NM / GR / BL / MA / SP",
+          "label": "HumusStructureKind — Compact matted (CM), Non-compact matted (NM), Granular (GR), Blocky (BL), Massive (MA), Single particle (SP)"
+        },
+        {
+          "code": "X / F / C / A",
+          "label": "MycelAbundance & FecalAbundance — None (X), Few (F), Common (C), Abundant (A)"
+        }
+      ]
+    },
+    {
       "id": "humus.humus_form",
       "code": "SOIL 14",
       "section": "Organic and Humus Horizons",
-      "title": "Humus Form Classification",
-      "column": "HumusForm",
-      "unit": "Green et al. (1993) / LMH25 Code",
+      "title": "Humus Form Classification & Phase",
+      "column": "HumusForm / HumusFormPhase / pHMethodCodeOrganic",
+      "unit": "Green et al. (1993) / LMH25 Code (HumusForm up to 4 chars; Phase 50; pH Method 3)",
       "lmh25Page": 88,
-      "summary": "Taxonomic humus form integrating L/F/H/Ah diagnostic horizon thickness, fungal vs. faunal fabric, and aeration.",
+      "summary": "Taxonomic humus form and optional phase integrating L/F/H/Ah diagnostic horizon thickness, fungal vs. faunal fabric, decaying wood, charcoal, or wetland aeration.",
       "rules": [
-        "Key input to Key 9.6 Relative Soil Nutrient Regime (Mor typically A/B; Moder typically B/C/D; Mull typically D/E)."
+        "Key input to Key 9.6 Relative Soil Nutrient Regime (Mor typically A/B; Moder typically B/C/D; Mull typically D/E).",
+        "Use HumusFormPhase (up to 50 characters) for modifiers such as Lignic (li, decaying wood), Charcic (ch, charcoal), Mycic (my), Histic (hi), Cryic (cy), or Calcic (ca).",
+        "Record the organic pH measurement method (such as field indicator, CaCl2, or water slurry) in pHMethodCodeOrganic (up to 3 characters)."
       ],
       "codes": [
         {
@@ -607,6 +897,10 @@
         {
           "code": "PM / MD / ML",
           "label": "Peatymor / Hydromoder / Hydromull (Wetland/seepage humus forms)"
+        },
+        {
+          "code": "li / ch / hi / cy / ca / my",
+          "label": "HumusFormPhase — Lignic (li), Charcic (ch), Histic (hi), Cryic (cy), Calcic (ca), Mycic (my)"
         }
       ]
     },
@@ -616,7 +910,7 @@
       "section": "Mineral Soil Horizons",
       "title": "Mineral Horizon & Suffixes",
       "column": "Horizon / UpperDepth / LowerDepth",
-      "unit": "CSSC Horizon Code (up to 8 characters) & cm Downward",
+      "unit": "CSSC Horizon Code (up to 8 characters) & cm Downward (>= 0)",
       "lmh25Page": 94,
       "summary": "Mineral master horizon (A, B, C, R, W) with diagnostic pedogenic suffixes (e, h, f, g, j, t, k, ca, x) measured downward from 0 cm.",
       "rules": [
@@ -655,13 +949,14 @@
       "code": "SOIL 22",
       "section": "Mineral Soil Horizons",
       "title": "Soil Texture & Coarse Fragment Content",
-      "column": "Texture / PercentCoarseFragsTotal / Gravel / Cobbles / Stones",
-      "unit": "CSSC Texture Code (up to 4 characters) & Volume %",
+      "column": "Texture / PercentCoarseFragsTotal / Gravel / Cobbles / Stones / PercentCoarseFragsShape",
+      "unit": "CSSC Texture Code (up to 4 characters), Volume % (0–100), Shape (1 char)",
       "lmh25Page": 102,
-      "summary": "Fine-earth (< 2 mm) textural class (S, LS, SL, L, SiL, SCL, CL, SiCL, SC, SiC, C) and volumetric % gravel, cobbles, and stones.",
+      "summary": "Fine-earth (< 2 mm) textural class (S, LS, SL, L, SiL, SCL, CL, SiCL, SC, SiC, C) and volumetric % gravel, cobbles, stones, total coarse fragments, and fragment angularity.",
       "rules": [
         "Texture up to 4 characters; Munsell Colour up to 14 characters.",
-        "Particle-size class and coarse fragment % (> 35% vs. > 70% skeletal) drive water-holding capacity in Key 9.4."
+        "Gravel (PercentCoarseFragsGravel), Cobbles (PercentCoarseFragsCobbles), Stones (PercentCoarseFragsStones), and PercentCoarseFragsTotal must each be 0–100%, and Gravel + Cobbles + Stones cannot exceed 100% or PercentCoarseFragsTotal.",
+        "Particle-size class and coarse fragment % (> 35% vs. > 70% skeletal) drive water-holding capacity in Key 9.4; PercentCoarseFragsShape records fragment roundness (R rounded, S subrounded, A angular, T tabular)."
       ],
       "codes": [
         {
@@ -679,6 +974,39 @@
         {
           "code": "CL / SiCL / C",
           "label": "Clay Loam / Silty Clay Loam / Clay (Fine — high CEC & water retention)"
+        },
+        {
+          "code": "R / S / A / T",
+          "label": "PercentCoarseFragsShape — Rounded (R), Subrounded (S), Angular (A), Tabular (T)"
+        }
+      ]
+    },
+    {
+      "id": "mineral.structure_mottles_ph",
+      "code": "SOIL 25",
+      "section": "Mineral Soil Horizons",
+      "title": "Mineral Colour, Structure, Mottles, Clay Films, Effervescence & pH",
+      "column": "Colour / ASP / PitDepthLimit / MineralStructureClass / MineralStructureKind / MottlesAbundance / MottlesSize / MottlesContrast / ClayFilmsFreq / ClayFilmThickness / Effervescence / Porosity / MineralFormpH / Comments",
+      "unit": "Munsell Colour (up to 14 chars), ASP (1–8), PitDepthLimit (+), pH (0–14)",
+      "lmh25Page": 106,
+      "summary": "Secondary pedogenic descriptors on each _Mineral horizon row: Munsell matrix colour, soil pit limit marker, structure grade and kind, redox mottling, illuvial clay films, carbonate effervescence, porosity, roots, and pH.",
+      "rules": [
+        "Record Munsell matrix colour in Colour (up to 14 characters, for example 10YR 4/4) and enter + in PitDepthLimit (1 character) on the deepest excavated horizon when the lower boundary was not reached.",
+        "MineralFormpH accepts values from 0 to 14; ASP accepts whole numbers from 1 to 8; mottles (MottlesAbundance, MottlesSize, MottlesContrast, 1 character each) and clay films (ClayFilmsFreq up to 2, ClayFilmThickness up to 3) document gleying and Luvisolic illuviation.",
+        "Effervescence (up to 2 characters) records HCl reaction for calcareous Ck/Cca horizons; MineralStructureClass (3), MineralStructureKind (7), Porosity (1), RootsAbundance (6), and RootsSize (6) capture rooting permeability."
+      ],
+      "codes": [
+        {
+          "code": "+ (PitDepthLimit)",
+          "label": "Pit terminated within this horizon before reaching its lower boundary"
+        },
+        {
+          "code": "GR / ABK / SBK / PL",
+          "label": "MineralStructureKind — Granular (GR), Angular blocky (ABK), Subangular blocky (SBK), Platy (PL)"
+        },
+        {
+          "code": "PR / COL / MA / SGR / DCY",
+          "label": "MineralStructureKind — Prismatic (PR), Columnar (COL), Massive (MA), Single grain (SGR), Cloddy (DCY)"
         }
       ]
     },
@@ -688,16 +1016,66 @@
       "section": "Soil Profile Summary",
       "title": "Rooting Depth, Root Restricting Layer & Water Source",
       "column": "RootingDepth / RootRestrictingType / RootRestrictingDepth / SeepageDepth / FloodingRegimeDur",
-      "unit": "cm",
+      "unit": "cm (>= 0; SeepageDepth 999 = absent) & LMH25 Codes",
       "lmh25Page": 112,
-      "summary": "Effective rooting zone depth, depth to bedrock/ortstein/basal till/permafrost/water table, and growing-season seepage depth.",
+      "summary": "Effective rooting zone depth, depth and type of bedrock/ortstein/basal till/permafrost/water table restriction, growing-season seepage depth, and flooding duration.",
       "rules": [
-        "Shallow restricting layers (< 30 cm or < 50 cm) without seepage shift rSMR drier; seepage < 60 cm shifts rSMR moister (5–6)."
+        "Shallow restricting layers (< 30 cm or < 50 cm) without seepage shift rSMR drier; seepage < 60 cm shifts rSMR moister (5–6).",
+        "RootingDepth, RootRestrictingDepth, and SeepageDepth accept non-negative whole centimetres; use 999 in SeepageDepth when no seepage is observed within the soil pit."
       ],
       "codes": [
         {
           "code": "S",
           "label": "Flooding Duration — Semi-permanent / Merely subirrigated during flood events (LMH25 2023)"
+        },
+        {
+          "code": "L / K / C / P",
+          "label": "RootRestrictingType — Lithic bedrock (L), Compacted morainal till (K), Strongly cemented horizon (C), Clay pan/fines (P)"
+        },
+        {
+          "code": "W / Z / X / N",
+          "label": "RootRestrictingType — Excessive moisture/water table (W), Permafrost (Z), Chemical accumulation (X), None evident (N)"
+        }
+      ]
+    },
+    {
+      "id": "soil.drainage_and_classification",
+      "code": "SOIL 31",
+      "section": "Soil Profile Summary",
+      "title": "Soil Drainage, CSSC Soil Classification & Root-Zone Particle Size",
+      "column": "SoilDrainage / SoilClassGroup / SoilClassSubGroup / RootZoneParticleSize / pHMethodCodeMineral / SoilNotes",
+      "unit": "CSSC & LMH25 Codes (Drainage 5; Group/SubGroup 4; ParticleSize 6; pH Method 3)",
+      "lmh25Page": 115,
+      "summary": "Overall profile drainage class, Canadian System of Soil Classification (CSSC) Great Group and Subgroup, effective root-zone particle-size family, mineral pH method, and pedon summary notes.",
+      "rules": [
+        "SoilDrainage integrates soil texture, slope position, mottling, and water-table depth from very rapidly drained (x) to very poorly drained (v) and aqueous wetland classes (aq, pa, ac, sa).",
+        "Record the CSSC Great Group in SoilClassGroup (up to 4 characters) and Subgroup modifier in SoilClassSubGroup (up to 4 characters) based on diagnostic horizons in _Mineral and _Humus.",
+        "RootZoneParticleSize (up to 6 characters) summarizes dominant rooting-zone texture and skeletal coarse-fragment status across the effective rooting zone."
+      ],
+      "codes": [
+        {
+          "code": "x / r / w / m",
+          "label": "Upland SoilDrainage — Very rapid (x), Rapid (r), Well (w), Moderately well (m)"
+        },
+        {
+          "code": "i / p / v",
+          "label": "Wet SoilDrainage — Imperfect (i), Poor (p), Very poor (v)"
+        },
+        {
+          "code": "aq / pa / ac / sa",
+          "label": "Wetland/Aquic SoilDrainage — Aqueous (aq), Peraquic (pa), Aquic (ac), Subaquic (sa)"
+        },
+        {
+          "code": "HFP / FHP / DYB / EB / GL / G",
+          "label": "SoilClassGroup — Humo-Ferric Podzol (HFP), Ferro-Humic Podzol (FHP), Dystric/Eutric Brunisol (DYB/EB), Gray Luvisol (GL), Gleysol (G)"
+        },
+        {
+          "code": "F / M / H / FO / BLC / R",
+          "label": "SoilClassGroup — Fibrisol (F), Mesisol (M), Humisol (H), Folisol (FO), Black Chernozem (BLC), Regosol (R)"
+        },
+        {
+          "code": "CL / FL / CSI / C / CLS / F / A",
+          "label": "RootZoneParticleSize — Coarse-loamy (CL), Fine-loamy (FL), Coarse-silty (CSI), Clayey (C), Coarse loamy-skeletal (CLS), Fragmental (F), Ashy (A)"
         }
       ]
     },
@@ -722,14 +1100,15 @@
       "code": "VEG 2",
       "section": "Vegetation Strata and Taxonomy",
       "title": "Stratum Percent Covers (A1–A3, B1–B2, C, D / Cover1–Cover10)",
-      "column": "Cover1..Cover10 / TotalA / TotalB",
+      "column": "Cover1..Cover10 / Cover5a / Cover5b / Cover5c / TotalA / TotalB",
       "unit": "Percent Cover (> 0 to under 100%, e.g. 99.9%; chart on LMH25 p. 274)",
       "lmh25Page": 144,
       "keyRef": "key.cover_chart",
-      "summary": "Vertical crown/foliar cover (%) across Tree (A1=Cover1, A2=Cover2, A3=Cover3), Shrub (B1=Cover4, B2=Cover5), Herb (C=Cover6), Moss/Bryoid (D=Cover7), and Epiphyte/Seedling layers (Cover8–10).",
+      "summary": "Vertical crown/foliar cover (%) across Tree (A1=Cover1, A2=Cover2, A3=Cover3), Shrub (B1=Cover4, B2=Cover5), Herb (C=Cover6), Moss/Bryoid (D=Cover7), and Epiphyte/Substrate layers (Cover8–10).",
       "rules": [
         "Accepts percent cover from 0 to under 100% (e.g. 99.9%) or blank, matching legacy VPro 64 cover rules.",
         "Extended CHARS shrub sub-layers (Cover5a Tall, Cover5b Medium, Cover5c Low) toggle cleanly via \"Show extended shrub layers\".",
+        "When TotalA or TotalB is blank, VPro falls back to summing sublayers (and when combining species via a Lump table, sums species covers), capping calculated totals at 99% without altering raw _Veg rows.",
         "Trace occurrences (< 0.1%) are typically recorded as 0.1% or 0.01%."
       ],
       "codes": [
@@ -763,7 +1142,418 @@
         },
         {
           "code": "Cover8–10",
-          "label": "Bryophytes/Lichens on decaying wood (8), rock (9), and epiphytes (10)"
+          "label": "Bryophytes/Lichens on decaying wood (8 = Dw), rock (9 = Dr), and epiphytes (10 = Ep)"
+        }
+      ]
+    },
+    {
+      "id": "veg.strata_totals_and_heights",
+      "code": "VEG 3",
+      "section": "Vegetation Strata and Taxonomy",
+      "title": "Plot Strata Cover Totals (A–D), Layer Codes & Canopy Heights",
+      "column": "StrataCoverTree / StrataCoverShrub / StrataCoverHerb / StrataCoverMoss / StrataCoverTotal / Height1..Height6 / HeightA / HeightB / Layer / VegNotes",
+      "unit": "Percent Cover (0 to under 100%) & Layer Heights (m; HeightB legacy text)",
+      "lmh25Page": 148,
+      "summary": "Plot-level overall strata covers (Strata A Tree, B Shrub, C Herb, D Moss/Lichen on _Env and total cover on _Admin), per-species layer heights in metres, canonical layer codes, and vegetation field notes.",
+      "rules": [
+        "StrataCoverTree (A), StrataCoverShrub (B), StrataCoverHerb (C), and StrataCoverMoss (D) on _Env estimate overall canopy projection per stratum (0 to under 100%) accounting for crown overlap, rather than a simple sum of species covers.",
+        "Per-species TotalA and TotalB on _Veg override summed sublayer covers in Summary Vegetation reports; when left blank, VPro sums sublayers and caps fallback and lumped totals at 99% without changing raw data.",
+        "Height1..Height6 and HeightA store mean layer height in metres; HeightB is retained as text (up to 255 characters) for compatibility with legacy VPro 64 projects.",
+        "Use Optimize Vegetation to merge split partial rows for the same species across strata cleanly while recording audit history."
+      ],
+      "codes": [
+        {
+          "code": "01 / 02 / 03",
+          "label": "LayerCode — Tree layers A1 (01), A2 (02), A3 (03)"
+        },
+        {
+          "code": "04 / 05",
+          "label": "LayerCode — Shrub layers B1 tall (04) and B2 low (05)"
+        },
+        {
+          "code": "05a / 05b / 05c",
+          "label": "LayerCode — CHARS extended shrub height sublayers B2a, B2b, B2c"
+        },
+        {
+          "code": "06 / 07",
+          "label": "LayerCode — Herb layer C (06) and ground Moss/Lichen D/Dh (07)"
+        },
+        {
+          "code": "08 / 09 / 10",
+          "label": "LayerCode — Decaying wood Dw (08), Rock Dr (09), and Epiphytes Ep (10)"
+        }
+      ]
+    },
+    {
+      "id": "veg.chars_shrub_sublayers",
+      "code": "VEG 4",
+      "section": "Vegetation Strata and Taxonomy",
+      "title": "CHARS Extended Shrub Sublayers (05a–05c) & Northern Canopy Structure",
+      "column": "Height5a / Height5b / Height5c / SnowCoverregime / ActiveLayerDepth",
+      "unit": "Sublayer Cover (0 to under 100%), Height (m), Snow Code (A–E), Active Layer (cm)",
+      "lmh25Page": 152,
+      "summary": "Canadian High Arctic Research Station (CHARS) extended shrub sublayer covers (Cover5a–Cover5c / B2a–B2c) and heights (Height5a–Height5c) for subalpine, boreal, and tundra vegetation.",
+      "rules": [
+        "Turn on \"Show extended shrub layers\" in FS882 or SIVI to enter sublayer covers (Cover5a, Cover5b, Cover5c) and mean heights (Height5a, Height5b, Height5c) alongside standard B1 and B2 shrub columns.",
+        "Sublayers 05a, 05b, and 05c roll into Shrub Stratum B (TotalB) during strata summaries and diagnostics, subject to the non-mutating 99% cap.",
+        "Pair CHARS shrub sublayers with SnowCoverregime (A Very exposed through E Very protected) and ActiveLayerDepth (cm to permafrost table) to document snow-shelter and permafrost controls on canopy and understory height."
+      ],
+      "codes": [
+        {
+          "code": "B2a (05a)",
+          "label": "Tall low-shrub sublayer (Cover5a / Height5a) — upper low-shrub canopy"
+        },
+        {
+          "code": "B2b (05b)",
+          "label": "Medium low-shrub sublayer (Cover5b / Height5b) — mid low-shrub canopy"
+        },
+        {
+          "code": "B2c (05c)",
+          "label": "Dwarf/prostrate shrub sublayer (Cover5c / Height5c) — low mat-forming woody understory"
+        }
+      ]
+    },
+    {
+      "id": "veg.vouchers_and_forage",
+      "code": "VEG 5",
+      "section": "Vegetation Strata and Taxonomy",
+      "title": "Voucher Specimens & Species Forage, Phenology and Cultural Attributes",
+      "column": "Collected / LL / AF / DC / UT / VI / PV / PG / FFA / Cultural1 / Cultural2 / Other1 / Other2",
+      "unit": "Collected (1 char: C/V) & LMH25 Appendix 3.1 Whole-Number Codes",
+      "lmh25Page": 156,
+      "summary": "Voucher specimen collection flag plus twelve optional per-species ecological, wildlife-forage, phenology, and cultural use attributes on _Veg.",
+      "rules": [
+        "Set Collected to C when a voucher specimen is pressed for herbarium verification or V when verified (1 character; leave blank if uncollected).",
+        "Distribution (DC 1–9), Utilization (UT 0–5), Vigour (VI 0–4), Arboreal Lichen Loading (LL 0–5), Available Forage (AF g/m2), Vegetative/Generative Phenology (PV/PG), and Fruit/Flower Abundance (FFA 0–6) follow LMH25 Appendix 3.1.",
+        "Cultural1, Cultural2, Other1, and Other2 store project-defined integer codes (document custom meanings in _Metadata.ExtraVegFieldDescription)."
+      ],
+      "codes": [
+        {
+          "code": "C / V (Collected)",
+          "label": "Voucher specimen status — Collected in field (C) or Verified (V)"
+        },
+        {
+          "code": "0–5 (LL)",
+          "label": "Arboreal lichen loading — 0 None, 1 Rare, 2 Occasional, 3 Common, 4 Abundant, 5 Very Abundant"
+        },
+        {
+          "code": "1–9 (DC)",
+          "label": "Species distribution — 1 Rare individual through 5 Few patches to 9 Continuous and dense"
+        },
+        {
+          "code": "0–5 (UT)",
+          "label": "Utilization/browsing — 0 Nil, 1 Slight (1–15%), 2 Light (16–36%), 3 Moderate (36–65%), 4 Heavy (66–80%), 5 Extreme (80–100%)"
+        },
+        {
+          "code": "0–4 (VI)",
+          "label": "Vigour — 0 Dead, 1 Poor, 2 Fair, 3 Good, 4 Excellent"
+        },
+        {
+          "code": "0–6 (FFA)",
+          "label": "Fruit/Flower abundance — 0 Nil, 1 Very Low, 2 Low, 3 Moderate, 4 Moderately High, 5 High, 6 Excellent"
+        }
+      ]
+    },
+    {
+      "id": "classification.su_and_hierarchy",
+      "code": "CLASS 1",
+      "section": "Classification, Lumping and Profiling Tables",
+      "title": "Site Unit (_SU) & Classification Hierarchy (_Hierarchy) Tables",
+      "column": "SiteUnit / Name / Parent / Level / Tag / MyOrder",
+      "unit": "SiteUnit & Name (up to 255 chars), Level (1–11 BEC Hierarchy Rank)",
+      "lmh25Page": 162,
+      "summary": "Working Site Unit membership table (_SU) and parent-child classification tree (_Hierarchy) controlling plot filtering, report column order, and BEC rank rollups.",
+      "rules": [
+        "Each active _SU table pairs unique literal PlotNumber keys with a SiteUnit code (up to 255 characters), simultaneously acting as the active plot subset filter and working classification.",
+        "Each _Hierarchy node stores an integer ID, unique Name (up to 255 characters), Parent node ID, and BEC rank Level (1 Superclass down to 11 Site Series / root unit).",
+        "Prefixing a Hierarchy node Name with a tilde (~) marks a report breakpoint so Summary Vegetation, Environment, and Diagnostic tables group columns at that branch level."
+      ],
+      "codes": [
+        {
+          "code": "1–5 (Level)",
+          "label": "Upper vegetation ranks — 1 Superclass, 2 Class, 3 Subclass, 4 Order, 5 SubOrder"
+        },
+        {
+          "code": "6–9 (Level)",
+          "label": "Alliance and association ranks — 6 Alliance, 7 SubAlliance, 8 Association, 9 SubAssociation"
+        },
+        {
+          "code": "10–11 (Level)",
+          "label": "Local units — 10 Facies/unspecified, 11 Site Series / working root unit"
+        },
+        {
+          "code": "~ (Prefix)",
+          "label": "Hierarchy breakpoint marker — groups plots under this node as one column in summary reports"
+        }
+      ]
+    },
+    {
+      "id": "classification.lumping_and_queries",
+      "code": "CLASS 2",
+      "section": "Classification, Lumping and Profiling Tables",
+      "title": "Combine Species (_Lump) & Plot Query Rules",
+      "column": "LumpCode / SppCode / Use / Order / Table / Field / Operator / Criteria / Operation / PlotCount",
+      "unit": "LumpCode (50 chars), SppCode (8 chars), Use (Yes/No), Rule Order (whole number)",
+      "lmh25Page": 165,
+      "summary": "Non-destructive species combining rules (_Lump) and sequential multi-step Plot Profiling query rules (_Profile) used to group taxa and build candidate Site Unit subsets.",
+      "rules": [
+        "Each _Lump row maps one unique source SppCode (up to 8 characters) to a combined target LumpCode (up to 50 characters) when Use is enabled, supporting presets, genus wildcards (such as CARE*), and lifeform rollups.",
+        "Lumping runs at report and diagnostic query time without modifying raw _Veg records; summed covers for combined species are capped at 99% per plot and layer.",
+        "Each Plot Profiling (_Profile) step runs in ascending Order across project tables using Field, Operator (including Like wildcards), Layer/Species filters, Criteria, and set Operation (Add, Common, or Subtract), recording matching PlotCount and saving results to a Site Unit table."
+      ],
+      "codes": [
+        {
+          "code": "Use (Lump)",
+          "label": "Yes/No checkbox controlling whether the species-combining rule is active in reports and diagnostics"
+        },
+        {
+          "code": "Add (Set)",
+          "label": "Union — adds all plots matching this rule to the running selection"
+        },
+        {
+          "code": "Common (Set)",
+          "label": "Intersection — keeps only plots matching both prior steps and this rule"
+        },
+        {
+          "code": "Subtract (Set)",
+          "label": "Exclusion — removes plots matching this rule from the running selection"
+        }
+      ]
+    },
+    {
+      "id": "admin.plot_type_and_entry",
+      "code": "ADMIN 1",
+      "section": "Plot Administration and Office QA",
+      "title": "Plot Type, Plot Size, Survey Year & Card Verification (_Admin)",
+      "column": "Plot / StartDate / PlotType / PlotSize / ProvinceStateTerritory / EnteredBy / UpdatedFromCards",
+      "unit": "Plot (7 chars), StartDate (Year 1900–2500), PlotSize (m2), EnteredBy (50 chars)",
+      "lmh25Page": 18,
+      "summary": "Administrative companion record (_Admin) linked 1:1 with _Env storing sampling method type, plot area, survey start year, jurisdiction, data entry technician, and card verification status.",
+      "rules": [
+        "Plot links 1:1 with _Env.PlotNumber (exact 7-character text key including leading zeroes).",
+        "StartDate stores the 4-digit survey year (1900–2500) on _Admin (not on _Env); PlotSize stores sampled plot area in square metres (standard forested FS882 plot = 400 m2).",
+        "Check UpdatedFromCards once field card values have been verified against entered tables, and record the technician's initials or name in EnteredBy (up to 50 characters)."
+      ],
+      "codes": [
+        {
+          "code": "FS882",
+          "label": "Full standard B.C. Ecosystem Field Form (Site, Soil, Vegetation)"
+        },
+        {
+          "code": "Ground",
+          "label": "Ground inspection or rapid SIVI (FS1333) plot"
+        },
+        {
+          "code": "Visual",
+          "label": "Visual call from air, road, or vantage point without full plot layout"
+        },
+        {
+          "code": "Note",
+          "label": "Reconnaissance or descriptive field note only"
+        },
+        {
+          "code": "CHARS",
+          "label": "Arctic/alpine CHARS protocol plot with extended shrub sublayers"
+        },
+        {
+          "code": "Other",
+          "label": "Alternative or specialized sampling protocol"
+        }
+      ]
+    },
+    {
+      "id": "admin.quality_and_qa_flags",
+      "code": "ADMIN 2",
+      "section": "Plot Administration and Office QA",
+      "title": "Plot Quality Ratings, BEC Use Suitability & Office QA Flags",
+      "column": "SitePlotQuality / VegPlotQuality / SoilPlotQuality / BEC_Use / SpeciesListComplete / OfficeNotes / Flag / Temporary",
+      "unit": "Quality (Poor–Excellent, up to 15 chars), BEC_Use (1–7), Yes/No Flags",
+      "lmh25Page": 19,
+      "summary": "Office quality ratings for Site, Vegetation, and Soil data, corporate BECMaster usability code, species-list completeness flag, office correlation notes, and temporary review flags.",
+      "rules": [
+        "SitePlotQuality, VegPlotQuality, and SoilPlotQuality accept Poor, Fair, Good, or Excellent and drive quality-threshold filters in Long and Summary reports.",
+        "BEC_Use rates overall suitability for BECMaster correlation from 1 (Biodiversity — full verified list) through 2 (Classification) and 3 (Support) to 4–7 (Insufficient, Poor, Visual, or Remove).",
+        "SpeciesListComplete (_Env Yes/No checkbox) indicates whether all vascular and non-vascular species were inventoried rather than dominant indicators only; Flag marks plots for follow-up review and OfficeNotes records post-field QA decisions."
+      ],
+      "codes": [
+        {
+          "code": "Excellent",
+          "label": "Full FS882 detail with complete verified data"
+        },
+        {
+          "code": "Good",
+          "label": "FS882 partial detail or minor omissions, reliable for classification"
+        },
+        {
+          "code": "Fair",
+          "label": "Ground call or SIVI rapid plot, suitable for support"
+        },
+        {
+          "code": "Poor",
+          "label": "Visual call, reconnaissance note, or low-confidence record"
+        },
+        {
+          "code": "1 / 2 / 3 (BEC_Use)",
+          "label": "1 Biodiversity (full verified), 2 Classification (complete species), 3 Support (assessment only)"
+        },
+        {
+          "code": "4 / 5 / 6 / 7 (BEC_Use)",
+          "label": "4 Insufficient (4.1 georef, 4.2 species, 4.3 env), 5 Poor quality, 6 Visuals only, 7 Remove"
+        }
+      ]
+    },
+    {
+      "id": "admin.site_units_and_gis_bgc",
+      "code": "ADMIN 3",
+      "section": "Plot Administration and Office QA",
+      "title": "Working vs. Corporate BEC Site Unit & Spatial BGC Stamp",
+      "column": "UserSiteUnit / BECSiteUnit / SiteUnitShortName / SiteUnitLongName / GIS_BGC / GIS_BGC_VER",
+      "unit": "Site Units (up to 100 chars), GIS_BGC (255 chars), GIS_BGC_VER (whole number)",
+      "lmh25Page": 22,
+      "summary": "Analyst working site unit versus custodian-controlled BECMaster correlation unit, cached unit names, and offline spatial BGC polygon overlay fields on _Admin.",
+      "rules": [
+        "UserSiteUnit (up to 100 characters) stores your working site-unit assignment and syncs cleanly with active _SU tables via Env-to-SU and SU-to-Env transfers.",
+        "BECSiteUnit (up to 100 characters) holds the official corporate BEC correlation unit and is restricted to authorized BEC custodians so routine analyst edits never overwrite provincial classifications.",
+        "GIS_BGC and GIS_BGC_VER store the provincial BEC map polygon label and version stamped offline from plot coordinates by Coordinate & BGC Stamp, letting QA compare field Zone/SubZone calls against mapped BGC lines."
+      ],
+      "codes": []
+    },
+    {
+      "id": "other.custom_observations",
+      "code": "OTHER 1",
+      "section": "Custom and Other Plot Observations",
+      "title": "Other Plot Attributes, Wildlife Notes & Custom Flags (_Other)",
+      "column": "DataName / DataItem / UserItem1 / UserItem2 / UserItem3 / UserFlag1 / UserFlag2 / UserFlag3 / Flag",
+      "unit": "DataName (50 chars), DataItem & UserItem1..3 (255 chars each), Flags (Yes/No)",
+      "lmh25Page": 60,
+      "summary": "Flexible repeatable per-plot attribute rows (_Other) for supplemental wildlife sign, disturbance details, rare-species observations, lab sample IDs, or project-specific fields not covered by standard FS882 boxes.",
+      "rules": [
+        "Enter a clear attribute label in DataName (up to 50 characters, for example WildlifeSign, SoilLabID, or DisturbanceNote) and the recorded value in DataItem (up to 255 characters).",
+        "Use optional UserItem1, UserItem2, and UserItem3 (up to 255 characters each) plus UserFlag1, UserFlag2, and UserFlag3 (Yes/No checkboxes) for structured secondary qualifiers or screening flags.",
+        "Every _Other row links to its parent PlotNumber with a unique row ID and full automatic audit trail support."
+      ],
+      "codes": []
+    },
+    {
+      "id": "metadata.project_identity",
+      "code": "META 1",
+      "section": "Project Metadata and Standards",
+      "title": "Project Identity, Geographic Study Area & Crew (_Metadata)",
+      "column": "ProjectID / ProjectTitle / StartDate / EndDate / CoordinatingAgency / ProponentFunder / FieldCompanyAgency / FieldLeader / FieldDataCollectionTeam / ProjectPurpose / GeographicStudyArea / GeographicStudyRegion / NumberOfFS882Plots / NumberOfSiteVisits / BAPID",
+      "unit": "ProjectID (up to 20 chars), Years (1900–2500), Text (up to 255 chars), BAPID (<= 99999)",
+      "lmh25Page": 12,
+      "summary": "Project-level provenance header (_Metadata) documenting study title, project code, funding and field agencies, crew leads, study area and region, plot counts, and B.C. Business Area Project ID.",
+      "rules": [
+        "ProjectID in _Metadata holds up to 20 characters (narrower than _Env.ProjectID at 30 characters); keep project codes to 20 characters or fewer so plots link cleanly to project metadata.",
+        "StartDate and EndDate record 4-digit survey years (1900–2500); NumberOfFS882Plots and NumberOfSiteVisits record planned or completed plot totals.",
+        "BAPID records the B.C. government Business Area Project ID (whole number up to 99999); use Auto-Populate Project Metadata to summarize plot counts, date range, and surveyors directly from your active plots."
+      ],
+      "codes": []
+    },
+    {
+      "id": "metadata.survey_methods",
+      "code": "META 2",
+      "section": "Project Metadata and Standards",
+      "title": "Survey Standards, Cover Methods, Georeferencing & Layer Descriptions",
+      "column": "ProjectType / EcosysCollectionStandard / VegCoverMethod / PlotMethod / MensurationMethod / GeoRefMethod / Datum / CoordinateSystem / CoverA1Description..Cover10Description / ExtraVegFieldDescription",
+      "unit": "LMH25 & VMetaData Picklists + Descriptions (up to 255 chars; *Other up to 50 chars)",
+      "lmh25Page": 13,
+      "summary": "Methodological metadata documenting project purpose, field manual edition, vegetation cover scale, plot layout, mensuration design, GPS datum and coordinate system, and custom layer definitions.",
+      "rules": [
+        "Select standard picklist values for ProjectType, EcosysCollectionStandard, VegCoverMethod, PlotMethod, MensurationMethod, GeoRefMethod, Datum, and CoordinateSystem, using the matching *Other text field (up to 50 characters) when a custom method applies.",
+        "Document any non-standard vegetation stratum definitions in CoverA1Description through Cover10Description (15 fields, up to 255 characters each) and custom Veg Other codes in ExtraVegFieldDescription (up to 100 characters).",
+        "Preserved across project exports, 3-way merges, and provincial BECMaster submissions so future analysts know exactly how historical plots were sampled."
+      ],
+      "codes": [
+        {
+          "code": "BEC / TEM / PEM / SIBEC / VRI",
+          "label": "ProjectType — Classification (BEC), Terrestrial/Predictive Mapping (TEM/PEM), Site Index (SIBEC), Inventory (VRI), Monitoring, Research, Thesis"
+        },
+        {
+          "code": "LMH25 / DTE / DEIF / CHAR",
+          "label": "EcosysCollectionStandard — LMH25, DTE 2010/1998, DEIF 1990/1980, CHAR (CHARS), YBIS"
+        },
+        {
+          "code": "Percent / Domin-Krajina / Braun-Blanquet",
+          "label": "VegCoverMethod — Percent cover, Domin-Krajina significance, or Braun-Blanquet scale"
+        },
+        {
+          "code": "20x20 / Nested / 1x1 / Transect / Frame",
+          "label": "PlotMethod — Standard 20x20 m macroplot, Nested, 1x1 m, Transect, or Frame"
+        },
+        {
+          "code": "Fixed / Prism / Paired Prisim",
+          "label": "MensurationMethod — Fixed-area plot, Variable-radius prism sweep, or Paired prism"
+        },
+        {
+          "code": "NAD83 / NAD27",
+          "label": "Datum — Geodetic horizontal datum paired with CoordinateSystem (UTM, dd.ddd, dd.mm.mmm, dd.mm.ss.s)"
+        }
+      ]
+    },
+    {
+      "id": "metadata.custodian_quality_standards",
+      "code": "META 3",
+      "section": "Project Metadata and Standards",
+      "title": "Data Custodian, Module Completeness, Quality & Standards Stamps",
+      "column": "DataCustodian / StorageLocation / CollectedSite..CollectedWildlifeHabitatAssessment / DataQualitySite..DataQualityWildlifeHabitatAssessment / AllSpecs / TableOfLists / DateLastEdited / Notes",
+      "unit": "Completeness (1 Complete, 2 Partial, 3 None), Quality (Poor–Excellent), Version Stamps",
+      "lmh25Page": 13,
+      "summary": "Data stewardship, archive location, module-by-module collection completeness and quality ratings across nine survey components, read-only taxonomy and picklist version stamps, and project notes.",
+      "rules": [
+        "The nine Collected* fields (Site, Veg, Soil, Terrain, Mens, CWD, WildTree, SoilChem, WildlifeHabitatAssessment) store whole-number completeness codes (1 = Complete, 2 = Partial, 3 = None), not Yes/No checkboxes.",
+        "Pair each collected module with its DataQuality* rating (Poor, Fair, Good, or Excellent) and record the responsible DataCustodian and StorageLocation (up to 100 characters each) plus any data-use restrictions in Notes.",
+        "AllSpecs, TableOfLists, and DateLastEdited are managed automatically from the active provincial libraries (BCPlantTaxonomy v19 and LMH25 2023) so standards provenance stays auditable."
+      ],
+      "codes": [
+        {
+          "code": "1 (Collected*)",
+          "label": "Complete — full module data collected across project plots"
+        },
+        {
+          "code": "2 (Collected*)",
+          "label": "Partial — module collected on a subset of plots or with partial detail"
+        },
+        {
+          "code": "3 (Collected*)",
+          "label": "None — module not collected in this project"
+        },
+        {
+          "code": "AllSpecs / TableOfLists",
+          "label": "System-stamped provincial taxonomy (BCPlantTaxonomy v19) and picklist (LMH25 2023) release identifiers"
+        }
+      ]
+    },
+    {
+      "id": "audit.change_history",
+      "code": "AUDIT 1",
+      "section": "Audit Trail and Change History",
+      "title": "Audit Trail Columns & Audit Strength Levels (_Audit)",
+      "column": "Project / User / PlotNumber / Table / EditField / EditWhen / BeforeEdit / AfterEdit / Restore / Flag / ID",
+      "unit": "AuditStrength (0–3, default 3) & Read-Only Change Log",
+      "lmh25Page": 24,
+      "summary": "Automatic per-field edit log (_Audit) recording who changed which plot, table, row, and column, when the change occurred, and exact before/after values for safe Audit Restore.",
+      "rules": [
+        "Every saved edit writes matching _Audit rows safely in one step alongside the data change, stamping Project, User, PlotNumber, canonical Table suffix (_Env, _Admin, _Veg, _Humus, _Mineral, _Other, _Metadata, _TreePlot, _Trees), EditField, EditWhen timestamp, BeforeEdit, AfterEdit, and child row ID (blank for header changes).",
+        "Session AuditStrength controls what is logged: 0 = Off, 1 = Edits to existing values only, 2 = Edits and Additions, 3 = Edit, Add, and Delete (default).",
+        "Keep AuditStrength at 3 so field additions, edits, and deletions remain completely reversible in Audit Restore; Restore and Flag mark rows chosen for rollback or review."
+      ],
+      "codes": [
+        {
+          "code": "0 (Off)",
+          "label": "No audit entries written (not recommended for production datasets)"
+        },
+        {
+          "code": "1 (Edits)",
+          "label": "Records edits that replace one non-blank value with another"
+        },
+        {
+          "code": "2 (Edits & Adds)",
+          "label": "Records value edits plus new values added to previously blank fields or new rows"
+        },
+        {
+          "code": "3 (Edit, Add & Delete)",
+          "label": "Default — records all edits, additions, and deletions for complete Audit Restore coverage"
         }
       ]
     },
@@ -901,12 +1691,28 @@
       ]
     },
     {
+      "id": "mensuration.stand_site_index",
+      "code": "MENS 4",
+      "section": "Mensuration and Tree Attributes",
+      "title": "Stand Volume, Density, Basal Area & SIBEC Site Index Metrics",
+      "column": "CuVolume / SPH / BasalArea / SiteIndexID / SiteIndex / SiteIndex24 / StandAgeVPro / DataSource / Comment",
+      "unit": "Volume (m3), SPH (stems/ha), Basal Area (m2/ha), Site Index (m at age 50)",
+      "lmh25Page": 192,
+      "summary": "Calculated tree and stand productivity metrics stored on _Trees and _TreePlot for SIBEC Site Index by Site Series and growth-and-yield compilation.",
+      "rules": [
+        "CuVolume (m3), SPH (stems per hectare represented by the tallied stem), and BasalArea (m2/ha) preserve high-precision stand compilation values imported from VTrees or SIBEC databases.",
+        "SiteIndexID links to the growth curve model used; SiteIndex, SiteIndex24, and SI50 (height in metres at breast-height age 50) capture productivity estimates from suitable dominant/codominant site trees.",
+        "StandAgeVPro cross-checks plot stand age against _Env.StandAge, while DataSource (up to 255 characters) and Comment document cruise or SIBEC provenance."
+      ],
+      "codes": []
+    },
+    {
       "id": "sivi.plot_type",
       "code": "SIVI 1",
       "section": "SIVI Rapid Ecological and Wildlife Habitat Entry",
       "title": "SIVI Plot Type, Observers & Rapid Site Header",
       "column": "Representing / PlotType / Zone / SubZone / SiteSeries",
-      "unit": "SIVI Form Layout",
+      "unit": "SIVI Form Layout (FS1333)",
       "lmh25Page": 210,
       "summary": "Streamlined single-screen Ecological/Silviculture plot entry that saves directly to the standard Site, Vegetation, Humus, and Mineral Soil tables.",
       "rules": [
@@ -915,6 +1721,39 @@
         "Supports optional \"Show extended shrub layers\" toggle for subalpine/northern shrub structure."
       ],
       "codes": []
+    },
+    {
+      "id": "sivi.stand_and_soil",
+      "code": "SIVI 2",
+      "section": "SIVI Rapid Ecological and Wildlife Habitat Entry",
+      "title": "FS1333 SIVI Stand, Canopy & Rapid Soil Attributes (SV_*)",
+      "column": "SV_PolygonNumber / SV_FloodPlain / SV_StandAgeEstMeas / SV_StandHeight / SV_StandHeightEstMeas / SV_CanopyComposition / SV_SoilDepth / SV_RootZoneTexture / SV_PercentCoarseFrags / SV_GleyingMottlingCM / SV_WaterTableCM / SV_FullCruiseCard / SV_AhorizonType / SV_AhorizonDepth",
+      "unit": "Depths (cm >= 0), Height (m), Coarse Frags (0–100%), Text Codes & Floodplain Flag",
+      "lmh25Page": 214,
+      "summary": "Fourteen rapid stand, canopy, and auger-pit soil summary columns (SV_*) stored on _Env for FS1333 Site Visit (SIVI) and TEM ground-truthing plots.",
+      "rules": [
+        "SV_PolygonNumber (up to 25 characters) ties the ground call to a mapping polygon; SV_FloodPlain (Yes/No) flags active floodplain sites; SV_FullCruiseCard (up to 50 characters) links a companion cruise card.",
+        "SV_CanopyComposition (up to 50 characters) summarizes overstory tree proportions (for example Fd6 Cw3 Hw1); SV_StandHeight (m) and _Env.StandAge pair with SV_StandHeightEstMeas and SV_StandAgeEstMeas (up to 2 characters: E Estimated or M Measured).",
+        "Rapid auger-pit soil fields — SV_SoilDepth, SV_GleyingMottlingCM, SV_WaterTableCM, and SV_AhorizonDepth (all >= 0 cm), SV_PercentCoarseFrags (0–100%), SV_RootZoneTexture (up to 100 characters), and SV_AhorizonType (up to 5 characters, e.g. Ae, Ah) — summarize soil conditions without excavating a full FS882 pit."
+      ],
+      "codes": [
+        {
+          "code": "E / M",
+          "label": "SV_StandAgeEstMeas & SV_StandHeightEstMeas — Estimated (E) or Measured (M)"
+        },
+        {
+          "code": "SV_FloodPlain",
+          "label": "Yes/No checkbox indicating an active floodplain site"
+        },
+        {
+          "code": "SV_WaterTableCM",
+          "label": "Depth in centimetres (>= 0) from surface to free standing water table in the auger pit"
+        },
+        {
+          "code": "SV_GleyingMottlingCM",
+          "label": "Depth in centimetres (>= 0) to first distinct mottles or gleyed mineral matrix"
+        }
+      ]
     }
   ],
   "decisionKeys": [
