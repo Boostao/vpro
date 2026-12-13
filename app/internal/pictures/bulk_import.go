@@ -1,7 +1,6 @@
 package pictures
 
 import (
-	"bytes"
 	"context"
 	"crypto/sha256"
 	"database/sql"
@@ -314,7 +313,7 @@ func ScanBulkPhotoFolderForProject(
 				continue
 			}
 
-			meta, imgErr := inspectBulkPhotoFile(ctx, resolvedPath, false)
+			meta, imgErr := inspectBulkPhotoFile(ctx, resolvedPath, canonicalRoot, false)
 			if imgErr != nil {
 				result.Unmatched = append(result.Unmatched, BulkPhotoUnmatched{
 					SourcePath:     resolvedPath,
@@ -451,16 +450,16 @@ func ImportBulkPhotos(
 		return result, nil
 	}
 
-	// Phase 1: Validate every candidate's path, containment, PlotNumber format, and full image bytes
-	// BEFORE acquiring any database write lock.
+	// Phase 1: Validate every candidate's path, containment, PlotNumber format, and full image stream
+	// BEFORE acquiring any database write lock (retaining only metadata, never raw image bytes).
 	type preparedCandidate struct {
 		candidate    BulkPhotoCandidate
 		resolvedPath string
+		boundaryRoot string
 		fileName     string
 		picDir       string
 		comment      string
 		meta         bulkPhotoImageMeta
-		data         []byte
 	}
 	prepared := make([]preparedCandidate, 0, len(confirmed))
 	for _, cand := range confirmed {
@@ -489,7 +488,7 @@ func ImportBulkPhotos(
 			recordErr(err.Error())
 			continue
 		}
-		resolvedPath, err := validateBulkImportSourcePath(cand.SourcePath, cand.FolderPath, canonicalAllowedRoot)
+		resolvedPath, boundaryRoot, err := validateBulkImportSourcePath(cand.SourcePath, cand.FolderPath, canonicalAllowedRoot)
 		if err != nil {
 			recordErr(err.Error())
 			continue
@@ -528,7 +527,7 @@ func ImportBulkPhotos(
 			}
 		}
 
-		meta, err := inspectBulkPhotoFile(ctx, resolvedPath, true)
+		meta, err := inspectBulkPhotoFile(ctx, resolvedPath, boundaryRoot, true)
 		if err != nil {
 			recordErr(err.Error())
 			continue
@@ -541,11 +540,11 @@ func ImportBulkPhotos(
 		prepared = append(prepared, preparedCandidate{
 			candidate:    cand,
 			resolvedPath: resolvedPath,
+			boundaryRoot: boundaryRoot,
 			fileName:     actualName,
 			picDir:       picDir,
 			comment:      comment,
 			meta:         meta,
-			data:         meta.rawBytes,
 		})
 	}
 	if len(result.Errors) > 0 {
@@ -710,7 +709,15 @@ func ImportBulkPhotos(
 		var copiedPath string
 
 		if canonicalTargetImagesDir != "" {
-			destName, createdPath, copyErr := stageImageIntoTargetDir(canonicalTargetImagesDir, item.fileName, item.meta.sha256Hex, item.data)
+			destName, createdPath, copyErr := stageImageIntoTargetDir(
+				ctx,
+				canonicalTargetImagesDir,
+				item.resolvedPath,
+				item.boundaryRoot,
+				item.fileName,
+				item.meta.fileSize,
+				item.meta.sha256Hex,
+			)
 			if copyErr != nil {
 				cleanupStagedFiles()
 				return nil, fmt.Errorf("store photo %q in images directory: %w", item.fileName, copyErr)
@@ -1078,61 +1085,61 @@ func hasTraversalSegment(rawPath string) bool {
 	return false
 }
 
-func validateBulkImportSourcePath(rawSource, candidateFolder, allowedRoot string) (string, error) {
+func validateBulkImportSourcePath(rawSource, candidateFolder, allowedRoot string) (string, string, error) {
 	if !utf8.ValidString(rawSource) || strings.ContainsRune(rawSource, 0) {
-		return "", errors.New("source photo path contains malformed Unicode or NUL")
+		return "", "", errors.New("source photo path contains malformed Unicode or NUL")
 	}
 	if strings.TrimSpace(rawSource) == "" {
-		return "", errors.New("source photo path is required")
+		return "", "", errors.New("source photo path is required")
 	}
 	if !filepath.IsAbs(rawSource) {
-		return "", errors.New("source photo path must be an absolute path")
+		return "", "", errors.New("source photo path must be an absolute path")
 	}
 	if hasTraversalSegment(rawSource) {
-		return "", errors.New("source photo path contains forbidden path traversal segment '..'")
+		return "", "", errors.New("source photo path contains forbidden path traversal segment '..'")
 	}
 
 	boundaryRoot := allowedRoot
 	if boundaryRoot == "" {
 		if strings.TrimSpace(candidateFolder) != "" {
 			if hasTraversalSegment(candidateFolder) {
-				return "", errors.New("folder path contains forbidden path traversal segment '..'")
+				return "", "", errors.New("folder path contains forbidden path traversal segment '..'")
 			}
 			var err error
 			boundaryRoot, err = resolveBulkPhotoRootDir(candidateFolder)
 			if err != nil {
-				return "", fmt.Errorf("candidate folder root: %w", err)
+				return "", "", fmt.Errorf("candidate folder root: %w", err)
 			}
 		} else {
 			var err error
 			boundaryRoot, err = resolveBulkPhotoRootDir(filepath.Dir(rawSource))
 			if err != nil {
-				return "", fmt.Errorf("source parent folder: %w", err)
+				return "", "", fmt.Errorf("source parent folder: %w", err)
 			}
 		}
 	}
 
 	if _, err := os.Lstat(rawSource); err != nil {
-		return "", fmt.Errorf("source photo unavailable: %w", err)
+		return "", "", fmt.Errorf("source photo unavailable: %w", err)
 	}
 	resolved, err := filepath.EvalSymlinks(rawSource)
 	if err != nil {
-		return "", fmt.Errorf("source photo symlink resolution failed: %w", err)
+		return "", "", fmt.Errorf("source photo symlink resolution failed: %w", err)
 	}
 	if !isPathWithinRoot(boundaryRoot, resolved) {
-		return "", errors.New("source photo symlink escapes selected folder root")
+		return "", "", errors.New("source photo symlink escapes selected folder root")
 	}
 	info, err := os.Stat(resolved)
 	if err != nil {
-		return "", fmt.Errorf("source photo unavailable: %w", err)
+		return "", "", fmt.Errorf("source photo unavailable: %w", err)
 	}
 	if !info.Mode().IsRegular() {
-		return "", errors.New("source photo must be a regular file")
+		return "", "", errors.New("source photo must be a regular file")
 	}
 	if info.Size() > pictureImageMaxBytes {
-		return "", errors.New("source photo exceeds the 32 MiB size limit")
+		return "", "", errors.New("source photo exceeds the 32 MiB size limit")
 	}
-	return resolved, nil
+	return resolved, boundaryRoot, nil
 }
 
 type bulkPhotoImageMeta struct {
@@ -1141,55 +1148,99 @@ type bulkPhotoImageMeta struct {
 	height    int
 	fileSize  int64
 	sha256Hex string
-	rawBytes  []byte
 }
 
-func inspectBulkPhotoFile(ctx context.Context, resolvedPath string, fullDecode bool) (bulkPhotoImageMeta, error) {
-	if err := ctx.Err(); err != nil {
-		return bulkPhotoImageMeta{}, err
+func openVerifiedBulkPhotoSource(resolvedPath, boundaryRoot string) (*os.File, os.FileInfo, error) {
+	linfo, err := os.Lstat(resolvedPath)
+	if err != nil {
+		return nil, nil, fmt.Errorf("open photo file: %w", err)
+	}
+	if !linfo.Mode().IsRegular() {
+		return nil, nil, errors.New("photo must be a regular file")
+	}
+	if boundaryRoot != "" {
+		resolvedNow, err := filepath.EvalSymlinks(resolvedPath)
+		if err != nil {
+			return nil, nil, fmt.Errorf("source photo symlink resolution failed: %w", err)
+		}
+		if !isPathWithinRoot(boundaryRoot, resolvedNow) {
+			return nil, nil, errors.New("source photo symlink escapes selected folder root")
+		}
 	}
 	file, err := os.Open(resolvedPath)
 	if err != nil {
-		return bulkPhotoImageMeta{}, fmt.Errorf("open photo file: %w", err)
+		return nil, nil, fmt.Errorf("open photo file: %w", err)
+	}
+	info, err := file.Stat()
+	if err != nil {
+		_ = file.Close()
+		return nil, nil, err
+	}
+	if !info.Mode().IsRegular() || !os.SameFile(linfo, info) {
+		_ = file.Close()
+		return nil, nil, errors.New("photo must be a regular file")
+	}
+	if info.Size() <= 0 {
+		_ = file.Close()
+		return nil, nil, errors.New("photo file is empty")
+	}
+	if info.Size() > pictureImageMaxBytes {
+		_ = file.Close()
+		return nil, nil, errors.New("photo exceeds the 32 MiB size limit")
+	}
+	return file, info, nil
+}
+
+func inspectBulkPhotoFile(ctx context.Context, resolvedPath, boundaryRoot string, fullDecode bool) (bulkPhotoImageMeta, error) {
+	if err := ctx.Err(); err != nil {
+		return bulkPhotoImageMeta{}, err
+	}
+	file, _, err := openVerifiedBulkPhotoSource(resolvedPath, boundaryRoot)
+	if err != nil {
+		return bulkPhotoImageMeta{}, err
 	}
 	defer func() { _ = file.Close() }()
 
-	info, err := file.Stat()
-	if err != nil {
-		return bulkPhotoImageMeta{}, err
-	}
-	if !info.Mode().IsRegular() {
-		return bulkPhotoImageMeta{}, errors.New("photo must be a regular file")
-	}
-	if info.Size() <= 0 {
-		return bulkPhotoImageMeta{}, errors.New("photo file is empty")
-	}
-	if info.Size() > pictureImageMaxBytes {
-		return bulkPhotoImageMeta{}, errors.New("photo exceeds the 32 MiB size limit")
-	}
-
-	data, err := io.ReadAll(io.LimitReader(vprocore.ArtifactPublicationReader{Ctx: ctx, Source: file}, pictureImageMaxBytes+1))
-	if err != nil {
-		return bulkPhotoImageMeta{}, err
-	}
-	if len(data) > pictureImageMaxBytes {
-		return bulkPhotoImageMeta{}, errors.New("photo exceeds the 32 MiB size limit")
-	}
-
 	ext := strings.ToLower(filepath.Ext(resolvedPath))
+	headerLimited := &io.LimitedReader{
+		R: vprocore.ArtifactPublicationReader{Ctx: ctx, Source: file},
+		N: pictureImageMaxBytes + 1,
+	}
+	hasher := sha256.New()
+	var headerReader io.Reader
+	if fullDecode {
+		// Pass 1 reads only the header; Pass 2 rewinds and streams full decode + SHA-256 together.
+		headerReader = headerLimited
+	} else {
+		// Scan path: single sequential streaming pass (header + tail -> SHA-256) in O(1) RAM.
+		headerReader = io.TeeReader(headerLimited, hasher)
+	}
+
 	var (
 		cfg    image.Config
 		format string
 	)
 	if ext == ".webp" {
-		cfg, err = webp.DecodeConfig(bytes.NewReader(data))
+		cfg, err = webp.DecodeConfig(headerReader)
 		if err != nil {
+			if ctxErr := ctx.Err(); ctxErr != nil {
+				return bulkPhotoImageMeta{}, ctxErr
+			}
+			if headerLimited.N == 0 {
+				return bulkPhotoImageMeta{}, errors.New("photo exceeds the 32 MiB size limit")
+			}
 			return bulkPhotoImageMeta{}, fmt.Errorf("invalid WebP image header: %w", err)
 		}
 		format = "webp"
 	} else {
-		cfg, format, err = image.DecodeConfig(bytes.NewReader(data))
+		cfg, format, err = image.DecodeConfig(headerReader)
 		if err != nil {
+			if ctxErr := ctx.Err(); ctxErr != nil {
+				return bulkPhotoImageMeta{}, ctxErr
+			}
+			if headerLimited.N == 0 {
+				return bulkPhotoImageMeta{}, errors.New("photo exceeds the 32 MiB size limit")
+			}
 			// Also allow valid WebP content only when extension is .webp; otherwise reject.
 			return bulkPhotoImageMeta{}, fmt.Errorf("invalid or unsupported image header: %w", err)
 		}
@@ -1201,18 +1252,39 @@ func inspectBulkPhotoFile(ctx context.Context, resolvedPath string, fullDecode b
 		return bulkPhotoImageMeta{}, errors.New("photo dimensions exceed the 16-megapixel limit")
 	}
 
+	activeLimited := headerLimited
 	if fullDecode {
+		if _, err := file.Seek(0, io.SeekStart); err != nil {
+			return bulkPhotoImageMeta{}, fmt.Errorf("rewind photo file: %w", err)
+		}
+		activeLimited = &io.LimitedReader{
+			R: vprocore.ArtifactPublicationReader{Ctx: ctx, Source: file},
+			N: pictureImageMaxBytes + 1,
+		}
+		decodeReader := io.TeeReader(activeLimited, hasher)
 		if format == "webp" {
-			decoded, dErr := webp.Decode(vprocore.ArtifactPublicationReader{Ctx: ctx, Source: bytes.NewReader(data)})
+			decoded, dErr := webp.Decode(decodeReader)
 			if dErr != nil {
+				if ctxErr := ctx.Err(); ctxErr != nil {
+					return bulkPhotoImageMeta{}, ctxErr
+				}
+				if activeLimited.N == 0 {
+					return bulkPhotoImageMeta{}, errors.New("photo exceeds the 32 MiB size limit")
+				}
 				return bulkPhotoImageMeta{}, fmt.Errorf("invalid WebP image data: %w", dErr)
 			}
 			if decoded.Bounds().Dx() != cfg.Width || decoded.Bounds().Dy() != cfg.Height {
 				return bulkPhotoImageMeta{}, errors.New("WebP header and decoded dimensions disagree")
 			}
 		} else {
-			decoded, decodedFormat, dErr := image.Decode(vprocore.ArtifactPublicationReader{Ctx: ctx, Source: bytes.NewReader(data)})
+			decoded, decodedFormat, dErr := image.Decode(decodeReader)
 			if dErr != nil {
+				if ctxErr := ctx.Err(); ctxErr != nil {
+					return bulkPhotoImageMeta{}, ctxErr
+				}
+				if activeLimited.N == 0 {
+					return bulkPhotoImageMeta{}, errors.New("photo exceeds the 32 MiB size limit")
+				}
 				return bulkPhotoImageMeta{}, fmt.Errorf("invalid image data: %w", dErr)
 			}
 			if decodedFormat != format || decoded.Bounds().Dx() != cfg.Width || decoded.Bounds().Dy() != cfg.Height {
@@ -1221,21 +1293,29 @@ func inspectBulkPhotoFile(ctx context.Context, resolvedPath string, fullDecode b
 		}
 	}
 
+	// Drain any remaining unread bytes so SHA-256 and fileSize cover the exact full file
+	// (including trailing EXIF/metadata bytes after EOI/IEND markers).
+	if _, err := io.Copy(hasher, activeLimited); err != nil {
+		return bulkPhotoImageMeta{}, err
+	}
 	if err := ctx.Err(); err != nil {
 		return bulkPhotoImageMeta{}, err
 	}
-	sum := sha256.Sum256(data)
-	meta := bulkPhotoImageMeta{
+	totalRead := (pictureImageMaxBytes + 1) - activeLimited.N
+	if totalRead <= 0 {
+		return bulkPhotoImageMeta{}, errors.New("photo file is empty")
+	}
+	if totalRead > pictureImageMaxBytes {
+		return bulkPhotoImageMeta{}, errors.New("photo exceeds the 32 MiB size limit")
+	}
+
+	return bulkPhotoImageMeta{
 		mime:      "image/" + format,
 		width:     cfg.Width,
 		height:    cfg.Height,
-		fileSize:  int64(len(data)),
-		sha256Hex: hex.EncodeToString(sum[:]),
-	}
-	if fullDecode {
-		meta.rawBytes = data
-	}
-	return meta, nil
+		fileSize:  totalRead,
+		sha256Hex: hex.EncodeToString(hasher.Sum(nil)),
+	}, nil
 }
 
 type envPlotIndex struct {
@@ -1557,14 +1637,71 @@ func nextMonotonicBulkPhotoID(ctx context.Context, conn *sql.Conn) (int64, error
 	return maxID + 1, nil
 }
 
-func stageImageIntoTargetDir(targetDir, desiredName, sha256Hex string, data []byte) (destName, createdPath string, err error) {
+func existingTargetFileMatches(ctx context.Context, path string, expectedSize int64, expectedSHA256 string) (exists bool, matches bool, err error) {
+	if err := ctx.Err(); err != nil {
+		return false, false, err
+	}
+	linfo, err := os.Lstat(path)
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return false, false, nil
+		}
+		return false, false, err
+	}
+	if !linfo.Mode().IsRegular() {
+		return true, false, fmt.Errorf("existing destination %q is not a regular file", filepath.Base(path))
+	}
+	if linfo.Size() != expectedSize {
+		return true, false, nil
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		return false, false, err
+	}
+	defer func() { _ = f.Close() }()
+
+	finfo, err := f.Stat()
+	if err != nil {
+		return false, false, err
+	}
+	if !finfo.Mode().IsRegular() || !os.SameFile(linfo, finfo) {
+		return true, false, fmt.Errorf("existing destination %q changed during verification", filepath.Base(path))
+	}
+	if finfo.Size() != expectedSize {
+		return true, false, nil
+	}
+
+	hasher := sha256.New()
+	limited := &io.LimitedReader{
+		R: vprocore.ArtifactPublicationReader{Ctx: ctx, Source: f},
+		N: expectedSize + 1,
+	}
+	n, err := io.Copy(hasher, limited)
+	if err != nil {
+		return false, false, err
+	}
+	if n != expectedSize || limited.N == 0 {
+		return true, false, nil
+	}
+	return true, hex.EncodeToString(hasher.Sum(nil)) == expectedSHA256, nil
+}
+
+func stageImageIntoTargetDir(
+	ctx context.Context,
+	targetDir, sourcePath, boundaryRoot, desiredName string,
+	expectedSize int64,
+	sha256Hex string,
+) (destName, createdPath string, err error) {
 	candidateName := desiredName
 	candidatePath := filepath.Join(targetDir, candidateName)
 
-	// Check if file already exists in targetDir.
-	if existingBytes, readErr := os.ReadFile(candidatePath); readErr == nil {
-		existingSum := sha256.Sum256(existingBytes)
-		if hex.EncodeToString(existingSum[:]) == sha256Hex {
+	// Check if file already exists in targetDir via stat-size fast path + bounded streaming SHA-256.
+	exists, matches, err := existingTargetFileMatches(ctx, candidatePath, expectedSize, sha256Hex)
+	if err != nil {
+		return "", "", err
+	}
+	if exists {
+		if matches {
 			// Identical file already present in managed images folder; reuse without overwriting.
 			return candidateName, "", nil
 		}
@@ -1580,15 +1717,20 @@ func stageImageIntoTargetDir(targetDir, desiredName, sha256Hex string, data []by
 			return "", "", err
 		}
 		candidatePath = filepath.Join(targetDir, candidateName)
-		if existingBytes2, readErr2 := os.ReadFile(candidatePath); readErr2 == nil {
-			existingSum2 := sha256.Sum256(existingBytes2)
-			if hex.EncodeToString(existingSum2[:]) == sha256Hex {
-				return candidateName, "", nil
-			}
+		exists2, matches2, err2 := existingTargetFileMatches(ctx, candidatePath, expectedSize, sha256Hex)
+		if err2 != nil {
+			return "", "", err2
 		}
-	} else if !errors.Is(readErr, os.ErrNotExist) {
-		return "", "", readErr
+		if exists2 && matches2 {
+			return candidateName, "", nil
+		}
 	}
+
+	src, _, err := openVerifiedBulkPhotoSource(sourcePath, boundaryRoot)
+	if err != nil {
+		return "", "", err
+	}
+	defer func() { _ = src.Close() }()
 
 	tmp, err := os.CreateTemp(targetDir, ".vpro-bulk-photo-*")
 	if err != nil {
@@ -1605,9 +1747,24 @@ func stageImageIntoTargetDir(targetDir, desiredName, sha256Hex string, data []by
 		_ = tmp.Close()
 		return "", "", err
 	}
-	if _, err := tmp.Write(data); err != nil {
+
+	limitedSrc := &io.LimitedReader{
+		R: vprocore.ArtifactPublicationReader{Ctx: ctx, Source: src},
+		N: pictureImageMaxBytes + 1,
+	}
+	copyHasher := sha256.New()
+	written, copyErr := io.Copy(io.MultiWriter(tmp, copyHasher), limitedSrc)
+	if copyErr != nil {
 		_ = tmp.Close()
-		return "", "", err
+		return "", "", copyErr
+	}
+	if limitedSrc.N == 0 {
+		_ = tmp.Close()
+		return "", "", errors.New("photo exceeds the 32 MiB size limit")
+	}
+	if written != expectedSize || hex.EncodeToString(copyHasher.Sum(nil)) != sha256Hex {
+		_ = tmp.Close()
+		return "", "", errors.New("source photo changed during import; rescan folder before importing")
 	}
 	if err := tmp.Sync(); err != nil {
 		_ = tmp.Close()

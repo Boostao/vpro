@@ -3,8 +3,10 @@ package pictures
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"database/sql"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"image"
 	"image/color"
@@ -524,4 +526,186 @@ func TestBulkPhotoServiceEndToEndPreviewImportAndPictureImageGuardIntact(t *test
 	if err := json.Unmarshal([]byte(`{"confirmed":[],"extra":1}`), &badImp); err == nil {
 		t.Fatal("expected BulkPhotoImportRequest strict JSON to reject unknown field")
 	}
+}
+
+func TestBulkPhotoStreamingScanImportCollisionReuseAndRollback(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+
+	shaHex := func(b []byte) string {
+		s := sha256.Sum256(b)
+		return hex.EncodeToString(s[:])
+	}
+
+	// Build multi-chunk images (> 96 KiB each, spanning multiple 32 KiB streaming reads) including
+	// trailing bytes after JPEG EOI / PNG IEND so scan (fullDecode=false) and import (fullDecode=true)
+	// must both drain the complete stream and compute identical SHA-256 + FileSize.
+	trailer1 := bytes.Repeat([]byte("EXIF-TRAILER-A!"), 7000) // ~105 KiB
+	photo1 := append(append([]byte(nil), makeTinyJPEG(t, 200, 30, 40)...), trailer1...)
+	photo2 := append(append([]byte(nil), makeTinyPNG(t, 30, 200, 40)...), bytes.Repeat([]byte("PNG-TAIL-B"), 10000)...)
+	base3 := makeTinyJPEG(t, 40, 30, 200)
+	photo3 := append(append([]byte(nil), base3...), bytes.Repeat([]byte("SAME-SIZE-SRC!"), 7500)...)
+
+	t.Run("streaming-scan-import-and-collision-reuse-or-suffix", func(t *testing.T) {
+		projDB, picsDB, _, _ := openBulkImportTestDBs(t, []string{"00337"})
+		folder := t.TempDir()
+		targetDir := t.TempDir()
+
+		writeTestFile(t, filepath.Join(folder, "00337-1.jpg"), photo1)
+		writeTestFile(t, filepath.Join(folder, "00337-2.png"), photo2)
+		writeTestFile(t, filepath.Join(folder, "00337-3.jpg"), photo3)
+
+		// Pre-populate targetDir:
+		// 1. 00337-1.jpg: identical bytes -> must reuse without overwriting (CopiedFilePath == "").
+		// 2. 00337-2.png: different size -> fast stat-size mismatch -> suffixed copy.
+		// 3. 00337-3.jpg: exact same byte length as photo3, different content -> streaming hash mismatch -> suffixed copy.
+		writeTestFile(t, filepath.Join(targetDir, "00337-1.jpg"), photo1)
+		diffSizeExisting := []byte("pre-existing-different-size-png")
+		writeTestFile(t, filepath.Join(targetDir, "00337-2.png"), diffSizeExisting)
+		sameSizeDifferent := bytes.Repeat([]byte("X"), len(photo3))
+		writeTestFile(t, filepath.Join(targetDir, "00337-3.jpg"), sameSizeDifferent)
+
+		scan, err := ScanBulkPhotoFolder(ctx, projDB, picsDB, folder, false)
+		if err != nil {
+			t.Fatalf("ScanBulkPhotoFolder: %v", err)
+		}
+		if len(scan.Matched) != 3 || len(scan.Unmatched) != 0 {
+			t.Fatalf("expected 3 matched multi-chunk photos, got matched=%d unmatched=%+v", len(scan.Matched), scan.Unmatched)
+		}
+		wantHashes := map[string]struct {
+			hash string
+			size int64
+		}{
+			"00337-1.jpg": {hash: shaHex(photo1), size: int64(len(photo1))},
+			"00337-2.png": {hash: shaHex(photo2), size: int64(len(photo2))},
+			"00337-3.jpg": {hash: shaHex(photo3), size: int64(len(photo3))},
+		}
+		for _, m := range scan.Matched {
+			want := wantHashes[m.FileName]
+			if m.SHA256 != want.hash || m.FileSize != want.size {
+				t.Fatalf("streaming scan hash/size mismatch for %s: got (%s, %d), want (%s, %d)",
+					m.FileName, m.SHA256, m.FileSize, want.hash, want.size)
+			}
+		}
+
+		imp, err := ImportBulkPhotos(ctx, projDB, picsDB, "FieldProj", scan.Matched, BulkPhotoImportOptions{
+			Actor:           "StreamTester",
+			TargetImagesDir: targetDir,
+		})
+		if err != nil {
+			t.Fatalf("ImportBulkPhotos: %v", err)
+		}
+		if imp.ImportedCount != 3 || len(imp.Errors) != 0 {
+			t.Fatalf("unexpected import result: %+v", imp)
+		}
+
+		byHash := map[string]BulkPhotoImportedItem{}
+		for _, item := range imp.Imported {
+			byHash[item.SHA256] = item
+		}
+
+		// 1. Identical file reused in place without creating a new file.
+		imp1 := byHash[shaHex(photo1)]
+		if imp1.PicDir != "Default" || imp1.PicName != "00337-1.jpg" || imp1.CopiedFilePath != "" {
+			t.Fatalf("expected identical target file reuse for 00337-1.jpg, got %+v", imp1)
+		}
+
+		// 2. Different-size collision got deterministic _<sha8> suffix; original untouched.
+		wantName2 := "00337-2_" + shaHex(photo2)[:8] + ".png"
+		imp2 := byHash[shaHex(photo2)]
+		if imp2.PicName != wantName2 || imp2.CopiedFilePath != filepath.Join(targetDir, wantName2) {
+			t.Fatalf("expected suffixed name %q for 00337-2.png, got %+v", wantName2, imp2)
+		}
+		if got, err := os.ReadFile(filepath.Join(targetDir, "00337-2.png")); err != nil || !bytes.Equal(got, diffSizeExisting) {
+			t.Fatalf("original colliding 00337-2.png was modified: err=%v", err)
+		}
+		if got, err := os.ReadFile(filepath.Join(targetDir, wantName2)); err != nil || !bytes.Equal(got, photo2) {
+			t.Fatalf("staged %s content mismatch: err=%v len=%d", wantName2, err, len(got))
+		}
+
+		// 3. Same-size different-content collision got deterministic _<sha8> suffix; original untouched.
+		wantName3 := "00337-3_" + shaHex(photo3)[:8] + ".jpg"
+		imp3 := byHash[shaHex(photo3)]
+		if imp3.PicName != wantName3 || imp3.CopiedFilePath != filepath.Join(targetDir, wantName3) {
+			t.Fatalf("expected suffixed name %q for 00337-3.jpg, got %+v", wantName3, imp3)
+		}
+		if got, err := os.ReadFile(filepath.Join(targetDir, "00337-3.jpg")); err != nil || !bytes.Equal(got, sameSizeDifferent) {
+			t.Fatalf("original same-size colliding 00337-3.jpg was modified: err=%v", err)
+		}
+		if got, err := os.ReadFile(filepath.Join(targetDir, wantName3)); err != nil || !bytes.Equal(got, photo3) {
+			t.Fatalf("staged %s content mismatch: err=%v len=%d", wantName3, err, len(got))
+		}
+
+		// Ensure no temp staging files leaked into targetDir.
+		entries, err := os.ReadDir(targetDir)
+		if err != nil {
+			t.Fatalf("readdir targetDir: %v", err)
+		}
+		for _, e := range entries {
+			if strings.HasPrefix(e.Name(), ".vpro-bulk-photo-") {
+				t.Fatalf("leaked temp file in targetDir: %s", e.Name())
+			}
+		}
+	})
+
+	t.Run("rollback-removes-newly-staged-files-but-preserves-reused-file", func(t *testing.T) {
+		projDB, picsDB, _, _ := openBulkImportTestDBs(t, []string{"00337"})
+		if _, err := projDB.Exec(`DROP TABLE "FieldProj_Audit"`); err != nil {
+			t.Fatalf("drop audit table: %v", err)
+		}
+		folder := t.TempDir()
+		targetDir := t.TempDir()
+
+		writeTestFile(t, filepath.Join(folder, "00337-reuse.jpg"), photo1)
+		writeTestFile(t, filepath.Join(folder, "00337-new.png"), photo2)
+		// Pre-populate only 00337-reuse.jpg in targetDir.
+		reusedTargetPath := filepath.Join(targetDir, "00337-reuse.jpg")
+		writeTestFile(t, reusedTargetPath, photo1)
+
+		scan, err := ScanBulkPhotoFolder(ctx, projDB, picsDB, folder, false)
+		if err != nil || len(scan.Matched) != 2 {
+			t.Fatalf("scan failed: res=%+v err=%v", scan, err)
+		}
+
+		if _, err := ImportBulkPhotos(ctx, projDB, picsDB, "FieldProj", scan.Matched, BulkPhotoImportOptions{
+			TargetImagesDir: targetDir,
+		}); err == nil {
+			t.Fatal("expected rollback error when FieldProj_Audit is missing")
+		}
+
+		var picRows int
+		if err := picsDB.QueryRow(`SELECT COUNT(*) FROM tblVPics`).Scan(&picRows); err != nil || picRows != 0 {
+			t.Fatalf("expected 0 tblVPics rows after rollback, got %d (err=%v)", picRows, err)
+		}
+		if _, err := os.Stat(filepath.Join(targetDir, "00337-new.png")); !os.IsNotExist(err) {
+			t.Fatalf("expected newly staged 00337-new.png to be deleted on rollback, stat err=%v", err)
+		}
+		if got, err := os.ReadFile(reusedTargetPath); err != nil || !bytes.Equal(got, photo1) {
+			t.Fatalf("rollback damaged or deleted pre-existing reused file: err=%v", err)
+		}
+	})
+
+	t.Run("non-regular-destination-rejected-atomically", func(t *testing.T) {
+		projDB, picsDB, _, _ := openBulkImportTestDBs(t, []string{"00337"})
+		folder := t.TempDir()
+		targetDir := t.TempDir()
+
+		writeTestFile(t, filepath.Join(folder, "00337-1.jpg"), photo1)
+		if err := os.Mkdir(filepath.Join(targetDir, "00337-1.jpg"), 0o700); err != nil {
+			t.Fatalf("create colliding dir: %v", err)
+		}
+		scan, err := ScanBulkPhotoFolder(ctx, projDB, picsDB, folder, false)
+		if err != nil || len(scan.Matched) != 1 {
+			t.Fatalf("scan failed: res=%+v err=%v", scan, err)
+		}
+		if _, err := ImportBulkPhotos(ctx, projDB, picsDB, "FieldProj", scan.Matched, BulkPhotoImportOptions{
+			TargetImagesDir: targetDir,
+		}); err == nil || !strings.Contains(err.Error(), "not a regular file") {
+			t.Fatalf("expected non-regular destination error, got %v", err)
+		}
+		var picRows int
+		if err := picsDB.QueryRow(`SELECT COUNT(*) FROM tblVPics`).Scan(&picRows); err != nil || picRows != 0 {
+			t.Fatalf("expected 0 tblVPics rows after target error, got %d (err=%v)", picRows, err)
+		}
+	})
 }

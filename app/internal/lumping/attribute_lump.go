@@ -270,6 +270,94 @@ func resolveAllowlistedAttributeField(ctx context.Context, q attrQueryer, schema
 	return allowlistedAttributeField{}, fmt.Errorf("attribute field %q is not an allowlisted species attribute column", rawField)
 }
 
+func queryTableAttributeFieldStats(
+	ctx context.Context,
+	q attrQueryer,
+	schema, sourceTable string,
+	fields []string,
+) ([][2]int, error) {
+	if len(fields) == 0 {
+		return nil, nil
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	qTbl := qualifyVListsObject(schema, sourceTable)
+	baseWhere := `Code IS NOT NULL AND TRIM(Code) <> ''`
+	if sourceTable == "USysAllSpecs" {
+		baseWhere += ` AND UPPER(COALESCE(Codetype, 'U')) <> 'S'`
+	}
+
+	// Single-column fast path (e.g. USysAllSpecs.Lifeform): one pass with exact DISTINCT species count.
+	if len(fields) == 1 {
+		qCol := vprocore.QuoteHeaderIdentifier(fields[0])
+		query := fmt.Sprintf(
+			`SELECT COUNT(DISTINCT TRIM(CAST(%s AS TEXT))), COUNT(DISTINCT UPPER(TRIM(Code)))
+			 FROM %s
+			 WHERE %s
+			   AND %s IS NOT NULL AND TRIM(CAST(%s AS TEXT)) <> ''`,
+			qCol, qTbl, baseWhere, qCol, qCol,
+		)
+		var distinctCnt, populatedCnt int
+		if err := q.QueryRowContext(ctx, query).Scan(&distinctCnt, &populatedCnt); err != nil {
+			return nil, fmt.Errorf("count distinct values for %s: %w", fields[0], err)
+		}
+		return [][2]int{{distinctCnt, populatedCnt}}, nil
+	}
+
+	// Multi-column single-pass aggregation: compute all validated columns' distinct value counts
+	// and non-empty row counts plus total vs distinct species codes in one SQL pass.
+	// When every row has a unique normalized Code (standard VLists.db), COUNT(*) FILTER equals
+	// COUNT(DISTINCT UPPER(TRIM(Code))) FILTER without building N separate Code B-trees.
+	selectExprs := make([]string, 0, 2+2*len(fields))
+	selectExprs = append(selectExprs, `COUNT(*)`, `COUNT(DISTINCT UPPER(TRIM(Code)))`)
+	for _, field := range fields {
+		qCol := vprocore.QuoteHeaderIdentifier(field)
+		nonEmpty := fmt.Sprintf(`%s IS NOT NULL AND TRIM(CAST(%s AS TEXT)) <> ''`, qCol, qCol)
+		selectExprs = append(selectExprs,
+			fmt.Sprintf(`COUNT(DISTINCT TRIM(CAST(%s AS TEXT))) FILTER (WHERE %s)`, qCol, nonEmpty),
+			fmt.Sprintf(`COUNT(*) FILTER (WHERE %s)`, nonEmpty),
+		)
+	}
+	query := fmt.Sprintf(`SELECT %s FROM %s WHERE %s`, strings.Join(selectExprs, ", "), qTbl, baseWhere)
+
+	var totalRows, distinctCodes int
+	stats := make([][2]int, len(fields))
+	scanDest := make([]any, 0, 2+2*len(fields))
+	scanDest = append(scanDest, &totalRows, &distinctCodes)
+	for i := range stats {
+		scanDest = append(scanDest, &stats[i][0], &stats[i][1])
+	}
+	if err := q.QueryRowContext(ctx, query).Scan(scanDest...); err != nil {
+		return nil, fmt.Errorf("count attribute field stats for %s: %w", sourceTable, err)
+	}
+
+	// Fallback when duplicate normalized Code rows exist: deduplicate populated counts in one GROUP BY pass.
+	if totalRows != distinctCodes {
+		maxExprs := make([]string, len(fields))
+		sumExprs := make([]string, len(fields))
+		popDest := make([]any, len(fields))
+		for i, field := range fields {
+			qCol := vprocore.QuoteHeaderIdentifier(field)
+			maxExprs[i] = fmt.Sprintf(
+				`MAX(CASE WHEN %s IS NOT NULL AND TRIM(CAST(%s AS TEXT)) <> '' THEN 1 ELSE 0 END) AS p%d`,
+				qCol, qCol, i,
+			)
+			sumExprs[i] = fmt.Sprintf(`COALESCE(SUM(p%d), 0)`, i)
+			popDest[i] = &stats[i][1]
+		}
+		dedupQuery := fmt.Sprintf(
+			`SELECT %s FROM (SELECT %s FROM %s WHERE %s GROUP BY UPPER(TRIM(Code)))`,
+			strings.Join(sumExprs, ", "), strings.Join(maxExprs, ", "), qTbl, baseWhere,
+		)
+		if err := q.QueryRowContext(ctx, dedupQuery).Scan(popDest...); err != nil {
+			return nil, fmt.Errorf("count deduplicated species stats for %s: %w", sourceTable, err)
+		}
+	}
+
+	return stats, nil
+}
+
 func listSpeciesAttributeFieldsCore(ctx context.Context, q attrQueryer, schema string) ([]SpeciesAttributeFieldInfo, error) {
 	if ctx == nil {
 		return nil, errors.New("listing species attribute fields requires a request context")
@@ -281,45 +369,49 @@ func listSpeciesAttributeFieldsCore(ctx context.Context, q attrQueryer, schema s
 	if err != nil {
 		return nil, err
 	}
-	results := make([]SpeciesAttributeFieldInfo, 0, len(allowed))
-	for _, entry := range allowed {
-		if err := ctx.Err(); err != nil {
+	results := make([]SpeciesAttributeFieldInfo, len(allowed))
+	var (
+		attrIndices []int
+		attrFields  []string
+		specIndices []int
+		specFields  []string
+	)
+	for i, entry := range allowed {
+		results[i] = SpeciesAttributeFieldInfo{
+			Field:        entry.field,
+			OriginalName: entry.originalName,
+			ShortName:    entry.shortName,
+			Label:        entry.label,
+			SourceTable:  entry.sourceTable,
+		}
+		if entry.sourceTable == "USysAllSpecs" {
+			specIndices = append(specIndices, i)
+			specFields = append(specFields, entry.field)
+		} else {
+			attrIndices = append(attrIndices, i)
+			attrFields = append(attrFields, entry.field)
+		}
+	}
+
+	if len(attrFields) > 0 {
+		stats, err := queryTableAttributeFieldStats(ctx, q, schema, "USysSppAttributes", attrFields)
+		if err != nil {
 			return nil, err
 		}
-		qTbl := qualifyVListsObject(schema, entry.sourceTable)
-		qCol := vprocore.QuoteHeaderIdentifier(entry.field)
-		var distinctCnt, populatedCnt int
-		var query string
-		if entry.sourceTable == "USysAllSpecs" {
-			query = fmt.Sprintf(
-				`SELECT COUNT(DISTINCT TRIM(CAST(%s AS TEXT))), COUNT(DISTINCT UPPER(TRIM(Code)))
-				 FROM %s
-				 WHERE Code IS NOT NULL AND TRIM(Code) <> ''
-				   AND UPPER(COALESCE(Codetype, 'U')) <> 'S'
-				   AND %s IS NOT NULL AND TRIM(CAST(%s AS TEXT)) <> ''`,
-				qCol, qTbl, qCol, qCol,
-			)
-		} else {
-			query = fmt.Sprintf(
-				`SELECT COUNT(DISTINCT TRIM(CAST(%s AS TEXT))), COUNT(DISTINCT UPPER(TRIM(Code)))
-				 FROM %s
-				 WHERE Code IS NOT NULL AND TRIM(Code) <> ''
-				   AND %s IS NOT NULL AND TRIM(CAST(%s AS TEXT)) <> ''`,
-				qCol, qTbl, qCol, qCol,
-			)
+		for i, idx := range attrIndices {
+			results[idx].DistinctValues = stats[i][0]
+			results[idx].PopulatedCount = stats[i][1]
 		}
-		if err := q.QueryRowContext(ctx, query).Scan(&distinctCnt, &populatedCnt); err != nil {
-			return nil, fmt.Errorf("count distinct values for %s: %w", entry.field, err)
+	}
+	if len(specFields) > 0 {
+		stats, err := queryTableAttributeFieldStats(ctx, q, schema, "USysAllSpecs", specFields)
+		if err != nil {
+			return nil, err
 		}
-		results = append(results, SpeciesAttributeFieldInfo{
-			Field:          entry.field,
-			OriginalName:   entry.originalName,
-			ShortName:      entry.shortName,
-			Label:          entry.label,
-			SourceTable:    entry.sourceTable,
-			DistinctValues: distinctCnt,
-			PopulatedCount: populatedCnt,
-		})
+		for i, idx := range specIndices {
+			results[idx].DistinctValues = stats[i][0]
+			results[idx].PopulatedCount = stats[i][1]
+		}
 	}
 	return results, nil
 }

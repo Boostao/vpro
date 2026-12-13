@@ -324,3 +324,112 @@ func TestAttributeLumpOperatorsSQLInjectionAndDirectDBHelpers(t *testing.T) {
 		t.Fatal("expected strict JSON decoding to reject unknown field on AttributeLumpRequest")
 	}
 }
+
+func TestListSpeciesAttributeFieldsSinglePassParityAndEdgeCases(t *testing.T) {
+	service, _ := vprotest.ContextServiceFixture(t)
+	ctx := context.Background()
+
+	// 1. Exact field-by-field parity on real VLists.db against per-column reference COUNT(DISTINCT) SQL.
+	vlistsPath := service.Projects.Sqlite.Attachments["VLists"]
+	vlistsDB, err := sqlutil.OpenReadOnly(vlistsPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer vlistsDB.Close()
+
+	fields, err := lumping.ListSpeciesAttributeFieldsFromDB(ctx, vlistsDB)
+	if err != nil {
+		t.Fatalf("ListSpeciesAttributeFieldsFromDB: %v", err)
+	}
+	if len(fields) < 15 {
+		t.Fatalf("expected 15+ allowlisted fields, got %d", len(fields))
+	}
+	for _, f := range fields {
+		var refDistinct, refPopulated int
+		qCol := `"` + strings.ReplaceAll(f.Field, `"`, `""`) + `"`
+		qTbl := `"` + strings.ReplaceAll(f.SourceTable, `"`, `""`) + `"`
+		extraWhere := ""
+		if f.SourceTable == "USysAllSpecs" {
+			extraWhere = ` AND UPPER(COALESCE(Codetype, 'U')) <> 'S'`
+		}
+		refSQL := `SELECT COUNT(DISTINCT TRIM(CAST(` + qCol + ` AS TEXT))), COUNT(DISTINCT UPPER(TRIM(Code)))
+			FROM ` + qTbl + `
+			WHERE Code IS NOT NULL AND TRIM(Code) <> ''` + extraWhere + `
+			  AND ` + qCol + ` IS NOT NULL AND TRIM(CAST(` + qCol + ` AS TEXT)) <> ''`
+		if err := vlistsDB.QueryRowContext(ctx, refSQL).Scan(&refDistinct, &refPopulated); err != nil {
+			t.Fatalf("reference SQL for %s.%s failed: %v", f.SourceTable, f.Field, err)
+		}
+		if f.DistinctValues != refDistinct || f.PopulatedCount != refPopulated {
+			t.Fatalf("single-pass parity mismatch on %s.%s: got (distinct=%d, populated=%d), want (%d, %d)",
+				f.SourceTable, f.Field, f.DistinctValues, f.PopulatedCount, refDistinct, refPopulated)
+		}
+	}
+
+	// 2. Duplicate normalized Code rows (case + whitespace) and empty/NULL Codes trigger GROUP BY dedup cleanly.
+	dupDB, err := sql.Open("sqlite3", ":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer dupDB.Close()
+	if _, err := dupDB.Exec(`
+		CREATE TABLE USysSppAttributeFieldList (OriginalName TEXT, Field TEXT, ShortName TEXT);
+		INSERT INTO USysSppAttributeFieldList VALUES
+			('Wetland_Ind', 'Wetland_Ind', 'Wetlnd'),
+			('Lifeform', 'Lifeform', 'LF'),
+			('WeedStatus', 'WeedStatus', 'Weed'),
+			('Native', 'Native', 'Nat');
+		CREATE TABLE USysSppAttributes (Code TEXT, Wetland_Ind TEXT, WeedStatus TEXT, Native TEXT);
+		INSERT INTO USysSppAttributes VALUES
+			('ABIEAMA', '1', NULL, ' N '),
+			(' abieama ', '2', 'I', '   '),
+			('THUJPLI', '1', '', 'N'),
+			('   ', '9', 'X', 'E'),
+			(NULL, '8', 'Y', 'E');
+		CREATE TABLE USysAllSpecs (Code TEXT, Lifeform INTEGER, Codetype TEXT);
+		INSERT INTO USysAllSpecs VALUES
+			('ABIEAMA', 1, 'U'),
+			(' abieama ', 1, 'U'),
+			('THUJPLI', 1, 'U'),
+			('OLDSYN', 2, 'S');
+	`); err != nil {
+		t.Fatal(err)
+	}
+	dupFields, err := lumping.ListSpeciesAttributeFieldsFromDB(ctx, dupDB)
+	if err != nil {
+		t.Fatalf("ListSpeciesAttributeFieldsFromDB(dupDB): %v", err)
+	}
+	wantDup := []struct {
+		field     string
+		table     string
+		distinct  int
+		populated int
+	}{
+		{"Wetland_Ind", "USysSppAttributes", 2, 2},
+		{"Lifeform", "USysAllSpecs", 1, 2},
+		{"WeedStatus", "USysSppAttributes", 1, 1},
+		{"Native", "USysSppAttributes", 1, 2},
+	}
+	if len(dupFields) != len(wantDup) {
+		t.Fatalf("got %d fields, want %d: %+v", len(dupFields), len(wantDup), dupFields)
+	}
+	for i, w := range wantDup {
+		got := dupFields[i]
+		if got.Field != w.field || got.SourceTable != w.table || got.DistinctValues != w.distinct || got.PopulatedCount != w.populated {
+			t.Fatalf("field[%d] = %+v, want %+v", i, got, w)
+		}
+	}
+
+	// 3. Empty USysSppAttributes table returns 0/0 cleanly without NULL scan errors.
+	if _, err := dupDB.Exec(`DELETE FROM USysSppAttributes; DELETE FROM USysAllSpecs;`); err != nil {
+		t.Fatal(err)
+	}
+	emptyFields, err := lumping.ListSpeciesAttributeFieldsFromDB(ctx, dupDB)
+	if err != nil {
+		t.Fatalf("ListSpeciesAttributeFieldsFromDB(empty): %v", err)
+	}
+	for _, f := range emptyFields {
+		if f.DistinctValues != 0 || f.PopulatedCount != 0 {
+			t.Fatalf("expected 0/0 on empty tables for %s, got %+v", f.Field, f)
+		}
+	}
+}
