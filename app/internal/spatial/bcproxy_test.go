@@ -179,17 +179,23 @@ func TestBCGovMapProxy_RoutesAndValidation(t *testing.T) {
 		}
 	})
 
-	t.Run("rejects non-GET methods with 405", func(t *testing.T) {
-		for _, method := range []string{http.MethodPost, http.MethodPut, http.MethodDelete, http.MethodHead} {
+	t.Run("rejects non-GET/HEAD methods with 405 and supports HEAD", func(t *testing.T) {
+		for _, method := range []string{http.MethodPost, http.MethodPut, http.MethodDelete} {
 			req := httptest.NewRequest(method, "/maps/bc-proxy/basemap/6/21/10", nil)
 			rec := httptest.NewRecorder()
 			proxyHandler.ServeHTTP(rec, req)
 			if rec.Code != http.StatusMethodNotAllowed {
 				t.Fatalf("%s status = %d, want 405", method, rec.Code)
 			}
-			if rec.Header().Get("Allow") != http.MethodGet {
-				t.Fatalf("%s Allow = %q, want GET", method, rec.Header().Get("Allow"))
+			if rec.Header().Get("Allow") != "GET, HEAD" {
+				t.Fatalf("%s Allow = %q, want GET, HEAD", method, rec.Header().Get("Allow"))
 			}
+		}
+		headReq := httptest.NewRequest(http.MethodHead, "/maps/bc-proxy/basemap/6/21/10", nil)
+		headRec := httptest.NewRecorder()
+		proxyHandler.ServeHTTP(headRec, headReq)
+		if headRec.Code != http.StatusOK || headRec.Body.Len() != 0 || headRec.Header().Get("ETag") == "" {
+			t.Fatalf("HEAD status=%d len=%d etag=%q", headRec.Code, headRec.Body.Len(), headRec.Header().Get("ETag"))
 		}
 	})
 
@@ -256,7 +262,7 @@ func TestBCGovMapProxy_RoutesAndValidation(t *testing.T) {
 		}
 	})
 
-	t.Run("PMTiles handler routes /maps/bc-proxy and blocks traversal and HEAD", func(t *testing.T) {
+	t.Run("PMTiles handler routes /maps/bc-proxy and blocks traversal", func(t *testing.T) {
 		h := NewPMTilesAssetHandler(nil, "")
 		for _, tc := range []struct {
 			method string
@@ -265,7 +271,6 @@ func TestBCGovMapProxy_RoutesAndValidation(t *testing.T) {
 		}{
 			{http.MethodGet, "/maps/bc-proxy/../Sample.db", http.StatusBadRequest},
 			{http.MethodGet, "/maps/bc-proxy/%2e%2e/Sample.db", http.StatusBadRequest},
-			{http.MethodHead, "/maps/bc-proxy/basemap/6/21/10", http.StatusMethodNotAllowed},
 			{http.MethodPost, "/maps/bc-proxy/basemap/6/21/10", http.StatusMethodNotAllowed},
 			{http.MethodGet, "/maps/bc-proxy/unknown", http.StatusNotFound},
 		} {
@@ -361,13 +366,25 @@ func TestBCGovMapProxy_LRUCacheSingleflightTTLEvictionAndIsolation(t *testing.T)
 		cache:           proxyCache,
 	})
 
-	// 1. Repeat requests for basemap/, roads/, wms/ows, and wms/imagex serve from LRU cache.
+	// 1. Repeat requests for basemap/, roads/, wms/ows, and wms/imagex serve from LRU cache and support ETag 304.
+	var firstETag string
 	for i := 0; i < 3; i++ {
 		rec := httptest.NewRecorder()
 		proxyHandler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/maps/bc-proxy/basemap/6/21/10", nil))
 		if rec.Code != http.StatusOK || !bytes.Equal(rec.Body.Bytes(), jpegBytes) || rec.Header().Get("Content-Type") != "image/jpeg" {
 			t.Fatalf("basemap attempt %d failed: code=%d ct=%q", i, rec.Code, rec.Header().Get("Content-Type"))
 		}
+		if rec.Header().Get("ETag") == "" || rec.Header().Get("Cache-Control") != "public, max-age=86400" {
+			t.Fatalf("expected ETag and max-age=86400, got etag=%q cc=%q", rec.Header().Get("ETag"), rec.Header().Get("Cache-Control"))
+		}
+		firstETag = rec.Header().Get("ETag")
+	}
+	req304 := httptest.NewRequest(http.MethodGet, "/maps/bc-proxy/basemap/6/21/10", nil)
+	req304.Header.Set("If-None-Match", firstETag)
+	rec304 := httptest.NewRecorder()
+	proxyHandler.ServeHTTP(rec304, req304)
+	if rec304.Code != http.StatusNotModified || rec304.Body.Len() != 0 {
+		t.Fatalf("expected 304 Not Modified on matching ETag, got %d len=%d", rec304.Code, rec304.Body.Len())
 	}
 	if basemapHits.Load() != 1 {
 		t.Fatalf("expected 1 upstream basemap call across 3 requests, got %d", basemapHits.Load())

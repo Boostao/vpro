@@ -1151,4 +1151,22 @@ func TestWave3OracleProvincialPMTiles(t *testing.T) {
 			t.Fatalf("%s expected Province=BC and elevation bounds, got %+v", bm.city, sug)
 		}
 	}
+
+	// 4. Validate direct /maps/{archive}/{z}/{x}/{y}.pbf vector tile serving from cached disk PMTiles reader.
+	tx10, ty10, _, _ := LatLonToWebMercatorTile(53.9171, -122.7497, 10, 4096)
+	pbfURL := fmt.Sprintf("/maps/bc-bgc-v13/10/%d/%d.pbf", tx10, ty10)
+	pbfRec := httptest.NewRecorder()
+	handler.ServeHTTP(pbfRec, httptest.NewRequest(http.MethodGet, pbfURL, nil))
+	if pbfRec.Code != http.StatusOK || pbfRec.Header().Get("Content-Type") != "application/x-protobuf" ||
+		pbfRec.Header().Get("ETag") == "" || !strings.Contains(pbfRec.Header().Get("Cache-Control"), "immutable") || pbfRec.Body.Len() == 0 {
+		t.Fatalf("direct PMTiles PBF failed: code=%d ct=%q cc=%q etag=%q len=%d",
+			pbfRec.Code, pbfRec.Header().Get("Content-Type"), pbfRec.Header().Get("Cache-Control"), pbfRec.Header().Get("ETag"), pbfRec.Body.Len())
+	}
+	pbf304Req := httptest.NewRequest(http.MethodGet, pbfURL, nil)
+	pbf304Req.Header.Set("If-None-Match", pbfRec.Header().Get("ETag"))
+	pbf304Rec := httptest.NewRecorder()
+	handler.ServeHTTP(pbf304Rec, pbf304Req)
+	if pbf304Rec.Code != http.StatusNotModified {
+		t.Fatalf("direct PMTiles PBF 304 status = %d, want 304", pbf304Rec.Code)
+	}
 }

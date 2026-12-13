@@ -268,7 +268,7 @@ func (c *BGCTileCache) Status() BGCTileCacheStatus {
 	var tileCount, emptyCount, minZ, maxZ int
 	var maxCachedAt int64
 	var overviewVal string
-	err := c.withDB(false, func(db *sql.DB) error {
+	err := c.withReadDB(func(db *sql.DB) error {
 		if qErr := db.QueryRow(`
 			SELECT
 				COALESCE(SUM(CASE WHEN is_empty = 0 THEN 1 ELSE 0 END), 0),
@@ -333,6 +333,10 @@ func (c *BGCTileCache) Clear() (BGCTileCacheStatus, error) {
 		c.dbMu.Unlock()
 		return c.Status(), errors.New("BGC tile cache is closed")
 	}
+	if c.readDB != nil {
+		_ = c.readDB.Close()
+		c.readDB = nil
+	}
 	if c.db == nil {
 		if _, statErr := os.Stat(c.cachePath); statErr != nil {
 			if os.IsNotExist(statErr) {
@@ -378,6 +382,9 @@ func (c *BGCTileCache) Clear() (BGCTileCacheStatus, error) {
 	}
 	_, _ = db.Exec(`PRAGMA wal_checkpoint(TRUNCATE)`)
 	_, _ = db.Exec(`VACUUM`)
+	if c.memLRU != nil {
+		c.memLRU.invalidate(c.generation.Load())
+	}
 	c.maxCachedZoom.Store(0)
 	c.writesSincePrune.Store(0)
 	c.dbMu.Unlock()

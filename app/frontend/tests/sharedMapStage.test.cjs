@@ -228,6 +228,71 @@ test('sharedMapStageHelpers: maskInitialVisibility and zero-flash reloadBgcLayer
   assert.equal(outcome, 'in-place');
   assert.equal(setStyleCalls, 0);
   assert.deepEqual(updatedTiles, ['/bgc-tiles/{z}/{x}/{y}.pbf?v=rev-42']);
+
+  // Switching live -> full-res PMTiles on a full MapStyleHost swaps incrementally with zero setStyle() calls
+  const layers = [
+    { id: 'bgc-overview-fill', source: 'bc_bgc_overview', layout: {}, paint: {} },
+    { id: 'bgc-overview-outline', source: 'bc_bgc_overview', layout: {}, paint: {} },
+    { id: 'bgc-zones-fill', source: 'bc_bgc_live', layout: {}, paint: {} },
+    { id: 'bgc-subzone-outline', source: 'bc_bgc_live', layout: {}, paint: {} },
+    { id: 'bgc-overview-labels', source: 'bc_bgc_overview', layout: {}, paint: {} },
+    { id: 'bgc-unit-labels', source: 'bc_bgc_live', layout: {}, paint: {} },
+    { id: 'vpro-plots-points', source: 'vpro-plots-source', layout: {}, paint: {} },
+  ];
+  const srcs = new Map([
+    ['bc_bgc_overview', { type: 'vector' }],
+    ['bc_bgc_live', { type: 'vector', tiles: ['https://tileserver.thebeczone.ca/data/BC_BGC_v13_26/{z}/{x}/{y}.pbf'] }],
+  ]);
+  let fullHostSetStyle = 0;
+  const fullHost = {
+    getSource: (id) => srcs.get(id),
+    addSource: (id, spec) => srcs.set(id, { ...spec }),
+    removeSource: (id) => srcs.delete(id),
+    getLayer: (id) => layers.find((l) => l.id === id),
+    addLayer: (l, beforeId) => {
+      const idx = beforeId ? layers.findIndex((item) => item.id === beforeId) : -1;
+      if (idx >= 0) layers.splice(idx, 0, l);
+      else layers.push(l);
+    },
+    removeLayer: (id) => {
+      const idx = layers.findIndex((l) => l.id === id);
+      if (idx >= 0) layers.splice(idx, 1);
+    },
+    setStyle: () => {
+      fullHostSetStyle += 1;
+    },
+  };
+  const swapOutcome = helpers.reloadBgcLayerInPlace(fullHost, {
+    bgcCacheVersion: '',
+    isWebMode: true,
+    pmtilesBaseUrl: '/pmtiles',
+    manifest: {
+      schemaVersion: 1,
+      archives: {
+        'bc-bgc-v13.pmtiles': {
+          name: 'bc-bgc-v13.pmtiles',
+          url: '/pmtiles/bc-bgc-v13.pmtiles',
+          source: 'dataDir',
+          available: true,
+          fullResolution: true,
+          fallbackOverview: false,
+          minZoom: 3,
+          maxZoom: 10,
+          sizeBytes: 57_000_000,
+        },
+      },
+      ordered: [],
+    },
+    visibility: masked,
+    basemap: 'esri-hybrid',
+    wmsLayer: 'bc-parks',
+    opacity: { bgc: 0.45, admin: 0.85, wms: 0.72, roads: 0.85 },
+  });
+  assert.equal(swapOutcome, 'in-place');
+  assert.equal(fullHostSetStyle, 0);
+  assert.equal(srcs.has('bc_bgc_pmtiles'), true);
+  assert.deepEqual(JSON.parse(JSON.stringify(srcs.get('bc_bgc_pmtiles').tiles)), ['/pmtiles/bc-bgc-v13/{z}/{x}/{y}.pbf']);
+  assert.equal(srcs.has('bc_bgc_live'), false);
 });
 
 test('MapDrawController: honors event.defaultPrevented on Esc and supports addPin / removeFeature', () => {
@@ -514,5 +579,155 @@ test('SharedMapStageRuntime: syncPlots skips identical array refs and tryDeferre
   rt.syncPlots(currentPlots);
   assert.equal(setPlotsCalls, 1);
   assert.equal(setPointsCalls, 1);
+  rt.destroy();
+});
+
+test('SharedMapStageRuntime: queues manifest/pmtilesBaseUrl arrival while engine is still loading and replays on load', () => {
+  let loadedCb = null;
+  let engineLoaded = false;
+  const reloadedContexts = [];
+  const fullResManifest = {
+    schemaVersion: 1,
+    archives: {
+      'bc-bgc-v13.pmtiles': {
+        name: 'bc-bgc-v13.pmtiles',
+        url: '/pmtiles/bc-bgc-v13.pmtiles',
+        source: 'dataDir',
+        available: true,
+        fullResolution: true,
+        fallbackOverview: false,
+        minZoom: 3,
+        maxZoom: 10,
+        sizeBytes: 57_000_000,
+      },
+    },
+    ordered: [],
+  };
+  let currentManifest = null;
+  let currentBaseUrl = '/pmtiles';
+
+  const fakeEngine = {
+    map: {
+      addControl() {},
+      on() {},
+      once() {},
+      project: ([lon, lat]) => ({ x: lon, y: lat }),
+      getSource: () => undefined,
+      addSource() {},
+      addLayer() {},
+      removeSource() {},
+      removeLayer() {},
+    },
+    plots: { ensureMounted() {}, getPlotByNumber: () => undefined },
+    isLoaded: () => engineLoaded,
+    setPlots() {},
+    setActivePlot() {},
+    setMatchedPlotIds() {},
+    setUtmVectors() {},
+    fitToPlots() {},
+    promoteOverviewFallback() {},
+    getViewport: () => ({ zoom: 5, bearing: 0, pitch: 0, center: [-124, 54], bounds: [-139, 48, -114, 60] }),
+    queryPlotsAtPoint: () => [],
+    queryBgcAtPoint: () => null,
+    destroy() {},
+  };
+
+  const fakeDraw = {
+    getState: () => helpers.createEmptyDrawState(),
+    setPoints() {},
+    destroy() {},
+  };
+
+  const testRuntimeMod = loadTypeScript('spatial/sharedMapStageRuntime.ts', {
+    'maplibre-gl': mockMaplibre,
+    './draw/drawKit': { ...drawKit, createMapDrawController: () => fakeDraw },
+    './engine/engineKit': {
+      ...engineKit,
+      createMapEngine: (opts) => {
+        loadedCb = opts.onLoad;
+        return fakeEngine;
+      },
+    },
+    './sharedMapStageHelpers': {
+      ...helpers,
+      reloadBgcLayerInPlace: (_map, ctx) => {
+        reloadedContexts.push(ctx);
+        return 'in-place';
+      },
+    },
+  });
+
+  const rt = testRuntimeMod.createSharedMapStageRuntime({
+    getPlots: () => SAMPLE_PLOTS,
+    getActivePlotNumber: () => '',
+    getMatchedIds: () => ({ ids: null, dimUnmatched: false }),
+    getUtmVectors: () => ({ segments: [], visible: false }),
+    getIsWebMode: () => true,
+    getDeferInitialFit: () => false,
+    getBgcReloadContext: (ver) => ({
+      bgcCacheVersion: ver ?? '',
+      isWebMode: true,
+      manifest: currentManifest,
+      pmtilesBaseUrl: currentBaseUrl,
+      visibility: engineKit.createDefaultMapPrefs().visibility,
+      basemap: 'esri-hybrid',
+      wmsLayer: 'bc-parks',
+      opacity: engineKit.createDefaultMapPrefs().opacity,
+    }),
+    getEnrichPin: () => undefined,
+    getWarmDesktopBgcCache: () => undefined,
+    getState: () => ({
+      isOffline: false,
+      liveBgcFallbackActive: false,
+      drawState: helpers.createEmptyDrawState(),
+      activePin: null,
+      overlapCount: 0,
+      zoom: 5,
+    }),
+    onDrawState() {},
+    onViewport() {},
+    onCursor() {},
+    onBgcHover() {},
+    onBgcClick() {},
+    onPlotSingleClick() {},
+    onPlotOverlapClick() {},
+    onPinChange() {},
+    onClearOverlap() {},
+    onRefreshAnchors() {},
+    onLiveBgcFallback() {},
+    onInitError(msg) {
+      throw new Error(msg);
+    },
+    onReady() {},
+  });
+
+  rt.mount({
+    canvasEl: {},
+    manifest: null,
+    pmtilesBaseUrl: '/pmtiles',
+    basemap: 'esri-hybrid',
+    visibility: engineKit.createDefaultMapPrefs().visibility,
+    opacity: engineKit.createDefaultMapPrefs().opacity,
+    wmsLayer: 'bc-parks',
+    isWebMode: true,
+    showAdminBoundaries: false,
+    showDiscrepancyVectors: false,
+    clusterPlots: false,
+    colorBy: 'status',
+    deferInitialFit: false,
+  });
+
+  // Manifest arrives BEFORE MapLibre fires 'load' -> must queue instead of dropping
+  currentManifest = fullResManifest;
+  currentBaseUrl = '/cdn-pmtiles';
+  rt.syncBgcVersionOrManifest('', currentManifest, currentBaseUrl);
+  assert.equal(reloadedContexts.length, 0);
+
+  // Once 'load' fires, queued BGC swap replays immediately
+  engineLoaded = true;
+  loadedCb(fakeEngine);
+  assert.equal(reloadedContexts.length, 1);
+  assert.equal(reloadedContexts[0].pmtilesBaseUrl, '/cdn-pmtiles');
+  assert.equal(reloadedContexts[0].manifest.archives['bc-bgc-v13.pmtiles'].fullResolution, true);
   rt.destroy();
 });

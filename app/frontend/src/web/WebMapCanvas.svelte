@@ -14,6 +14,7 @@
     activePlotNumber = '',
     pmtilesBaseUrl = '/pmtiles',
     manifest = null,
+    deferMapMount = false,
     onSelectPlot,
     onDrawStateChange,
     onApplySpatialSelection,
@@ -27,6 +28,7 @@
     activePlotNumber?: string;
     pmtilesBaseUrl?: string;
     manifest?: PMTilesManifest | null;
+    deferMapMount?: boolean;
     onSelectPlot: (plotNumber: string) => void;
     onDrawStateChange?: (state: DrawControllerState, meta: { programmatic: boolean }) => void;
     onApplySpatialSelection?: (state: DrawControllerState) => void;
@@ -177,6 +179,7 @@
     showDiscrepancyVectors={false}
     show3DTilt={false}
     deferInitialFit={allPoints.length === 0}
+    deferEngineMount={deferMapMount}
     searchPlaceholder="Find PlotNumber, Site Unit, or Lat/Lon / UTM..."
     ariaLabel="Interactive BECMaster Plot Map"
     dataTestId="web-map-canvas-stage"

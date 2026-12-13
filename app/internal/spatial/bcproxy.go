@@ -3,6 +3,8 @@ package spatial
 import (
 	"container/list"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
@@ -26,9 +28,9 @@ const (
 	bcGovProxyUserAgent         = "VPro/2.0 (BC Ministry of Forests BEC Desktop)"
 	bcGovWebMercatorOriginShift = 20037508.342789244
 	bcGovWebMercatorMax         = 20037509.0
-	bcGovProxyCacheMaxEntries   = 512
-	bcGovProxyCacheMaxBytes     = 32 * 1024 * 1024 // 32 MiB bounded in-memory tile LRU ceiling
-	bcGovProxyCacheTTL          = 30 * time.Minute
+	bcGovProxyCacheMaxEntries   = 2048
+	bcGovProxyCacheMaxBytes     = 128 * 1024 * 1024 // 128 MiB bounded in-memory tile LRU ceiling
+	bcGovProxyCacheTTL          = 4 * time.Hour
 	bcGovProxyMaxRetries        = 2
 	bcGovProxyRetryBaseDelay    = 120 * time.Millisecond
 	bcGovProxyRetryMaxDelay     = 1 * time.Second
@@ -73,6 +75,7 @@ type bcGovProxyConfig struct {
 type bcGovProxyTileEntry struct {
 	key         string
 	contentType string
+	etag        string
 	body        []byte
 	expiresAt   time.Time
 	size        int64
@@ -82,7 +85,16 @@ type bcGovProxyFetchOutcome struct {
 	statusCode  int
 	errMsg      string
 	contentType string
+	etag        string
 	body        []byte
+}
+
+func computeBCProxyETag(body []byte) string {
+	if len(body) == 0 {
+		return ""
+	}
+	sum := sha256.Sum256(body)
+	return `"bc-` + hex.EncodeToString(sum[:8]) + `"`
 }
 
 type bcGovProxyInflightCall struct {
@@ -171,9 +183,9 @@ func (c *bcGovProxyCache) stats() (entries int, bytes int64, hits, misses uint64
 	return entries, bytes, c.hits.Load(), c.misses.Load()
 }
 
-func (c *bcGovProxyCache) get(key string) (contentType string, body []byte, ok bool) {
+func (c *bcGovProxyCache) getView(key string) (contentType, etag string, body []byte, ok bool) {
 	if c == nil || c.maxEntries <= 0 || c.maxBytes <= 0 || c.ttl <= 0 {
-		return "", nil, false
+		return "", "", nil, false
 	}
 	now := c.now()
 	c.mu.Lock()
@@ -182,22 +194,30 @@ func (c *bcGovProxyCache) get(key string) (contentType string, body []byte, ok b
 	elem, exists := c.items[key]
 	if !exists {
 		c.misses.Add(1)
-		return "", nil, false
+		return "", "", nil, false
 	}
 	entry := elem.Value.(*bcGovProxyTileEntry)
 	if !now.Before(entry.expiresAt) {
 		c.removeElemLocked(elem)
 		c.misses.Add(1)
-		return "", nil, false
+		return "", "", nil, false
 	}
 	c.ll.MoveToFront(elem)
 	c.hits.Add(1)
-	cp := make([]byte, len(entry.body))
-	copy(cp, entry.body)
-	return entry.contentType, cp, true
+	return entry.contentType, entry.etag, entry.body, true
 }
 
-func (c *bcGovProxyCache) put(key, contentType string, body []byte) {
+func (c *bcGovProxyCache) get(key string) (contentType string, body []byte, ok bool) {
+	ct, _, view, hit := c.getView(key)
+	if !hit {
+		return "", nil, false
+	}
+	cp := make([]byte, len(view))
+	copy(cp, view)
+	return ct, cp, true
+}
+
+func (c *bcGovProxyCache) putWithETag(key, contentType, etag string, body []byte) {
 	if c == nil || c.maxEntries <= 0 || c.maxBytes <= 0 || c.ttl <= 0 || len(body) == 0 {
 		return
 	}
@@ -212,6 +232,9 @@ func (c *bcGovProxyCache) put(key, contentType string, body []byte) {
 	}
 	stored := make([]byte, len(body))
 	copy(stored, body)
+	if etag == "" {
+		etag = computeBCProxyETag(stored)
+	}
 	expiresAt := c.now().Add(c.ttl)
 
 	c.mu.Lock()
@@ -221,6 +244,7 @@ func (c *bcGovProxyCache) put(key, contentType string, body []byte) {
 		entry := elem.Value.(*bcGovProxyTileEntry)
 		c.curBytes += size - entry.size
 		entry.contentType = contentType
+		entry.etag = etag
 		entry.body = stored
 		entry.expiresAt = expiresAt
 		entry.size = size
@@ -229,6 +253,7 @@ func (c *bcGovProxyCache) put(key, contentType string, body []byte) {
 		entry := &bcGovProxyTileEntry{
 			key:         key,
 			contentType: contentType,
+			etag:        etag,
 			body:        stored,
 			expiresAt:   expiresAt,
 			size:        size,
@@ -245,6 +270,10 @@ func (c *bcGovProxyCache) put(key, contentType string, body []byte) {
 		}
 		c.removeElemLocked(back)
 	}
+}
+
+func (c *bcGovProxyCache) put(key, contentType string, body []byte) {
+	c.putWithETag(key, contentType, "", body)
 }
 
 func (c *bcGovProxyCache) doSingleflight(
@@ -271,7 +300,10 @@ func (c *bcGovProxyCache) doSingleflight(
 			defer cancelFetch()
 			outcome := fetchFn(fetchCtx)
 			if outcome.statusCode == http.StatusOK && fetchCtx.Err() == nil {
-				c.put(key, outcome.contentType, outcome.body)
+				if outcome.etag == "" && len(outcome.body) > 0 {
+					outcome.etag = computeBCProxyETag(outcome.body)
+				}
+				c.putWithETag(key, outcome.contentType, outcome.etag, outcome.body)
 			}
 			c.inflightMu.Lock()
 			call.outcome = outcome
@@ -285,13 +317,7 @@ func (c *bcGovProxyCache) doSingleflight(
 
 	select {
 	case <-call.done:
-		out := call.outcome
-		if len(out.body) > 0 {
-			cp := make([]byte, len(out.body))
-			copy(cp, out.body)
-			out.body = cp
-		}
-		return out, nil
+		return call.outcome, nil
 	case <-ctx.Done():
 		c.inflightMu.Lock()
 		call.waiters--
@@ -785,23 +811,33 @@ func fetchBCGovUpstreamTileWithRetry(
 		return bcGovProxyFetchOutcome{
 			statusCode:  http.StatusOK,
 			contentType: safeMIME,
+			etag:        computeBCProxyETag(body),
 			body:        body,
 		}
 	}
 }
 
-func writeBCGovProxyImageResponse(w http.ResponseWriter, contentType string, body []byte) {
+func writeBCGovProxyImageResponse(w http.ResponseWriter, r *http.Request, contentType, etag string, body []byte) {
+	w.Header().Set("Cache-Control", "public, max-age=86400")
+	if etag != "" {
+		w.Header().Set("ETag", etag)
+		if etagMatchesHeader(r.Header.Get("If-None-Match"), etag) {
+			w.WriteHeader(http.StatusNotModified)
+			return
+		}
+	}
 	w.Header().Set("Content-Type", contentType)
-	w.Header().Set("Cache-Control", "public, max-age=3600")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Content-Length", strconv.Itoa(len(body)))
 	w.WriteHeader(http.StatusOK)
-	_, _ = w.Write(body)
+	if r.Method != http.MethodHead {
+		_, _ = w.Write(body)
+	}
 }
 
 func serveBCGovMapProxy(w http.ResponseWriter, r *http.Request, cfg bcGovProxyConfig) {
-	if r.Method != http.MethodGet {
-		w.Header().Set("Allow", http.MethodGet)
+	if r.Method != http.MethodGet && r.Method != http.MethodHead {
+		w.Header().Set("Allow", "GET, HEAD")
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
@@ -832,8 +868,8 @@ func serveBCGovMapProxy(w http.ResponseWriter, r *http.Request, cfg bcGovProxyCo
 	}
 
 	if cfg.cache != nil {
-		if contentType, body, hit := cfg.cache.get(upstreamURL); hit {
-			writeBCGovProxyImageResponse(w, contentType, body)
+		if contentType, etag, body, hit := cfg.cache.getView(upstreamURL); hit {
+			writeBCGovProxyImageResponse(w, r, contentType, etag, body)
 			return
 		}
 	}
@@ -861,7 +897,7 @@ func serveBCGovMapProxy(w http.ResponseWriter, r *http.Request, cfg bcGovProxyCo
 
 	switch outcome.statusCode {
 	case http.StatusOK:
-		writeBCGovProxyImageResponse(w, outcome.contentType, outcome.body)
+		writeBCGovProxyImageResponse(w, r, outcome.contentType, outcome.etag, outcome.body)
 	case http.StatusNotFound:
 		http.NotFound(w, r)
 	default:

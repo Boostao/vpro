@@ -40,22 +40,13 @@
     isWebCustodianSession,
     loadWebDatasetFilterSnapshot,
     resolveInitialUrlContextSwitch,
+    type StandardReportProps,
+    type WebMapCanvasHandle,
   } from './webExplorerOps';
   import { DEFAULT_EXTERNAL_LINKS, loadWebMeta, resolveWebPMTilesBaseUrl, type WebMetaResponse } from './webMeta';
 
   type ReportSubTab = keyof typeof STANDARD_REPORTS | 'quarto-unit';
   type AnalysisSubTab = 'synthesis' | 'r-analytics';
-  interface StandardReportProps {
-    contextId: string;
-    project: string;
-    projectPath: string;
-    su: string;
-    suPath: string;
-    hierarchy: string;
-    hierarchyPath: string;
-    onBusyChange: (busy: boolean) => void;
-    onOpenPlot?: (plotNumber: string) => void;
-  }
   type StandardReportSpec = readonly [label: string, load: () => Promise<{ default: Component<StandardReportProps> }>];
 
   const STANDARD_REPORTS = {
@@ -123,16 +114,7 @@
   let applyingFilter = $state(false);
   let pageError = $state('');
 
-  let mapCanvasRef = $state<
-    | {
-        fitToPoints?: (pts?: readonly BECMasterMapPoint[]) => void;
-        setDrawMode?: (mode: DrawToolMode) => void;
-        loadRectangleBBox?: (bbox: BECMasterBoundingBox) => void;
-        loadPolygons?: (rings: ReadonlyArray<ReadonlyArray<BECMasterLonLat>>) => void;
-        clearDrawShapes?: () => void;
-      }
-    | undefined
-  >(undefined);
+  let mapCanvasRef = $state<WebMapCanvasHandle | undefined>(undefined);
   let initDone = false;
   let loadSeq = 0;
   let filterAbort: AbortController | null = null;
@@ -221,7 +203,12 @@
     syncUrlNow();
   });
 
-  async function loadDatasetFilterData(ctxId: string, initialFilter: BECMasterFilterState, seq: number) {
+  async function loadDatasetFilterData(
+    ctxId: string,
+    initialFilter: BECMasterFilterState,
+    seq: number,
+    manifestPromise?: Promise<PMTilesManifest | null>
+  ) {
     filterAbort?.abort();
     const controller = new AbortController();
     filterAbort = controller;
@@ -234,7 +221,7 @@
         ctxId,
         initialFilter: $state.snapshot(initialFilter),
         signal: controller.signal,
-        getPMTilesManifest: () => SpatialService.GetPMTilesManifest(),
+        getPMTilesManifest: manifestPromise ? () => manifestPromise : () => SpatialService.GetPMTilesManifest(),
         isStillCurrent: () => seq === loadSeq,
       });
       if (!snap || seq !== loadSeq) return;
@@ -499,6 +486,10 @@
 
         meta = loadedMeta;
         if (loadedMeta) webMeta.set(loadedMeta);
+        if (loadedMeta?.pmtilesManifest) manifest = loadedMeta.pmtilesManifest;
+        const manifestPromise = loadedMeta?.pmtilesManifest
+          ? Promise.resolve(loadedMeta.pmtilesManifest)
+          : SpatialService.GetPMTilesManifest().catch(() => null);
 
         if (loadedMeta?.authEnabled) {
           const cached = resolvedAuthClient.getCachedSession();
@@ -525,7 +516,7 @@
         }
 
         if (activeState?.contextId) {
-          await loadDatasetFilterData(activeState.contextId, filter, seq);
+          await loadDatasetFilterData(activeState.contextId, filter, seq, manifestPromise);
         }
         initDone = true;
         syncUrlNow();
@@ -618,6 +609,7 @@
           activePlotNumber={activePlotNumber ?? ''}
           {pmtilesBaseUrl}
           {manifest}
+          deferMapMount={bootstrapping}
           onSelectPlot={handleOpenPlot}
           onDrawStateChange={handleDrawStateChange}
           onApplySpatialSelection={handleApplySpatialSelection}

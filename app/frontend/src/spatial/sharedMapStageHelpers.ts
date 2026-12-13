@@ -58,6 +58,7 @@ export interface SharedMapStageProps {
   initialCenter?: [number, number] | null;
   initialZoom?: number;
   deferInitialFit?: boolean;
+  deferEngineMount?: boolean;
   dataTestId?: string;
   ariaLabel?: string;
   onSelectPlot?: (plot: eng.MapPlotPoint) => void;
@@ -358,6 +359,18 @@ export function hasFullResBgcManifest(manifest: PMTilesManifest | null | undefin
   return Boolean(archive?.available && archive?.fullResolution);
 }
 
+export function hasExplicitClusterPreference(storage?: eng.MapPrefsStorageLike | null): boolean {
+  try {
+    const store = storage !== undefined ? storage : typeof window !== 'undefined' ? window.localStorage : null;
+    const raw = store?.getItem(eng.MAP_PREFS_STORAGE_KEY);
+    if (!raw) return false;
+    const parsed = JSON.parse(raw) as Record<string, unknown> | null;
+    return Boolean(parsed && typeof parsed === 'object' && typeof parsed.clusterPlots === 'boolean');
+  } catch {
+    return false;
+  }
+}
+
 export function reloadBgcLayerInPlace(map: MapLibreMap, ctx: BgcReloadContext): 'in-place' | 'style-reset' | 'noop' {
   eng.evictSharedPMTilesCache('bc-bgc');
   const wantFullRes = hasFullResBgcManifest(ctx.manifest);
@@ -368,12 +381,28 @@ export function reloadBgcLayerInPlace(map: MapLibreMap, ctx: BgcReloadContext): 
     liveSrc.setTiles([ctx.isWebMode ? DEFAULT_LIVE_BGC_TILE_URL : `${DESKTOP_BGC_TILE_URL}${verSuffix}`]);
     return 'in-place';
   }
-  const pmSrc = map.getSource(eng.MAP_SOURCE_IDS.bgcPmtiles) as VectorTileSource | undefined;
-  if (wantFullRes && pmSrc && typeof pmSrc.setUrl === 'function') {
-    pmSrc.setUrl(
-      eng.resolvePMTilesArchiveUrl('bc-bgc-v13.pmtiles', ctx.pmtilesBaseUrl, ctx.bgcCacheVersion, ctx.isWebMode)
-    );
-    return 'in-place';
+  const pmSrc = map.getSource(eng.MAP_SOURCE_IDS.bgcPmtiles) as
+    (VectorTileSource & { url?: string; tiles?: string[] }) | undefined;
+  const wantSameOrigin = eng.isSameOriginPMTilesBaseUrl(ctx.pmtilesBaseUrl);
+  if (wantFullRes && pmSrc) {
+    if (wantSameOrigin && Array.isArray(pmSrc.tiles) && typeof pmSrc.setTiles === 'function') {
+      pmSrc.setTiles([
+        eng.resolvePMTilesTileUrlTemplate('bc-bgc-v13.pmtiles', ctx.pmtilesBaseUrl, ctx.bgcCacheVersion, ctx.isWebMode),
+      ]);
+      return 'in-place';
+    }
+    if (!wantSameOrigin && typeof pmSrc.url === 'string' && typeof pmSrc.setUrl === 'function') {
+      pmSrc.setUrl(
+        eng.resolvePMTilesArchiveUrl('bc-bgc-v13.pmtiles', ctx.pmtilesBaseUrl, ctx.bgcCacheVersion, ctx.isWebMode)
+      );
+      return 'in-place';
+    }
+  }
+  if (
+    typeof (map as unknown as eng.MapStyleHost).addSource === 'function' &&
+    typeof (map as unknown as eng.MapStyleHost).addLayer === 'function'
+  ) {
+    return eng.swapBgcSourceIncremental(map as unknown as eng.MapStyleHost, { ...ctx, isWeb: ctx.isWebMode });
   }
   if (typeof map.setStyle === 'function') {
     map.setStyle(eng.buildUnifiedMapStyle({ ...ctx, isWeb: ctx.isWebMode }));

@@ -31,6 +31,7 @@ import {
   applyAllOpacities,
   buildUnifiedMapStyle,
   promoteOverviewBgcFallback,
+  registerMapStyleAdminConfig,
   swapBasemapIncremental,
   syncOverlaysIncremental,
   type MapStyleHost,
@@ -56,7 +57,8 @@ export const BC_DEFAULT_BOUNDS: [[number, number], [number, number]] = [
 export const DEFAULT_ENGINE_MIN_ZOOM = 3;
 export const DEFAULT_ENGINE_MAX_ZOOM = 19;
 export const DEFAULT_MAX_PARALLEL_IMAGE_REQUESTS = 16;
-export const DEFAULT_MAX_TILE_CACHE_SIZE = 512;
+export const DEFAULT_MAX_TILE_CACHE_SIZE = 2048;
+export const DEFAULT_MAX_TILE_CACHE_ZOOM_LEVELS = 10;
 export const LIVE_BGC_ERROR_THRESHOLD = 3;
 export const LIVE_BGC_ERROR_WINDOW_MS = 15_000;
 export const LIVE_BGC_RETRY_DELAY_MS = 1_200;
@@ -108,7 +110,10 @@ export interface CreateMapEngineOptions {
   minZoom?: number;
   maxZoom?: number;
   maxParallelImageRequests?: number;
-  maxTileCacheSize?: number;
+  maxTileCacheSize?: number | null;
+  maxTileCacheZoomLevels?: number;
+  refreshExpiredTiles?: boolean;
+  cancelPendingTileRequestsWhileZooming?: boolean;
   initialBounds?: [[number, number], [number, number]] | null;
   initialCenter?: [number, number] | null;
   initialZoom?: number;
@@ -385,7 +390,10 @@ export function createMapEngine(options: CreateMapEngineOptions): VProMapEngine 
     minZoom: options.minZoom ?? DEFAULT_ENGINE_MIN_ZOOM,
     maxZoom: options.maxZoom ?? DEFAULT_ENGINE_MAX_ZOOM,
     fadeDuration: 0,
-    maxTileCacheSize: options.maxTileCacheSize ?? DEFAULT_MAX_TILE_CACHE_SIZE,
+    refreshExpiredTiles: options.refreshExpiredTiles ?? false,
+    cancelPendingTileRequestsWhileZooming: options.cancelPendingTileRequestsWhileZooming ?? false,
+    maxTileCacheZoomLevels: options.maxTileCacheZoomLevels ?? DEFAULT_MAX_TILE_CACHE_ZOOM_LEVELS,
+    maxTileCacheSize: options.maxTileCacheSize === undefined ? DEFAULT_MAX_TILE_CACHE_SIZE : options.maxTileCacheSize,
     attributionControl: { compact: true },
     pitch: currentVisibility.hillshade3D ? 45 : 0,
     bearing: 0,
@@ -410,6 +418,20 @@ export function createMapEngine(options: CreateMapEngineOptions): VProMapEngine 
 
   const MapCtor = deps?.MapCtor ?? MapLibreMap;
   const map = new MapCtor(mapOptions);
+  const adminMaxZoom = options.manifest?.archives?.['bc-admin-ecosections-districts.pmtiles']?.maxZoom;
+  registerMapStyleAdminConfig(map, {
+    pmtilesBaseUrl: options.pmtilesBaseUrl,
+    adminMaxZoom: adminMaxZoom && adminMaxZoom > 0 ? adminMaxZoom : 6,
+    includeAdminLayers: options.includeAdminLayers !== false,
+    darkSurface:
+      Boolean(currentVisibility.hillshade3D) ||
+      initialStyle.layers.some(
+        (l) =>
+          l.id === MAP_LAYER_IDS.oceanBackground &&
+          l.paint &&
+          (l.paint as Record<string, unknown>)['background-color'] === '#002244'
+      ),
+  });
   const styleHost = map as unknown as MapStyleHost;
   const plotHost = map as unknown as PlotMapHost;
 
@@ -518,11 +540,13 @@ export function createMapEngine(options: CreateMapEngineOptions): VProMapEngine 
     options.onLoad?.(engine);
   });
 
-  map.on('mousemove', (evt: unknown) => {
-    if (!alive) return;
-    const rec = evt as { point?: MapPointLike; lngLat?: { lng: number; lat: number } } | undefined;
-    if (!rec?.lngLat || !rec?.point) return;
+  let cameraMoving = false;
+  let mouseMoveRafId: number | null = null;
+  let pendingMouseMove: { point: MapPointLike; lngLat: { lng: number; lat: number } } | null = null;
+  let viewportRafId: number | null = null;
 
+  const processMouseMove = (rec: { point: MapPointLike; lngLat: { lng: number; lat: number } }) => {
+    if (!alive) return;
     const lat = rec.lngLat.lat;
     const lon = rec.lngLat.lng;
     const zoom = typeof map.getZoom === 'function' ? map.getZoom() : 5;
@@ -537,7 +561,7 @@ export function createMapEngine(options: CreateMapEngineOptions): VProMapEngine 
       zoom,
     });
 
-    if (interactionSuppressed) return;
+    if (interactionSuppressed || cameraMoving) return;
 
     // 1. Check plot / cluster hover for crisp pointer cursor & tooltip
     const hoveredPlots = plotController.queryPlotsAtPoint(rec.point, 5);
@@ -562,10 +586,34 @@ export function createMapEngine(options: CreateMapEngineOptions): VProMapEngine 
       lastBgcHoverKey = nextBgcKey;
       options.onBgcHover?.(bgcInfo);
     }
+  };
+
+  map.on('mousemove', (evt: unknown) => {
+    if (!alive) return;
+    const rec = evt as { point?: MapPointLike; lngLat?: { lng: number; lat: number } } | undefined;
+    if (!rec?.lngLat || !rec?.point) return;
+    if (typeof requestAnimationFrame === 'function') {
+      pendingMouseMove = { point: rec.point, lngLat: rec.lngLat };
+      if (mouseMoveRafId === null) {
+        mouseMoveRafId = requestAnimationFrame(() => {
+          mouseMoveRafId = null;
+          const next = pendingMouseMove;
+          pendingMouseMove = null;
+          if (next) processMouseMove(next);
+        });
+      }
+    } else {
+      processMouseMove({ point: rec.point, lngLat: rec.lngLat });
+    }
   });
 
   map.on('mouseout', () => {
     if (!alive) return;
+    pendingMouseMove = null;
+    if (mouseMoveRafId !== null && typeof cancelAnimationFrame === 'function') {
+      cancelAnimationFrame(mouseMoveRafId);
+      mouseMoveRafId = null;
+    }
     options.onCursorMove?.(null);
     if (lastBgcHoverKey) {
       lastBgcHoverKey = '';
@@ -605,14 +653,37 @@ export function createMapEngine(options: CreateMapEngineOptions): VProMapEngine 
     })();
   });
 
-  const emitViewport = () => {
+  const emitViewportNow = () => {
     if (!alive) return;
     options.onViewportChange?.(readViewport());
   };
-  map.on('move', emitViewport);
-  map.on('moveend', emitViewport);
-  map.on('rotate', emitViewport);
-  map.on('pitch', emitViewport);
+  const emitViewportThrottled = () => {
+    if (!alive) return;
+    if (typeof requestAnimationFrame === 'function') {
+      if (viewportRafId === null) {
+        viewportRafId = requestAnimationFrame(() => {
+          viewportRafId = null;
+          emitViewportNow();
+        });
+      }
+    } else {
+      emitViewportNow();
+    }
+  };
+  map.on('movestart', () => {
+    cameraMoving = true;
+  });
+  map.on('move', emitViewportThrottled);
+  map.on('moveend', () => {
+    cameraMoving = false;
+    if (viewportRafId !== null && typeof cancelAnimationFrame === 'function') {
+      cancelAnimationFrame(viewportRafId);
+      viewportRafId = null;
+    }
+    emitViewportNow();
+  });
+  map.on('rotate', emitViewportThrottled);
+  map.on('pitch', emitViewportThrottled);
 
   function clearLiveBgcRetryTimer(): void {
     if (liveBgcRetryTimer !== null) {
@@ -836,20 +907,20 @@ export function createMapEngine(options: CreateMapEngineOptions): VProMapEngine 
     },
 
     zoomIn() {
-      if (typeof map.zoomIn === 'function') map.zoomIn({ duration: 220 });
+      if (typeof map.zoomIn === 'function') map.zoomIn({ duration: 160 });
     },
 
     zoomOut() {
-      if (typeof map.zoomOut === 'function') map.zoomOut({ duration: 220 });
+      if (typeof map.zoomOut === 'function') map.zoomOut({ duration: 160 });
     },
 
     resetNorth() {
-      if (typeof map.easeTo === 'function') map.easeTo({ bearing: 0, pitch: 0, duration: 300 });
+      if (typeof map.easeTo === 'function') map.easeTo({ bearing: 0, pitch: 0, duration: 240 });
     },
 
     flyTo(center, zoom = 12) {
       if (typeof map.flyTo === 'function') {
-        map.flyTo({ center, zoom, duration: 600 });
+        map.flyTo({ center, zoom, duration: 420 });
       } else if (typeof map.jumpTo === 'function') {
         map.jumpTo({ center, zoom });
       }
@@ -860,7 +931,7 @@ export function createMapEngine(options: CreateMapEngineOptions): VProMapEngine 
         map.fitBounds(bounds as LngLatBoundsLike, {
           padding: opts?.padding ?? 42,
           maxZoom: opts?.maxZoom ?? 11,
-          duration: opts?.duration ?? 450,
+          duration: opts?.duration ?? 300,
         });
       }
     },
@@ -889,10 +960,21 @@ export function createMapEngine(options: CreateMapEngineOptions): VProMapEngine 
     destroy() {
       if (!alive) return;
       alive = false;
+      pendingMouseMove = null;
       clearLiveBgcRetryTimer();
-      if (resizeRafId !== null && typeof cancelAnimationFrame === 'function') {
-        cancelAnimationFrame(resizeRafId);
-        resizeRafId = null;
+      if (typeof cancelAnimationFrame === 'function') {
+        if (mouseMoveRafId !== null) {
+          cancelAnimationFrame(mouseMoveRafId);
+          mouseMoveRafId = null;
+        }
+        if (viewportRafId !== null) {
+          cancelAnimationFrame(viewportRafId);
+          viewportRafId = null;
+        }
+        if (resizeRafId !== null) {
+          cancelAnimationFrame(resizeRafId);
+          resizeRafId = null;
+        }
       }
       if (resizeObserver) {
         resizeObserver.disconnect();

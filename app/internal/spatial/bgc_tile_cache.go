@@ -3,7 +3,9 @@ package spatial
 import (
 	"container/list"
 	"context"
+	"crypto/sha256"
 	"database/sql"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"net/http"
@@ -116,9 +118,18 @@ type bgcTileKey struct {
 type bgcTileMemEntry struct {
 	key      bgcTileKey
 	data     []byte
+	etag     string
 	isEmpty  bool
 	cachedAt int64
 	size     int64
+}
+
+func computeBGCTileETag(data []byte) string {
+	if len(data) == 0 {
+		return ""
+	}
+	sum := sha256.Sum256(data)
+	return `"bgc-` + hex.EncodeToString(sum[:8]) + `"`
 }
 
 // bgcTileMemLRU is a bounded thread-safe in-memory LRU hot cache sitting in front of SQLite.
@@ -162,6 +173,22 @@ func (m *bgcTileMemLRU) removeElemLocked(elem *list.Element) {
 	}
 }
 
+func (m *bgcTileMemLRU) evictKeys(newGen uint64, keys []bgcTileKey) {
+	if m == nil {
+		return
+	}
+	m.mu.Lock()
+	if newGen > m.gen {
+		m.gen = newGen
+	}
+	for _, k := range keys {
+		if elem, ok := m.items[k]; ok {
+			m.removeElemLocked(elem)
+		}
+	}
+	m.mu.Unlock()
+}
+
 func (m *bgcTileMemLRU) invalidate(gen uint64) {
 	if m == nil {
 		return
@@ -195,48 +222,56 @@ func (m *bgcTileMemLRU) stats() (entries int, bytes int64, hits, misses uint64) 
 	return entries, bytes, m.hits.Load(), m.misses.Load()
 }
 
-func (m *bgcTileMemLRU) get(gen uint64, key bgcTileKey, now time.Time, maxCachedZoom int32) ([]byte, bool, bool) {
+func (m *bgcTileMemLRU) getView(gen uint64, key bgcTileKey, now time.Time, maxCachedZoom int32) ([]byte, string, bool, bool) {
 	if m == nil || m.maxEntries <= 0 || m.maxBytes <= 0 {
-		return nil, false, false
+		return nil, "", false, false
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
 	if gen < m.gen {
 		m.misses.Add(1)
-		return nil, false, false
+		return nil, "", false, false
 	}
 	if gen > m.gen {
 		m.resetLocked(gen)
 		m.misses.Add(1)
-		return nil, false, false
+		return nil, "", false, false
 	}
 	elem, ok := m.items[key]
 	if !ok {
 		m.misses.Add(1)
-		return nil, false, false
+		return nil, "", false, false
 	}
 	entry := elem.Value.(*bgcTileMemEntry)
 	if entry.isEmpty {
 		if entry.cachedAt <= 0 || now.Sub(time.Unix(entry.cachedAt, 0)) >= BGCTileEmptyTTL {
 			m.removeElemLocked(elem)
 			m.misses.Add(1)
-			return nil, false, false
+			return nil, "", false, false
 		}
 		m.ll.MoveToFront(elem)
 		m.hits.Add(1)
-		return nil, true, true
+		return nil, "", true, true
 	}
 	// If Clear() or eviction emptied all non-empty tiles after a concurrent SQLite read, drop stale LRU state.
 	if maxCachedZoom == 0 {
 		m.resetLocked(gen)
 		m.misses.Add(1)
-		return nil, false, false
+		return nil, "", false, false
 	}
 	m.ll.MoveToFront(elem)
 	m.hits.Add(1)
-	cp := make([]byte, len(entry.data))
-	copy(cp, entry.data)
+	return entry.data, entry.etag, false, true
+}
+
+func (m *bgcTileMemLRU) get(gen uint64, key bgcTileKey, now time.Time, maxCachedZoom int32) ([]byte, bool, bool) {
+	data, _, isEmpty, hit := m.getView(gen, key, now, maxCachedZoom)
+	if !hit || isEmpty || len(data) == 0 {
+		return nil, isEmpty, hit
+	}
+	cp := make([]byte, len(data))
+	copy(cp, data)
 	return cp, false, true
 }
 
@@ -280,6 +315,7 @@ func (m *bgcTileMemLRU) putIfGen(expectedGen uint64, currentGen *atomic.Uint64, 
 		return
 	}
 	var stored []byte
+	var etag string
 	var size int64
 	if isEmpty || len(data) == 0 {
 		isEmpty = true
@@ -313,6 +349,7 @@ func (m *bgcTileMemLRU) putIfGen(expectedGen uint64, currentGen *atomic.Uint64, 
 		}
 		stored = make([]byte, len(data))
 		copy(stored, data)
+		etag = computeBGCTileETag(stored)
 	}
 
 	m.mu.Lock()
@@ -338,6 +375,7 @@ func (m *bgcTileMemLRU) putIfGen(expectedGen uint64, currentGen *atomic.Uint64, 
 		entry := elem.Value.(*bgcTileMemEntry)
 		m.curBytes += size - entry.size
 		entry.data = stored
+		entry.etag = etag
 		entry.isEmpty = isEmpty
 		entry.cachedAt = cachedAt
 		entry.size = size
@@ -346,6 +384,7 @@ func (m *bgcTileMemLRU) putIfGen(expectedGen uint64, currentGen *atomic.Uint64, 
 		entry := &bgcTileMemEntry{
 			key:      key,
 			data:     stored,
+			etag:     etag,
 			isEmpty:  isEmpty,
 			cachedAt: cachedAt,
 			size:     size,
@@ -369,6 +408,7 @@ type bgcInflightCall struct {
 	waiters     int
 	cancelFetch context.CancelFunc
 	data        []byte
+	etag        string
 	empty       bool
 	err         error
 }
@@ -385,11 +425,15 @@ type BGCTileCache struct {
 
 	dbMu             sync.RWMutex
 	db               *sql.DB
+	readDB           *sql.DB
 	closed           bool
 	closedAtomic     atomic.Bool
 	generation       atomic.Uint64
 	maxCachedZoom    atomic.Int32 // -1 = unprobed, 0 = empty, 5..14 = highest non-empty cached zoom
 	writesSincePrune atomic.Int64
+	pruneMu          sync.Mutex
+	pruneRunning     atomic.Bool
+	pruneWG          sync.WaitGroup
 	memLRU           *bgcTileMemLRU
 
 	inflightMu sync.Mutex
@@ -562,7 +606,7 @@ func (c *BGCTileCache) MaxCachedZoom() int {
 		return int(v)
 	}
 	var maxZ int
-	err := c.withDB(false, func(db *sql.DB) error {
+	err := c.withReadDB(func(db *sql.DB) error {
 		return db.QueryRow(`SELECT COALESCE(MAX(zoom_level), 0) FROM tiles WHERE is_empty = 0`).Scan(&maxZ)
 	})
 	if err != nil {
@@ -597,26 +641,34 @@ func (c *BGCTileCache) now() time.Time {
 	return time.Now().UTC()
 }
 
-// Close closes the underlying SQLite connection and idle HTTP connections if open. Safe to call multiple times.
+// Close closes the underlying SQLite connections and idle HTTP connections if open. Safe to call multiple times.
 func (c *BGCTileCache) Close() error {
 	if c == nil {
 		return nil
 	}
+	c.closedAtomic.Store(true)
+	c.pruneMu.Lock()
+	c.pruneMu.Unlock()
+	c.pruneWG.Wait()
+
 	if c.httpClient != nil {
 		c.httpClient.CloseIdleConnections()
 	}
 	c.dbMu.Lock()
 	defer c.dbMu.Unlock()
 	c.closed = true
-	c.closedAtomic.Store(true)
 	if c.memLRU != nil {
 		c.memLRU.clearAll()
 	}
-	if c.db == nil {
-		return nil
+	var err error
+	if c.readDB != nil {
+		err = errors.Join(err, c.readDB.Close())
+		c.readDB = nil
 	}
-	err := c.db.Close()
-	c.db = nil
+	if c.db != nil {
+		err = errors.Join(err, c.db.Close())
+		c.db = nil
+	}
 	return err
 }
 
@@ -664,6 +716,74 @@ CREATE INDEX IF NOT EXISTS idx_tiles_evict ON tiles (cached_at, zoom_level);
 		}
 	}
 	return nil
+}
+
+// withReadDB runs fn against a concurrent query-only WAL read pool (MaxOpenConns=4)
+// while holding a read lock against Close/Clear.
+func (c *BGCTileCache) withReadDB(fn func(db *sql.DB) error) error {
+	if c == nil {
+		return errors.New("BGC tile cache is unavailable")
+	}
+	c.dbMu.RLock()
+	if c.closed || c.closedAtomic.Load() {
+		c.dbMu.RUnlock()
+		return errors.New("BGC tile cache is closed")
+	}
+	if c.readDB != nil {
+		err := fn(c.readDB)
+		c.dbMu.RUnlock()
+		return err
+	}
+	c.dbMu.RUnlock()
+
+	if c.cachePath == "" {
+		return errors.New("BGC tile cache requires a non-empty dataDir")
+	}
+	if _, err := os.Stat(c.cachePath); err != nil {
+		if os.IsNotExist(err) {
+			return sql.ErrNoRows
+		}
+		return err
+	}
+
+	// Ensure schema/WAL initialization has run if DB was never opened yet in this process.
+	c.dbMu.Lock()
+	if c.closed || c.closedAtomic.Load() {
+		c.dbMu.Unlock()
+		return errors.New("BGC tile cache is closed")
+	}
+	if c.db == nil {
+		db, err := sqlutil.OpenWALCreateSQLite(c.cachePath)
+		if err != nil {
+			c.dbMu.Unlock()
+			return fmt.Errorf("open BGC tile cache database: %w", err)
+		}
+		if err := initBGCTileCacheSchema(db, c.upstreamURL); err != nil {
+			_ = db.Close()
+			c.dbMu.Unlock()
+			return err
+		}
+		c.db = db
+	}
+	if c.readDB == nil {
+		rdb, err := sql.Open("sqlite3", sqlutil.SqliteQueryOnlyDSN(c.cachePath))
+		if err != nil {
+			c.dbMu.Unlock()
+			return fmt.Errorf("open BGC tile cache read pool: %w", err)
+		}
+		rdb.SetMaxOpenConns(4)
+		rdb.SetMaxIdleConns(4)
+		sqlutil.ApplySQLitePerfPragmas(context.Background(), rdb)
+		c.readDB = rdb
+	}
+	c.dbMu.Unlock()
+
+	c.dbMu.RLock()
+	defer c.dbMu.RUnlock()
+	if c.closed || c.readDB == nil {
+		return errors.New("BGC tile cache is closed")
+	}
+	return fn(c.readDB)
 }
 
 // withDB ensures the SQLite database is opened and runs fn while holding a read lock against Close.

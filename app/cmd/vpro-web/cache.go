@@ -80,7 +80,8 @@ func computeResponseETag(body []byte) string {
 	return `"` + hex.EncodeToString(sum[:16]) + `"`
 }
 
-func (c *PreviewCache) Get(key string) (body []byte, etag string, ok bool) {
+// GetView returns the cached immutable byte slice without copying (callers MUST NOT mutate body).
+func (c *PreviewCache) GetView(key string) (body []byte, etag string, ok bool) {
 	if c == nil || c.maxBytes <= 0 {
 		return nil, "", false
 	}
@@ -94,9 +95,17 @@ func (c *PreviewCache) Get(key string) (body []byte, etag string, ok bool) {
 	c.lru.MoveToFront(elem)
 	c.hits++
 	item := elem.Value.(*previewCacheEntry)
-	copied := make([]byte, len(item.body))
-	copy(copied, item.body)
-	return copied, item.etag, true
+	return item.body, item.etag, true
+}
+
+func (c *PreviewCache) Get(key string) (body []byte, etag string, ok bool) {
+	view, etag, ok := c.GetView(key)
+	if !ok {
+		return nil, "", false
+	}
+	copied := make([]byte, len(view))
+	copy(copied, view)
+	return copied, etag, true
 }
 
 func (c *PreviewCache) Set(key string, body []byte) string {

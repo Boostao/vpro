@@ -242,6 +242,10 @@ func queryVListsOptions(ctx context.Context, tx *sql.Tx, listName string, maxLen
 }
 
 func queryScopedBECMasterPlotRows(ctx context.Context, tx *sql.Tx, owner *vprocore.SqliteContext) ([]rawBECMasterPlotRow, error) {
+	return queryScopedBECMasterPlotRowsWithOptions(ctx, tx, owner, true)
+}
+
+func queryScopedBECMasterPlotRowsWithOptions(ctx context.Context, tx *sql.Tx, owner *vprocore.SqliteContext, needAdmin bool) ([]rawBECMasterPlotRow, error) {
 	project := owner.Selection.Project
 	qEnv := `"project".` + vprocore.QuoteHeaderIdentifier(project+"_Env")
 	qAdmin := `"project".` + vprocore.QuoteHeaderIdentifier(project+"_Admin")
@@ -252,28 +256,31 @@ func queryScopedBECMasterPlotRows(ctx context.Context, tx *sql.Tx, owner *vproco
 		soilQuality string
 		becSiteUnit string
 	}
-	adminByPlot := make(map[string]adminMeta)
-	if aRows, aErr := tx.QueryContext(ctx, `SELECT
-		CAST("Plot" AS TEXT),
-		COALESCE(CAST("SitePlotQuality" AS TEXT), ''),
-		COALESCE(CAST("VegPlotQuality" AS TEXT), ''),
-		COALESCE(CAST("SoilPlotQuality" AS TEXT), ''),
-		COALESCE(CAST("BECSiteUnit" AS TEXT), '')
-	FROM `+qAdmin+` WHERE typeof("Plot")='text'`); aErr == nil {
-		if err := func() error {
-			defer aRows.Close()
-			for aRows.Next() {
-				var plot string
-				var m adminMeta
-				if sErr := aRows.Scan(&plot, &m.siteQuality, &m.vegQuality, &m.soilQuality, &m.becSiteUnit); sErr == nil {
-					if _, exists := adminByPlot[plot]; !exists {
-						adminByPlot[plot] = m
+	var adminByPlot map[string]adminMeta
+	if needAdmin {
+		adminByPlot = make(map[string]adminMeta)
+		if aRows, aErr := tx.QueryContext(ctx, `SELECT
+			CAST("Plot" AS TEXT),
+			COALESCE(CAST("SitePlotQuality" AS TEXT), ''),
+			COALESCE(CAST("VegPlotQuality" AS TEXT), ''),
+			COALESCE(CAST("SoilPlotQuality" AS TEXT), ''),
+			COALESCE(CAST("BECSiteUnit" AS TEXT), '')
+		FROM `+qAdmin+` WHERE typeof("Plot")='text'`); aErr == nil {
+			if err := func() error {
+				defer aRows.Close()
+				for aRows.Next() {
+					var plot string
+					var m adminMeta
+					if sErr := aRows.Scan(&plot, &m.siteQuality, &m.vegQuality, &m.soilQuality, &m.becSiteUnit); sErr == nil {
+						if _, exists := adminByPlot[plot]; !exists {
+							adminByPlot[plot] = m
+						}
 					}
 				}
+				return aRows.Err()
+			}(); err != nil {
+				return nil, err
 			}
-			return aRows.Err()
-		}(); err != nil {
-			return nil, err
 		}
 	}
 
@@ -361,11 +368,13 @@ func queryScopedBECMasterPlotRows(ctx context.Context, tx *sql.Tx, owner *vproco
 		}
 		seen[r.plotNumber] = true
 
-		adm := adminByPlot[r.plotNumber]
-		r.sitePlotQuality = adm.siteQuality
-		r.vegPlotQuality = adm.vegQuality
-		r.soilPlotQuality = adm.soilQuality
-		r.becSiteUnit = adm.becSiteUnit
+		if needAdmin {
+			adm := adminByPlot[r.plotNumber]
+			r.sitePlotQuality = adm.siteQuality
+			r.vegPlotQuality = adm.vegQuality
+			r.soilPlotQuality = adm.soilQuality
+			r.becSiteUnit = adm.becSiteUnit
+		}
 
 		if lat.Valid && !math.IsNaN(lat.Float64) && !math.IsInf(lat.Float64, 0) {
 			v := lat.Float64

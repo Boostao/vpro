@@ -72,6 +72,9 @@ class SharedMapStageRuntime {
   private pinEnrichGen = 0;
   private lastBgcCacheVersion = '';
   private lastManifestFullRes = false;
+  private lastPmtilesBaseUrl: string | undefined = undefined;
+  private pendingBgcReload = false;
+  private pendingBgcReloadVersion: string | undefined = undefined;
   private lastSyncedPlots: readonly eng.MapPlotPoint[] | null = null;
   private pendingRect: { bbox: draw.RectangleBBox; replaceSelection?: boolean } | null = null;
   private pendingRing: {
@@ -86,6 +89,9 @@ class SharedMapStageRuntime {
   mount(cfg: StageMountConfig): void {
     this.lastBgcCacheVersion = cfg.bgcCacheVersion ?? '';
     this.lastManifestFullRes = stage.hasFullResBgcManifest(cfg.manifest);
+    this.lastPmtilesBaseUrl = cfg.pmtilesBaseUrl;
+    this.pendingBgcReload = false;
+    this.pendingBgcReloadVersion = undefined;
     const plots = this.host.getPlots();
     this.lastSyncedPlots = plots;
     this.hasAutoFitted = Boolean(cfg.initialBounds || cfg.initialCenter || (!cfg.deferInitialFit && plots.length > 0));
@@ -112,6 +118,8 @@ class SharedMapStageRuntime {
         plotAppearance: {
           colorBy: cfg.colorBy,
           clusterPlots: cfg.clusterPlots,
+          clusterMaxZoom: cfg.clusterPlots ? eng.AUTO_CLUSTER_MAX_ZOOM : eng.DEFAULT_CLUSTER_MAX_ZOOM,
+          clusterRadius: cfg.clusterPlots ? eng.AUTO_CLUSTER_RADIUS : eng.DEFAULT_CLUSTER_RADIUS,
           showUtmVectors: cfg.showDiscrepancyVectors && cfg.visibility.discrepancyVectors,
         },
         onLoad: (loaded) => this.handleEngineLoad(loaded),
@@ -200,6 +208,12 @@ class SharedMapStageRuntime {
     });
 
     this.tryDeferredAutoFit();
+    if (this.pendingBgcReload) {
+      const pendingVer = this.pendingBgcReloadVersion;
+      this.pendingBgcReload = false;
+      this.pendingBgcReloadVersion = undefined;
+      this.reloadBgcLayer(pendingVer);
+    }
     this.host.onViewport(loaded.getViewport(), true);
     this.host.onReady();
 
@@ -219,7 +233,7 @@ class SharedMapStageRuntime {
       if (typeof loaded.map.once === 'function') {
         loaded.map.once('idle', runWarm);
       }
-      this.warmTimer = setTimeout(runWarm, 2500);
+      this.warmTimer = setTimeout(runWarm, 4000);
     }
   }
 
@@ -310,10 +324,20 @@ class SharedMapStageRuntime {
   syncGoogleHybrid(basemap: base.MapBasemapId, cfg?: base.GoogleHybridConfig | null): void {
     if (basemap === 'google-hybrid' && this.engine?.isLoaded()) this.engine.setBasemap('google-hybrid', cfg);
   }
-  syncBgcVersionOrManifest(ver: string, manifest?: PMTilesManifest | null): void {
+  syncBgcVersionOrManifest(ver: string, manifest?: PMTilesManifest | null, pmtilesBaseUrl?: string): void {
     const nextFullRes = stage.hasFullResBgcManifest(manifest);
-    if (this.engine?.isLoaded() && (ver !== this.lastBgcCacheVersion || nextFullRes !== this.lastManifestFullRes)) {
+    const baseChanged = pmtilesBaseUrl !== undefined && pmtilesBaseUrl !== this.lastPmtilesBaseUrl;
+    if (ver !== this.lastBgcCacheVersion || nextFullRes !== this.lastManifestFullRes || baseChanged) {
       this.lastManifestFullRes = nextFullRes;
+      if (pmtilesBaseUrl !== undefined) this.lastPmtilesBaseUrl = pmtilesBaseUrl;
+      if (!this.engine) return;
+      if (!this.engine.isLoaded()) {
+        this.pendingBgcReload = true;
+        this.pendingBgcReloadVersion = ver;
+        return;
+      }
+      this.pendingBgcReload = false;
+      this.pendingBgcReloadVersion = undefined;
       this.reloadBgcLayer(ver);
     }
   }

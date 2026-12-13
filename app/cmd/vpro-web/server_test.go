@@ -485,6 +485,18 @@ func TestEndpointsMetaHealthReadyPMTilesSPAAndCacheETag(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(staticDir, "assets", "app.js"), []byte("console.log('vpro');"), 0o644); err != nil {
 		t.Fatal(err)
 	}
+	if err := os.MkdirAll(filepath.Join(staticDir, "glyphs", "VPro-Sans-Bold"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(staticDir, "glyphs", "VPro-Sans-Bold", "0-255.pbf"), []byte("pbf-glyphs"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(staticDir, "fonts"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(staticDir, "fonts", "inter.woff2"), []byte("woff2-font"), 0o644); err != nil {
+		t.Fatal(err)
+	}
 
 	srv := newTestDevSampleServer(t, func(c *WebConfig) {
 		c.StaticDir = staticDir
@@ -518,8 +530,11 @@ func TestEndpointsMetaHealthReadyPMTilesSPAAndCacheETag(t *testing.T) {
 	if meta.PMTilesBaseURL != "https://tiles.example.org/pmtiles" {
 		t.Fatalf("expected CDN base URL in /api/meta, got %q", meta.PMTilesBaseURL)
 	}
+	if meta.PMTilesManifest == nil || len(meta.PMTilesManifest.Ordered) == 0 {
+		t.Fatalf("expected non-empty pmtilesManifest in /api/meta, got %+v", meta.PMTilesManifest)
+	}
 
-	// /pmtiles/bc-overview.pmtiles Range request (embedded overview fallback)
+	// /pmtiles/bc-overview.pmtiles Range request (embedded overview fallback) + ETag + 304
 	pmReq := httptest.NewRequest(http.MethodGet, "/pmtiles/bc-overview.pmtiles", nil)
 	pmReq.Header.Set("Range", "bytes=0-126")
 	pmRec := httptest.NewRecorder()
@@ -527,11 +542,18 @@ func TestEndpointsMetaHealthReadyPMTilesSPAAndCacheETag(t *testing.T) {
 	if pmRec.Code != http.StatusPartialContent || pmRec.Body.Len() != 127 {
 		t.Fatalf("expected 206 Partial Content (127 bytes) for /pmtiles/bc-overview.pmtiles, got %d (%d bytes)", pmRec.Code, pmRec.Body.Len())
 	}
-	if !strings.Contains(pmRec.Header().Get("Cache-Control"), "immutable") {
-		t.Fatalf("expected immutable Cache-Control on /pmtiles, got %q", pmRec.Header().Get("Cache-Control"))
+	if !strings.Contains(pmRec.Header().Get("Cache-Control"), "immutable") || pmRec.Header().Get("ETag") == "" {
+		t.Fatalf("expected immutable Cache-Control and ETag on /pmtiles, got cc=%q etag=%q", pmRec.Header().Get("Cache-Control"), pmRec.Header().Get("ETag"))
+	}
+	pm304Req := httptest.NewRequest(http.MethodGet, "/pmtiles/bc-overview.pmtiles", nil)
+	pm304Req.Header.Set("If-None-Match", pmRec.Header().Get("ETag"))
+	pm304Rec := httptest.NewRecorder()
+	pub.ServeHTTP(pm304Rec, pm304Req)
+	if pm304Rec.Code != http.StatusNotModified {
+		t.Fatalf("expected 304 Not Modified for /pmtiles with matching ETag, got %d", pm304Rec.Code)
 	}
 
-	// SPA fallback & /api/ 404 isolation
+	// SPA fallback, immutable glyphs/fonts, & /api/ 404 isolation
 	spaRec := httptest.NewRecorder()
 	pub.ServeHTTP(spaRec, httptest.NewRequest(http.MethodGet, "/plots/00001", nil))
 	if spaRec.Code != http.StatusOK || !strings.Contains(spaRec.Body.String(), "VPro Web") {
@@ -541,6 +563,16 @@ func TestEndpointsMetaHealthReadyPMTilesSPAAndCacheETag(t *testing.T) {
 	pub.ServeHTTP(assetRec, httptest.NewRequest(http.MethodGet, "/assets/app.js", nil))
 	if assetRec.Code != http.StatusOK || !strings.Contains(assetRec.Header().Get("Cache-Control"), "immutable") {
 		t.Fatalf("expected immutable asset response, got %d cc=%q", assetRec.Code, assetRec.Header().Get("Cache-Control"))
+	}
+	glyphRec := httptest.NewRecorder()
+	pub.ServeHTTP(glyphRec, httptest.NewRequest(http.MethodGet, "/glyphs/VPro-Sans-Bold/0-255.pbf", nil))
+	if glyphRec.Code != http.StatusOK || !strings.Contains(glyphRec.Header().Get("Cache-Control"), "immutable") || glyphRec.Header().Get("Content-Type") != "application/x-protobuf" {
+		t.Fatalf("expected immutable protobuf glyph response, got %d cc=%q ct=%q", glyphRec.Code, glyphRec.Header().Get("Cache-Control"), glyphRec.Header().Get("Content-Type"))
+	}
+	fontRec := httptest.NewRecorder()
+	pub.ServeHTTP(fontRec, httptest.NewRequest(http.MethodGet, "/fonts/inter.woff2", nil))
+	if fontRec.Code != http.StatusOK || !strings.Contains(fontRec.Header().Get("Cache-Control"), "immutable") {
+		t.Fatalf("expected immutable font response, got %d cc=%q", fontRec.Code, fontRec.Header().Get("Cache-Control"))
 	}
 	api404 := httptest.NewRecorder()
 	pub.ServeHTTP(api404, httptest.NewRequest(http.MethodGet, "/api/unknown", nil))
@@ -1299,5 +1331,76 @@ func TestWebROOptionCEndpointsAndDownloadSecurity(t *testing.T) {
 	pub.ServeHTTP(dlRec2, httptest.NewRequest(http.MethodGet, dlURL, nil))
 	if dlRec2.Code != http.StatusNotFound {
 		t.Fatalf("expected 404 on second fetch of single-use XLSX download, got %d", dlRec2.Code)
+	}
+}
+
+func TestPMTilesDirectVectorTileServing(t *testing.T) {
+	t.Parallel()
+	srv := sharedTestDevSampleServer(t)
+	pub := srv.PublicHandler()
+
+	// Prince George (53.9171, -122.7497) at z=5 -> x=5, y=10 in Web Mercator
+	tileURL := "/pmtiles/bc-overview/5/5/10.pbf"
+	req := httptest.NewRequest(http.MethodGet, tileURL, nil)
+	req.Header.Set("Accept-Encoding", "gzip")
+	rec := httptest.NewRecorder()
+	pub.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET %s status=%d body=%s", tileURL, rec.Code, rec.Body.String())
+	}
+	if rec.Header().Get("Content-Type") != "application/x-protobuf" {
+		t.Fatalf("expected application/x-protobuf, got %q", rec.Header().Get("Content-Type"))
+	}
+	if !strings.Contains(rec.Header().Get("Cache-Control"), "immutable") {
+		t.Fatalf("expected immutable Cache-Control, got %q", rec.Header().Get("Cache-Control"))
+	}
+	etag := rec.Header().Get("ETag")
+	if etag == "" || rec.Body.Len() == 0 {
+		t.Fatalf("expected non-empty ETag and body, got etag=%q len=%d", etag, rec.Body.Len())
+	}
+	if rec.Header().Get("Vary") != "" {
+		t.Fatalf("PMTiles route must not pass through gzipAPIMiddleware Vary header, got %q", rec.Header().Get("Vary"))
+	}
+
+	// HEAD returns headers with empty body
+	headRec := httptest.NewRecorder()
+	pub.ServeHTTP(headRec, httptest.NewRequest(http.MethodHead, "/maps/bc-overview/5/5/10.pbf", nil))
+	if headRec.Code != http.StatusOK || headRec.Body.Len() != 0 || headRec.Header().Get("ETag") != etag {
+		t.Fatalf("HEAD /maps/bc-overview/5/5/10.pbf unexpected: code=%d len=%d etag=%q", headRec.Code, headRec.Body.Len(), headRec.Header().Get("ETag"))
+	}
+
+	// If-None-Match -> 304 Not Modified
+	req304 := httptest.NewRequest(http.MethodGet, tileURL, nil)
+	req304.Header.Set("If-None-Match", etag)
+	rec304 := httptest.NewRecorder()
+	pub.ServeHTTP(rec304, req304)
+	if rec304.Code != http.StatusNotModified {
+		t.Fatalf("expected 304 Not Modified on matching ETag, got %d", rec304.Code)
+	}
+
+	// Out-of-zoom / empty tile -> 204 No Content with immutable Cache-Control
+	recOOB := httptest.NewRecorder()
+	pub.ServeHTTP(recOOB, httptest.NewRequest(http.MethodGet, "/pmtiles/bc-overview/20/0/0.pbf", nil))
+	if recOOB.Code != http.StatusNoContent || !strings.Contains(recOOB.Header().Get("Cache-Control"), "immutable") {
+		t.Fatalf("expected 204 + immutable for out-of-zoom tile, got %d cc=%q", recOOB.Code, recOOB.Header().Get("Cache-Control"))
+	}
+
+	// Invalid path/coords -> 400; missing archive -> 404; POST -> 405
+	for _, tc := range []struct {
+		method string
+		path   string
+		want   int
+	}{
+		{http.MethodGet, "/pmtiles/bc-overview/5/99/0.pbf", http.StatusBadRequest},
+		{http.MethodGet, "/pmtiles/bc-overview/5/%2e%2e/0.pbf", http.StatusBadRequest},
+		{http.MethodGet, "/pmtiles/bc-overview/5/abc/0.pbf", http.StatusBadRequest},
+		{http.MethodGet, "/pmtiles/does-not-exist/5/5/10.pbf", http.StatusNotFound},
+		{http.MethodPost, tileURL, http.StatusMethodNotAllowed},
+	} {
+		r := httptest.NewRecorder()
+		pub.ServeHTTP(r, httptest.NewRequest(tc.method, tc.path, nil))
+		if r.Code != tc.want {
+			t.Fatalf("%s %s -> %d, want %d", tc.method, tc.path, r.Code, tc.want)
+		}
 	}
 }

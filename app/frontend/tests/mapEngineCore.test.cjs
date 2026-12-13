@@ -225,7 +225,7 @@ test('geospatialBasemaps: upgraded zero-key Esri lineup (zero CARTO watermark), 
 
   // BC Roads & updated initial opacities/visibilities
   assert.equal(basemaps.BC_GOV_ROADS_TILE_URL, '/maps/bc-proxy/roads/{z}/{y}/{x}');
-  assert.equal(basemaps.BC_GOV_ROADS_MAX_ZOOM, 23);
+  assert.equal(basemaps.BC_GOV_ROADS_MAX_ZOOM, 15);
   assert.equal(basemaps.INITIAL_LAYER_VISIBILITY.bcGovRoads, false);
   assert.deepEqual(plain(basemaps.INITIAL_LAYER_OPACITY), { bgc: 0.45, admin: 0.85, wms: 0.72, roads: 0.85 });
 
@@ -420,8 +420,9 @@ test('mapStyleBuilder: 2-tier BGC stack (z3..z5 overview + z5+ live), offline gl
   assert.deepEqual(styleSpec.validateStyleMin(desktopStyle), []);
   assert.equal(desktopStyle.glyphs, '/glyphs/{fontstack}/{range}.pbf');
 
-  // Both overview (z3..z6) and live (/bgc-tiles z5..z14) sources present
-  assert.equal(desktopStyle.sources.bc_bgc_overview.url, 'pmtiles:///maps/bc-overview.pmtiles');
+  // Both overview (z3..z6 via worker-native /maps/bc-overview/{z}/{x}/{y}.pbf) and live (/bgc-tiles z5..z14) sources present
+  assert.deepEqual(plain(desktopStyle.sources.bc_bgc_overview.tiles), ['/maps/bc-overview/{z}/{x}/{y}.pbf']);
+  assert.equal(desktopStyle.sources.bc_bgc_overview.url, undefined);
   assert.equal(desktopStyle.sources.bc_bgc_overview.minzoom, 3);
   assert.equal(desktopStyle.sources.bc_bgc_overview.maxzoom, 6);
   assert.deepEqual(plain(desktopStyle.sources.bc_bgc_live.tiles), ['/bgc-tiles/{z}/{x}/{y}.pbf']);
@@ -451,7 +452,7 @@ test('mapStyleBuilder: 2-tier BGC stack (z3..z5 overview + z5+ live), offline gl
   assert.equal(liveLabels.layout['symbol-avoid-edges'], true);
   assert.deepEqual(plain(liveLabels.layout['text-font']), ['VPro-Sans-Bold']);
 
-  // Web 2-tier style uses /pmtiles/bc-overview.pmtiles + tileserver.thebeczone.ca (z5..z17)
+  // Web 2-tier style uses worker-native /pmtiles/bc-overview/{z}/{x}/{y}.pbf + tileserver.thebeczone.ca (z5..z12, overscaled past z12)
   const webStyle = styleBuilder.buildUnifiedMapStyle({
     visibility: { ...basemaps.INITIAL_LAYER_VISIBILITY },
     basemap: 'carto-voyager',
@@ -459,9 +460,22 @@ test('mapStyleBuilder: 2-tier BGC stack (z3..z5 overview + z5+ live), offline gl
     pmtilesBaseUrl: '/pmtiles',
   });
   assert.deepEqual(styleSpec.validateStyleMin(webStyle), []);
-  assert.equal(webStyle.sources.bc_bgc_overview.url, 'pmtiles:///pmtiles/bc-overview.pmtiles');
-  assert.equal(webStyle.sources.bc_bgc_live.maxzoom, 17);
+  assert.deepEqual(plain(webStyle.sources.bc_bgc_overview.tiles), ['/pmtiles/bc-overview/{z}/{x}/{y}.pbf']);
+  assert.equal(webStyle.sources.bc_bgc_overview.url, undefined);
+  assert.equal(webStyle.sources.bc_bgc_live.maxzoom, 12);
+  assert.equal(webStyle.sources.bc_admin_pmtiles, undefined, 'Hidden admin PMTiles must be lazy-added on toggle');
   assert.match(webStyle.sources.bc_bgc_live.tiles[0], /tileserver\.thebeczone\.ca/);
+
+  // External CDN origin pmtilesBaseUrl keeps pmtiles:// protocol fallback
+  const externalCdnStyle = styleBuilder.buildUnifiedMapStyle({
+    visibility: { ...basemaps.INITIAL_LAYER_VISIBILITY },
+    basemap: 'esri-hybrid',
+    isWeb: true,
+    pmtilesBaseUrl: 'https://cdn.example.com/pmtiles',
+  });
+  assert.deepEqual(styleSpec.validateStyleMin(externalCdnStyle), []);
+  assert.equal(externalCdnStyle.sources.bc_bgc_overview.url, 'pmtiles://https://cdn.example.com/pmtiles/bc-overview.pmtiles');
+  assert.equal(externalCdnStyle.sources.bc_bgc_overview.tiles, undefined);
 
   // Full-resolution synced bc-bgc-v13.pmtiles switches cleanly to single PMTiles source
   const fullResStyle = styleBuilder.buildUnifiedMapStyle({
@@ -488,6 +502,8 @@ test('mapStyleBuilder: 2-tier BGC stack (z3..z5 overview + z5+ live), offline gl
   });
   assert.deepEqual(styleSpec.validateStyleMin(fullResStyle), []);
   assert.ok(fullResStyle.sources.bc_bgc_pmtiles);
+  assert.deepEqual(plain(fullResStyle.sources.bc_bgc_pmtiles.tiles), ['/maps/bc-bgc-v13/{z}/{x}/{y}.pbf']);
+  assert.equal(fullResStyle.sources.bc_bgc_pmtiles.url, undefined);
   assert.equal(fullResStyle.sources.bc_bgc_live, undefined);
   assert.equal(fullResStyle.sources.bc_bgc_overview, undefined);
 });
@@ -536,7 +552,8 @@ test('mapStyleBuilder: zero-setStyle incremental basemap swap, lazy overlay togg
   assert.equal(map.getLayer('vpro-ocean-background').paint['background-color'], '#002244');
   assert.equal(map.getSetStyleCalls(), 0);
 
-  // 2. Toggle overlays incrementally: lazy-add BC Roads & WMS on first enable, then toggle visibility
+  // 2. Toggle overlays incrementally: lazy-add admin PMTiles, BC Roads & WMS on first enable, then toggle visibility
+  assert.equal(map.getSource('bc_admin_pmtiles'), undefined);
   assert.equal(map.getSource('bc_gov_roads'), undefined);
   assert.equal(map.getSource('bc_openmaps_wms'), undefined);
 
@@ -545,8 +562,11 @@ test('mapStyleBuilder: zero-setStyle incremental basemap swap, lazy overlay togg
     { ...basemaps.INITIAL_LAYER_VISIBILITY, bcGovRoads: true, bcOpenMapsWMS: true, bgcLabels: false, ecosections: true },
     { wmsLayer: 'bc-parks', opacity: { bgc: 0.45, admin: 0.85, wms: 0.7, roads: 0.8 } }
   );
+  assert.ok(map.getSource('bc_admin_pmtiles'));
   assert.ok(map.getSource('bc_gov_roads'));
   assert.ok(map.getSource('bc_openmaps_wms'));
+  assert.equal(map.getSource('bc_gov_roads').maxzoom, 15);
+  assert.equal(map.getSource('bc_openmaps_wms').maxzoom, 15);
   assert.equal(map.getLayer('bgc-unit-labels').layout.visibility, 'none');
   assert.equal(map.getLayer('bgc-overview-labels').layout.visibility, 'none');
   assert.equal(map.getLayer('ecosections-outline').layout.visibility, 'visible');
@@ -596,6 +616,55 @@ test('mapStyleBuilder: zero-setStyle incremental basemap swap, lazy overlay togg
   assert.equal(map.getLayer('bgc-overview-labels').layout.visibility, 'none');
   assert.equal(map.getLayer('bgc-zones-fill').layout.visibility, 'visible');
   assert.equal(map.getLayer('bgc-unit-labels').layout.visibility, 'visible');
+
+  // 4. Incremental live <-> full-res PMTiles swap never calls setStyle() and preserves plots + Terra Draw above BGC
+  const fullResManifest = {
+    schemaVersion: 1,
+    archives: {
+      'bc-bgc-v13.pmtiles': {
+        name: 'bc-bgc-v13.pmtiles',
+        url: '/maps/bc-bgc-v13.pmtiles',
+        source: 'dataDir',
+        available: true,
+        fullResolution: true,
+        fallbackOverview: false,
+        minZoom: 3,
+        maxZoom: 10,
+        sizeBytes: 57_000_000,
+      },
+    },
+    ordered: [],
+  };
+  assert.equal(
+    styleBuilder.swapBgcSourceIncremental(map, {
+      visibility: { ...basemaps.INITIAL_LAYER_VISIBILITY },
+      basemap: 'esri-hybrid',
+      manifest: fullResManifest,
+      isWeb: true,
+      pmtilesBaseUrl: '/pmtiles',
+    }),
+    'in-place'
+  );
+  assert.equal(map.getSource('bc_bgc_live'), undefined);
+  assert.equal(map.getSource('bc_bgc_overview'), undefined);
+  assert.deepEqual(plain(map.getSource('bc_bgc_pmtiles').tiles), ['/pmtiles/bc-bgc-v13/{z}/{x}/{y}.pbf']);
+  assert.equal(map.getSource('bc_bgc_pmtiles').url, undefined);
+  // External CDN swap falls back cleanly to pmtiles:// URL
+  assert.equal(
+    styleBuilder.swapBgcSourceIncremental(map, {
+      visibility: { ...basemaps.INITIAL_LAYER_VISIBILITY },
+      basemap: 'esri-hybrid',
+      manifest: fullResManifest,
+      isWeb: true,
+      pmtilesBaseUrl: 'https://cdn.example.com/pmtiles',
+    }),
+    'in-place'
+  );
+  assert.equal(map.getSource('bc_bgc_pmtiles').url, 'pmtiles://https://cdn.example.com/pmtiles/bc-bgc-v13.pmtiles');
+  const orderAfterFullRes = map.getLayerOrder();
+  assert.ok(orderAfterFullRes.indexOf('bgc-zones-fill') < orderAfterFullRes.indexOf('vpro-plots-points'));
+  assert.ok(orderAfterFullRes.indexOf('bgc-unit-labels') < orderAfterFullRes.indexOf('vpro-plots-points'));
+  assert.ok(orderAfterFullRes.indexOf('vpro-plots-points') < orderAfterFullRes.indexOf('td-polygon-fill'));
   assert.equal(map.getSetStyleCalls(), 0);
 });
 
@@ -622,6 +691,7 @@ test('plotLayers: decoupled uploads, color-by expressions, clustering expansion,
 
   ctrl.setPlotData(samplePlots);
   assert.equal(map.getSetDataCount('vpro-plots-source'), 1);
+  assert.equal(map.getSource('vpro-plots-source').promoteId, 'plotNumber');
 
   // Active plot selection, matched IDs, and appearance toggles NEVER re-upload full vpro-plots-source!
   ctrl.setActivePlot('00338');
@@ -807,7 +877,10 @@ test('mapEngine: single-shot bounds, parallel requests, PMTiles eviction, Resize
   // Verify MapLibre v6 startup options & single-shot initial bounds
   assert.equal(capturedMapOptions.minZoom, 3);
   assert.equal(capturedMapOptions.fadeDuration, 0);
-  assert.equal(capturedMapOptions.maxTileCacheSize, 512);
+  assert.equal(capturedMapOptions.refreshExpiredTiles, false);
+  assert.equal(capturedMapOptions.cancelPendingTileRequestsWhileZooming, false);
+  assert.equal(capturedMapOptions.maxTileCacheZoomLevels, 10);
+  assert.equal(capturedMapOptions.maxTileCacheSize, 2048);
   assert.deepEqual(plain(capturedMapOptions.attributionControl), { compact: true });
   assert.deepEqual(plain(capturedMapOptions.bounds), [
     [-123.1, 49.25],

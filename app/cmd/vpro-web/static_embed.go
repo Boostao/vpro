@@ -60,7 +60,9 @@ func newSPAHandler(overrideDir string) http.Handler {
 		}
 
 		if info, err := fs.Stat(root, cleaned); err == nil && !info.IsDir() {
-			immutable := strings.HasPrefix(cleaned, "assets/")
+			immutable := strings.HasPrefix(cleaned, "assets/") ||
+				strings.HasPrefix(cleaned, "glyphs/") ||
+				strings.HasPrefix(cleaned, "fonts/")
 			serveStaticFile(w, r, root, cleaned, immutable)
 			return
 		}
@@ -92,7 +94,22 @@ func serveStaticFile(w http.ResponseWriter, r *http.Request, root fs.FS, relPath
 	}
 
 	if ext := filepath.Ext(relPath); ext != "" {
-		if ct := mime.TypeByExtension(ext); ct != "" {
+		ct := mime.TypeByExtension(ext)
+		if ct == "" {
+			switch strings.ToLower(ext) {
+			case ".pbf":
+				ct = "application/x-protobuf"
+			case ".woff2":
+				ct = "font/woff2"
+			case ".woff":
+				ct = "font/woff"
+			case ".svg":
+				ct = "image/svg+xml"
+			case ".json":
+				ct = "application/json; charset=utf-8"
+			}
+		}
+		if ct != "" {
 			w.Header().Set("Content-Type", ct)
 		}
 	}

@@ -1,10 +1,12 @@
 package main
 
 import (
+	"compress/gzip"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"log"
 	"net/http"
 	"os"
@@ -486,7 +488,7 @@ func (s *WebServer) PublicHandler() http.Handler {
 	mux.HandleFunc("/pmtiles/", s.handlePMTiles)
 	mux.HandleFunc("/maps/", s.handleMaps)
 	mux.Handle("/", s.spaHdl)
-	return securityHeadersMiddleware(mux)
+	return securityHeadersMiddleware(gzipAPIMiddleware(mux))
 }
 
 // InternalHandler returns the loopback-only HTTP handler mounted on VPRO_WEB_INTERNAL_ADDR.
@@ -504,6 +506,193 @@ func securityHeadersMiddleware(next http.Handler) http.Handler {
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("Referrer-Policy", "strict-origin-when-cross-origin")
 		next.ServeHTTP(w, r)
+	})
+}
+
+const apiGzipThresholdBytes = 1024
+
+var apiGzipWriterPool = sync.Pool{
+	New: func() any {
+		zw, _ := gzip.NewWriterLevel(io.Discard, gzip.BestSpeed)
+		return zw
+	},
+}
+
+func clientAcceptsGzip(acceptEncoding string) bool {
+	if acceptEncoding == "" {
+		return false
+	}
+	for _, part := range strings.Split(acceptEncoding, ",") {
+		enc := strings.TrimSpace(strings.ToLower(part))
+		if semi := strings.IndexByte(enc, ';'); semi >= 0 {
+			params := enc[semi+1:]
+			enc = strings.TrimSpace(enc[:semi])
+			if strings.Contains(params, "q=0") && !strings.Contains(params, "q=0.") {
+				continue
+			}
+		}
+		if enc == "gzip" {
+			return true
+		}
+	}
+	return false
+}
+
+func isGzipCompressibleContentType(ct string) bool {
+	if ct == "" {
+		return true
+	}
+	lower := strings.ToLower(ct)
+	if idx := strings.IndexByte(lower, ';'); idx >= 0 {
+		lower = strings.TrimSpace(lower[:idx])
+	}
+	return lower == "application/json" ||
+		lower == "application/geo+json" ||
+		lower == "application/vnd.geo+json" ||
+		strings.HasPrefix(lower, "text/")
+}
+
+type gzipAPIResponseWriter struct {
+	w           http.ResponseWriter
+	status      int
+	wroteHeader bool
+	decided     bool
+	useGzip     bool
+	buf         []byte
+	gz          *gzip.Writer
+}
+
+func (g *gzipAPIResponseWriter) Header() http.Header {
+	return g.w.Header()
+}
+
+func (g *gzipAPIResponseWriter) Unwrap() http.ResponseWriter {
+	return g.w
+}
+
+func (g *gzipAPIResponseWriter) WriteHeader(statusCode int) {
+	if g.decided {
+		if !g.wroteHeader {
+			g.wroteHeader = true
+			g.w.WriteHeader(statusCode)
+		}
+		return
+	}
+	g.status = statusCode
+	g.wroteHeader = true
+	if statusCode == http.StatusNoContent || statusCode == http.StatusNotModified || statusCode < 200 {
+		g.decided = true
+		g.useGzip = false
+		g.w.WriteHeader(statusCode)
+	}
+}
+
+func (g *gzipAPIResponseWriter) enableGzip(extra int) {
+	g.decided = true
+	g.useGzip = true
+	h := g.w.Header()
+	h.Del("Content-Length")
+	h.Set("Content-Encoding", "gzip")
+	h.Add("Vary", "Accept-Encoding")
+	status := g.status
+	if status == 0 {
+		status = http.StatusOK
+	}
+	g.wroteHeader = true
+	g.w.WriteHeader(status)
+
+	zw := apiGzipWriterPool.Get().(*gzip.Writer)
+	zw.Reset(g.w)
+	g.gz = zw
+	if len(g.buf) > 0 {
+		_, _ = g.gz.Write(g.buf)
+		g.buf = nil
+	}
+	_ = extra
+}
+
+func (g *gzipAPIResponseWriter) disableGzip() {
+	g.decided = true
+	g.useGzip = false
+	if g.wroteHeader || g.status != 0 {
+		status := g.status
+		if status == 0 {
+			status = http.StatusOK
+		}
+		g.w.WriteHeader(status)
+	}
+	if len(g.buf) > 0 {
+		_, _ = g.w.Write(g.buf)
+		g.buf = nil
+	}
+}
+
+func (g *gzipAPIResponseWriter) Write(p []byte) (int, error) {
+	if g.decided {
+		if g.useGzip {
+			return g.gz.Write(p)
+		}
+		return g.w.Write(p)
+	}
+	if g.status == 0 {
+		g.status = http.StatusOK
+	}
+	h := g.w.Header()
+	if h.Get("Content-Encoding") != "" || !isGzipCompressibleContentType(h.Get("Content-Type")) {
+		g.disableGzip()
+		return g.w.Write(p)
+	}
+	if len(g.buf)+len(p) >= apiGzipThresholdBytes {
+		g.enableGzip(len(p))
+		return g.gz.Write(p)
+	}
+	g.buf = append(g.buf, p...)
+	return len(p), nil
+}
+
+func (g *gzipAPIResponseWriter) Flush() {
+	if !g.decided {
+		g.disableGzip()
+	}
+	if g.useGzip && g.gz != nil {
+		_ = g.gz.Flush()
+	}
+	if fl, ok := g.w.(http.Flusher); ok {
+		fl.Flush()
+	}
+}
+
+func (g *gzipAPIResponseWriter) finish() {
+	if g.useGzip && g.gz != nil {
+		_ = g.gz.Close()
+		g.gz.Reset(io.Discard)
+		apiGzipWriterPool.Put(g.gz)
+		g.gz = nil
+		return
+	}
+	if !g.decided {
+		if g.wroteHeader {
+			g.w.WriteHeader(g.status)
+		}
+		if len(g.buf) > 0 {
+			_, _ = g.w.Write(g.buf)
+			g.buf = nil
+		}
+	}
+}
+
+func gzipAPIMiddleware(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodHead ||
+			!strings.HasPrefix(r.URL.Path, "/api/") ||
+			strings.HasPrefix(r.URL.Path, "/api/downloads/") ||
+			!clientAcceptsGzip(r.Header.Get("Accept-Encoding")) {
+			next.ServeHTTP(w, r)
+			return
+		}
+		gw := &gzipAPIResponseWriter{w: w}
+		defer gw.finish()
+		next.ServeHTTP(gw, r)
 	})
 }
 
@@ -549,9 +738,10 @@ type MetaResponse struct {
 	RedactedPlotCount int                    `json:"redactedPlotCount"`
 	Standards         SnapshotStandardsStamp `json:"standards"`
 	Datasets          []MetaDatasetSummary   `json:"datasets"`
-	PicturesAvailable bool                   `json:"picturesAvailable"`
-	PMTilesBaseURL    string                 `json:"pmtilesBaseUrl"`
-	RAvailable        bool                   `json:"rAvailable"`
+	PicturesAvailable bool                    `json:"picturesAvailable"`
+	PMTilesBaseURL    string                  `json:"pmtilesBaseUrl"`
+	PMTilesManifest   *spatial.PMTilesManifest `json:"pmtilesManifest,omitempty"`
+	RAvailable        bool                    `json:"rAvailable"`
 	AuthEnabled       bool                   `json:"authEnabled"`
 	ExternalLinks     []ExternalLink         `json:"externalLinks"`
 	LicenceName       string                 `json:"licenceName"`
@@ -618,6 +808,17 @@ func (s *WebServer) handleMeta(w http.ResponseWriter, r *http.Request) {
 	} else {
 		externalLinks = append([]ExternalLink(nil), externalLinks...)
 	}
+	manifest := spatial.BuildPMTilesManifest(s.cfg.PMTilesDir, s.pmtilesExtraDirs()...)
+	base := s.pmtilesBaseURL()
+	if base != "" {
+		for k, v := range manifest.Archives {
+			v.URL = base + "/" + v.Name
+			manifest.Archives[k] = v
+		}
+		for i := range manifest.Ordered {
+			manifest.Ordered[i].URL = base + "/" + manifest.Ordered[i].Name
+		}
+	}
 	resp := MetaResponse{
 		Env:               s.cfg.Env,
 		ReadOnly:          true,
@@ -629,7 +830,8 @@ func (s *WebServer) handleMeta(w http.ResponseWriter, r *http.Request) {
 		Standards:         snap.Manifest.Standards,
 		Datasets:          datasets,
 		PicturesAvailable: picAvail,
-		PMTilesBaseURL:    s.pmtilesBaseURL(),
+		PMTilesBaseURL:    base,
+		PMTilesManifest:   &manifest,
 		RAvailable:        s.isRAvailable(),
 		AuthEnabled:       s.auth != nil,
 		ExternalLinks:     externalLinks,

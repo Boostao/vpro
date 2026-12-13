@@ -20,8 +20,8 @@
 		-Server
 	}
 
-	# Immutable long-lived cache headers for hashed SPA assets and PMTiles archives
-	@immutable_assets path /assets/* /pmtiles/*
+	# Immutable long-lived cache headers for hashed SPA assets, PMTiles archives, glyphs, and fonts
+	@immutable_assets path /assets/* /pmtiles/* /glyphs/* /fonts/*
 	header @immutable_assets Cache-Control "public, max-age=31536000, immutable"
 
 	# Defense-in-depth: never expose internal control endpoints over the public ingress

@@ -367,17 +367,25 @@ func TestDynamicPMTilesAssetHandlerBGCTilesRoute(t *testing.T) {
 
 	h := NewDynamicPMTilesAssetHandler(http.NotFoundHandler(), dataDir, nil, cache)
 
-	// 1. Gzipped tile sets Content-Encoding: gzip + Content-Type: application/x-protobuf + Cache-Control
+	// 1. Gzipped tile sets Content-Encoding: gzip + Content-Type: application/x-protobuf + Cache-Control + ETag (and 304)
 	recGz := httptest.NewRecorder()
 	h.ServeHTTP(recGz, httptest.NewRequest(http.MethodGet, "/bgc-tiles/5/4/10.pbf", nil))
 	if recGz.Code != http.StatusOK {
 		t.Fatalf("gzip tile status = %d, want 200", recGz.Code)
 	}
-	if recGz.Header().Get("Content-Encoding") != "gzip" || recGz.Header().Get("Content-Type") != "application/x-protobuf" || recGz.Header().Get("Cache-Control") == "" {
+	if recGz.Header().Get("Content-Encoding") != "gzip" || recGz.Header().Get("Content-Type") != "application/x-protobuf" ||
+		recGz.Header().Get("Cache-Control") == "" || recGz.Header().Get("ETag") == "" {
 		t.Fatalf("unexpected gzip tile headers: %+v", recGz.Header())
 	}
 	if !bytes.Equal(recGz.Body.Bytes(), gzTile) {
 		t.Fatalf("gzip tile body mismatch")
+	}
+	req304 := httptest.NewRequest(http.MethodGet, "/bgc-tiles/5/4/10.pbf", nil)
+	req304.Header.Set("If-None-Match", recGz.Header().Get("ETag"))
+	rec304 := httptest.NewRecorder()
+	h.ServeHTTP(rec304, req304)
+	if rec304.Code != http.StatusNotModified {
+		t.Fatalf("bgc-tile 304 status = %d, want 304", rec304.Code)
 	}
 
 	// 2. Uncompressed tile omits Content-Encoding header
@@ -968,7 +976,7 @@ func TestBGCTileCacheMemLRUHotHitsCopySafetyTTLBoundsAndInvalidation(t *testing.
 		t.Fatalf("expected tileB miss immediately after Clear, got found=%v err=%v", found, err)
 	}
 
-	// 7. SQLite pruneIfNeeded() eviction bumps generation and invalidates memLRU
+	// 7. SQLite pruneIfNeeded() eviction bumps generation and evicts only pruned keys from memLRU (keeping hot tiles intact)
 	cache.maxEntries = 4
 	tx12, ty12 := lonLatToTileXY(-122.75, 53.92, 12)
 	for i := 0; i < 6; i++ {
@@ -984,12 +992,16 @@ func TestBGCTileCacheMemLRUHotHitsCopySafetyTTLBoundsAndInvalidation(t *testing.
 	if cache.Generation() <= genBeforePrune {
 		t.Fatalf("expected pruneIfNeeded to bump generation (before=%d after=%d)", genBeforePrune, cache.Generation())
 	}
-	if entries, curBytes, _, _ := cache.memLRU.stats(); entries != 0 || curBytes != 0 {
-		t.Fatalf("expected memLRU invalidated on pruneIfNeeded, got entries=%d bytes=%d", entries, curBytes)
+	if entries, _, _, _ := cache.memLRU.stats(); entries == 0 {
+		t.Fatalf("expected non-evicted hot tiles to remain in memLRU after pruneIfNeeded, got entries=0")
 	}
 	// Oldest evicted z12 tile must not be served stale from memLRU.
 	if _, _, found, err := cache.GetCachedTile(ctx, 12, tx12, ty12); err != nil || found {
 		t.Fatalf("expected evicted oldest z12 tile to miss after pruneIfNeeded, got found=%v err=%v", found, err)
+	}
+	// Newest non-evicted z12 tile must still hit memLRU without SQLite I/O.
+	if _, _, found, err := cache.GetCachedTile(ctx, 12, tx12+5, ty12); err != nil || !found {
+		t.Fatalf("expected surviving z12 tile to remain cached after pruneIfNeeded, got found=%v err=%v", found, err)
 	}
 
 	// 8. Monotonic generation: stale gen < m.gen calls (get/has/invalidate/putIfGen) must never roll m.gen backwards

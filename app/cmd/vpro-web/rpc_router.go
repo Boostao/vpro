@@ -230,7 +230,7 @@ func (r *RPCRouter) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 	if entry.cacheable {
 		gen := r.server.pool.Generation()
 		cacheKey = BuildPreviewCacheKey(gen, service, method, envelope.Args)
-		if cachedBody, etag, ok := r.server.cache.Get(cacheKey); ok {
+		if cachedBody, etag, ok := r.server.cache.GetView(cacheKey); ok {
 			w.Header().Set("ETag", etag)
 			w.Header().Set("X-VPro-Cache", "HIT")
 			if etagMatches(req.Header.Get("If-None-Match"), etag) {

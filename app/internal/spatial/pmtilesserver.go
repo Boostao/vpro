@@ -2,6 +2,8 @@ package spatial
 
 import (
 	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -12,6 +14,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/boostao/vpro/app/resources"
@@ -56,12 +59,201 @@ type resolvedPMTilesSource struct {
 	embedded         []byte
 	modTime          time.Time
 	sizeBytes        int64
+	etag             string
 	source           string
 	fullResolution   bool
 	fallbackOverview bool
 	minZoom          int
 	maxZoom          int
 	warning          string
+}
+
+type pmtilesCachedFileMeta struct {
+	sizeBytes   int64
+	modTimeNano int64
+	minZoom     int
+	maxZoom     int
+	etag        string
+}
+
+type pmtilesFileMetaCache struct {
+	mu      sync.RWMutex
+	entries map[string]pmtilesCachedFileMeta
+}
+
+var defaultPMTilesMetaCache = &pmtilesFileMetaCache{
+	entries: make(map[string]pmtilesCachedFileMeta),
+}
+
+func (c *pmtilesFileMetaCache) get(path string, sizeBytes, modTimeNano int64) (pmtilesCachedFileMeta, bool) {
+	c.mu.RLock()
+	meta, ok := c.entries[path]
+	c.mu.RUnlock()
+	if !ok || meta.sizeBytes != sizeBytes || meta.modTimeNano != modTimeNano {
+		return pmtilesCachedFileMeta{}, false
+	}
+	return meta, true
+}
+
+func (c *pmtilesFileMetaCache) put(path string, meta pmtilesCachedFileMeta) {
+	c.mu.Lock()
+	if len(c.entries) >= 256 {
+		clear(c.entries)
+	}
+	c.entries[path] = meta
+	c.mu.Unlock()
+}
+
+func (c *pmtilesFileMetaCache) delete(path string) {
+	c.mu.Lock()
+	delete(c.entries, path)
+	c.mu.Unlock()
+}
+
+var (
+	embeddedOverviewOnce   sync.Once
+	embeddedOverviewValid  bool
+	embeddedOverviewMinZ   int
+	embeddedOverviewMaxZ   int
+	embeddedOverviewETag   string
+	embeddedOverviewReader *pmtilesReader
+)
+
+func getEmbeddedOverviewMeta() (minZ, maxZ int, etag string, ok bool) {
+	embeddedOverviewOnce.Do(func() {
+		mz, xz, err := validatePMTilesArchiveBytes(resources.BCOverviewPMTiles)
+		if err != nil {
+			return
+		}
+		rdr, rErr := openPMTilesReaderFromBytes("embedded:"+PMTilesOverviewArchiveName, resources.BCOverviewPMTiles)
+		if rErr != nil {
+			return
+		}
+		sum := sha256.Sum256(resources.BCOverviewPMTiles)
+		embeddedOverviewMinZ = mz
+		embeddedOverviewMaxZ = xz
+		embeddedOverviewETag = `"pm-emb-` + hex.EncodeToString(sum[:8]) + `"`
+		embeddedOverviewReader = rdr
+		embeddedOverviewValid = true
+	})
+	return embeddedOverviewMinZ, embeddedOverviewMaxZ, embeddedOverviewETag, embeddedOverviewValid
+}
+
+type cachedPMTilesDiskReader struct {
+	filePath    string
+	sizeBytes   int64
+	modTimeNano int64
+	reader      *pmtilesReader
+	refs        int64
+	retired     bool
+}
+
+type pmtilesReaderPool struct {
+	mu      sync.Mutex
+	readers map[string]*cachedPMTilesDiskReader
+}
+
+var defaultPMTilesReaderPool = &pmtilesReaderPool{
+	readers: make(map[string]*cachedPMTilesDiskReader),
+}
+
+func (p *pmtilesReaderPool) acquire(resolved resolvedPMTilesSource) (*pmtilesReader, func(), error) {
+	if resolved.filePath == "" {
+		if _, _, _, valid := getEmbeddedOverviewMeta(); !valid || embeddedOverviewReader == nil {
+			return nil, func() {}, errors.New("embedded overview PMTiles reader is unavailable")
+		}
+		return embeddedOverviewReader, func() {}, nil
+	}
+
+	modNano := resolved.modTime.UTC().UnixNano()
+	p.mu.Lock()
+	if cur, ok := p.readers[resolved.filePath]; ok {
+		if cur.sizeBytes == resolved.sizeBytes && cur.modTimeNano == modNano && !cur.retired {
+			cur.refs++
+			p.mu.Unlock()
+			return cur.reader, func() { p.release(cur) }, nil
+		}
+		cur.retired = true
+		var toClose *pmtilesReader
+		if cur.refs == 0 {
+			toClose = cur.reader
+		}
+		delete(p.readers, resolved.filePath)
+		p.mu.Unlock()
+		if toClose != nil {
+			_ = toClose.Close()
+		}
+	} else {
+		p.mu.Unlock()
+	}
+
+	rdr, err := openPMTilesReaderFromFile(resolved.filePath)
+	if err != nil {
+		return nil, func() {}, err
+	}
+
+	p.mu.Lock()
+	if cur, ok := p.readers[resolved.filePath]; ok && cur.sizeBytes == resolved.sizeBytes && cur.modTimeNano == modNano && !cur.retired {
+		cur.refs++
+		p.mu.Unlock()
+		_ = rdr.Close()
+		return cur.reader, func() { p.release(cur) }, nil
+	}
+	if len(p.readers) >= 32 {
+		for k, old := range p.readers {
+			old.retired = true
+			if old.refs == 0 {
+				_ = old.reader.Close()
+			}
+			delete(p.readers, k)
+		}
+	}
+	entry := &cachedPMTilesDiskReader{
+		filePath:    resolved.filePath,
+		sizeBytes:   resolved.sizeBytes,
+		modTimeNano: modNano,
+		reader:      rdr,
+		refs:        1,
+	}
+	p.readers[resolved.filePath] = entry
+	p.mu.Unlock()
+	return entry.reader, func() { p.release(entry) }, nil
+}
+
+func (p *pmtilesReaderPool) release(entry *cachedPMTilesDiskReader) {
+	if entry == nil {
+		return
+	}
+	var toClose *pmtilesReader
+	p.mu.Lock()
+	if entry.refs > 0 {
+		entry.refs--
+	}
+	if entry.refs == 0 && entry.retired {
+		toClose = entry.reader
+		entry.reader = nil
+	}
+	p.mu.Unlock()
+	if toClose != nil {
+		_ = toClose.Close()
+	}
+}
+
+func formatPMTilesDiskETag(sizeBytes, modTimeNano int64) string {
+	return fmt.Sprintf(`"pm-%x-%x"`, sizeBytes, modTimeNano)
+}
+
+func etagMatchesHeader(ifNoneMatch, etag string) bool {
+	if strings.TrimSpace(ifNoneMatch) == "" || strings.TrimSpace(etag) == "" {
+		return false
+	}
+	for _, candidate := range strings.Split(ifNoneMatch, ",") {
+		trimmed := strings.TrimSpace(candidate)
+		if trimmed == "*" || trimmed == etag || strings.TrimPrefix(trimmed, "W/") == etag {
+			return true
+		}
+	}
+	return false
 }
 
 func validatePMTilesBasename(raw string) (string, bool) {
@@ -232,6 +424,29 @@ func ResolveSpatialExtraDirs(configured ...string) []string {
 	return out
 }
 
+func resolveValidDiskPMTiles(candidate string, info os.FileInfo) (sizeBytes int64, modTime time.Time, minZ, maxZ int, etag string, ok bool) {
+	size := info.Size()
+	mod := info.ModTime().UTC()
+	modNano := mod.UnixNano()
+	if meta, hit := defaultPMTilesMetaCache.get(candidate, size, modNano); hit {
+		return meta.sizeBytes, mod, meta.minZoom, meta.maxZoom, meta.etag, true
+	}
+	sBytes, mTime, mz, xz, vErr := validatePMTilesArchiveFile(candidate)
+	if vErr != nil {
+		defaultPMTilesMetaCache.delete(candidate)
+		return 0, time.Time{}, 0, 0, "", false
+	}
+	tag := formatPMTilesDiskETag(sBytes, mTime.UTC().UnixNano())
+	defaultPMTilesMetaCache.put(candidate, pmtilesCachedFileMeta{
+		sizeBytes:   sBytes,
+		modTimeNano: mTime.UTC().UnixNano(),
+		minZoom:     mz,
+		maxZoom:     xz,
+		etag:        tag,
+	})
+	return sBytes, mTime, mz, xz, tag, true
+}
+
 func resolvePMTilesArchive(name, dataDir string, extraDirs []string) (resolvedPMTilesSource, bool) {
 	clean, ok := validatePMTilesBasename(name)
 	if !ok {
@@ -244,11 +459,12 @@ func resolvePMTilesArchive(name, dataDir string, extraDirs []string) (resolvedPM
 	if strings.TrimSpace(dataDir) != "" {
 		candidate := filepath.Join(dataDir, "maps", clean)
 		if info, err := os.Stat(candidate); err == nil && info.Mode().IsRegular() {
-			if sizeBytes, modTime, minZ, maxZ, vErr := validatePMTilesArchiveFile(candidate); vErr == nil {
+			if sizeBytes, modTime, minZ, maxZ, etag, valid := resolveValidDiskPMTiles(candidate, info); valid {
 				return resolvedPMTilesSource{
 					filePath:       candidate,
 					modTime:        modTime,
 					sizeBytes:      sizeBytes,
+					etag:           etag,
 					source:         "dataDir",
 					fullResolution: !isOverviewName && maxZ > 6,
 					minZoom:        minZ,
@@ -267,7 +483,7 @@ func resolvePMTilesArchive(name, dataDir string, extraDirs []string) (resolvedPM
 		}
 		for _, candidate := range []string{filepath.Join(dir, clean), filepath.Join(dir, "maps", clean)} {
 			if info, err := os.Stat(candidate); err == nil && info.Mode().IsRegular() {
-				if sizeBytes, modTime, minZ, maxZ, vErr := validatePMTilesArchiveFile(candidate); vErr == nil {
+				if sizeBytes, modTime, minZ, maxZ, etag, valid := resolveValidDiskPMTiles(candidate, info); valid {
 					warn := ""
 					if hadCorruptLocal {
 						warn = fmt.Sprintf("Local map archive %s in your maps folder is unreadable or incomplete; loaded valid map archive from configured map assets instead.", clean)
@@ -276,6 +492,7 @@ func resolvePMTilesArchive(name, dataDir string, extraDirs []string) (resolvedPM
 						filePath:       candidate,
 						modTime:        modTime,
 						sizeBytes:      sizeBytes,
+						etag:           etag,
 						source:         "extraDir",
 						fullResolution: !isOverviewName && maxZ > 6,
 						minZoom:        minZ,
@@ -293,7 +510,7 @@ func resolvePMTilesArchive(name, dataDir string, extraDirs []string) (resolvedPM
 		strings.EqualFold(clean, PMTilesBGCArchiveName) ||
 		strings.EqualFold(clean, PMTilesAdminArchiveName)
 	if canFallbackToEmbedded {
-		if minZ, maxZ, vErr := validatePMTilesArchiveBytes(resources.BCOverviewPMTiles); vErr == nil {
+		if minZ, maxZ, etag, valid := getEmbeddedOverviewMeta(); valid {
 			warn := ""
 			if hadCorruptLocal {
 				warn = fmt.Sprintf("Local map archive %s is unreadable or incomplete; using the built-in BC overview map (z%d..%d) instead.", clean, minZ, maxZ)
@@ -302,6 +519,7 @@ func resolvePMTilesArchive(name, dataDir string, extraDirs []string) (resolvedPM
 				embedded:         resources.BCOverviewPMTiles,
 				modTime:          time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC),
 				sizeBytes:        int64(len(resources.BCOverviewPMTiles)),
+				etag:             etag,
 				source:           "embedded-overview",
 				fullResolution:   false,
 				fallbackOverview: !isOverviewName,
@@ -452,7 +670,7 @@ func serveBGCTileRequest(w http.ResponseWriter, r *http.Request, rawURI string, 
 		http.Error(w, "BGC tile cache is unavailable", http.StatusServiceUnavailable)
 		return
 	}
-	data, isEmpty, err := cache.GetOrFetchTile(r.Context(), z, x, y)
+	data, etag, isEmpty, err := cache.getOrFetchTileView(r.Context(), z, x, y)
 	if err != nil {
 		if errors.Is(err, ErrInvalidBGCTileCoords) {
 			http.Error(w, "invalid BGC tile coordinates", http.StatusBadRequest)
@@ -469,8 +687,15 @@ func serveBGCTileRequest(w http.ResponseWriter, r *http.Request, rawURI string, 
 		w.WriteHeader(http.StatusNoContent)
 		return
 	}
-	w.Header().Set("Content-Type", "application/x-protobuf")
 	w.Header().Set("Cache-Control", "public, max-age=86400")
+	if etag != "" {
+		w.Header().Set("ETag", etag)
+		if etagMatchesHeader(r.Header.Get("If-None-Match"), etag) {
+			w.WriteHeader(http.StatusNotModified)
+			return
+		}
+	}
+	w.Header().Set("Content-Type", "application/x-protobuf")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	if IsGzipPayload(data) {
 		w.Header().Set("Content-Encoding", "gzip")
@@ -479,6 +704,107 @@ func serveBGCTileRequest(w http.ResponseWriter, r *http.Request, rawURI string, 
 	w.WriteHeader(http.StatusOK)
 	if r.Method != http.MethodHead {
 		_, _ = w.Write(data)
+	}
+}
+
+func parsePMTilesVectorTilePath(rel string) (archive string, z, x, y int, ok bool) {
+	parts := strings.Split(rel, "/")
+	if len(parts) != 4 {
+		return "", 0, 0, 0, false
+	}
+	archive = parts[0]
+	yPart := parts[3]
+	if !strings.HasSuffix(strings.ToLower(yPart), ".pbf") {
+		return "", 0, 0, 0, false
+	}
+	yStr := yPart[:len(yPart)-4]
+	z, okZ := parseStrictTileInt(parts[1])
+	x, okX := parseStrictTileInt(parts[2])
+	y, okY := parseStrictTileInt(yStr)
+	if !okZ || !okX || !okY || z > 30 {
+		return "", 0, 0, 0, false
+	}
+	limit := 1 << uint(z)
+	if x >= limit || y >= limit {
+		return "", 0, 0, 0, false
+	}
+	return archive, z, x, y, true
+}
+
+// ServePMTilesVectorTile serves an individual MVT tile ({z}/{x}/{y}.pbf) directly from a cached PMTiles v3 archive
+// with immutable Cache-Control, strong ETag, 304 Not Modified, HEAD, and gzip Content-Encoding passthrough.
+func ServePMTilesVectorTile(w http.ResponseWriter, r *http.Request, archive string, z, x, y int, dataDir string, extraDirs []string) {
+	if r.Method != http.MethodGet && r.Method != http.MethodHead {
+		w.Header().Set("Allow", "GET, HEAD")
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	if z < 0 || z > 30 {
+		http.Error(w, "invalid PMTiles tile coordinates", http.StatusBadRequest)
+		return
+	}
+	limit := 1 << uint(z)
+	if x < 0 || x >= limit || y < 0 || y >= limit {
+		http.Error(w, "invalid PMTiles tile coordinates", http.StatusBadRequest)
+		return
+	}
+
+	archiveFile := strings.TrimSuffix(archive, ".pmtiles") + ".pmtiles"
+	clean, valid := validatePMTilesBasename(archiveFile)
+	if !valid {
+		http.Error(w, "invalid PMTiles archive basename", http.StatusBadRequest)
+		return
+	}
+	resolved, found := resolvePMTilesArchive(clean, dataDir, extraDirs)
+	if !found {
+		http.NotFound(w, r)
+		return
+	}
+
+	w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+	w.Header().Set("X-VPro-PMTiles-Source", resolved.source)
+
+	if z < resolved.minZoom || z > resolved.maxZoom {
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
+
+	rawTag := strings.Trim(resolved.etag, `"`)
+	tileETag := ""
+	if rawTag != "" {
+		tileETag = fmt.Sprintf(`"%s-%d-%d-%d"`, rawTag, z, x, y)
+		w.Header().Set("ETag", tileETag)
+		if etagMatchesHeader(r.Header.Get("If-None-Match"), tileETag) {
+			w.WriteHeader(http.StatusNotModified)
+			return
+		}
+	}
+
+	rdr, release, err := defaultPMTilesReaderPool.acquire(resolved)
+	if err != nil {
+		http.Error(w, "failed to open PMTiles archive", http.StatusInternalServerError)
+		return
+	}
+	raw, compression, tileFound, err := rdr.getRawTileZXY(z, x, y)
+	release()
+	if err != nil {
+		http.Error(w, "failed to read PMTiles tile", http.StatusInternalServerError)
+		return
+	}
+	if !tileFound || len(raw) == 0 {
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/x-protobuf")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	if compression == 2 || IsGzipPayload(raw) {
+		w.Header().Set("Content-Encoding", "gzip")
+	}
+	w.Header().Set("Content-Length", strconv.Itoa(len(raw)))
+	w.WriteHeader(http.StatusOK)
+	if r.Method != http.MethodHead {
+		_, _ = w.Write(raw)
 	}
 }
 
@@ -540,6 +866,15 @@ func NewDynamicPMTilesAssetHandler(fallback http.Handler, dataDir string, getExt
 				http.ServeContent(w, r, "manifest.json", time.Time{}, bytes.NewReader(payload))
 				return
 			}
+			if strings.HasSuffix(strings.ToLower(rel), ".pbf") {
+				archive, z, x, y, ok := parsePMTilesVectorTilePath(rel)
+				if !ok {
+					http.Error(w, "invalid PMTiles tile path", http.StatusBadRequest)
+					return
+				}
+				ServePMTilesVectorTile(w, r, archive, z, x, y, dataDir, copiedExtra)
+				return
+			}
 			clean, valid := validatePMTilesBasename(rel)
 			if !valid {
 				http.Error(w, "invalid PMTiles archive basename", http.StatusBadRequest)
@@ -551,7 +886,11 @@ func NewDynamicPMTilesAssetHandler(fallback http.Handler, dataDir string, getExt
 				return
 			}
 			w.Header().Set("Content-Type", PMTilesContentType)
+			w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
 			w.Header().Set("X-VPro-PMTiles-Source", resolved.source)
+			if resolved.etag != "" {
+				w.Header().Set("ETag", resolved.etag)
+			}
 			if resolved.filePath != "" {
 				f, err := os.Open(resolved.filePath)
 				if err != nil {

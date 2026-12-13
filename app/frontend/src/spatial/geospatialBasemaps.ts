@@ -106,7 +106,7 @@ const BC_GOV_TOPO_TILE_URL = '/maps/bc-proxy/basemap/{z}/{y}/{x}';
 
 export const BC_GOV_ROADS_TILE_URL = '/maps/bc-proxy/roads/{z}/{y}/{x}';
 
-export const BC_GOV_ROADS_MAX_ZOOM = 23;
+export const BC_GOV_ROADS_MAX_ZOOM = 15;
 
 export const BC_GOV_ROADS_ATTRIBUTION = 'Government of British Columbia, DataBC (Roads & FSRs)';
 

@@ -226,7 +226,10 @@
           fitStageToPayload(wb, false);
         }
         if (plotPoints.length > 0 && !selectedPlot) {
-          void inspectPlotPin(plotPoints[0], false, false);
+          const firstPlot = plotPoints[0];
+          setTimeout(() => {
+            if (alive && !selectedPlot) void inspectPlotPin(firstPlot, false, false);
+          }, 150);
         }
       }
     } catch (cause) {
@@ -803,6 +806,7 @@
     initialCenter={initialView.initialCenter}
     initialZoom={initialView.initialZoom}
     deferInitialFit={loading || !payload}
+    deferEngineMount={payload === null && !errorMsg}
     onSelectPlot={handleSelectMapPlot}
     onEnrichPin={enrichDroppedPin}
     onDrawStateChange={handleDrawStateChange}

@@ -9,6 +9,7 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"strconv"
 	"strings"
 	"unicode/utf8"
 
@@ -142,6 +143,29 @@ func decodeStrictHTTPJSONBody(r *http.Request, dst any) error {
 	return nil
 }
 
+func writeCachedJSONResponse(w http.ResponseWriter, r *http.Request, body []byte, etag string, hit bool) {
+	if etag != "" {
+		w.Header().Set("ETag", etag)
+		if hit {
+			w.Header().Set("X-VPro-Cache", "HIT")
+		} else {
+			w.Header().Set("X-VPro-Cache", "MISS")
+		}
+		w.Header().Set("Cache-Control", "private, max-age=60")
+		if etagMatches(r.Header.Get("If-None-Match"), etag) {
+			w.WriteHeader(http.StatusNotModified)
+			return
+		}
+	} else {
+		w.Header().Set("Cache-Control", "no-cache")
+	}
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(http.StatusOK)
+	if r.Method != http.MethodHead {
+		_, _ = w.Write(body)
+	}
+}
+
 func (s *WebServer) handleBECMasterFilterOptions(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet && r.Method != http.MethodHead {
 		w.Header().Set("Allow", "GET, HEAD")
@@ -156,13 +180,29 @@ func (s *WebServer) handleBECMasterFilterOptions(w http.ResponseWriter, r *http.
 	}
 	defer lease.Release()
 
+	cacheKey := BuildPreviewCacheKey(
+		lease.Generation,
+		"http",
+		"becmaster-filter-options",
+		[]json.RawMessage{json.RawMessage(strconv.Quote(lease.ContextID))},
+	)
+	if cachedBody, etag, ok := s.cache.GetView(cacheKey); ok {
+		writeCachedJSONResponse(w, r, cachedBody, etag, true)
+		return
+	}
+
 	opts, err := spatial.GetBECMasterFilterOptions(r.Context(), lease.Context, lease.ContextID)
 	if err != nil {
 		s.router.writeRPCError(w, err)
 		return
 	}
-	w.Header().Set("Cache-Control", "no-cache")
-	writeJSON(w, http.StatusOK, opts)
+	encoded, err := json.Marshal(opts)
+	if err != nil {
+		writeJSONError(w, http.StatusInternalServerError, "failed to encode BECMaster filter options")
+		return
+	}
+	etag := s.cache.Set(cacheKey, encoded)
+	writeCachedJSONResponse(w, r, encoded, etag, false)
 }
 
 func (s *WebServer) handleBECMasterFilter(w http.ResponseWriter, r *http.Request) {
@@ -183,13 +223,36 @@ func (s *WebServer) handleBECMasterFilter(w http.ResponseWriter, r *http.Request
 	}
 	defer lease.Release()
 
-	res, err := spatial.FilterBECMasterPlots(r.Context(), lease.Context, lease.ContextID, req.toFilterRequest())
+	filterReq := req.toFilterRequest()
+	var cacheKey string
+	if canonReq, mErr := json.Marshal(filterReq); mErr == nil {
+		cacheKey = BuildPreviewCacheKey(
+			lease.Generation,
+			"http",
+			"becmaster-filter",
+			[]json.RawMessage{json.RawMessage(strconv.Quote(lease.ContextID)), canonReq},
+		)
+		if cachedBody, etag, ok := s.cache.GetView(cacheKey); ok {
+			writeCachedJSONResponse(w, r, cachedBody, etag, true)
+			return
+		}
+	}
+
+	res, err := spatial.FilterBECMasterPlots(r.Context(), lease.Context, lease.ContextID, filterReq)
 	if err != nil {
 		s.router.writeRPCError(w, err)
 		return
 	}
-	w.Header().Set("Cache-Control", "no-cache")
-	writeJSON(w, http.StatusOK, res)
+	encoded, err := json.Marshal(res)
+	if err != nil {
+		writeJSONError(w, http.StatusInternalServerError, "failed to encode BECMaster filter result")
+		return
+	}
+	var etag string
+	if cacheKey != "" {
+		etag = s.cache.Set(cacheKey, encoded)
+	}
+	writeCachedJSONResponse(w, r, encoded, etag, false)
 }
 
 func (s *WebServer) withServerExportSlot(ctx context.Context, fn func(ctx context.Context) (*becmasterDownloadHTTPResponse, error)) (*becmasterDownloadHTTPResponse, error) {

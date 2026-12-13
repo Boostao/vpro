@@ -22,6 +22,7 @@
 
   const initialOnline = typeof navigator !== 'undefined' ? navigator.onLine !== false : true;
   const initialPrefs = eng.loadMapPrefs({ isOnline: initialOnline });
+  const explicitClusterPref = stage.hasExplicitClusterPreference();
 
   let stageEl = $state<HTMLDivElement | undefined>(undefined);
   let canvasEl = $state<HTMLDivElement | undefined>(undefined);
@@ -39,7 +40,10 @@
   let opacity = $state<base.MapLayerOpacity>({ ...initialPrefs.opacity });
   let wmsLayer = $state<base.BCOpenMapsWMSLayerId>(initialPrefs.wmsLayer);
   let clusterPlots = $state(initialPrefs.clusterPlots);
+  let clusterOverride = $state<boolean | null>(null);
   let colorBy = $state<eng.PlotColorMode>(initialPrefs.colorBy);
+  let stageMounted = $state(false);
+  let engineMounted = false;
   let isOffline = $state(!initialOnline);
   let liveBgcFallbackActive = $state(false);
   let layersOpen = $state(false);
@@ -67,6 +71,13 @@
   let pinAnchor = $state<OverlayScreenAnchor | null>(null);
 
   const plots = $derived(p.plots ?? []);
+  const effectiveClusterPlots = $derived(
+    clusterOverride !== null
+      ? clusterOverride
+      : explicitClusterPref
+        ? clusterPlots
+        : clusterPlots || plots.length > eng.AUTO_CLUSTER_PLOT_THRESHOLD
+  );
   const isWebMode = $derived(Boolean(p.isWebMode));
   const showAdminBoundaries = $derived(p.showAdminBoundaries !== false);
   const showWmsOverlay = $derived(p.showWmsOverlay !== false);
@@ -94,7 +105,7 @@
       visibility: $state.snapshot(visibility),
       opacity: $state.snapshot(opacity),
       wmsLayer,
-      clusterPlots,
+      clusterPlots: effectiveClusterPlots,
       colorBy,
       isOffline,
       liveBgcFallbackActive,
@@ -107,7 +118,7 @@
       visibility: $state.snapshot(visibility),
       opacity: $state.snapshot(opacity),
       wmsLayer,
-      clusterPlots,
+      clusterPlots: effectiveClusterPlots,
       colorBy,
     });
     notifyStateSync();
@@ -337,14 +348,52 @@
     runtime.syncGoogleHybrid(basemap, p.googleHybridConfig);
   });
   $effect(() => {
-    runtime.syncBgcVersionOrManifest(p.bgcCacheVersion ?? '', p.manifest);
+    runtime.syncBgcVersionOrManifest(p.bgcCacheVersion ?? '', p.manifest, p.pmtilesBaseUrl);
+  });
+  $effect(() => {
+    runtime.setPlotAppearance({
+      clusterPlots: effectiveClusterPlots,
+      clusterMaxZoom: effectiveClusterPlots ? eng.AUTO_CLUSTER_MAX_ZOOM : eng.DEFAULT_CLUSTER_MAX_ZOOM,
+      clusterRadius: effectiveClusterPlots ? eng.AUTO_CLUSTER_RADIUS : eng.DEFAULT_CLUSTER_RADIUS,
+    });
   });
   $effect(() => {
     runtime.syncDrawSuppression(drawState.mode !== 'idle');
   });
 
+  function mountEngineIfReady() {
+    if (!stageMounted || engineMounted || p.deferEngineMount || !canvasEl) return;
+    engineMounted = true;
+    runtime.mount({
+      canvasEl,
+      manifest: p.manifest,
+      basemap,
+      visibility: $state.snapshot(visibility),
+      opacity: $state.snapshot(opacity),
+      wmsLayer,
+      googleHybrid: p.googleHybridConfig,
+      pmtilesBaseUrl: p.pmtilesBaseUrl,
+      bgcCacheVersion: p.bgcCacheVersion,
+      isWebMode,
+      showAdminBoundaries,
+      showDiscrepancyVectors,
+      clusterPlots: effectiveClusterPlots,
+      colorBy,
+      initialBounds: p.initialBounds,
+      initialCenter: p.initialCenter,
+      initialZoom: p.initialZoom,
+      deferInitialFit: Boolean(p.deferInitialFit),
+    });
+  }
+
+  $effect(() => {
+    void [p.deferEngineMount, canvasEl];
+    mountEngineIfReady();
+  });
+
   onMount(() => {
     if (!canvasEl) return;
+    stageMounted = true;
     const unbindHost = bindStageHostListeners(() => stageEl, {
       onOnline: () => {
         isOffline = false;
@@ -361,26 +410,7 @@
         requestAnimationFrame(() => runtime.resize());
       },
     });
-    runtime.mount({
-      canvasEl,
-      manifest: p.manifest,
-      basemap,
-      visibility: $state.snapshot(visibility),
-      opacity: $state.snapshot(opacity),
-      wmsLayer,
-      googleHybrid: p.googleHybridConfig,
-      pmtilesBaseUrl: p.pmtilesBaseUrl,
-      bgcCacheVersion: p.bgcCacheVersion,
-      isWebMode,
-      showAdminBoundaries,
-      showDiscrepancyVectors,
-      clusterPlots,
-      colorBy,
-      initialBounds: p.initialBounds,
-      initialCenter: p.initialCenter,
-      initialZoom: p.initialZoom,
-      deferInitialFit: Boolean(p.deferInitialFit),
-    });
+    mountEngineIfReady();
     return unbindHost;
   });
 
@@ -475,7 +505,7 @@
         {opacity}
         wmsOptions={base.BC_OPENMAPS_WMS_OPTIONS}
         wmsLayerId={wmsLayer}
-        {clusterPlots}
+        clusterPlots={effectiveClusterPlots}
         colorMode={colorBy}
         {showAdminBoundaries}
         {showWmsOverlay}
@@ -496,7 +526,12 @@
         }}
         onClusterPlotsChange={(clustered) => {
           clusterPlots = clustered;
-          runtime.setPlotAppearance({ clusterPlots: clustered });
+          clusterOverride = clustered;
+          runtime.setPlotAppearance({
+            clusterPlots: clustered,
+            clusterMaxZoom: clustered ? eng.AUTO_CLUSTER_MAX_ZOOM : eng.DEFAULT_CLUSTER_MAX_ZOOM,
+            clusterRadius: clustered ? eng.AUTO_CLUSTER_RADIUS : eng.DEFAULT_CLUSTER_RADIUS,
+          });
           persistPrefs();
         }}
         onColorModeChange={(mode) => {
@@ -537,7 +572,7 @@
       isFiltered={p.isFiltered}
       aoiMatchedCount={drawState.matchedPlotCount}
       colorMode={colorBy}
-      {clusterPlots}
+      clusterPlots={effectiveClusterPlots}
       showDiscrepancyLegend={showDiscrepancyVectors}
       attributions={activeAttributions}
       bind:legendOpen

@@ -37,7 +37,7 @@ func GetBECMasterFilterOptions(ctx context.Context, contexts *vprocore.ContextSe
 		}
 		defer func() { _ = tx.Rollback() }()
 
-		rawRows, err := queryScopedBECMasterPlotRows(ctx, tx, owner)
+		rawRows, err := queryScopedBECMasterPlotRowsWithOptions(ctx, tx, owner, false)
 		if err != nil {
 			return nil, err
 		}
@@ -205,28 +205,28 @@ func makeNormalizedLowerSet(items []string) map[string]bool {
 }
 
 func resolveBECMasterPlotLatLon(r rawBECMasterPlotRow) (lat, lon float64, ok bool) {
-	geod := EvaluatePlotGeodesy(PlotGeodesyInput{
-		Latitude:         r.latitude,
-		Longitude:        r.longitude,
-		UTMZone:          r.utmZone,
-		UTMEasting:       r.utmEasting,
-		UTMNorthing:      r.utmNorthing,
-		LocationAccuracy: r.locationAccuracy,
-	})
-	if geod.NormalizedLat != nil && geod.NormalizedLon != nil {
-		lat, lon = *geod.NormalizedLat, *geod.NormalizedLon
-		ok = true
-	} else if geod.UTMDerivedLat != nil && geod.UTMDerivedLon != nil {
-		lat, lon = *geod.UTMDerivedLat, *geod.UTMDerivedLon
-		ok = true
+	if r.latitude != nil && r.longitude != nil {
+		rawLat, rawLon := *r.latitude, *r.longitude
+		if !math.IsNaN(rawLat) && !math.IsInf(rawLat, 0) &&
+			!math.IsNaN(rawLon) && !math.IsInf(rawLon, 0) &&
+			!(rawLat == 0 && rawLon == 0) {
+			normLat, normLon, _, _ := NormalizeBCWesternCoordinates(rawLat, rawLon)
+			if normLat >= -90.0 && normLat <= 90.0 && normLon >= -180.0 && normLon <= 180.0 {
+				return normLat, normLon, true
+			}
+		}
 	}
-	if !ok || math.IsNaN(lat) || math.IsNaN(lon) || math.IsInf(lat, 0) || math.IsInf(lon, 0) {
-		return 0, 0, false
+	if r.utmZone != nil && strings.TrimSpace(*r.utmZone) != "" && r.utmEasting != nil && r.utmNorthing != nil {
+		if z, okZ := ParseUTMZoneNumber(*r.utmZone); okZ {
+			if uLat, uLon, err := ProjectNAD83UTMToLatLon(z, *r.utmEasting, *r.utmNorthing); err == nil {
+				if !math.IsNaN(uLat) && !math.IsNaN(uLon) && !math.IsInf(uLat, 0) && !math.IsInf(uLon, 0) &&
+					uLat >= -90.0 && uLat <= 90.0 && uLon >= -180.0 && uLon <= 180.0 {
+					return uLat, uLon, true
+				}
+			}
+		}
 	}
-	if lat < -90.0 || lat > 90.0 || lon < -180.0 || lon > 180.0 {
-		return 0, 0, false
-	}
-	return lat, lon, true
+	return 0, 0, false
 }
 
 const becMasterEdgeEpsilon = 1e-12
@@ -467,7 +467,8 @@ func FilterBECMasterPlots(ctx context.Context, contexts *vprocore.ContextService
 		}
 		defer func() { _ = tx.Rollback() }()
 
-		rawRows, err := queryScopedBECMasterPlotRows(ctx, tx, owner)
+		needAdmin := req.InPublicationsOnly || len(siteQualSet) > 0 || len(vegQualSet) > 0 || len(soilQualSet) > 0
+		rawRows, err := queryScopedBECMasterPlotRowsWithOptions(ctx, tx, owner, needAdmin)
 		if err != nil {
 			return nil, err
 		}
@@ -477,12 +478,16 @@ func FilterBECMasterPlots(ctx context.Context, contexts *vprocore.ContextService
 			pubIdx = discoverBECMasterPublications(ctx, tx, owner.Selection.Project)
 		}
 
+		capHint := 0
+		if mode == "all" && len(zoneSet) == 0 && len(subzoneSet) == 0 && !needAdmin {
+			capHint = len(rawRows)
+		}
 		res := &BECMasterFilterResult{
 			ContextID:   contextID,
 			Project:     owner.Selection.Project,
 			TotalPlots:  len(rawRows),
-			PlotNumbers: []string{},
-			Points:      []BECMasterMapPoint{},
+			PlotNumbers: make([]string, 0, capHint),
+			Points:      make([]BECMasterMapPoint, 0, capHint),
 		}
 
 		for i, r := range rawRows {

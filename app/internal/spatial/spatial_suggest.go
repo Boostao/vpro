@@ -1,12 +1,15 @@
 package spatial
 
 import (
+	"database/sql"
 	"errors"
 	"fmt"
 	"math"
+	"os"
 	"path/filepath"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/boostao/vpro/app/internal/sqlutil"
 	"github.com/boostao/vpro/app/resources"
@@ -118,13 +121,17 @@ type PMTilesAttributor struct {
 	dataDir   string
 	extraDirs []string
 
-	mu              sync.Mutex
-	loaded          bool
-	bgcRdr          *pmtilesReader
-	adminRdr        *pmtilesReader
-	ovwRdr          *pmtilesReader
-	bgcTileCache    *BGCTileCache
-	bgcDecodedCache bgcDecodedTileCache
+	mu                sync.Mutex
+	loaded            bool
+	bgcRdr            *pmtilesReader
+	adminRdr          *pmtilesReader
+	ovwRdr            *pmtilesReader
+	bgcTileCache      *BGCTileCache
+	bgcDecodedCache   bgcDecodedTileCache
+	diskBGCDB         *sql.DB
+	diskBGCMaxZ       int
+	diskBGCCheckedAt  time.Time
+	diskBGCMissedOnce bool
 }
 
 // NewPMTilesAttributor constructs a cached spatial attributor searching <dataDir>/maps, extraDirs, and embedded overview.
@@ -143,6 +150,13 @@ func (a *PMTilesAttributor) SetBGCTileCache(cache *BGCTileCache) {
 	}
 	a.mu.Lock()
 	a.bgcTileCache = cache
+	if a.diskBGCDB != nil {
+		_ = a.diskBGCDB.Close()
+		a.diskBGCDB = nil
+	}
+	a.diskBGCMaxZ = 0
+	a.diskBGCCheckedAt = time.Time{}
+	a.diskBGCMissedOnce = false
 	a.mu.Unlock()
 	a.bgcDecodedCache.reset()
 }
@@ -166,6 +180,13 @@ func (a *PMTilesAttributor) Close() error {
 		err = errors.Join(err, a.ovwRdr.Close())
 		a.ovwRdr = nil
 	}
+	if a.diskBGCDB != nil {
+		err = errors.Join(err, a.diskBGCDB.Close())
+		a.diskBGCDB = nil
+	}
+	a.diskBGCMaxZ = 0
+	a.diskBGCCheckedAt = time.Time{}
+	a.diskBGCMissedOnce = false
 	a.bgcDecodedCache.reset()
 	a.loaded = false
 	return err
@@ -197,6 +218,40 @@ func (a *PMTilesAttributor) ensureLoaded() error {
 	return nil
 }
 
+func (a *PMTilesAttributor) getDiskBGCCacheLocked() (*sql.DB, int) {
+	if a.diskBGCDB != nil {
+		return a.diskBGCDB, a.diskBGCMaxZ
+	}
+	if strings.TrimSpace(a.dataDir) == "" {
+		return nil, 0
+	}
+	if a.diskBGCMissedOnce && time.Since(a.diskBGCCheckedAt) < 2*time.Second {
+		return nil, 0
+	}
+	a.diskBGCCheckedAt = time.Now()
+	diskCachePath := filepath.Join(a.dataDir, "maps", BGCTileCacheFileName)
+	info, err := os.Stat(diskCachePath)
+	if err != nil || !info.Mode().IsRegular() {
+		a.diskBGCMissedOnce = true
+		return nil, 0
+	}
+	opened, err := sqlutil.OpenQueryOnlySQLite(diskCachePath)
+	if err != nil {
+		a.diskBGCMissedOnce = true
+		return nil, 0
+	}
+	var diskMaxZ int
+	if qErr := opened.QueryRow(`SELECT COALESCE(MAX(zoom_level), 0) FROM tiles WHERE is_empty = 0`).Scan(&diskMaxZ); qErr != nil || diskMaxZ < BGCTileMinZoom {
+		_ = opened.Close()
+		a.diskBGCMissedOnce = true
+		return nil, 0
+	}
+	a.diskBGCDB = opened
+	a.diskBGCMaxZ = diskMaxZ
+	a.diskBGCMissedOnce = false
+	return opened, diskMaxZ
+}
+
 // SuggestSpatialAttributes intersects (lat, lon) against local PMTiles v3 archives and projects NAD83 UTM + BCGS map sheet.
 func (a *PMTilesAttributor) SuggestSpatialAttributes(lat, lon float64) (*SpatialAttributeSuggestion, error) {
 	if math.IsNaN(lat) || math.IsNaN(lon) || math.IsInf(lat, 0) || math.IsInf(lon, 0) {
@@ -206,6 +261,10 @@ func (a *PMTilesAttributor) SuggestSpatialAttributes(lat, lon float64) (*Spatial
 	if normLat < -90.0 || normLat > 90.0 || normLon < -180.0 || normLon > 180.0 {
 		return nil, fmt.Errorf("coordinates (%.6f, %.6f) are out of geographic range", lat, lon)
 	}
+	return a.suggestSpatialAttributesNormalized(normLat, normLon, flipped, inBounds, true, true)
+}
+
+func (a *PMTilesAttributor) suggestSpatialAttributesNormalized(normLat, normLon float64, flipped, inBounds, needUTMAndSheet, needAdmin bool) (*SpatialAttributeSuggestion, error) {
 	if err := a.ensureLoaded(); err != nil {
 		return nil, err
 	}
@@ -214,22 +273,24 @@ func (a *PMTilesAttributor) SuggestSpatialAttributes(lat, lon float64) (*Spatial
 		NormalizedLat:          normLat,
 		NormalizedLon:          normLon,
 		LongitudeSignFlipped:   flipped,
-		NtsMapSheet:            ComputeBCGSMapSheet(normLat, normLon),
 		GISBGCVer:              CurrentBECGISVersion,
 		ExpectedSlopeRangePct:  "0–120%",
 		ExpectedAspectRangeDeg: "0–359 deg (999 level)",
 		Diagnostics:            []string{},
 	}
-	if flipped {
-		out.Diagnostics = append(out.Diagnostics, fmt.Sprintf("Normalized positive West longitude %.5f to %.5f", lon, normLon))
-	}
-	if !inBounds {
-		out.Diagnostics = append(out.Diagnostics, "Coordinates lie outside standard BC / Canadian North bounds")
-	}
-	if z, e, n, err := ProjectNAD83LatLonToUTM(normLat, normLon); err == nil {
-		out.UTMZone = z
-		out.UTMEasting = e
-		out.UTMNorthing = n
+	if needUTMAndSheet {
+		out.NtsMapSheet = ComputeBCGSMapSheet(normLat, normLon)
+		if flipped {
+			out.Diagnostics = append(out.Diagnostics, fmt.Sprintf("Normalized positive West longitude %.5f to %.5f", -normLon, normLon))
+		}
+		if !inBounds {
+			out.Diagnostics = append(out.Diagnostics, "Coordinates lie outside standard BC / Canadian North bounds")
+		}
+		if z, e, n, err := ProjectNAD83LatLonToUTM(normLat, normLon); err == nil {
+			out.UTMZone = z
+			out.UTMEasting = e
+			out.UTMNorthing = n
+		}
 	}
 
 	// 1. BGC v13 lookup: full-res bc-bgc-v13.pmtiles -> local SQLite MBTiles cache (z14..z5) -> embedded overview z=6 fallback
@@ -244,15 +305,18 @@ func (a *PMTilesAttributor) SuggestSpatialAttributes(lat, lon float64) (*Spatial
 	if bgcProps == nil {
 		a.mu.Lock()
 		tileCache := a.bgcTileCache
-		a.mu.Unlock()
-		diskCachePath := ""
-		if tileCache == nil && strings.TrimSpace(a.dataDir) != "" {
-			diskCachePath = filepath.Join(a.dataDir, "maps", BGCTileCacheFileName)
+		var diskDB *sql.DB
+		var diskMaxZ int
+		if tileCache == nil {
+			diskDB, diskMaxZ = a.getDiskBGCCacheLocked()
 		}
-		if p, z, hit, err := queryBGCTileCacheAtLatLon(tileCache, diskCachePath, normLat, normLon, &a.bgcDecodedCache); err == nil && hit {
-			bgcProps = p
-			out.BGCZoom = z
-			out.BGCSource = BGCTileCacheFileName
+		a.mu.Unlock()
+		if tileCache != nil || diskDB != nil {
+			if p, z, hit, err := queryBGCTileCacheWithDBAtLatLon(tileCache, diskDB, diskMaxZ, normLat, normLon, &a.bgcDecodedCache); err == nil && hit {
+				bgcProps = p
+				out.BGCZoom = z
+				out.BGCSource = BGCTileCacheFileName
+			}
 		}
 	}
 	if bgcProps == nil && a.ovwRdr != nil {
@@ -277,11 +341,17 @@ func (a *PMTilesAttributor) SuggestSpatialAttributes(lat, lon float64) (*Spatial
 			out.GISBGC = NormalizeCompactBGCCode(out.BGCLabel)
 		}
 		out.ProvinceStateTerritory = "BC"
-		if minM, maxM, ok := ZoneElevationBounds(out.Zone); ok {
-			out.ExpectedElevationMinM = &minM
-			out.ExpectedElevationMaxM = &maxM
-			out.TerrainSanityNote = fmt.Sprintf("BEC %s (%s) expected elevation envelope: %d–%d m", out.GISBGC, out.ZoneName, minM, maxM)
+		if needUTMAndSheet {
+			if minM, maxM, ok := ZoneElevationBounds(out.Zone); ok {
+				out.ExpectedElevationMinM = &minM
+				out.ExpectedElevationMaxM = &maxM
+				out.TerrainSanityNote = fmt.Sprintf("BEC %s (%s) expected elevation envelope: %d–%d m", out.GISBGC, out.ZoneName, minM, maxM)
+			}
 		}
+	}
+
+	if !needAdmin {
+		return out, nil
 	}
 
 	// 2. Ecosections & NR Districts lookup (full-res z=10 first, then embedded overview z=6 fallback)

@@ -126,6 +126,11 @@ func queryScopedSpatialPlotRows(ctx context.Context, owner *vprocore.SqliteConte
 	}
 	defer func() { _ = tx.Rollback() }()
 
+	return queryScopedSpatialPlotRowsInTx(ctx, tx, owner)
+}
+
+func queryScopedSpatialPlotRowsInTx(ctx context.Context, tx *sql.Tx, owner *vprocore.SqliteContext) ([]rawSpatialPlotRow, error) {
+
 	project := owner.Selection.Project
 	qEnv := `"project".` + vprocore.QuoteHeaderIdentifier(project+"_Env")
 	qAdmin := `"project".` + vprocore.QuoteHeaderIdentifier(project+"_Admin")

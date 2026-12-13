@@ -100,6 +100,10 @@ func extractSpatialPlotRecordsWithOptions(ctx context.Context, owner *vprocore.S
 	if err != nil {
 		return nil, 0, err
 	}
+	return buildSpatialPlotRecords(ctx, rawRows, attr, needEcoAndDist)
+}
+
+func buildSpatialPlotRecords(ctx context.Context, rawRows []rawSpatialPlotRow, attr *PMTilesAttributor, needEcoAndDist bool) ([]SpatialPlotRecord, int, error) {
 	records := make([]SpatialPlotRecord, 0, len(rawRows))
 	for _, r := range rawRows {
 		if err := ctx.Err(); err != nil {
@@ -134,7 +138,7 @@ func extractSpatialPlotRecordsWithOptions(ctx context.Context, owner *vprocore.S
 		eco := strings.TrimSpace(r.ecosection)
 		dist := strings.TrimSpace(r.fsRegionDistrict)
 		if (gisBGC == "" || (needEcoAndDist && (eco == "" || dist == ""))) && attr != nil {
-			if sug, sErr := attr.SuggestSpatialAttributes(lat, lon); sErr == nil && sug != nil {
+			if sug, sErr := attr.suggestSpatialAttributesNormalized(lat, lon, geod.LongitudeSignFlipped, !geod.OutOfBounds, false, needEcoAndDist); sErr == nil && sug != nil {
 				if gisBGC == "" {
 					gisBGC = sug.GISBGC
 				}
@@ -184,34 +188,38 @@ func extractSpatialPlotRecordsWithOptions(ctx context.Context, owner *vprocore.S
 	return records, len(rawRows), nil
 }
 
-func listProjectSUTables(ctx context.Context, owner *vprocore.SqliteContext) ([]string, error) {
+func queryScopedSpatialPlotRowsAndSUs(ctx context.Context, owner *vprocore.SqliteContext) ([]rawSpatialPlotRow, []string, error) {
 	unlock, err := owner.AcquireMutex(ctx)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	defer unlock()
 	tx, err := owner.BeginReadSnapshot(ctx)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	defer func() { _ = tx.Rollback() }()
 
+	rawRows, err := queryScopedSpatialPlotRowsInTx(ctx, tx, owner)
+	if err != nil {
+		return nil, nil, err
+	}
 	rows, err := tx.QueryContext(ctx, `SELECT name FROM "project".sqlite_master WHERE type='table' AND name LIKE '%\_SU' ESCAPE '\' ORDER BY name COLLATE NOCASE ASC`)
 	if err != nil {
-		return nil, err
+		return rawRows, nil, nil
 	}
 	defer rows.Close()
 	var out []string
 	for rows.Next() {
 		var tbl string
 		if err := rows.Scan(&tbl); err != nil {
-			return nil, err
+			return rawRows, nil, nil
 		}
 		if strings.HasSuffix(strings.ToUpper(tbl), "_SU") && len(tbl) > 3 {
 			out = append(out, tbl[:len(tbl)-3])
 		}
 	}
-	return out, rows.Err()
+	return rawRows, out, nil
 }
 
 // GetSpatialWorkbenchPayload builds the columnar GeoArrow plot stream and PMTiles manifest for the active context.
@@ -231,11 +239,14 @@ func GetSpatialWorkbenchPayload(ctx context.Context, contexts *vprocore.ContextS
 
 	return vprocore.WithContextPlotRequest(ctx, contexts, contextID, func(plots *vprocore.PlotService) (*SpatialWorkbenchPayload, error) {
 		owner := plots.Projects.Sqlite
-		records, totalPlots, err := extractSpatialPlotRecordsWithOptions(ctx, owner, attr, true)
+		rawRows, availSUs, err := queryScopedSpatialPlotRowsAndSUs(ctx, owner)
 		if err != nil {
 			return nil, err
 		}
-		availSUs, _ := listProjectSUTables(ctx, owner)
+		records, totalPlots, err := buildSpatialPlotRecords(ctx, rawRows, attr, true)
+		if err != nil {
+			return nil, err
+		}
 		if availSUs == nil {
 			availSUs = []string{}
 		}

@@ -567,3 +567,93 @@ func TestBECMasterHTTPFilteredDownloadsAllFormatsAndBackpressure(t *testing.T) {
 		}
 	}
 }
+
+func TestBECMasterHTTPPreviewCacheETagAndGzip(t *testing.T) {
+	t.Parallel()
+	srv := sharedTestDevSampleServer(t)
+	pub := srv.PublicHandler()
+
+	stateRec := doRPC(t, pub, "cache-sess", "ContextService", "GetState")
+	state := decodeRPCResult[struct {
+		ContextID string `json:"contextId"`
+	}](t, stateRec)
+
+	// 1. /api/becmaster/filter-options caches in PreviewCache, returns ETag + gzip when >= 1024 bytes
+	optReq1 := httptest.NewRequest(http.MethodGet, "/api/becmaster/filter-options?contextId="+state.ContextID, nil)
+	optReq1.Header.Set("Accept-Encoding", "gzip")
+	optRec1 := httptest.NewRecorder()
+	pub.ServeHTTP(optRec1, optReq1)
+	if optRec1.Code != http.StatusOK || optRec1.Header().Get("ETag") == "" {
+		t.Fatalf("filter-options #1 code=%d etag=%q", optRec1.Code, optRec1.Header().Get("ETag"))
+	}
+	if optRec1.Header().Get("Content-Encoding") != "gzip" || !strings.Contains(optRec1.Header().Get("Vary"), "Accept-Encoding") {
+		t.Fatalf("expected gzip + Vary on large filter-options JSON, got ce=%q vary=%q", optRec1.Header().Get("Content-Encoding"), optRec1.Header().Get("Vary"))
+	}
+	gr, err := gzip.NewReader(bytes.NewReader(optRec1.Body.Bytes()))
+	if err != nil {
+		t.Fatalf("invalid gzip filter-options body: %v", err)
+	}
+	var opts spatial.BECMasterFilterOptions
+	if err := json.NewDecoder(gr).Decode(&opts); err != nil {
+		_ = gr.Close()
+		t.Fatalf("decode gzipped filter-options: %v", err)
+	}
+	_ = gr.Close()
+	if opts.TotalPlots <= 0 {
+		t.Fatalf("unexpected decoded opts: %+v", opts)
+	}
+
+	optReq2 := httptest.NewRequest(http.MethodGet, "/api/becmaster/filter-options?contextId="+state.ContextID, nil)
+	optRec2 := httptest.NewRecorder()
+	pub.ServeHTTP(optRec2, optReq2)
+	if optRec2.Code != http.StatusOK || optRec2.Header().Get("X-VPro-Cache") != "HIT" {
+		t.Fatalf("expected X-VPro-Cache: HIT on second filter-options, got code=%d cache=%q", optRec2.Code, optRec2.Header().Get("X-VPro-Cache"))
+	}
+
+	optReq304 := httptest.NewRequest(http.MethodGet, "/api/becmaster/filter-options?contextId="+state.ContextID, nil)
+	optReq304.Header.Set("If-None-Match", optRec1.Header().Get("ETag"))
+	optRec304 := httptest.NewRecorder()
+	pub.ServeHTTP(optRec304, optReq304)
+	if optRec304.Code != http.StatusNotModified {
+		t.Fatalf("expected 304 on matching ETag for filter-options, got %d", optRec304.Code)
+	}
+
+	// 2. POST /api/becmaster/filter caches in PreviewCache (flat & nested hit same key) and supports gzip + 304
+	filterPayload := []byte(`{"contextId":"` + state.ContextID + `","mode":"all"}`)
+	fReq1 := httptest.NewRequest(http.MethodPost, "/api/becmaster/filter", bytes.NewReader(filterPayload))
+	fReq1.Header.Set("Content-Type", "application/json")
+	fReq1.Header.Set("Accept-Encoding", "gzip")
+	fRec1 := httptest.NewRecorder()
+	pub.ServeHTTP(fRec1, fReq1)
+	if fRec1.Code != http.StatusOK || fRec1.Header().Get("ETag") == "" || fRec1.Header().Get("Content-Encoding") != "gzip" {
+		t.Fatalf("filter #1 code=%d etag=%q ce=%q", fRec1.Code, fRec1.Header().Get("ETag"), fRec1.Header().Get("Content-Encoding"))
+	}
+
+	nestedPayload := []byte(`{"contextId":"` + state.ContextID + `","filter":{"mode":"all"}}`)
+	fReq2 := httptest.NewRequest(http.MethodPost, "/api/becmaster/filter", bytes.NewReader(nestedPayload))
+	fReq2.Header.Set("Content-Type", "application/json")
+	fRec2 := httptest.NewRecorder()
+	pub.ServeHTTP(fRec2, fReq2)
+	if fRec2.Code != http.StatusOK || fRec2.Header().Get("X-VPro-Cache") != "HIT" || fRec2.Header().Get("ETag") != fRec1.Header().Get("ETag") {
+		t.Fatalf("expected nested filter to hit same PreviewCache entry, got code=%d cache=%q etag=%q vs %q",
+			fRec2.Code, fRec2.Header().Get("X-VPro-Cache"), fRec2.Header().Get("ETag"), fRec1.Header().Get("ETag"))
+	}
+
+	fReq304 := httptest.NewRequest(http.MethodPost, "/api/becmaster/filter", bytes.NewReader(filterPayload))
+	fReq304.Header.Set("Content-Type", "application/json")
+	fReq304.Header.Set("If-None-Match", fRec1.Header().Get("ETag"))
+	fRec304 := httptest.NewRecorder()
+	pub.ServeHTTP(fRec304, fReq304)
+	if fRec304.Code != http.StatusNotModified {
+		t.Fatalf("expected 304 on matching ETag for filter, got %d", fRec304.Code)
+	}
+
+	// 3. Small JSON responses (< 1024 bytes, e.g. /healthz) are NOT gzipped
+	hzReq := httptest.NewRequest(http.MethodGet, "/healthz", nil)
+	hzReq.Header.Set("Accept-Encoding", "gzip")
+	hzRec := httptest.NewRecorder()
+	pub.ServeHTTP(hzRec, hzReq)
+	if hzRec.Code != http.StatusOK || hzRec.Header().Get("Content-Encoding") != "" {
+		t.Fatalf("expected uncompressed /healthz, got code=%d ce=%q", hzRec.Code, hzRec.Header().Get("Content-Encoding"))
+	}
+}

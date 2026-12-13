@@ -1,7 +1,7 @@
 import type { PMTilesManifest, ProjectState } from '../../bindings/github.com/boostao/vpro/app';
 import type { ContextSelection } from '../../bindings/github.com/boostao/vpro/app/internal/vprocore/models';
 import type { AuthSessionSummary } from '../shell/AuthSignInModal.svelte';
-import type { DrawControllerState } from '../spatial/draw/drawKit';
+import type { DrawControllerState, DrawToolMode } from '../spatial/draw/drawKit';
 import {
   buildFilterRequestFromState,
   createEmptyBECMasterFilterState,
@@ -9,11 +9,33 @@ import {
   filterBECMasterPlots,
   hasActiveFilterSelections,
   sanitizePolygonRings,
+  type BECMasterBoundingBox,
   type BECMasterFilterOptions,
   type BECMasterFilterState,
+  type BECMasterLonLat,
   type BECMasterMapPoint,
   type WebExplorerUrlState,
 } from './webBECMasterFilter';
+
+export interface WebMapCanvasHandle {
+  fitToPoints?: (pts?: readonly BECMasterMapPoint[]) => void;
+  setDrawMode?: (mode: DrawToolMode) => void;
+  loadRectangleBBox?: (bbox: BECMasterBoundingBox) => void;
+  loadPolygons?: (rings: ReadonlyArray<ReadonlyArray<BECMasterLonLat>>) => void;
+  clearDrawShapes?: () => void;
+}
+
+export interface StandardReportProps {
+  contextId: string;
+  project: string;
+  projectPath: string;
+  su: string;
+  suPath: string;
+  hierarchy: string;
+  hierarchyPath: string;
+  onBusyChange: (busy: boolean) => void;
+  onOpenPlot?: (plotNumber: string) => void;
+}
 
 export function isWebCustodianSession(session: AuthSessionSummary | null | undefined): boolean {
   return Boolean(

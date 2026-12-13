@@ -22,6 +22,9 @@ export const PLOT_LAYER_IDS = Object.freeze({
 
 export const DEFAULT_CLUSTER_MAX_ZOOM = 10;
 export const DEFAULT_CLUSTER_RADIUS = 44;
+export const AUTO_CLUSTER_PLOT_THRESHOLD = 1000;
+export const AUTO_CLUSTER_MAX_ZOOM = 12;
+export const AUTO_CLUSTER_RADIUS = 42;
 
 // High-contrast categorical palette for Site Unit coloring derived from BC Gov + BEC cartographic colors
 export const SITE_UNIT_PALETTE: readonly string[] = Object.freeze([
@@ -126,15 +129,21 @@ function sameStringSet(a: ReadonlySet<string>, b: ReadonlySet<string>): boolean 
   return true;
 }
 
+const siteUnitColorCache = new Map<string, string>();
+
 export function getSiteUnitColor(siteUnit: string | null | undefined): string {
   const key = (siteUnit ?? '').trim().toUpperCase();
   if (!key) return UNASSIGNED_SITE_UNIT_COLOR;
+  const cached = siteUnitColorCache.get(key);
+  if (cached !== undefined) return cached;
   let hash = 2166136261;
   for (let i = 0; i < key.length; i += 1) {
     hash ^= key.charCodeAt(i);
     hash = Math.imul(hash, 16777619);
   }
-  return SITE_UNIT_PALETTE[(hash >>> 0) % SITE_UNIT_PALETTE.length];
+  const color = SITE_UNIT_PALETTE[(hash >>> 0) % SITE_UNIT_PALETTE.length];
+  if (siteUnitColorCache.size < 8192) siteUnitColorCache.set(key, color);
+  return color;
 }
 
 function resolvePlotZone(pt: MapPlotPoint): string {
@@ -169,12 +178,13 @@ export function buildPlotCircleColorExpression(mode: PlotColorMode): ExpressionS
 }
 
 export function buildPlotsFeatureCollection(plots: readonly MapPlotPoint[]): GeoJSON.FeatureCollection<GeoJSON.Point> {
-  const features: Array<GeoJSON.Feature<GeoJSON.Point>> = [];
-  for (const pt of plots) {
+  const features = new Array<GeoJSON.Feature<GeoJSON.Point>>(plots.length);
+  let outIdx = 0;
+  for (let i = 0; i < plots.length; i += 1) {
+    const pt = plots[i];
     if (!Number.isFinite(pt.lon) || !Number.isFinite(pt.lat)) continue;
     const zone = resolvePlotZone(pt);
-    const siteUnit = (pt.siteUnit ?? '').trim();
-    features.push({
+    features[outIdx++] = {
       type: 'Feature',
       geometry: {
         type: 'Point',
@@ -183,20 +193,15 @@ export function buildPlotsFeatureCollection(plots: readonly MapPlotPoint[]): Geo
       properties: {
         plotNumber: pt.plotNumber,
         zone,
-        subZone: pt.subZone ?? '',
-        fieldBgc: pt.fieldBgc ?? '',
-        gisBgc: pt.gisBgc ?? '',
-        siteUnit,
-        siteUnitColor: getSiteUnitColor(siteUnit),
-        projectId: pt.projectId ?? '',
-        region: pt.region ?? '',
+        siteUnitColor: pt.siteUnit ? getSiteUnitColor(pt.siteUnit) : UNASSIGNED_SITE_UNIT_COLOR,
         bgcMismatch: Boolean(pt.bgcMismatch),
         divergenceFlagged: Boolean(pt.divergenceFlagged),
         matched: Boolean(pt.matched),
         dimmed: Boolean(pt.dimmed),
       },
-    });
+    };
   }
+  if (outIdx !== features.length) features.length = outIdx;
   return { type: 'FeatureCollection', features };
 }
 
@@ -409,6 +414,7 @@ export function createPlotLayersController(
   let dimUnmatched = false;
   let lastAppliedDimUnmatched: boolean | null = null;
   let matchedSourceUploadedOnce = false;
+  let lastMatchedCount = 0;
   let cachedUtmSegments: readonly MapUTMVectorSegment[] = [];
 
   function addPlotSourceAndDependentLayers(data: GeoJSON.FeatureCollection<GeoJSON.Point>): void {
@@ -416,6 +422,7 @@ export function createPlotLayersController(
       map.addSource(PLOT_SOURCE_IDS.plots, {
         type: 'geojson',
         data,
+        promoteId: 'plotNumber',
         cluster: clusterPlots,
         clusterMaxZoom,
         clusterRadius,
@@ -622,9 +629,12 @@ export function createPlotLayersController(
       matchedIds = inlineMatched;
       dimUnmatched = hasInlineDimmed;
     }
-    const matchedSrc = map.getSource(PLOT_SOURCE_IDS.matched) as GeoJSONSourceLike | undefined;
-    matchedSrc?.setData(buildMatchedGeoJSON());
-    matchedSourceUploadedOnce = true;
+    if (!matchedSourceUploadedOnce || matchedIds.size > 0 || lastMatchedCount > 0) {
+      const matchedSrc = map.getSource(PLOT_SOURCE_IDS.matched) as GeoJSONSourceLike | undefined;
+      matchedSrc?.setData(buildMatchedGeoJSON());
+      matchedSourceUploadedOnce = true;
+      lastMatchedCount = matchedIds.size;
+    }
     syncPointsDimPaint(true);
 
     if (activePlotNumber) {
@@ -662,6 +672,7 @@ export function createPlotLayersController(
       const matchedSrc = map.getSource(PLOT_SOURCE_IDS.matched) as GeoJSONSourceLike | undefined;
       matchedSrc?.setData(buildMatchedGeoJSON());
       matchedSourceUploadedOnce = true;
+      lastMatchedCount = matchedIds.size;
     }
     if (dimChanged || lastAppliedDimUnmatched === null) {
       syncPointsDimPaint();

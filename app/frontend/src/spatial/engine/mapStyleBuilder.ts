@@ -40,6 +40,9 @@ export const BGC_OVERVIEW_HANDOFF_ZOOM = 5;
 export const BGC_OVERVIEW_FALLBACK_MAX_ZOOM = 22;
 export const BGC_LABELS_MIN_ZOOM = 8;
 export const BGC_LABEL_TEXT_PADDING = 30;
+export const WEB_LIVE_BGC_MAX_ZOOM = 12;
+export const DESKTOP_LIVE_BGC_MAX_ZOOM = 14;
+export const BC_WMS_MAX_ZOOM = 15;
 
 export const MAP_SOURCE_IDS = Object.freeze({
   graticule: 'vpro_offline_graticule',
@@ -103,7 +106,50 @@ export interface MapStyleHost {
   setLayerZoomRange?(layerId: string, minzoom: number, maxzoom: number): unknown;
 }
 
+interface MapAdminStyleConfig {
+  pmtilesBaseUrl?: string;
+  adminMaxZoom: number;
+  includeAdminLayers: boolean;
+  darkSurface: boolean;
+}
+
 const activeWmsUrlByMap = new WeakMap<object, string>();
+const adminConfigByMap = new WeakMap<object, MapAdminStyleConfig>();
+
+export function registerMapStyleAdminConfig(
+  map: object | null | undefined,
+  config: Partial<MapAdminStyleConfig>
+): void {
+  if (!map || typeof map !== 'object') return;
+  const prev = adminConfigByMap.get(map);
+  adminConfigByMap.set(map, {
+    pmtilesBaseUrl: config.pmtilesBaseUrl ?? prev?.pmtilesBaseUrl,
+    adminMaxZoom: config.adminMaxZoom ?? prev?.adminMaxZoom ?? 6,
+    includeAdminLayers: config.includeAdminLayers ?? prev?.includeAdminLayers ?? true,
+    darkSurface: config.darkSurface ?? prev?.darkSurface ?? false,
+  });
+}
+
+const BGC_POLYGON_BEFORE_CANDIDATES: readonly string[] = [
+  MAP_LAYER_IDS.forestRegionsFill,
+  MAP_LAYER_IDS.forestRegionsOutline,
+  MAP_LAYER_IDS.ecosectionsOutline,
+  MAP_LAYER_IDS.nrDistrictsOutline,
+  MAP_LAYER_IDS.wms,
+  MAP_LAYER_IDS.bcGovRoads,
+  MAP_LAYER_IDS.basemapReference,
+  MAP_LAYER_IDS.bgcOverviewLabels,
+  MAP_LAYER_IDS.bgcUnitLabels,
+  'vpro-utm-vectors-line',
+  'vpro-plots-points',
+];
+
+const BGC_LABELS_BEFORE_CANDIDATES: readonly string[] = [
+  'vpro-utm-vectors-line',
+  'vpro-utm-derived-pins',
+  'vpro-plots-points',
+  'vpro-plots-clusters',
+];
 
 const BASEMAP_BASE_BEFORE_CANDIDATES: readonly string[] = [
   MAP_LAYER_IDS.bgcOverviewFill,
@@ -196,6 +242,66 @@ export function buildOfflineGraticuleGeoJSON(): GeoJSON.FeatureCollection<GeoJSO
   return { type: 'FeatureCollection', features };
 }
 
+export function isSameOriginPMTilesBaseUrl(pmtilesBaseUrl?: string): boolean {
+  const trimmedBase = (pmtilesBaseUrl ?? '').trim();
+  if (!trimmedBase) return true;
+  return !/^(?:pmtiles:\/\/|https?:\/\/)/i.test(trimmedBase);
+}
+
+export function resolvePMTilesTileUrlTemplate(
+  archiveName: string,
+  pmtilesBaseUrl?: string,
+  cacheVersion?: string,
+  isWebOverride?: boolean
+): string {
+  const cleanArchive = archiveName.replace(/^\/+/, '').replace(/\.pmtiles$/i, '');
+  const trimmedBase = (pmtilesBaseUrl ?? '').trim().replace(/\/+$/, '');
+  const trimmedVer = (cacheVersion ?? '').trim();
+  const suffix = trimmedVer ? `?v=${encodeURIComponent(trimmedVer)}` : '';
+  const isWeb =
+    typeof isWebOverride === 'boolean'
+      ? isWebOverride
+      : typeof __VPRO_WEB_READONLY__ !== 'undefined' && __VPRO_WEB_READONLY__ === true;
+  const base = !trimmedBase
+    ? isWeb
+      ? '/pmtiles'
+      : '/maps'
+    : trimmedBase.startsWith('/')
+      ? trimmedBase
+      : `/${trimmedBase}`;
+  return `${base}/${cleanArchive}/{z}/{x}/{y}.pbf${suffix}`;
+}
+
+export function buildPMTilesVectorSourceSpec(params: {
+  archiveName: string;
+  minzoom: number;
+  maxzoom: number;
+  attribution: string;
+  pmtilesBaseUrl?: string;
+  cacheVersion?: string;
+  isWeb?: boolean;
+}): SourceSpecification {
+  if (isSameOriginPMTilesBaseUrl(params.pmtilesBaseUrl)) {
+    return {
+      type: 'vector',
+      tiles: [
+        resolvePMTilesTileUrlTemplate(params.archiveName, params.pmtilesBaseUrl, params.cacheVersion, params.isWeb),
+      ],
+      bounds: BC_BGC_TILE_BOUNDS,
+      minzoom: params.minzoom,
+      maxzoom: params.maxzoom,
+      attribution: params.attribution,
+    };
+  }
+  return {
+    type: 'vector',
+    url: resolvePMTilesArchiveUrl(params.archiveName, params.pmtilesBaseUrl, params.cacheVersion, params.isWeb),
+    minzoom: params.minzoom,
+    maxzoom: params.maxzoom,
+    attribution: params.attribution,
+  };
+}
+
 export function resolvePMTilesArchiveUrl(
   archiveName: string,
   pmtilesBaseUrl?: string,
@@ -219,12 +325,19 @@ export function resolvePMTilesArchiveUrl(
   return `pmtiles://${rooted}/${cleanArchive}${suffix}`;
 }
 
-function makeRasterSource(tiles: string[], attribution: string, maxZoom?: number, tileSize = 256): SourceSpecification {
+function makeRasterSource(
+  tiles: string[],
+  attribution: string,
+  maxZoom?: number,
+  tileSize = 256,
+  bounds?: [number, number, number, number]
+): SourceSpecification {
   return {
     type: 'raster',
     tiles,
     tileSize,
     ...(maxZoom ? { maxzoom: maxZoom } : {}),
+    ...(bounds ? { bounds } : {}),
     attribution,
   };
 }
@@ -371,7 +484,8 @@ export function buildUnifiedMapStyle(options: UnifiedMapStyleOptions): StyleSpec
       basemapOpt.baseTiles,
       basemapOpt.attribution,
       basemapOpt.maxZoom,
-      basemapOpt.tileSize ?? 256
+      basemapOpt.tileSize ?? 256,
+      basemapOpt.id === 'bc-gov-topo' ? BC_BGC_TILE_BOUNDS : undefined
     );
   }
   if (basemapOpt.online && basemapOpt.referenceTiles?.length) {
@@ -384,21 +498,24 @@ export function buildUnifiedMapStyle(options: UnifiedMapStyleOptions): StyleSpec
   }
 
   if (useFullResPmtiles) {
-    sources[MAP_SOURCE_IDS.bgcPmtiles] = {
-      type: 'vector',
-      url: resolvePMTilesArchiveUrl('bc-bgc-v13.pmtiles', options.pmtilesBaseUrl, options.bgcCacheVersion, isWeb),
+    sources[MAP_SOURCE_IDS.bgcPmtiles] = buildPMTilesVectorSourceSpec({
+      archiveName: 'bc-bgc-v13.pmtiles',
       minzoom: 3,
       maxzoom: bgcMaxZoom,
       attribution: 'BC Ministry of Forests BEC v13',
-    };
+      pmtilesBaseUrl: options.pmtilesBaseUrl,
+      cacheVersion: options.bgcCacheVersion,
+      isWeb,
+    });
   } else if (useTwoTierBgc) {
-    sources[MAP_SOURCE_IDS.bgcOverview] = {
-      type: 'vector',
-      url: resolvePMTilesArchiveUrl('bc-overview.pmtiles', options.pmtilesBaseUrl, undefined, isWeb),
+    sources[MAP_SOURCE_IDS.bgcOverview] = buildPMTilesVectorSourceSpec({
+      archiveName: 'bc-overview.pmtiles',
       minzoom: 3,
       maxzoom: 6,
       attribution: 'BC Ministry of Forests BEC v13',
-    };
+      pmtilesBaseUrl: options.pmtilesBaseUrl,
+      isWeb,
+    });
     const trimmedVer = (options.bgcCacheVersion ?? '').trim();
     const verSuffix = trimmedVer ? `?v=${encodeURIComponent(trimmedVer)}` : '';
     const liveTileTemplate = isWeb
@@ -409,28 +526,38 @@ export function buildUnifiedMapStyle(options: UnifiedMapStyleOptions): StyleSpec
       tiles: [liveTileTemplate],
       bounds: BC_BGC_TILE_BOUNDS,
       minzoom: 5,
-      maxzoom: isWeb ? 17 : 14,
+      maxzoom: isWeb ? WEB_LIVE_BGC_MAX_ZOOM : DESKTOP_LIVE_BGC_MAX_ZOOM,
       attribution: 'BC Ministry of Forests BEC v13',
     };
   }
 
-  if (adminAvailable) {
-    sources[MAP_SOURCE_IDS.adminPmtiles] = {
-      type: 'vector',
-      url: resolvePMTilesArchiveUrl('bc-admin-ecosections-districts.pmtiles', options.pmtilesBaseUrl, undefined, isWeb),
+  const adminRequested = Boolean(visibility.forestRegions || visibility.ecosections || visibility.nrDistricts);
+  if (adminAvailable && adminRequested) {
+    sources[MAP_SOURCE_IDS.adminPmtiles] = buildPMTilesVectorSourceSpec({
+      archiveName: 'bc-admin-ecosections-districts.pmtiles',
       minzoom: 3,
       maxzoom: adminMaxZoom,
       attribution: 'GeoBC Ecosections, Forest Regions & NR Districts',
-    };
+      pmtilesBaseUrl: options.pmtilesBaseUrl,
+      isWeb,
+    });
   }
   if (visibility.bcOpenMapsWMS) {
-    sources[MAP_SOURCE_IDS.wms] = makeRasterSource([wmsOpt.tileUrl], wmsOpt.attribution);
+    sources[MAP_SOURCE_IDS.wms] = makeRasterSource(
+      [wmsOpt.tileUrl],
+      wmsOpt.attribution,
+      BC_WMS_MAX_ZOOM,
+      256,
+      BC_BGC_TILE_BOUNDS
+    );
   }
   if (visibility.bcGovRoads) {
     sources[MAP_SOURCE_IDS.bcGovRoads] = makeRasterSource(
       [BC_GOV_ROADS_TILE_URL],
       BC_GOV_ROADS_ATTRIBUTION,
-      BC_GOV_ROADS_MAX_ZOOM
+      BC_GOV_ROADS_MAX_ZOOM,
+      256,
+      BC_BGC_TILE_BOUNDS
     );
   }
 
@@ -503,7 +630,7 @@ export function buildUnifiedMapStyle(options: UnifiedMapStyleOptions): StyleSpec
     );
   }
 
-  if (adminAvailable) {
+  if (adminAvailable && adminRequested) {
     layers.push(
       {
         id: MAP_LAYER_IDS.forestRegionsFill,
@@ -661,6 +788,7 @@ export function swapBasemapIncremental(
   const basemapOpt = resolveActiveBasemap(nextBasemapId, options?.googleHybrid);
   const darkSurface = Boolean(options?.hillshade3D) || basemapOpt.darkTheme;
   if (!map) return { basemap: basemapOpt, darkSurface };
+  registerMapStyleAdminConfig(map as object, { darkSurface });
 
   safeRemoveLayerAndSource(map, MAP_LAYER_IDS.basemapBase, MAP_SOURCE_IDS.basemapBase);
   safeRemoveLayerAndSource(map, MAP_LAYER_IDS.basemapReference, MAP_SOURCE_IDS.basemapReference);
@@ -669,7 +797,13 @@ export function swapBasemapIncremental(
   if (basemapOpt.online && basemapOpt.baseTiles?.length) {
     map.addSource(
       MAP_SOURCE_IDS.basemapBase,
-      makeRasterSource(basemapOpt.baseTiles, basemapOpt.attribution, basemapOpt.maxZoom, basemapOpt.tileSize ?? 256)
+      makeRasterSource(
+        basemapOpt.baseTiles,
+        basemapOpt.attribution,
+        basemapOpt.maxZoom,
+        basemapOpt.tileSize ?? 256,
+        basemapOpt.id === 'bc-gov-topo' ? BC_BGC_TILE_BOUNDS : undefined
+      )
     );
     const baseBeforeId = findLayerIdAfter(map, MAP_LAYER_IDS.graticuleLines, BASEMAP_BASE_BEFORE_CANDIDATES);
     map.addLayer(makeRasterLayer(MAP_LAYER_IDS.basemapBase, MAP_SOURCE_IDS.basemapBase, 1, true), baseBeforeId);
@@ -722,10 +856,77 @@ export function syncOverlaysIncremental(
   setLayerVisibilityIfPresent(map, MAP_LAYER_IDS.bgcOverviewLabels, overviewLabelsOn);
   setLayerVisibilityIfPresent(map, MAP_LAYER_IDS.bgcUnitLabels, liveLabelsOn);
 
-  setLayerVisibilityIfPresent(map, MAP_LAYER_IDS.forestRegionsFill, Boolean(visibility.forestRegions));
-  setLayerVisibilityIfPresent(map, MAP_LAYER_IDS.forestRegionsOutline, Boolean(visibility.forestRegions));
-  setLayerVisibilityIfPresent(map, MAP_LAYER_IDS.ecosectionsOutline, Boolean(visibility.ecosections));
-  setLayerVisibilityIfPresent(map, MAP_LAYER_IDS.nrDistrictsOutline, Boolean(visibility.nrDistricts));
+  const adminCfg = adminConfigByMap.get(map as object);
+  const anyAdminOn = Boolean(visibility.forestRegions || visibility.ecosections || visibility.nrDistricts);
+  const adminOpacity = clampLayerOpacity(options?.opacity?.admin, INITIAL_LAYER_OPACITY.admin);
+  const forestRegionFillOpacity = computeForestRegionFillOpacity(adminOpacity);
+  if (anyAdminOn && adminCfg?.includeAdminLayers !== false && !map.getSource(MAP_SOURCE_IDS.adminPmtiles)) {
+    const isWeb = typeof __VPRO_WEB_READONLY__ !== 'undefined' && __VPRO_WEB_READONLY__ === true;
+    const darkSurface = Boolean(adminCfg?.darkSurface || visibility.hillshade3D);
+    map.addSource(
+      MAP_SOURCE_IDS.adminPmtiles,
+      buildPMTilesVectorSourceSpec({
+        archiveName: 'bc-admin-ecosections-districts.pmtiles',
+        minzoom: 3,
+        maxzoom: adminCfg?.adminMaxZoom ?? 6,
+        attribution: 'GeoBC Ecosections, Forest Regions & NR Districts',
+        pmtilesBaseUrl: adminCfg?.pmtilesBaseUrl,
+        isWeb,
+      })
+    );
+    const beforeId = findFirstExistingLayerId(map, [
+      MAP_LAYER_IDS.wms,
+      MAP_LAYER_IDS.bcGovRoads,
+      ...OVERLAY_BEFORE_REFERENCE_CANDIDATES,
+    ]);
+    const adminLayers: LayerSpecification[] = [
+      {
+        id: MAP_LAYER_IDS.forestRegionsFill,
+        type: 'fill',
+        source: MAP_SOURCE_IDS.adminPmtiles,
+        'source-layer': 'nr_districts',
+        layout: { visibility: visibility.forestRegions ? 'visible' : 'none' },
+        paint: { 'fill-color': buildForestRegionMatchExpression(), 'fill-opacity': forestRegionFillOpacity },
+      },
+      {
+        id: MAP_LAYER_IDS.forestRegionsOutline,
+        type: 'line',
+        source: MAP_SOURCE_IDS.adminPmtiles,
+        'source-layer': 'nr_districts',
+        layout: { visibility: visibility.forestRegions ? 'visible' : 'none' },
+        paint: { 'line-color': darkSurface ? '#FFFFFF' : '#1E5128', 'line-width': 2.2, 'line-opacity': adminOpacity },
+      },
+      {
+        id: MAP_LAYER_IDS.ecosectionsOutline,
+        type: 'line',
+        source: MAP_SOURCE_IDS.adminPmtiles,
+        'source-layer': 'ecosections',
+        layout: { visibility: visibility.ecosections ? 'visible' : 'none' },
+        paint: {
+          'line-color': darkSurface ? '#FFFFFF' : '#1A5A96',
+          'line-width': 1.4,
+          'line-dasharray': [3, 2],
+          'line-opacity': adminOpacity,
+        },
+      },
+      {
+        id: MAP_LAYER_IDS.nrDistrictsOutline,
+        type: 'line',
+        source: MAP_SOURCE_IDS.adminPmtiles,
+        'source-layer': 'nr_districts',
+        layout: { visibility: visibility.nrDistricts ? 'visible' : 'none' },
+        paint: { 'line-color': '#FCBA19', 'line-width': 1.8, 'line-opacity': adminOpacity },
+      },
+    ];
+    for (const layer of adminLayers) {
+      map.addLayer(layer, beforeId);
+    }
+  } else {
+    setLayerVisibilityIfPresent(map, MAP_LAYER_IDS.forestRegionsFill, Boolean(visibility.forestRegions));
+    setLayerVisibilityIfPresent(map, MAP_LAYER_IDS.forestRegionsOutline, Boolean(visibility.forestRegions));
+    setLayerVisibilityIfPresent(map, MAP_LAYER_IDS.ecosectionsOutline, Boolean(visibility.ecosections));
+    setLayerVisibilityIfPresent(map, MAP_LAYER_IDS.nrDistrictsOutline, Boolean(visibility.nrDistricts));
+  }
 
   const wmsOpacity = clampLayerOpacity(options?.opacity?.wms, INITIAL_LAYER_OPACITY.wms);
   if (visibility.bcOpenMapsWMS) {
@@ -736,7 +937,10 @@ export function syncOverlaysIncremental(
       safeRemoveLayerAndSource(map, MAP_LAYER_IDS.wms, MAP_SOURCE_IDS.wms);
     }
     if (!map.getSource(MAP_SOURCE_IDS.wms)) {
-      map.addSource(MAP_SOURCE_IDS.wms, makeRasterSource([wmsOpt.tileUrl], wmsOpt.attribution));
+      map.addSource(
+        MAP_SOURCE_IDS.wms,
+        makeRasterSource([wmsOpt.tileUrl], wmsOpt.attribution, BC_WMS_MAX_ZOOM, 256, BC_BGC_TILE_BOUNDS)
+      );
       const beforeId = findFirstExistingLayerId(map, [
         MAP_LAYER_IDS.bcGovRoads,
         ...OVERLAY_BEFORE_REFERENCE_CANDIDATES,
@@ -755,7 +959,13 @@ export function syncOverlaysIncremental(
     if (!map.getSource(MAP_SOURCE_IDS.bcGovRoads)) {
       map.addSource(
         MAP_SOURCE_IDS.bcGovRoads,
-        makeRasterSource([BC_GOV_ROADS_TILE_URL], BC_GOV_ROADS_ATTRIBUTION, BC_GOV_ROADS_MAX_ZOOM)
+        makeRasterSource(
+          [BC_GOV_ROADS_TILE_URL],
+          BC_GOV_ROADS_ATTRIBUTION,
+          BC_GOV_ROADS_MAX_ZOOM,
+          256,
+          BC_BGC_TILE_BOUNDS
+        )
       );
       const beforeId = findFirstExistingLayerId(map, OVERLAY_BEFORE_REFERENCE_CANDIDATES);
       map.addLayer(makeRasterLayer(MAP_LAYER_IDS.bcGovRoads, MAP_SOURCE_IDS.bcGovRoads, roadsOpacity, true), beforeId);
@@ -804,6 +1014,207 @@ export function promoteOverviewBgcFallback(
     setLayerVisibilityIfPresent(map, MAP_LAYER_IDS.bgcUnitLabels, enabled ? false : labelsOn);
   }
   return true;
+}
+
+/**
+ * Swaps BGC sources and layers incrementally (`bc_bgc_live` <-> `bc_bgc_pmtiles`) WITHOUT calling map.setStyle().
+ * Preserves basemap, plots, UTM vectors, and Terra Draw layers with zero flicker.
+ */
+export function swapBgcSourceIncremental(
+  map: MapStyleHost | null | undefined,
+  options: UnifiedMapStyleOptions
+): 'in-place' | 'noop' {
+  if (!map || typeof map.addSource !== 'function' || typeof map.addLayer !== 'function') return 'noop';
+  const isWeb =
+    typeof options.isWeb === 'boolean'
+      ? options.isWeb
+      : typeof __VPRO_WEB_READONLY__ !== 'undefined' && __VPRO_WEB_READONLY__ === true;
+
+  const bgcArchive = options.manifest?.archives?.['bc-bgc-v13.pmtiles'];
+  const hasFullResBgcPMTiles = Boolean(bgcArchive?.available && bgcArchive?.fullResolution);
+  const useFullResPmtiles =
+    !options.forceGraticuleFallback &&
+    (hasFullResBgcPMTiles || (options.preferLocalPmtiles === true && bgcArchive?.available !== false));
+  const bgcMaxZoom = bgcArchive?.maxZoom && bgcArchive.maxZoom > 0 ? bgcArchive.maxZoom : 10;
+
+  const basemapOpt = resolveActiveBasemap(options.basemap, options.googleHybrid);
+  const darkSurface = Boolean(options.visibility.hillshade3D) || basemapOpt.darkTheme;
+  const bgcOpacity = clampLayerOpacity(options.opacity?.bgc, INITIAL_LAYER_OPACITY.bgc);
+  const bgcOutlineOpacity = computeBgcOutlineOpacity(bgcOpacity);
+  const bgcOutlineColor = darkSurface ? '#D8D8D8' : '#003366';
+
+  const existingPmtilesSrc = map.getSource(MAP_SOURCE_IDS.bgcPmtiles) as
+    | { url?: string; tiles?: string[]; setUrl?: (url: string) => void; setTiles?: (tiles: string[]) => void }
+    | undefined;
+  const existingLiveSrc = map.getSource(MAP_SOURCE_IDS.bgcLive) as { setTiles?: (tiles: string[]) => void } | undefined;
+
+  const trimmedVer = (options.bgcCacheVersion ?? '').trim();
+  const verSuffix = trimmedVer ? `?v=${encodeURIComponent(trimmedVer)}` : '';
+  const liveTileTemplate = isWeb
+    ? options.liveBgcTileUrl?.trim() || DEFAULT_LIVE_BGC_TILE_URL
+    : `${DESKTOP_BGC_TILE_URL}${verSuffix}`;
+
+  const wantSameOriginTiles = isSameOriginPMTilesBaseUrl(options.pmtilesBaseUrl);
+  if (useFullResPmtiles && existingPmtilesSrc) {
+    if (
+      wantSameOriginTiles &&
+      Array.isArray(existingPmtilesSrc.tiles) &&
+      typeof existingPmtilesSrc.setTiles === 'function'
+    ) {
+      existingPmtilesSrc.setTiles([
+        resolvePMTilesTileUrlTemplate('bc-bgc-v13.pmtiles', options.pmtilesBaseUrl, options.bgcCacheVersion, isWeb),
+      ]);
+      return 'in-place';
+    }
+    if (
+      !wantSameOriginTiles &&
+      typeof existingPmtilesSrc.url === 'string' &&
+      typeof existingPmtilesSrc.setUrl === 'function'
+    ) {
+      existingPmtilesSrc.setUrl(
+        resolvePMTilesArchiveUrl('bc-bgc-v13.pmtiles', options.pmtilesBaseUrl, options.bgcCacheVersion, isWeb)
+      );
+      return 'in-place';
+    }
+  }
+  if (!useFullResPmtiles && existingLiveSrc && typeof existingLiveSrc.setTiles === 'function') {
+    existingLiveSrc.setTiles([liveTileTemplate]);
+    return 'in-place';
+  }
+
+  for (const layerId of [
+    MAP_LAYER_IDS.bgcOverviewFill,
+    MAP_LAYER_IDS.bgcOverviewOutline,
+    MAP_LAYER_IDS.bgcOverviewLabels,
+    MAP_LAYER_IDS.bgcZonesFill,
+    MAP_LAYER_IDS.bgcSubzoneOutline,
+    MAP_LAYER_IDS.bgcUnitLabels,
+  ]) {
+    if (map.getLayer(layerId)) map.removeLayer(layerId);
+  }
+  for (const srcId of [MAP_SOURCE_IDS.bgcOverview, MAP_SOURCE_IDS.bgcLive, MAP_SOURCE_IDS.bgcPmtiles]) {
+    if (map.getSource(srcId)) map.removeSource(srcId);
+  }
+
+  const polygonBeforeId = findFirstExistingLayerId(map, BGC_POLYGON_BEFORE_CANDIDATES);
+  const labelsBeforeId = findFirstExistingLayerId(map, BGC_LABELS_BEFORE_CANDIDATES);
+
+  if (useFullResPmtiles) {
+    map.addSource(
+      MAP_SOURCE_IDS.bgcPmtiles,
+      buildPMTilesVectorSourceSpec({
+        archiveName: 'bc-bgc-v13.pmtiles',
+        minzoom: 3,
+        maxzoom: bgcMaxZoom,
+        attribution: 'BC Ministry of Forests BEC v13',
+        pmtilesBaseUrl: options.pmtilesBaseUrl,
+        cacheVersion: options.bgcCacheVersion,
+        isWeb,
+      })
+    );
+    const pair = makeBgcPolygonPair({
+      fillId: MAP_LAYER_IDS.bgcZonesFill,
+      outlineId: MAP_LAYER_IDS.bgcSubzoneOutline,
+      source: MAP_SOURCE_IDS.bgcPmtiles,
+      sourceLayer: 'bgc',
+      visible: Boolean(options.visibility.bgcFill),
+      fillOpacity: bgcOpacity,
+      outlineOpacity: bgcOutlineOpacity,
+      outlineColor: bgcOutlineColor,
+      lineWidthExpr: ['interpolate', ['linear'], ['zoom'], 4, 0.35, 9, 1.1],
+    });
+    map.addLayer(pair[0], polygonBeforeId);
+    map.addLayer(pair[1], polygonBeforeId);
+    map.addLayer(
+      makeBgcSymbolLayer({
+        id: MAP_LAYER_IDS.bgcUnitLabels,
+        source: MAP_SOURCE_IDS.bgcPmtiles,
+        sourceLayer: 'bgc',
+        visible: Boolean(options.visibility.bgcLabels),
+        darkSurface,
+        minzoom: BGC_LABELS_MIN_ZOOM,
+        includeZoneFallback: true,
+      }),
+      labelsBeforeId
+    );
+    return 'in-place';
+  }
+
+  const liveUnavailable = Boolean(options.liveBgcUnavailable);
+  const overviewMaxZoom = liveUnavailable ? BGC_OVERVIEW_FALLBACK_MAX_ZOOM : BGC_OVERVIEW_HANDOFF_ZOOM;
+  map.addSource(
+    MAP_SOURCE_IDS.bgcOverview,
+    buildPMTilesVectorSourceSpec({
+      archiveName: 'bc-overview.pmtiles',
+      minzoom: 3,
+      maxzoom: 6,
+      attribution: 'BC Ministry of Forests BEC v13',
+      pmtilesBaseUrl: options.pmtilesBaseUrl,
+      isWeb,
+    })
+  );
+  map.addSource(MAP_SOURCE_IDS.bgcLive, {
+    type: 'vector',
+    tiles: [liveTileTemplate],
+    bounds: BC_BGC_TILE_BOUNDS,
+    minzoom: 5,
+    maxzoom: isWeb ? WEB_LIVE_BGC_MAX_ZOOM : DESKTOP_LIVE_BGC_MAX_ZOOM,
+    attribution: 'BC Ministry of Forests BEC v13',
+  });
+
+  const overviewPair = makeBgcPolygonPair({
+    fillId: MAP_LAYER_IDS.bgcOverviewFill,
+    outlineId: MAP_LAYER_IDS.bgcOverviewOutline,
+    source: MAP_SOURCE_IDS.bgcOverview,
+    sourceLayer: 'bgc',
+    visible: Boolean(options.visibility.bgcFill),
+    fillOpacity: bgcOpacity,
+    outlineOpacity: bgcOutlineOpacity,
+    outlineColor: bgcOutlineColor,
+    lineWidthExpr: ['interpolate', ['linear'], ['zoom'], 3, 0.35, 6, 0.8],
+    maxzoom: overviewMaxZoom,
+  });
+  const livePair = makeBgcPolygonPair({
+    fillId: MAP_LAYER_IDS.bgcZonesFill,
+    outlineId: MAP_LAYER_IDS.bgcSubzoneOutline,
+    source: MAP_SOURCE_IDS.bgcLive,
+    sourceLayer: LIVE_BGC_VECTOR_LAYER,
+    visible: !liveUnavailable && Boolean(options.visibility.bgcFill),
+    fillOpacity: bgcOpacity,
+    outlineOpacity: bgcOutlineOpacity,
+    outlineColor: bgcOutlineColor,
+    lineWidthExpr: ['interpolate', ['linear'], ['zoom'], 5, 0.45, 9, 1.1],
+    minzoom: BGC_OVERVIEW_HANDOFF_ZOOM,
+  });
+  for (const layer of [...overviewPair, ...livePair]) {
+    map.addLayer(layer, polygonBeforeId);
+  }
+  map.addLayer(
+    makeBgcSymbolLayer({
+      id: MAP_LAYER_IDS.bgcOverviewLabels,
+      source: MAP_SOURCE_IDS.bgcOverview,
+      sourceLayer: 'bgc',
+      visible: liveUnavailable && Boolean(options.visibility.bgcLabels),
+      darkSurface,
+      minzoom: BGC_LABELS_MIN_ZOOM,
+      maxzoom: liveUnavailable ? BGC_OVERVIEW_FALLBACK_MAX_ZOOM : BGC_LABELS_MIN_ZOOM,
+      includeZoneFallback: true,
+    }),
+    labelsBeforeId
+  );
+  map.addLayer(
+    makeBgcSymbolLayer({
+      id: MAP_LAYER_IDS.bgcUnitLabels,
+      source: MAP_SOURCE_IDS.bgcLive,
+      sourceLayer: LIVE_BGC_VECTOR_LAYER,
+      visible: !liveUnavailable && Boolean(options.visibility.bgcLabels),
+      darkSurface,
+      minzoom: BGC_LABELS_MIN_ZOOM,
+      includeZoneFallback: false,
+    }),
+    labelsBeforeId
+  );
+  return 'in-place';
 }
 
 export function applyAllOpacities(

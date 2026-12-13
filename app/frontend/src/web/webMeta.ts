@@ -1,4 +1,5 @@
 import { writable, type Writable } from 'svelte/store';
+import type { PMTilesManifest } from '../../bindings/github.com/boostao/vpro/app';
 import { webMeta, webShellRuntime, type WebShellRuntimeBundle } from '../shared/state';
 import { IS_WEB_READONLY } from './runtimeMode';
 
@@ -51,6 +52,7 @@ export interface WebMetaResponse {
   rAvailable: boolean;
   authEnabled: boolean;
   pmtilesBaseUrl: string;
+  pmtilesManifest?: PMTilesManifest | null;
   standards: WebMetaStandards;
   datasets: WebMetaDataset[];
   externalLinks: WebExternalLink[];
@@ -184,6 +186,11 @@ export function normalizeWebMeta(raw: unknown): WebMetaResponse {
   const authEnabled = Boolean(obj.authEnabled ?? obj.auth_enabled);
   const rawBaseUrl = asString(obj.pmtilesBaseUrl ?? obj.pmtiles_base_url, '/pmtiles');
   const pmtilesBaseUrl = rawBaseUrl ? rawBaseUrl.replace(/\/+$/, '') : '/pmtiles';
+  const rawManifest = obj.pmtilesManifest ?? obj.pmtiles_manifest;
+  const pmtilesManifest =
+    rawManifest && typeof rawManifest === 'object' && 'archives' in (rawManifest as Record<string, unknown>)
+      ? (rawManifest as PMTilesManifest)
+      : undefined;
   const stdRaw = obj.standards && typeof obj.standards === 'object' ? (obj.standards as Record<string, unknown>) : {};
   const externalLinks = normalizeExternalLinks(obj.externalLinks ?? obj.external_links);
   const licenceName = asString(obj.licenceName ?? obj.licence_name, DEFAULT_LICENCE_NAME) || DEFAULT_LICENCE_NAME;
@@ -203,6 +210,7 @@ export function normalizeWebMeta(raw: unknown): WebMetaResponse {
     rAvailable,
     authEnabled,
     pmtilesBaseUrl,
+    ...(pmtilesManifest ? { pmtilesManifest } : {}),
     standards: {
       becVersion: asString(stdRaw.becVersion ?? stdRaw.bec_version, 'BECdb v13'),
       taxonomyVersion: asString(stdRaw.taxonomyVersion ?? stdRaw.taxonomy_version, 'BCPlantTaxonomy v19'),

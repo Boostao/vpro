@@ -3,6 +3,7 @@ package spatial
 import (
 	"bytes"
 	"compress/gzip"
+	"container/list"
 	"context"
 	"database/sql"
 	"encoding/binary"
@@ -97,6 +98,16 @@ type mvtDecodedLayer struct {
 	features []mvtDecodedFeature
 }
 
+type pmtilesLeafLRUEntry struct {
+	offset  uint64
+	entries []pmtilesDirEntry
+}
+
+type pmtilesTileLRUEntry struct {
+	tileID uint64
+	layers map[string]*mvtDecodedLayer
+}
+
 type pmtilesReader struct {
 	sourceLabel string
 	readerAt    io.ReaderAt
@@ -105,8 +116,10 @@ type pmtilesReader struct {
 	rootEntries []pmtilesDirEntry
 
 	mu        sync.Mutex
-	leafCache map[uint64][]pmtilesDirEntry
-	tileCache map[uint64]map[string]*mvtDecodedLayer
+	leafLL    *list.List
+	leafCache map[uint64]*list.Element
+	tileLL    *list.List
+	tileCache map[uint64]*list.Element
 }
 
 func parsePMTilesHeaderV3(buf []byte) (pmtilesHeaderV3, error) {
@@ -274,8 +287,10 @@ func openPMTilesReaderFromBytes(label string, data []byte) (*pmtilesReader, erro
 		readerAt:    bytes.NewReader(data),
 		header:      hdr,
 		rootEntries: entries,
-		leafCache:   make(map[uint64][]pmtilesDirEntry),
-		tileCache:   make(map[uint64]map[string]*mvtDecodedLayer),
+		leafLL:      list.New(),
+		leafCache:   make(map[uint64]*list.Element),
+		tileLL:      list.New(),
+		tileCache:   make(map[uint64]*list.Element),
 	}, nil
 }
 
@@ -315,8 +330,10 @@ func openPMTilesReaderFromFile(path string) (*pmtilesReader, error) {
 		closer:      f,
 		header:      hdr,
 		rootEntries: entries,
-		leafCache:   make(map[uint64][]pmtilesDirEntry),
-		tileCache:   make(map[uint64]map[string]*mvtDecodedLayer),
+		leafLL:      list.New(),
+		leafCache:   make(map[uint64]*list.Element),
+		tileLL:      list.New(),
+		tileCache:   make(map[uint64]*list.Element),
 	}, nil
 }
 
@@ -410,55 +427,104 @@ func findDirectoryEntry(entries []pmtilesDirEntry, tileID uint64) (pmtilesDirEnt
 	return pmtilesDirEntry{}, false
 }
 
-func (r *pmtilesReader) getDecodedTileByID(tileID uint64) (map[string]*mvtDecodedLayer, bool, error) {
-	r.mu.Lock()
-	if cached, ok := r.tileCache[tileID]; ok {
-		r.mu.Unlock()
-		return cached, cached != nil, nil
-	}
-	r.mu.Unlock()
-
+func (r *pmtilesReader) lookupTileEntry(tileID uint64) (pmtilesDirEntry, bool, error) {
 	entries := r.rootEntries
-	var foundEntry pmtilesDirEntry
-	matched := false
 	for depth := 0; depth < 5; depth++ {
 		cand, ok := findDirectoryEntry(entries, tileID)
 		if !ok {
-			break
+			return pmtilesDirEntry{}, false, nil
 		}
 		if cand.runLength > 0 {
-			foundEntry = cand
-			matched = true
-			break
+			return cand, true, nil
 		}
 		// Leaf directory traversal
 		r.mu.Lock()
-		leaf, hasLeaf := r.leafCache[cand.offset]
+		var leaf []pmtilesDirEntry
+		var hasLeaf bool
+		if elem, ok := r.leafCache[cand.offset]; ok {
+			r.leafLL.MoveToFront(elem)
+			leaf = elem.Value.(*pmtilesLeafLRUEntry).entries
+			hasLeaf = true
+		}
 		r.mu.Unlock()
 		if !hasLeaf {
 			leafRaw := make([]byte, cand.length)
 			if _, err := r.readerAt.ReadAt(leafRaw, int64(r.header.leafDirsOffset+cand.offset)); err != nil {
-				return nil, false, err
+				return pmtilesDirEntry{}, false, err
 			}
 			leafDecomp, err := decompressPMTilesChunk(leafRaw, r.header.internalCompression)
 			if err != nil {
-				return nil, false, err
+				return pmtilesDirEntry{}, false, err
 			}
 			parsedLeaf, err := parsePMTilesDirectory(leafDecomp)
 			if err != nil {
-				return nil, false, err
+				return pmtilesDirEntry{}, false, err
 			}
 			r.mu.Lock()
-			if len(r.leafCache) > 64 {
-				r.leafCache = make(map[uint64][]pmtilesDirEntry)
+			if elem, ok := r.leafCache[cand.offset]; ok {
+				elem.Value.(*pmtilesLeafLRUEntry).entries = parsedLeaf
+				r.leafLL.MoveToFront(elem)
+			} else {
+				elem := r.leafLL.PushFront(&pmtilesLeafLRUEntry{offset: cand.offset, entries: parsedLeaf})
+				r.leafCache[cand.offset] = elem
+				for len(r.leafCache) > 64 {
+					back := r.leafLL.Back()
+					if back == nil {
+						break
+					}
+					r.leafLL.Remove(back)
+					delete(r.leafCache, back.Value.(*pmtilesLeafLRUEntry).offset)
+				}
 			}
-			r.leafCache[cand.offset] = parsedLeaf
 			r.mu.Unlock()
 			leaf = parsedLeaf
 		}
 		entries = leaf
 	}
+	return pmtilesDirEntry{}, false, nil
+}
 
+// getRawTileZXY reads the raw (possibly gzipped) MVT payload for (z, x, y) directly from the PMTiles archive.
+func (r *pmtilesReader) getRawTileZXY(z, x, y int) (raw []byte, compression uint8, found bool, err error) {
+	if r == nil || z < 0 || z > 30 {
+		return nil, 0, false, nil
+	}
+	if z < int(r.header.minZoom) || z > int(r.header.maxZoom) {
+		return nil, 0, false, nil
+	}
+	limit := 1 << uint(z)
+	if x < 0 || x >= limit || y < 0 || y >= limit {
+		return nil, 0, false, nil
+	}
+	tileID := ZXYToPMTilesHilbertID(z, uint64(x), uint64(y))
+	foundEntry, matched, err := r.lookupTileEntry(tileID)
+	if err != nil || !matched || foundEntry.length == 0 {
+		return nil, 0, false, err
+	}
+	if foundEntry.offset > r.header.tileDataBytes || uint64(foundEntry.length) > r.header.tileDataBytes-foundEntry.offset {
+		return nil, 0, false, errors.New("PMTiles tile entry range exceeds tileDataBytes")
+	}
+	tileRaw := make([]byte, foundEntry.length)
+	if _, err := r.readerAt.ReadAt(tileRaw, int64(r.header.tileDataOffset+foundEntry.offset)); err != nil {
+		return nil, 0, false, err
+	}
+	return tileRaw, r.header.tileCompression, true, nil
+}
+
+func (r *pmtilesReader) getDecodedTileByID(tileID uint64) (map[string]*mvtDecodedLayer, bool, error) {
+	r.mu.Lock()
+	if elem, ok := r.tileCache[tileID]; ok {
+		r.tileLL.MoveToFront(elem)
+		cached := elem.Value.(*pmtilesTileLRUEntry).layers
+		r.mu.Unlock()
+		return cached, cached != nil, nil
+	}
+	r.mu.Unlock()
+
+	foundEntry, matched, err := r.lookupTileEntry(tileID)
+	if err != nil {
+		return nil, false, err
+	}
 	if !matched || foundEntry.length == 0 {
 		return nil, false, nil
 	}
@@ -477,10 +543,21 @@ func (r *pmtilesReader) getDecodedTileByID(tileID uint64) (map[string]*mvtDecode
 	}
 
 	r.mu.Lock()
-	if len(r.tileCache) > 256 {
-		r.tileCache = make(map[uint64]map[string]*mvtDecodedLayer)
+	if elem, ok := r.tileCache[tileID]; ok {
+		elem.Value.(*pmtilesTileLRUEntry).layers = layers
+		r.tileLL.MoveToFront(elem)
+	} else {
+		elem := r.tileLL.PushFront(&pmtilesTileLRUEntry{tileID: tileID, layers: layers})
+		r.tileCache[tileID] = elem
+		for len(r.tileCache) > 256 {
+			back := r.tileLL.Back()
+			if back == nil {
+				break
+			}
+			r.tileLL.Remove(back)
+			delete(r.tileCache, back.Value.(*pmtilesTileLRUEntry).tileID)
+		}
 	}
-	r.tileCache[tileID] = layers
 	r.mu.Unlock()
 
 	return layers, true, nil
@@ -587,10 +664,18 @@ func ParseBGCUnitCode(raw string) ParsedBGCUnit {
 	return ParsedBGCUnit{MapLabel: compact}
 }
 
+const bgcDecodedTileCacheMaxEntries = 256
+
+type bgcDecodedLRUEntry struct {
+	key    bgcTileKey
+	layers map[string]*mvtDecodedLayer
+}
+
 type bgcDecodedTileCache struct {
 	mu    sync.Mutex
 	gen   uint64
-	tiles map[bgcTileKey]map[string]*mvtDecodedLayer
+	ll    *list.List
+	tiles map[bgcTileKey]*list.Element
 }
 
 func (c *bgcDecodedTileCache) reset() {
@@ -598,6 +683,9 @@ func (c *bgcDecodedTileCache) reset() {
 		return
 	}
 	c.mu.Lock()
+	if c.ll != nil {
+		c.ll.Init()
+	}
 	c.tiles = nil
 	c.mu.Unlock()
 }
@@ -611,8 +699,12 @@ func (c *bgcDecodedTileCache) get(gen uint64, key bgcTileKey) (map[string]*mvtDe
 	if c.gen != gen || c.tiles == nil {
 		return nil, false
 	}
-	layers, ok := c.tiles[key]
-	return layers, ok
+	elem, ok := c.tiles[key]
+	if !ok {
+		return nil, false
+	}
+	c.ll.MoveToFront(elem)
+	return elem.Value.(*bgcDecodedLRUEntry).layers, true
 }
 
 func (c *bgcDecodedTileCache) put(gen uint64, key bgcTileKey, layers map[string]*mvtDecodedLayer) {
@@ -621,11 +713,26 @@ func (c *bgcDecodedTileCache) put(gen uint64, key bgcTileKey, layers map[string]
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if c.gen != gen || c.tiles == nil || len(c.tiles) > 64 {
+	if c.gen != gen || c.tiles == nil || c.ll == nil {
 		c.gen = gen
-		c.tiles = make(map[bgcTileKey]map[string]*mvtDecodedLayer)
+		c.ll = list.New()
+		c.tiles = make(map[bgcTileKey]*list.Element)
 	}
-	c.tiles[key] = layers
+	if elem, ok := c.tiles[key]; ok {
+		elem.Value.(*bgcDecodedLRUEntry).layers = layers
+		c.ll.MoveToFront(elem)
+		return
+	}
+	elem := c.ll.PushFront(&bgcDecodedLRUEntry{key: key, layers: layers})
+	c.tiles[key] = elem
+	for len(c.tiles) > bgcDecodedTileCacheMaxEntries {
+		back := c.ll.Back()
+		if back == nil {
+			break
+		}
+		c.ll.Remove(back)
+		delete(c.tiles, back.Value.(*bgcDecodedLRUEntry).key)
+	}
 }
 
 func queryDecodedMVTLayerAtLatLon(layer *mvtDecodedLayer, lat, lon float64, z int) (map[string]any, bool) {
@@ -724,16 +831,8 @@ func queryBGCTileCacheAtLatLon(
 	decodedCache *bgcDecodedTileCache,
 ) (map[string]any, int, bool, error) {
 	var diskDB *sql.DB
-	topZ := BGCTileMaxZoom
-	if cache != nil {
-		maxCached := cache.MaxCachedZoom()
-		if maxCached < BGCTileMinZoom {
-			return nil, 0, false, nil
-		}
-		if maxCached < topZ {
-			topZ = maxCached
-		}
-	} else {
+	var diskMaxZ int
+	if cache == nil {
 		trimmed := strings.TrimSpace(cachePath)
 		if trimmed == "" {
 			return nil, 0, false, nil
@@ -747,8 +846,31 @@ func queryBGCTileCacheAtLatLon(
 		}
 		diskDB = opened
 		defer diskDB.Close()
-		var diskMaxZ int
 		if qErr := diskDB.QueryRow(`SELECT COALESCE(MAX(zoom_level), 0) FROM tiles WHERE is_empty = 0`).Scan(&diskMaxZ); qErr != nil || diskMaxZ < BGCTileMinZoom {
+			return nil, 0, false, nil
+		}
+	}
+	return queryBGCTileCacheWithDBAtLatLon(cache, diskDB, diskMaxZ, lat, lon, decodedCache)
+}
+
+func queryBGCTileCacheWithDBAtLatLon(
+	cache *BGCTileCache,
+	diskDB *sql.DB,
+	diskMaxZ int,
+	lat, lon float64,
+	decodedCache *bgcDecodedTileCache,
+) (map[string]any, int, bool, error) {
+	topZ := BGCTileMaxZoom
+	if cache != nil {
+		maxCached := cache.MaxCachedZoom()
+		if maxCached < BGCTileMinZoom {
+			return nil, 0, false, nil
+		}
+		if maxCached < topZ {
+			topZ = maxCached
+		}
+	} else {
+		if diskDB == nil || diskMaxZ < BGCTileMinZoom {
 			return nil, 0, false, nil
 		}
 		if diskMaxZ < topZ {
@@ -762,7 +884,7 @@ func queryBGCTileCacheAtLatLon(
 		key := bgcTileKey{z: z, x: int(tx), y: int(ty)}
 
 		var layers map[string]*mvtDecodedLayer
-		if cache != nil && decodedCache != nil {
+		if decodedCache != nil {
 			if cachedLayers, ok := decodedCache.get(gen, key); ok {
 				layers = cachedLayers
 			}
@@ -771,7 +893,7 @@ func queryBGCTileCacheAtLatLon(
 		if layers == nil {
 			var raw []byte
 			if cache != nil {
-				data, isEmpty, found, err := cache.GetCachedTile(context.Background(), key.z, key.x, key.y)
+				data, _, isEmpty, found, err := cache.getCachedTileView(context.Background(), key.z, key.x, key.y)
 				if err != nil || !found || isEmpty || len(data) == 0 {
 					continue
 				}
@@ -794,7 +916,7 @@ func queryBGCTileCacheAtLatLon(
 				continue
 			}
 			layers = decoded
-			if cache != nil && decodedCache != nil {
+			if decodedCache != nil {
 				decodedCache.put(gen, key, layers)
 			}
 		}
