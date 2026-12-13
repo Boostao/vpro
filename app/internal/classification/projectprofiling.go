@@ -234,7 +234,20 @@ func RunProjectPlotProfileAfter(s *vprocore.ContextService, ctx context.Context,
 		if err != nil {
 			return result, err
 		}
-		rules, err := compilePlotProfileRules(fresh, env)
+		schemas := profileTableSchemas{
+			project: job.Selection.Project,
+			env:     env,
+		}
+		if humusCols, hErr := vprocore.ReadSQLiteStorageColumns(ctx, tx, "project", job.Selection.Project+"_Humus"); hErr == nil {
+			schemas.humus = humusCols
+		}
+		if mineralCols, mErr := vprocore.ReadSQLiteStorageColumns(ctx, tx, "project", job.Selection.Project+"_Mineral"); mErr == nil {
+			schemas.mineral = mineralCols
+		}
+		if adminCols, aErr := vprocore.ReadSQLiteStorageColumns(ctx, tx, "project", job.Selection.Project+"_Admin"); aErr == nil {
+			schemas.admin = adminCols
+		}
+		rules, err := compilePlotProfileRulesWithSchemas(fresh, schemas)
 		if err != nil {
 			return result, err
 		}
@@ -301,7 +314,7 @@ func RunProjectPlotProfileAfter(s *vprocore.ContextService, ctx context.Context,
 			if err := ctx.Err(); err != nil {
 				return ProjectPlotProfileResult{}, err
 			}
-			query, args := profileMatchQuery(rule, env, lumpRelation)
+			query, args := profileMatchQueryWithSchemas(rule, schemas, lumpRelation)
 			matches, err := queryProfilePlots(ctx, tx, query, args)
 			if err != nil {
 				return ProjectPlotProfileResult{}, fmt.Errorf("profile row %s (Order %d) failed; no stored data changed: %w", rule.rowID, rule.order, err)
@@ -513,43 +526,87 @@ func createProfileCombinedLump(ctx context.Context, tx *sql.Tx, lump string) (st
 }
 
 func profileMatchQuery(rule plotProfileRule, env []vprocore.ProjectMetadataColumn, lump string) (string, []any) {
-	if rule.table == "Env" {
-		field := vprocore.QuoteHeaderIdentifier(rule.field)
+	return profileMatchQueryWithSchemas(rule, profileTableSchemas{env: env}, lump)
+}
+
+func profileFieldPredicate(rule plotProfileRule, qualifiedField string, columns []vprocore.ProjectMetadataColumn) (string, []any) {
+	field := qualifiedField
+	switch rule.criterion.(type) {
+	case string:
+		field = "vpro_profile_text(" + field + ") COLLATE NOCASE"
+	default:
+		boolean := false
+		for _, column := range columns {
+			boolean = boolean || column.Name == rule.field && strings.Contains(strings.ToUpper(column.DeclaredType), "BOOL")
+		}
+		if boolean {
+			field = "vpro_profile_bool(" + field + ")"
+		} else {
+			field = "vpro_profile_number(" + field + ")"
+		}
+	}
+	operator, value := rule.operator, rule.criterion
+	if numeric, valid := value.(vprocore.ProfileSQLNumber); valid {
+		if numeric.Decimal != "" {
+			return "vpro_profile_env_decimal_compare(" + field + ",?) " + operator + " 0", []any{numeric.Decimal}
+		}
+		value = numeric.Value
+	}
+	if operator == "Like" || operator == "Not Like" {
+		// Accept Access '*'/'?' and SQL/R '%' wildcards against SQLite GLOB.
+		field = "lower(" + field + ")"
+		operator = "GLOB"
+		if rule.operator == "Not Like" {
+			operator = "NOT GLOB"
+		}
+		value = strings.ReplaceAll(strings.ToLower(value.(string)), "%", "*")
+	}
+	return field + " " + operator + " ?", []any{value}
+}
+
+func profilePhysicalRelation(project, suffix, fallbackView string) string {
+	if project != "" {
+		return `"project".` + vprocore.QuoteHeaderIdentifier(project+"_"+suffix)
+	}
+	return vprocore.QuoteHeaderIdentifier(fallbackView)
+}
+
+func profileMatchQueryWithSchemas(rule plotProfileRule, schemas profileTableSchemas, lump string) (string, []any) {
+	if isProfileFieldTable(rule.table) {
+		cols := schemas.columnsForRule(rule)
+		quotedCol := vprocore.QuoteHeaderIdentifier(rule.field)
+		if rule.table == "Env" || (rule.table == "Admin" && rule.adminFromEnv) {
+			if rule.envNull {
+				return `SELECT PlotNumber FROM USysEnv WHERE ` + quotedCol + ` IS NULL`, nil
+			}
+			pred, args := profileFieldPredicate(rule, quotedCol, cols)
+			return `SELECT PlotNumber FROM USysEnv WHERE ` + pred, args
+		}
+		var rel, keyCol string
+		switch rule.table {
+		case "Humus":
+			rel = profilePhysicalRelation(schemas.project, "Humus", "USysHumus")
+			keyCol = `"PlotNumber"`
+		case "Mineral":
+			rel = profilePhysicalRelation(schemas.project, "Mineral", "USysMineral")
+			keyCol = `"PlotNumber"`
+		case "Admin":
+			rel = profilePhysicalRelation(schemas.project, "Admin", "USysAdmin")
+			keyCol = `"Plot"`
+		}
+		joinPred := vprocore.ExactTextPlotJoin("e.PlotNumber", "t."+keyCol)
 		if rule.envNull {
-			return `SELECT PlotNumber FROM USysEnv WHERE ` + field + ` IS NULL`, nil
-		}
-		switch rule.criterion.(type) {
-		case string:
-			field = "vpro_profile_text(" + field + ") COLLATE NOCASE"
-		default:
-			boolean := false
-			for _, column := range env {
-				boolean = boolean || column.Name == rule.field && strings.Contains(strings.ToUpper(column.DeclaredType), "BOOL")
+			if rule.table == "Admin" {
+				return `SELECT DISTINCT e.PlotNumber FROM USysEnv AS e INNER JOIN ` + rel + ` AS t ON ` + joinPred +
+					` WHERE t.` + quotedCol + ` IS NULL`, nil
 			}
-			if boolean {
-				field = "vpro_profile_bool(" + field + ")"
-			} else {
-				field = "vpro_profile_number(" + field + ")"
-			}
+			// For 1:N soil horizon tables (Humus/Mineral), IS NULL matches plots with no
+			// non-null value across any horizon (including plots with zero horizons), matching r/R/profiling.R.
+			return `SELECT DISTINCT e.PlotNumber FROM USysEnv AS e WHERE NOT EXISTS (` +
+				`SELECT 1 FROM ` + rel + ` AS t WHERE ` + joinPred + ` AND t.` + quotedCol + ` IS NOT NULL)`, nil
 		}
-		operator, value := rule.operator, rule.criterion
-		if numeric, valid := value.(vprocore.ProfileSQLNumber); valid {
-			if numeric.Decimal != "" {
-				return `SELECT PlotNumber FROM USysEnv WHERE vpro_profile_env_decimal_compare(` + field +
-					",?) " + operator + " 0", []any{numeric.Decimal}
-			}
-			value = numeric.Value
-		}
-		if operator == "Like" || operator == "Not Like" {
-			// Only the source ASCII * and ? subset is accepted by the planner.
-			field = "lower(" + field + ")"
-			operator = "GLOB"
-			if rule.operator == "Not Like" {
-				operator = "NOT GLOB"
-			}
-			value = strings.ToLower(value.(string))
-		}
-		return `SELECT PlotNumber FROM USysEnv WHERE ` + field + " " + operator + " ?", []any{value}
+		pred, args := profileFieldPredicate(rule, "t."+quotedCol, cols)
+		return `SELECT DISTINCT e.PlotNumber FROM USysEnv AS e INNER JOIN ` + rel + ` AS t ON ` + joinPred + ` WHERE ` + pred, args
 	}
 	columns := []string{}
 	for _, cover := range profileCovers {

@@ -55,6 +55,13 @@ type HierarchyTableLifecycleResult struct {
 }
 
 func createHierarchyTableObjectsInTx(ctx context.Context, tx *sql.Tx, hierName string) error {
+	return createHierarchyTableObjectsInTxWithVersion(ctx, tx, hierName, "VP04")
+}
+
+func createHierarchyTableObjectsInTxWithVersion(ctx context.Context, tx *sql.Tx, hierName, metadataVersion string) error {
+	if strings.TrimSpace(metadataVersion) == "" {
+		metadataVersion = "VP04"
+	}
 	tableName := hierName + "_Hierarchy"
 	var collision int
 	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM main.sqlite_master WHERE name = ? COLLATE NOCASE`, tableName).Scan(&collision); err != nil {
@@ -99,7 +106,7 @@ func createHierarchyTableObjectsInTx(ctx context.Context, tx *sql.Tx, hierName s
 	if _, err := tx.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS main._table_metadata (table_name TEXT PRIMARY KEY, description TEXT)`); err != nil {
 		return err
 	}
-	if _, err := tx.ExecContext(ctx, `INSERT OR REPLACE INTO main._table_metadata (table_name, description) VALUES (?, 'VP04')`, tableName); err != nil {
+	if _, err := tx.ExecContext(ctx, `INSERT OR REPLACE INTO main._table_metadata (table_name, description) VALUES (?, ?)`, tableName, metadataVersion); err != nil {
 		return err
 	}
 	return nil

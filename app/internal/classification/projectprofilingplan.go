@@ -18,6 +18,63 @@ type plotProfileRule struct {
 	order                                                    int16
 	criterion                                                any
 	envNull                                                  bool
+	adminFromEnv                                             bool
+}
+
+type profileTableSchemas struct {
+	project string
+	env     []vprocore.ProjectMetadataColumn
+	humus   []vprocore.ProjectMetadataColumn
+	mineral []vprocore.ProjectMetadataColumn
+	admin   []vprocore.ProjectMetadataColumn
+}
+
+func (s profileTableSchemas) columnsForRule(rule plotProfileRule) []vprocore.ProjectMetadataColumn {
+	switch rule.table {
+	case "Humus":
+		return s.humus
+	case "Mineral":
+		return s.mineral
+	case "Admin":
+		if rule.adminFromEnv {
+			return s.env
+		}
+		return s.admin
+	default:
+		return s.env
+	}
+}
+
+func findProfileColumn(columns []vprocore.ProjectMetadataColumn, field string) (vprocore.ProjectMetadataColumn, bool) {
+	for _, col := range columns {
+		if col.Name == field {
+			return col, true
+		}
+	}
+	if profileASCII(field) {
+		for _, col := range columns {
+			if strings.EqualFold(col.Name, field) {
+				return col, true
+			}
+		}
+	}
+	return vprocore.ProjectMetadataColumn{}, false
+}
+
+func normalizeProfileOperation(raw string) (string, error) {
+	if !profileASCII(raw) {
+		return "", fmt.Errorf("unsupported literal choice %q; no value was repaired", raw)
+	}
+	switch strings.ToLower(raw) {
+	case "add plots", "add":
+		return "Add plots", nil
+	case "subtract plots", "subtract":
+		return "Subtract plots", nil
+	case "common plots", "common":
+		return "Common plots", nil
+	default:
+		return "", fmt.Errorf("unsupported literal choice %q; no value was repaired", raw)
+	}
 }
 
 func profileASCII(value string) bool {
@@ -41,6 +98,10 @@ func profileChoice(value string, choices ...string) (string, error) {
 }
 
 func compilePlotProfileRules(table vprocore.ProjectMetadataTable, env []vprocore.ProjectMetadataColumn) ([]plotProfileRule, error) {
+	return compilePlotProfileRulesWithSchemas(table, profileTableSchemas{env: env})
+}
+
+func compilePlotProfileRulesWithSchemas(table vprocore.ProjectMetadataTable, schemas profileTableSchemas) ([]plotProfileRule, error) {
 	indices := map[string]int{}
 	for index, column := range table.Columns {
 		if _, duplicate := indices[column.Name]; duplicate {
@@ -83,23 +144,27 @@ func compilePlotProfileRules(table vprocore.ProjectMetadataTable, env []vprocore
 		compile := func() (plotProfileRule, error) {
 			rule := plotProfileRule{rowID: row.RowID, order: int16(order)}
 			var err error
-			if rule.table, err = text("Table"); err != nil {
+			rawTable, err := text("Table")
+			if err != nil {
 				return rule, err
 			}
-			if rule.table, err = profileChoice(rule.table, "Env", "Veg", "Lump"); err != nil {
-				return rule, err
+			canonicalTable, ok := normalizeProfileTableName(rawTable)
+			if !ok {
+				return rule, fmt.Errorf("unsupported literal choice %q; no value was repaired", rawTable)
 			}
+			rule.table = canonicalTable
 			if rule.operation, err = text("Operation"); err != nil {
 				return rule, err
 			}
-			if rule.operation, err = profileChoice(rule.operation, "Add plots", "Subtract plots", "Common plots"); err != nil {
+			if rule.operation, err = normalizeProfileOperation(rule.operation); err != nil {
 				return rule, err
 			}
 			if rule.operator, err = text("Operator"); err != nil {
 				return rule, err
 			}
+			fieldTable := isProfileFieldTable(rule.table)
 			operators := []string{"=", ">", "<"}
-			if rule.table == "Env" {
+			if fieldTable {
 				operators = append(operators, "Like", "Not Like")
 			}
 			if rule.operator, err = profileChoice(rule.operator, operators...); err != nil {
@@ -112,16 +177,35 @@ func compilePlotProfileRules(table vprocore.ProjectMetadataTable, env []vprocore
 			if err != nil {
 				return rule, err
 			}
-			if rule.table == "Env" {
-				column := slices.IndexFunc(env, func(column vprocore.ProjectMetadataColumn) bool { return column.Name == rule.field })
-				if column < 0 {
-					return rule, errors.New("Env Field is not an observed literal column; stored SQL expressions are unavailable")
+			if fieldTable {
+				var resolvedCol vprocore.ProjectMetadataColumn
+				var found bool
+				switch rule.table {
+				case "Env":
+					resolvedCol, found = findProfileColumn(schemas.env, rule.field)
+				case "Humus":
+					resolvedCol, found = findProfileColumn(schemas.humus, rule.field)
+				case "Mineral":
+					resolvedCol, found = findProfileColumn(schemas.mineral, rule.field)
+				case "Admin":
+					resolvedCol, found = findProfileColumn(schemas.admin, rule.field)
+					if !found {
+						if envCol, inEnv := findProfileColumn(schemas.env, rule.field); inEnv {
+							resolvedCol = envCol
+							found = true
+							rule.adminFromEnv = true
+						}
+					}
 				}
+				if !found {
+					return rule, fmt.Errorf("%s Field is not an observed literal column; stored SQL expressions are unavailable", rule.table)
+				}
+				rule.field = resolvedCol.Name
 				if strings.EqualFold(raw, "Null") && profileASCII(raw) {
 					rule.envNull = true
 					return rule, nil
 				}
-				kind := strings.ToUpper(env[column].DeclaredType)
+				kind := strings.ToUpper(resolvedCol.DeclaredType)
 				if strings.Contains(kind, "DATE") || strings.Contains(kind, "TIME") {
 					return rule, errors.New("date criteria require separately verified Access conversion; no machine locale was imported")
 				}
@@ -147,7 +231,7 @@ func compilePlotProfileRules(table vprocore.ProjectMetadataTable, env []vprocore
 					return rule, errors.New("non-ASCII species/lump matching remains unverified")
 				}
 			}
-			if strings.EqualFold(raw, "NULL") && profileASCII(raw) && rule.table != "Env" {
+			if strings.EqualFold(raw, "NULL") && profileASCII(raw) && !fieldTable {
 				rule.criterion = nil
 			} else if vprocore.ProfileDecimal.MatchString(raw) {
 				number, err := strconv.ParseFloat(raw, 64)
@@ -158,7 +242,7 @@ func compilePlotProfileRules(table vprocore.ProjectMetadataTable, env []vprocore
 					return rule, errors.New("numeric Like coercion remains unavailable")
 				}
 				rule.criterion = number
-				if rule.table == "Env" {
+				if fieldTable {
 					rule.criterion, err = vprocore.ProfileEnvNumberCriterion(number)
 				} else {
 					rule.criterion, err = vprocore.ProfileSQLNumberCriterion(raw)
@@ -166,7 +250,7 @@ func compilePlotProfileRules(table vprocore.ProjectMetadataTable, env []vprocore
 				if err != nil {
 					return rule, err
 				}
-			} else if rule.table == "Env" {
+			} else if fieldTable {
 				if !profileASCII(raw) || (rule.operator == "Like" || rule.operator == "Not Like") && strings.ContainsAny(raw, "[]#") ||
 					strings.Contains(raw, ",") && strings.IndexAny(strings.TrimLeft(raw, "+- \t\r\n"), "0123456789") == 0 ||
 					raw != strings.TrimSpace(raw) && vprocore.ProfileDecimal.MatchString(strings.TrimSpace(raw)) {
