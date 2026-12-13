@@ -2,7 +2,7 @@
 title: "Decisions, Architecture Drift & Client Sign-Off Register"
 status: active
 type: decision-log
-verified_at: "2026-12-11"
+verified_at: "2026-12-12"
 ---
 
 # Unresolved Domain Ambiguities, Architecture Drift & Client Decisions Needed
@@ -31,6 +31,7 @@ flowchart LR
         D18["D-18: Unified VPro Account Cloud Sync<br/>(vpro-sync /api/cloud/v1/*, P0-P2 Hardening,<br/>7 Fuzz Targets & R vpro_login)"]
         D19["D-19: Full-Bleed MapLibre v6 + Terra Draw,<br/>2-Tier BGC Stack & Multi-Shape Web Polygons"]
         D20["D-20: Dec 11 Client Walkthrough & VPro 2.1.0<br/>(Mensuration, FS882 Comboboxes, Flat SU,<br/>Map DRA/KML, Settings, Feedback & Perf)"]
+        D21["D-21: VProXP Guide Ingestion, 50 F1 Cards,<br/>8 Tours & Option C Parity (314 RO RPCs)"]
     end
 
     subgraph ClientConfirm["Client Governance & Domain Confirmation"]
@@ -337,3 +338,33 @@ flowchart LR
   * **Updated Provincial `Sample.db` & Classic PDF User Manual (Dec 11 `#24`, `#31`):** BC BEC Program to provide a cleaner provincial sample dataset and the legacy "How to use VPro" manual as source material for a classic PDF + in-app User Guide.
 * **Consequences:**
   * Resolves all 6 P0 blockers and 15 P1 UX friction items from the December 11 walkthrough across Desktop, R SDK, Web Explorer, and Portal while preserving 100% `VP08` compatibility, strictly 12 Wails services, and hermetic CI (`0E/0W/0N` R check).
+
+---
+
+### D-21: 2004 `VProXP_Userguide.pdf` Ingestion, 50 F1 Field Cards, 8 Guided Tours & Option C VProXP Parity (2026-12-12)
+* **Status:** **Accepted & Implemented (`2026-12-12`); Standalone PDF User Manual Deferred Pending Client Inputs**
+* **Owner / Sign-Off:** VPro Engineering / B.C. Ministry of Forests BEC Program (standalone PDF manual held pending Will MacKenzie & Deborah Obrist's written Project ID & Standards metadata specification from `D-20`).
+* **Context:** Following `D-20` and a forensic pass over the 2004 `VProXP_Userguide.pdf` manual alongside the `Boostao/vpro` desktop/R parity audit, two high-value gaps remained: (1) distilling legacy VProXP guidance (the Three Golden Rules, Report Codes & Formulas, end-to-end `Sample.db` classification workflow, and complete `VP08` table field coverage) into offline-first interactive F1 help and R vignettes, and (2) closing the six remaining Option C VProXP workflow parity gaps across Desktop (`app/`), Web Explorer (`vpro-web`), and user documentation (`docs-src/`).
+* **Evidence & Settled Decisions:**
+  1. **`VProXP_Userguide.pdf` Distillation, 50 F1 Field Cards, 8 Guided Tours & Refreshed R Vignettes (`31475923`, `5e7504a1`, `d930c411`):**
+     * Distilled the 2004 `VProXP_Userguide.pdf` into **7 section-anchored offline F1 User Guides (`31` sections)** in `docs-src/guides.json`—covering VPro 64 migration (`VPro 64 -> 2.0 Quick Locator` and `The Three Golden Rules`), Appendix 1 Report Codes & Formulas (`Lifeform 0–13`, `Layer 01–10`/`05a–05c`, `Presence I–V`, Domin-Krajina `Significance`, `Prominence 1–5`, `Goldstream 0–6`), Option C workflows, and a 7-step worked `Sample.db` classification tutorial.
+     * Expanded `docs-src/lmh25_fields.json` from `26` to **`50` LMH25 & VP08 F1 field cards** (adding Admin, Other, Metadata, Audit, Mensuration, SIVI, and Wetland organic soil horizon cards alongside Site, Soil, and Vegetation) plus `3` interactive decision keys.
+     * Shipped **8 interactive tours** (`4` core tours + `4` 60-second screen-aware task micro-tours) in `docs-src/tours.json` with bidirectional Guide $\leftrightarrow$ Tour deep-linking (`tourTarget`/`guideTarget`), compiled via `scripts/build-docs-src.mjs` into `app/resources/help_bundle.json` and `site/dist`.
+     * Refreshed R SDK vignettes (`r/vignettes/vpro-rosetta-stone.Rmd`, `r/vignettes/getting-started-with-vpro.Rmd`, `r/NEWS.md`, maintaining `95` exports in `r/NAMESPACE`) with current VPro 2.0 navigation, `vpro_read_mensuration()` and shared `vpro_data_dir()` examples, and BEC report code cutoffs.
+     * **Explicit Deferral:** Publishing a standalone printable PDF User Manual remains explicitly deferred pending Deborah Obrist and Will MacKenzie's written Project ID & Standards metadata notes (`D-20`) and refreshed provincial `Sample.db` so a frozen PDF does not immediately drift.
+  2. **6-Table Desktop Plot Profiling Matching R SDK (`61acf72f`, `app/internal/classification/projectprofile*.go`):**
+     * Extended Desktop Plot Profiling (`_Profile`, `ListProjectPlotProfileChoices`, rule validation, and SQL evaluation) from 3 tables (`Env`, `Veg`, `Lump`) to all **6 project tables** (`Env`, `Veg`, `Lump`, `Humus` [`SoilHumus`], `Mineral` [`SoilMineral`], `Admin`), matching the R SDK while preserving `Add`/`Common`/`Subtract` set algebra, `Like`/`Not Like` wildcards, `= NULL` absence, and ACE fixed-decimal cover calibration.
+  3. **`USysSppAttributes` Attribute-Query Bulk Lumping (`61acf72f`, `a2ab492e`, `app/internal/lumping/attribute_lump.go`, `app/domainservices_classification.go`):**
+     * Added `ListSpeciesAttributeFields`, `ListSpeciesAttributeValues`, `PreviewAttributeLump` (all `3` allowlisted as Web RO `rpc`), and edit-lock-guarded `ApplyAttributeLump` (Desktop-only, HTTP `403` on Web) on `ClassificationService` to query provincial `VLists.USysSppAttributes` / `USysAllSpecs` (e.g., `Wetland_Ind`, `WeedStatus`, `Native`, `RedBlueList`, `Lifeform`), preview matches (with optional project-species scoping), and atomically populate `*_Lump` tables without mutating raw `<Project>_Veg`.
+  4. **Hierarchy Bulk & Merge Operations Supporting Negative MS Access Random AutoNumber IDs (`61acf72f`, `a2ab492e`, `bce440de`, `app/internal/classification/hierarchyexplorer_bulk.go`):**
+     * Added `SetHierarchyBreaksOnChildren` (toggle `~` breakpoints across direct children or recursive subtrees), `SaveHierarchyUnderNode` (`Save Hierarchy Under Break` into the active project or a standalone `.db` file), and `MergeHierarchyTables` (conflict-checked hierarchy merge with safe ID re-keying) on `ClassificationService`—all edit-lock-guarded and Desktop-only (HTTP `403` on Web).
+     * Explicitly accepts negative signed 64-bit integer node IDs (`id != 0`, rejecting only `0`) across hierarchy bulk and merge operations so legacy MS Access `Random` AutoNumber `*_Hierarchy` IDs work without validation failures.
+  5. **`Table of SUs with Plots` Report & Summary Vegetation Quick Options Parity (`bc6e3e36`, `a2ab492e`, `app/internal/envreport/sus_with_plots*.go`):**
+     * Added `Table of SUs with Plots` (`BuildSUsWithPlotsReport`, `RenderSUsWithPlotsHTML`, and `ExportSUsWithPlotsWorkbook` on `EnvironmentReportService`—all `3` allowlisted on Web RO including download) resolving official `BECdb v13` / `VUser` unit names, optional modifier exclusions (`.support`, `.poor`, `.nudum`), unassigned-plot tracking, sandboxed HTML preview, and formatted `.xlsx` workbooks.
+     * Completed Summary Vegetation Quick Options parity exposing inline **`Show: Class | Value`** and **`Use Constancy Format`** controls alongside compact VPro64 report defaults.
+  6. **Explicit 2-Step Opt-In Bulk Photo Folder Importer (`Plot-1.jpg`) + Batch Undo & Strict Web Security Boundary (`bc6e3e36`, `a2ab492e`, `app/internal/pictures/bulk_import*.go`, `app/resources/web_rpc_allowlist.json`):**
+     * Added Desktop-only `ScanBulkPhotoFolder` (read-only scan matching `PlotNumber-1.jpg`, `PlotNumber_1.jpg`, or `PlotNumber.jpg` against `<Project>_Env`, rejecting symlinks and path traversal, classifying matched/already-imported/unmatched files), `ImportBulkPhotos` (edit-lock-guarded atomic commit into `VPics.db :: tblVPics` with `__VPRO_BulkPhotoImportBatches` / `__VPRO_BulkPhotoImportIdentity` receipts), and `UndoBulkPhotoImport` (one-click atomic batch rollback) on `PictureService`.
+     * **Preserved Single-Photo Guard (`app/internal/pictures/pictureimage.go:118`):** Single-photo preview/attach strictly retains its invariant refusing non-literal or inferred filenames (`"picture name is not literal text; no filename was inferred"`). Plot-number matching happens exclusively inside the explicit 2-step scan-then-confirm bulk folder workflow.
+     * **Web Explorer Security Boundary (`314` Allowlisted RO RPCs):** Expanded `app/resources/web_rpc_allowlist.json` from `308` to **`314` read-only RPCs** (`236` `rpc`, `50` `prefs`, `28` `download` across `12` services: adding `ListSpeciesAttributeFields`, `ListSpeciesAttributeValues`, `PreviewAttributeLump`, `BuildSUsWithPlotsReport`, `RenderSUsWithPlotsHTML`, and `ExportSUsWithPlotsWorkbook`). Kept `ScanBulkPhotoFolder` (alongside `ImportBulkPhotos`, `UndoBulkPhotoImport`, `ApplyAttributeLump`, `SetHierarchyBreaksOnChildren`, `SaveHierarchyUnderNode`, and `MergeHierarchyTables`) strictly **blocked (`HTTP 403`)** on `vpro-web` so public web clients can never probe server filesystems.
+* **Consequences:**
+  * Closes the remaining Option C VProXP workflow parity gaps and distills the 2004 `VProXP_Userguide.pdf` into offline-first interactive help (`50` field cards, `7` guides, `8` tours) and refreshed R vignettes while maintaining strictly `12` Wails services, preserving `pictureimage.go:118`'s single-photo guard, keeping `ScanBulkPhotoFolder` blocked (`HTTP 403`) on `vpro-web`, and cleanly deferring a standalone PDF manual until BEC finalizes metadata standards.

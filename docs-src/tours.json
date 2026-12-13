@@ -117,8 +117,8 @@
       {
         "target": "[data-tour=\"lump-editor-root\"]",
         "view": "lump-editor",
-        "title": "Combine Species & Lumping Presets",
-        "body": "Build repeatable species lumping tables and presets for regional synthesis without altering your original field plot codes.",
+        "title": "Combine Species, By Species Attribute & Lumping Presets",
+        "body": "Build repeatable species lumping tables using presets, genus wildcards, or By Species Attribute filters (such as Wetland Indicator or Weed Status) for regional synthesis without altering your original field plot codes.",
         "guideTarget": {
           "guideId": "classification-lumping-diagnostics",
           "sectionId": "combine-species-recipes",
@@ -165,8 +165,8 @@
       {
         "target": "[data-tour=\"summary-veg-report-root\"]",
         "view": "summary-vegetation",
-        "title": "Compact VPro64-Style Reports, HTML Preview & Quarto",
-        "body": "All six Reports screens use compact VPro64-style options with saved defaults. Click Export to Spreadsheet (.xlsx) to open directly in your chosen spreadsheet app, click Display Report for an instant in-app HTML preview, or choose Quarto Unit Report in the Reports menu for BC Gov styled Site Unit and BGC guides.",
+        "title": "Compact VPro64-Style Reports, Quick Options, HTML Preview & Quarto",
+        "body": "All seven Reports screens (including Table of SUs with Plots) use compact VPro64-style options with saved defaults, plus Show: Class | Value and Use Constancy Format quick options in Summary Vegetation. Click Export to Spreadsheet (.xlsx) to open directly in your chosen spreadsheet app, click Display Report for an instant in-app HTML preview, or choose Quarto Unit Report in the Reports menu for BC Gov styled Site Unit and BGC guides.",
         "guideTarget": {
           "guideId": "classification-lumping-diagnostics",
           "sectionId": "compact-vpro64-reports",
@@ -306,8 +306,8 @@
       {
         "target": "[data-tour=\"classification-explorer-root\"]",
         "view": "classification-explorer",
-        "title": "SU / Hierarchy Explorer, Flat SU Table & ~ Breakpoints",
-        "body": "Assign plots to Site Units in the Tree or Flat SU Table, sync changes with SU into ENV, and toggle tilde (~) report breakpoints across the 11 BEC hierarchy ranks.",
+        "title": "SU / Hierarchy Explorer, Bulk & Merge Tools & ~ Breakpoints",
+        "body": "Assign plots to Site Units in the Tree or Flat SU Table, sync changes with SU into ENV, and manage tilde (~) report breakpoints across the 11 BEC hierarchy ranks with Set/Clear Breaks on All Children, Save Hierarchy Under Break, and Merge Hierarchy.",
         "guideTarget": {
           "guideId": "classification-lumping-diagnostics",
           "sectionId": "hierarchy-breakpoints",
@@ -317,8 +317,8 @@
       {
         "target": "[data-tour=\"lump-editor-root\"]",
         "view": "lump-editor",
-        "title": "Combine Species Presets & Wildcard Lumping",
-        "body": "Group species at report time using presets or wildcards like CARE* (Carexbig) and wetland functional groups (Aquatics) without altering raw field plot records.",
+        "title": "Combine Species Presets, Wildcards & By Species Attribute",
+        "body": "Group species at report time using presets, wildcards like CARE* (Carexbig), or By Species Attribute bulk lumping (such as Wetland Indicator or Weed Status) without altering raw field plot records.",
         "guideTarget": {
           "guideId": "classification-lumping-diagnostics",
           "sectionId": "combine-species-recipes",

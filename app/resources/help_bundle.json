@@ -1927,7 +1927,7 @@
         {
           "id": "vpro64-locator",
           "heading": "VPro 64 to VPro 2.0 Quick Locator",
-          "body": "Use this quick map when coming from VPro 64 or VProXP: Data Centre -> Work Space (Ctrl+B); VPRO.MDB / Plot.mdb -> self-contained VPro project file (.db); Diagnostic.XLA -> Analysis -> BEC Diagnostic & Pairwise Synthesis; VPro.chm help -> F1 Field & Guide Help; Site Unit (_SU) & Hierarchy (_Hierarchy) -> top-level SU / Hierarchy tab (Dual-Pane Explorer and Flat SU Table); Combine Species (_Lump) -> Analysis -> Combine Species; VTAB / VENUS / PC-ORD -> Interchange Hub (with VPro64, GeoPackage, CSV wide matrices, TurboVeg 3, KML, and R .rds).",
+          "body": "Use this quick map when coming from VPro 64 or VProXP: Data Centre -> Work Space (Ctrl+B); VPRO.MDB / Plot.mdb -> self-contained VPro project file (.db); Diagnostic.XLA -> Analysis -> BEC Diagnostic & Pairwise Synthesis; VPro.chm help -> F1 Field & Guide Help (50 LMH25 & VP08 field cards and 8 guided tours); Site Unit (_SU) & Hierarchy (_Hierarchy) -> top-level SU / Hierarchy tab (Dual-Pane Explorer, Hierarchy Bulk & Merge tools, and Flat SU Table); Plot Profiling (_Profile) -> top-level Plot Profiling across all 6 project tables (Env, Veg, Lump, Humus, Mineral, Admin); Combine Species (_Lump) -> Analysis -> Combine Species (including By Species Attribute bulk lumping); Table of SUs with Plots -> Reports -> Environment; VTAB / VENUS / PC-ORD -> Interchange Hub (with VPro64, GeoPackage, CSV wide matrices, TurboVeg 3, KML, and R .rds).",
           "tourTarget": {
             "tourId": "micro-vpro64-quick-start",
             "stepIndex": 0,
@@ -1941,12 +1941,12 @@
       "slug": "fs882-sivi-datasheet-entry",
       "category": "Data Entry & Validation",
       "title": "Classic 4-Card FS882, Mensuration, SIVI & Multi-Plot Datasheet",
-      "summary": "Paper-faithful Site, Soil, Vegetation, and Mensuration entry with editable library dropdowns, USysAllSpecs species lookup and botanical names, on-demand Review Plots, SIVI Field Card layout, and compact multi-plot spreadsheet editing.",
+      "summary": "Paper-faithful Site, Soil, Vegetation, and Mensuration entry with editable library dropdowns, USysAllSpecs species lookup and botanical names, on-demand Review Plots, opt-in bulk plot photo import, SIVI Field Card layout, and compact multi-plot spreadsheet editing.",
       "sections": [
         {
           "id": "classic-4card-fs882",
-          "heading": "Classic 4-Card FS882, Editable Dropdowns, On-Demand Review & SIVI Card",
-          "body": "FS882 opens directly on Record 1 whenever plots exist, matches the paper card with two clean Site sections and office fields (Entered By, Admin Check, Office Notes) at the bottom, and defaults Side-by-Side view to Card 1 (Site) and Card 3 (Vegetation). Coded fields across Site and Soil use editable library dropdowns that display short codes cleanly when closed, show code descriptions while picking, and still accept intentional non-standard codes; Card 3 Vegetation ties directly to USysAllSpecs with read-only full botanical names beside each species code. Field rules check standard lengths (including 6-digit UTM Easting and 7-digit UTM Northing) without blocking unchanged historical records. Run LMH25 (2023) checks on demand via Review Plot or Review Plots so partial field plots save anytime without interruption, jump straight to a plot on the Map via Go to Map, open SIVI (FS1333) in a dedicated Field Card or Compact Table layout, and turn on \"Show extended shrub layers\" only for northern or subalpine shrub sub-layers (Cover5a to 5c), SnowCoverRegime, or ActiveLayerDepth.",
+          "heading": "Classic 4-Card FS882, Editable Dropdowns, On-Demand Review, Plot Pictures & SIVI Card",
+          "body": "FS882 opens directly on Record 1 whenever plots exist, matches the paper card with two clean Site sections and office fields (Entered By, Admin Check, Office Notes) at the bottom, and defaults Side-by-Side view to Card 1 (Site) and Card 3 (Vegetation). Coded fields across Site and Soil use editable library dropdowns that display short codes cleanly when closed, show code descriptions while picking, and still accept intentional non-standard codes; Card 3 Vegetation ties directly to USysAllSpecs with read-only full botanical names beside each species code. Field rules check standard lengths (including 6-digit UTM Easting and 7-digit UTM Northing) without blocking unchanged historical records. Run LMH25 (2023) checks on demand via Review Plot or Review Plots so partial field plots save anytime without interruption, jump straight to a plot on the Map via Go to Map, open SIVI (FS1333) in a dedicated Field Card or Compact Table layout, and turn on \"Show extended shrub layers\" only for northern or subalpine shrub sub-layers (Cover5a to 5c), SnowCoverRegime, or ActiveLayerDepth. Open Plot Pictures from any plot card to manage individual photos (where single-photo entries always require an explicit filename and never guess from file names), or choose the opt-in Import Folder (Plot-1.jpg) tool to scan a folder of field photos named PlotNumber-1.jpg, PlotNumber_1.jpg, or PlotNumber.jpg, preview matched, already-imported, and unmatched photos before anything is saved, attach the approved batch in one step, and reverse the entire batch anytime with one-click Undo.",
           "tourTarget": {
             "tourId": "tour-card-datasheet",
             "stepIndex": 0,
@@ -1955,8 +1955,8 @@
         },
         {
           "id": "f1-lmh25-field-help",
-          "heading": "F1 LMH25 (2023) Field Help & Standalone Project Metadata",
-          "body": "Focus any Site, Soil, Vegetation, Mensuration, or SIVI field and press F1 to open the offline LMH25 (2023) reference, picklist codes, humus depth measurement rules, and interactive rSMR and rSNR keys. Open Project Metadata anytime a project is loaded—no clean open plot form is required.",
+          "heading": "F1 LMH25 (2023) Field Help (50 Field Cards) & Standalone Project Metadata",
+          "body": "Focus any Site, Soil (including Wetland organic horizons), Vegetation, Mensuration, SIVI, Admin, Other, Metadata, or Audit field and press F1 to open its offline LMH25 (2023) and VPro reference card (50 field cards in total), picklist codes, humus depth measurement rules, and interactive rSMR and rSNR keys. Open Project Metadata anytime a project is loaded—no clean open plot form is required.",
           "tourTarget": {
             "tourId": "micro-fs882-entry-qa",
             "stepIndex": 0,
@@ -1980,7 +1980,7 @@
       "slug": "classification-lumping-diagnostics",
       "category": "Classification, Analysis & Reports",
       "title": "Site Units, Lumping, BEC Analysis & Compact Reports",
-      "summary": "Top-level SU / Hierarchy tab with Dual-Pane Tree and Flat SU Table (plus Excel import and clipboard copy/paste), Combine Species lumping presets, live BEC differential synthesis under Analysis, Report Codes & Formulas reference, and compact VPro64-style reports.",
+      "summary": "Top-level SU / Hierarchy tab with Dual-Pane Tree, Hierarchy Bulk & Merge tools, and Flat SU Table, 6-table Plot Profiling, Combine Species presets and By Species Attribute bulk lumping, live BEC differential synthesis under Analysis, Report Codes & Formulas reference, and compact VPro64-style reports including Table of SUs with Plots.",
       "sections": [
         {
           "id": "su-hierarchy-flat-table",
@@ -1994,8 +1994,8 @@
         },
         {
           "id": "hierarchy-breakpoints",
-          "heading": "Tilde (~) Hierarchy Breakpoints & 11 BEC Ranks",
-          "body": "Hierarchy tables organize classification units (above individual plots) across the 11 standard BEC ranks (UnitLevelCodes 1–11): 1 Superclass, 2 Class, 3 Subclass, 4 Order, 5 SubOrder, 6 Alliance, 7 Sub Alliance, 8 Association, 9 SubAssociation, 10 Facies or unspecified, and 11 Lower/Root unit (Site Series, following the 12-character provincial format ZZZZsssvp/## such as SBS_dk_1_/01). Prefixing a hierarchy node name with a tilde (~) marks a report breakpoint: Vegetation Summary, Long Vegetation, and BEC Diagnostics can then aggregate plots at each breakpoint level (including nested multi-level breakpoints) or derive a new Site Unit table directly from breakpoints.",
+          "heading": "Tilde (~) Hierarchy Breakpoints, Bulk Tools, Merging & 11 BEC Ranks",
+          "body": "Hierarchy tables organize classification units (above individual plots) across the 11 standard BEC ranks (UnitLevelCodes 1–11): 1 Superclass, 2 Class, 3 Subclass, 4 Order, 5 SubOrder, 6 Alliance, 7 Sub Alliance, 8 Association, 9 SubAssociation, 10 Facies or unspecified, and 11 Lower/Root unit (Site Series, following the 12-character provincial format ZZZZsssvp/## such as SBS_dk_1_/01). Prefixing a hierarchy node name with a tilde (~) marks a report breakpoint so Vegetation Summary, Long Vegetation, and BEC Diagnostics can aggregate plots at each breakpoint level (including nested multi-level breakpoints). Use the Hierarchy Bulk & Merge tools on any selected node to run Set/Clear Breaks on All Children (toggling ~ breakpoints across immediate children or an entire branch in one step), Save Hierarchy Under Break (extracting a subtree under a node or breakpoint into a new Hierarchy table in your current project or a standalone .db file), or Merge Hierarchy (combining two Hierarchy tables with conflict review and automatic parent-child relinking, including legacy Microsoft Access hierarchies that use negative random node IDs).",
           "tourTarget": {
             "tourId": "micro-classification-lumping",
             "stepIndex": 0,
@@ -2004,8 +2004,8 @@
         },
         {
           "id": "combine-species-recipes",
-          "heading": "Combine Species Worked Examples: Aquatics & Carexbig",
-          "body": "Combine Species (_Lump) applies non-destructive query-time species folding: raw field plot vegetation rows are never modified, covers of combined species are summed up to a 99% cap on reports, and each source species code may belong to at most one lump code in a table (with individual rows toggleable via Active). Worked Example 1 (Aquatics): create a lump code named Aquatics and group obligate wetland plants (matching Wetland_Ind = 1 in provincial species attributes) into that single functional group. Worked Example 2 (Carexbig): filter species with the genus wildcard CARE* (or apply the built-in BEC_Provincial_Correlation_2026 preset) to fold large water sedges under Carexbig without losing original field taxonomy.",
+          "heading": "Combine Species: By Species Attribute Bulk Lumping & Worked Examples (Aquatics & Carexbig)",
+          "body": "Combine Species (_Lump) applies non-destructive query-time species folding: raw field plot vegetation rows are never modified, covers of combined species are summed up to a 99% cap on reports, and each source species code may belong to at most one lump code in a table (with individual rows toggleable via Active). Use By Species Attribute bulk lumping to filter built-in BC provincial species attributes—such as Wetland Indicator, Weed Status, Native / Exotic, Lifeform, Red / Blue Conservation List, or Estimated Soil Moisture—using exact match, pattern, or multi-value filters, preview every matching species with its botanical and English name (optionally narrowed to species recorded in your active project), and apply the matches to a target lump code in one step. Worked Example 1 (Aquatics): open By Species Attribute, filter Wetland Indicator = 1 (obligate wetland plants), preview the matches, and apply them to a lump code named Aquatics. Worked Example 2 (Carexbig): filter species with the genus wildcard CARE* (or apply the built-in BEC_Provincial_Correlation_2026 preset) to fold large water sedges under Carexbig without losing original field taxonomy.",
           "tourTarget": {
             "tourId": "micro-classification-lumping",
             "stepIndex": 1,
@@ -2014,8 +2014,8 @@
         },
         {
           "id": "veg-profiling",
-          "heading": "Vegetation Profiling: Add, Common, and Subtract",
-          "body": "Plot Profiling (_Profile) builds repeatable multi-table plot queries using Add (union of matching plots), Common (intersection with existing matches), and Subtract (exclusion) steps across Environment, Vegetation, and Lumping tables. Rules support =, >, <, and Like wildcard patterns (for example, SiteSurveyor Like *Ru?sell* or Elevation > 500), plus Vegetation layer targets (Any, specific layers such as 5a, or SumAll, SumA, and SumB across lumped species). Save any profile result directly into a working Site Unit table for classification review.",
+          "heading": "Plot Profiling Across All 6 Project Tables: Add, Common, and Subtract",
+          "body": "Open top-level Plot Profiling (_Profile) to build repeatable multi-table plot queries using Add (union of matching plots), Common (intersection with existing matches), and Subtract (exclusion) steps across all six project tables: Env (Site and Environment), Veg (Vegetation), Lump (Lumping), Humus (Organic Soil), Mineral (Mineral Soil), and Admin (Administrative records). Rules across Env, Humus, Mineral, and Admin support =, >, <, Like, and Not Like wildcard patterns (for example, SiteSurveyor Like *Ru?sell*, Elevation > 500, humus Horizon = H, mineral Texture = SiL, or Admin PlotQuality), while Veg and Lump rules support layer targets (Any, specific layers such as 5a, or SumAll, SumA, and SumB across combined species) and absence checks (= NULL). Save any profile result directly into a working Site Unit table for classification review.",
           "tourTarget": {
             "tourId": "tour-classification-profiling",
             "stepIndex": 0,
@@ -2034,8 +2034,8 @@
         },
         {
           "id": "compact-vpro64-reports",
-          "heading": "Compact VPro64-Style Reports, HTML Preview & Quarto Unit Report",
-          "body": "All six Vegetation and Environment reports under Reports (Summary Vegetation, Long Vegetation, Lifeform & Species Attributes, Summary Environment, Long Environment, and Subzone Matrix of Units) use compact VPro64-style options with saved defaults, one-click Export to Spreadsheet (.xlsx) with clean numeric Order columns, and in-app Display Report previews. Quarto Unit Report sits directly in the Reports menu, rendering BC Gov styled Site Unit and BGC guides with instant HTML preview even when R or Quarto is not installed locally.",
+          "heading": "Compact VPro64-Style Reports, Table of SUs with Plots, Quick Options & Quarto",
+          "body": "All seven Vegetation and Environment reports under Reports (Summary Vegetation, Long Vegetation, Lifeform & Species Attributes, Summary Environment, Long Environment, Subzone Matrix of Units, and Table of SUs with Plots) use compact VPro64-style options with saved defaults, one-click Export to Spreadsheet (.xlsx) with clean numeric Order columns, and in-app Display Report HTML previews. In Summary Vegetation Quick Options, toggle Show: Class | Value to switch between classed codes and numeric values, or enable Use Constancy Format to apply the standard provincial constancy table layout (Lifeform grouping, Presence Class and Mean Cover, and full species references) in one click. Open Table of SUs with Plots to view or export an Excel workbook listing every Site Unit, its official or personal unit name, plot count, and sorted PlotNumbers (with optional .support, .poor, and .nudum exclusions and unassigned-plot tracking). Quarto Unit Report sits directly in the Reports menu, rendering BC Gov styled Site Unit and BGC guides with instant HTML preview even when R or Quarto is not installed locally.",
           "tourTarget": {
             "tourId": "tour-map-diagnostics-reports",
             "stepIndex": 2,
@@ -2230,8 +2230,8 @@
         },
         {
           "id": "summary-veg-env-reports",
-          "heading": "6. Run Summary Vegetation & Environment Reports",
-          "body": "Open Reports -> Vegetation -> Summary Vegetation, select Sample_Lump, and compare By n Plots against Characteristic cover across % Presence & % Cover, Presence & Significance Class, Prominence, and Goldstream display modes. Click Display Report for an instant preview, then open Summary Environment to compare Min---Mean---Max and Interquartile (25%–50%–75%) summaries or render a Quarto Unit Report.",
+          "heading": "6. Run Summary Vegetation, Table of SUs with Plots & Environment Reports",
+          "body": "Open Reports -> Vegetation -> Summary Vegetation, select Sample_Lump, try Quick Options such as Show: Class | Value and Use Constancy Format, and compare By n Plots against Characteristic cover across % Presence & % Cover, Presence & Significance Class, Prominence, and Goldstream display modes. Click Display Report for an instant preview, check Table of SUs with Plots for a unit-by-unit plot roster (HTML preview or Excel workbook), then open Summary Environment to compare Min---Mean---Max and Interquartile (25%–50%–75%) summaries or render a Quarto Unit Report.",
           "tourTarget": {
             "tourId": "micro-map-reports-sample",
             "stepIndex": 2,
@@ -2370,8 +2370,8 @@
         {
           "target": "[data-tour=\"lump-editor-root\"]",
           "view": "lump-editor",
-          "title": "Combine Species & Lumping Presets",
-          "body": "Build repeatable species lumping tables and presets for regional synthesis without altering your original field plot codes.",
+          "title": "Combine Species, By Species Attribute & Lumping Presets",
+          "body": "Build repeatable species lumping tables using presets, genus wildcards, or By Species Attribute filters (such as Wetland Indicator or Weed Status) for regional synthesis without altering your original field plot codes.",
           "guideTarget": {
             "guideId": "classification-lumping-diagnostics",
             "sectionId": "combine-species-recipes",
@@ -2418,8 +2418,8 @@
         {
           "target": "[data-tour=\"summary-veg-report-root\"]",
           "view": "summary-vegetation",
-          "title": "Compact VPro64-Style Reports, HTML Preview & Quarto",
-          "body": "All six Reports screens use compact VPro64-style options with saved defaults. Click Export to Spreadsheet (.xlsx) to open directly in your chosen spreadsheet app, click Display Report for an instant in-app HTML preview, or choose Quarto Unit Report in the Reports menu for BC Gov styled Site Unit and BGC guides.",
+          "title": "Compact VPro64-Style Reports, Quick Options, HTML Preview & Quarto",
+          "body": "All seven Reports screens (including Table of SUs with Plots) use compact VPro64-style options with saved defaults, plus Show: Class | Value and Use Constancy Format quick options in Summary Vegetation. Click Export to Spreadsheet (.xlsx) to open directly in your chosen spreadsheet app, click Display Report for an instant in-app HTML preview, or choose Quarto Unit Report in the Reports menu for BC Gov styled Site Unit and BGC guides.",
           "guideTarget": {
             "guideId": "classification-lumping-diagnostics",
             "sectionId": "compact-vpro64-reports",
@@ -2559,8 +2559,8 @@
         {
           "target": "[data-tour=\"classification-explorer-root\"]",
           "view": "classification-explorer",
-          "title": "SU / Hierarchy Explorer, Flat SU Table & ~ Breakpoints",
-          "body": "Assign plots to Site Units in the Tree or Flat SU Table, sync changes with SU into ENV, and toggle tilde (~) report breakpoints across the 11 BEC hierarchy ranks.",
+          "title": "SU / Hierarchy Explorer, Bulk & Merge Tools & ~ Breakpoints",
+          "body": "Assign plots to Site Units in the Tree or Flat SU Table, sync changes with SU into ENV, and manage tilde (~) report breakpoints across the 11 BEC hierarchy ranks with Set/Clear Breaks on All Children, Save Hierarchy Under Break, and Merge Hierarchy.",
           "guideTarget": {
             "guideId": "classification-lumping-diagnostics",
             "sectionId": "hierarchy-breakpoints",
@@ -2570,8 +2570,8 @@
         {
           "target": "[data-tour=\"lump-editor-root\"]",
           "view": "lump-editor",
-          "title": "Combine Species Presets & Wildcard Lumping",
-          "body": "Group species at report time using presets or wildcards like CARE* (Carexbig) and wetland functional groups (Aquatics) without altering raw field plot records.",
+          "title": "Combine Species Presets, Wildcards & By Species Attribute",
+          "body": "Group species at report time using presets, wildcards like CARE* (Carexbig), or By Species Attribute bulk lumping (such as Wetland Indicator or Weed Status) without altering raw field plot records.",
           "guideTarget": {
             "guideId": "classification-lumping-diagnostics",
             "sectionId": "combine-species-recipes",
@@ -2749,14 +2749,13 @@
       "date": "2026-12-12",
       "channel": "preview",
       "highlights": [
-        "Section-Linked User Guides, Report Codes & Task Micro-Tours — press F1 anytime for section-linked guides with a VPro 64 Quick Locator, the Three Golden Rules, an authoritative Report Codes & Formulas reference (Lifeform 0–13, Layer, Presence, Significance, Prominence, and Goldstream), a worked Sample.db classification tutorial, and 60-second screen-aware task micro-tours.",
-        "Paper-faithful 4-Card FS882, Mensuration & SIVI Field Card — projects open directly on Record 1 across Site, Soil, Vegetation, and Mensuration Card 4 (defaulting Side-by-Side to Site and Vegetation), coded fields offer editable library dropdowns with compact short-code display, Card 3 displays full botanical names beside USysAllSpecs species codes, LMH25 (2023) checks run on demand via Review Plots without blocking partial saves, and SIVI (FS1333) switches cleanly into a Field Card layout.",
-        "Streamlined Navigation, Top-Level SU / Hierarchy & Flat SU Table — toggle Work Space right beside Forms, sign in from the top header, stay on your active view when switching projects or Site Units, step Back and Forward between views (including Go to Map and back), add Site Units inline or by right-click, and edit or import Excel (.xlsx/.csv) Site Unit tables with clipboard copy and paste in the new 2-column Flat SU Table.",
-        "Full Access Mensuration, Standalone Site Unit Attach & Compact Datasheet — attach legacy Access databases containing tree mensuration (_TreePlot and _Trees) or standalone Site Unit and Hierarchy tables directly (with matching readers in the vpro R package), open Project Metadata anytime without locking on an open plot, and scan or cut, copy, and paste more records in the Compact and Ultra-Compact Multi-Plot Datasheet.",
-        "Full-Bleed BGC v13 Map with Transparent BC Roads, Quick Plot Preview & 1-Step KML — explore continuous BC BGC v13 zones with clean zoomed-in unit labels and a transparent DataBC BC Roads & FSRs overlay over Satellite Hybrid and other basemaps, inspect inline Site and Vegetation summaries inside Map Plot Inspector, draw and measure areas, cache fieldwork zones offline, and export or open Google Earth KML for your active Site Unit in one step.",
-        "User Settings, Direct Feedback & Keyboard Speed — choose a custom default VPro data folder (shared automatically with the vpro R package) and test or override your local R path in Settings / Preferences (Ctrl+,), navigate faster across menus, Work Space, and forms with expanded keyboard shortcuts, and send privacy-checked bug reports or ideas with optional screenshots straight to GitHub from Desktop, Web Explorer, or the Download Portal.",
-        "Compact VPro64-Style Reports, Analysis Menu & Unified Cloud BECMaster — run all six Vegetation and Environment reports with saved defaults, clean numeric Order formatting in Excel, instant in-app HTML previews, and direct Quarto Unit Reports, analyze plots live under the Analysis menu, and sign in once with your VPro Account to unlock local editing and sync with Cloud BECMaster in Desktop and R without separate database passwords.",
-        "Full-Bleed Web BECMaster Explorer — browse published BECMaster snapshots in your browser on an interactive BC map with multi-shape polygon, lasso, circle, and box filters, inline Site and Vegetation previews, read-only FS882 plot cards, keyboard shortcuts, and 6-format subset downloads (VPro64, CSV, GeoPackage, R, TurboVeg 3, and KML) with automatic 10 km rare-species coordinate protection."
+        "50 Offline F1 Field Cards, Section-Linked Guides & Task Micro-Tours — press F1 on any Site, Soil (including Wetland organic horizons), Vegetation, Mensuration, SIVI, Admin, Other, Metadata, or Audit field for offline LMH25 (2023) rules and picklists, browse 7 section-linked guides (with a VPro 64 Quick Locator, Three Golden Rules, Report Codes & Formulas, and a worked Sample.db tutorial), and launch 60-second screen-aware task micro-tours straight from any guide section.",
+        "Classic 4-Card FS882, SIVI Field Card, Mensuration & Bulk Plot Photo Import — open directly on Record 1 across Site, Soil, Vegetation, and Mensuration Card 4 (defaulting Side-by-Side to Site and Vegetation) with editable library dropdowns, resolved USysAllSpecs botanical names, on-demand Review Plots checks, a SIVI Field Card layout, and the new opt-in Import Folder (Plot-1.jpg) bulk photo importer with scan preview and one-click Undo.",
+        "Top-Level SU / Hierarchy, Flat SU Table, 6-Table Plot Profiling & Attribute Bulk Lumping — manage Site Units from the promoted SU / Hierarchy tab with inline unit creation, the 2-column Flat SU Table (with Excel import and clipboard copy/paste), Hierarchy Bulk & Merge tools (Set/Clear Breaks on All Children, Save Hierarchy Under Break, and Merge Hierarchy), repeatable Plot Profiling across all 6 project tables (Env, Veg, Lump, Humus, Mineral, and Admin), and By Species Attribute bulk lumping in Combine Species (filtering Wetland Indicator, Weed Status, and other BC attributes).",
+        "Compact VPro64-Style Reports, Table of SUs with Plots & Live BEC Analysis — run all seven Vegetation and Environment reports with saved defaults, instant HTML previews, and clean Excel (.xlsx) exports, including the new Table of SUs with Plots report, Summary Vegetation Quick Options (Show: Class | Value and Use Constancy Format), direct Quarto Unit Reports, and live BEC Differential & Pairwise Synthesis under Analysis.",
+        "Full-Bleed BGC v13 Map with Transparent BC Roads, Quick Plot Preview & 1-Step KML — explore continuous BC BGC v13 zones with zoomed-in unit labels and transparent DataBC BC Roads & FSRs over Satellite Hybrid and other basemaps, inspect inline Site and Vegetation summaries inside Plot Inspector, draw and measure areas, cache fieldwork zones offline, and export or open Google Earth KML for your active Site Unit in one step.",
+        "Streamlined Work Space, Standalone Access Import, Settings & Beta Feedback — toggle Work Space beside Forms, stay on your active view when switching projects or Site Units with Back/Forward navigation, attach legacy Access projects including Card 4 mensuration or standalone Site Unit and Hierarchy files directly, edit 11+ tables in the Compact and Ultra-Compact Datasheet, set a shared VPro data folder and local R path in Settings / Preferences (Ctrl+,), and send privacy-checked feedback to GitHub anytime.",
+        "Unified VPro Account Access, Cloud BECMaster Sync & Web BECMaster Explorer — sign in once from the top header with your VPro Account to unlock local editing and sync with Cloud BECMaster in Desktop and R without separate database passwords, or explore published BECMaster snapshots in your browser on the Map-First Web Explorer with multi-shape polygon filters, read-only FS882 cards, and 6-format subset downloads with automatic 10 km rare-species coordinate protection."
       ]
     },
     {
