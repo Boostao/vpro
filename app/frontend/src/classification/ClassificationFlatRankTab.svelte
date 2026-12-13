@@ -11,7 +11,8 @@
     flatDirty: boolean;
     flatValidationError: string;
     mutating: boolean;
-    onOpenDialog: (dialog: 'new_hierarchy' | 'save_hierarchy_as') => void;
+    editLocked?: boolean;
+    onOpenDialog: (dialog: 'new_hierarchy' | 'save_hierarchy_as' | 'merge_hierarchy') => void;
     onSaveFlatRows: () => void;
   }
 
@@ -20,6 +21,7 @@
     flatDirty = $bindable(),
     flatValidationError,
     mutating,
+    editLocked = false,
     onOpenDialog,
     onSaveFlatRows,
   }: Props = $props();
@@ -42,15 +44,34 @@
     </div>
     {#if !IS_WEB_READONLY}
       <div class="vpro-cls-actions">
-        <button type="button" class="vpro-btn-secondary" onclick={() => onOpenDialog('new_hierarchy')}>
+        <button
+          type="button"
+          class="vpro-btn-secondary"
+          disabled={mutating || editLocked}
+          onclick={() => onOpenDialog('new_hierarchy')}
+        >
           New Hierarchy
         </button>
-        <button type="button" class="vpro-btn-secondary" onclick={() => onOpenDialog('save_hierarchy_as')}>
+        <button
+          type="button"
+          class="vpro-btn-secondary"
+          disabled={mutating || editLocked}
+          onclick={() => onOpenDialog('save_hierarchy_as')}
+        >
           Save Hierarchy As
         </button>
         <button
           type="button"
           class="vpro-btn-secondary"
+          disabled={mutating || editLocked}
+          onclick={() => onOpenDialog('merge_hierarchy')}
+        >
+          Merge Hierarchy
+        </button>
+        <button
+          type="button"
+          class="vpro-btn-secondary"
+          disabled={mutating || editLocked}
           onclick={() => {
             flatDraftRows = [...flatDraftRows, createEmptyFlatHierarchyRow()];
             flatDirty = true;
@@ -61,7 +82,7 @@
         <button
           type="button"
           class="vpro-btn-primary"
-          disabled={!flatDirty || !!flatValidationError || mutating}
+          disabled={!flatDirty || !!flatValidationError || mutating || editLocked}
           onclick={onSaveFlatRows}
         >
           {mutating ? 'Saving...' : 'Save Flat Hierarchy'}

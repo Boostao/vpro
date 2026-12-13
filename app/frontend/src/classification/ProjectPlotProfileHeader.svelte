@@ -4,6 +4,7 @@
     allowRun,
     allowPresence,
     noProfileSelected = false,
+    standalone = false,
     busy,
     blocked,
     dirty,
@@ -23,6 +24,7 @@
     allowRun: boolean;
     allowPresence: boolean;
     noProfileSelected?: boolean;
+    standalone?: boolean;
     busy: boolean;
     blocked: boolean;
     dirty: boolean;
@@ -36,18 +38,23 @@
     onrun: () => void;
     oncancelrun: () => void;
     onrunpresence: () => void;
-    onclose: () => void;
+    onclose?: () => void;
   } = $props();
 </script>
 
-<div class="flex flex-wrap gap-2 items-center justify-between">
-  <h2 class="vpro-prof-title font-semibold">
-    {#if noProfileSelected}
-      Plot profiling — no profile selected
-    {:else}
-      Selected plot profile {allowEditing ? 'rules' : 'review (read-only)'}
+<div class="flex flex-wrap gap-2 items-center justify-between" class:vpro-prof-standalone-header={standalone}>
+  <div>
+    {#if standalone}
+      <p class="vpro-prof-eyebrow">PLOT PROFILING</p>
     {/if}
-  </h2>
+    <h2 class="vpro-prof-title font-semibold" class:vpro-prof-standalone-title={standalone}>
+      {#if noProfileSelected}
+        Plot profiling — no profile selected
+      {:else}
+        Selected plot profile {allowEditing ? 'rules' : 'review (read-only)'}
+      {/if}
+    </h2>
+  </div>
   <div class="flex flex-wrap gap-2">
     <button
       type="button"
@@ -96,14 +103,16 @@
         </button>
       {/if}
     {/if}
-    <button
-      type="button"
-      class="vpro-prof-btn px-3 py-2 rounded disabled:opacity-50"
-      disabled={busy || blocked}
-      onclick={onclose}
-    >
-      Close profile review
-    </button>
+    {#if !standalone && onclose}
+      <button
+        type="button"
+        class="vpro-prof-btn px-3 py-2 rounded disabled:opacity-50"
+        disabled={busy || blocked}
+        onclick={onclose}
+      >
+        Close profile review
+      </button>
+    {/if}
   </div>
 </div>
 
@@ -117,8 +126,27 @@
 {#if reading}<p role="status" class="mt-3">Reading original inputs or evaluating stored profile rules...</p>{/if}
 
 <style>
+  .vpro-prof-standalone-header {
+    background: var(--vpro-navy);
+    color: var(--vpro-surface);
+    border-bottom: 4px solid var(--vpro-gold);
+    padding: 0.9rem 1.15rem;
+    border-radius: 4px;
+  }
+  .vpro-prof-eyebrow {
+    margin: 0;
+    font-size: 0.72rem;
+    letter-spacing: 0.08em;
+    color: var(--vpro-gold);
+    font-weight: 700;
+  }
   .vpro-prof-title {
     color: var(--vpro-navy);
+  }
+  .vpro-prof-standalone-title {
+    color: var(--vpro-surface);
+    font-size: 1.15rem;
+    margin-top: 0.15rem;
   }
   .vpro-prof-btn {
     background: var(--vpro-surface);

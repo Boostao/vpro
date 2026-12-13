@@ -1,12 +1,22 @@
 <script lang="ts">
   import ClassificationDialogs from './ClassificationDialogs.svelte';
-  import type { ClassificationBackendPort, ExplorerMode } from './classificationExplorer';
+  import type {
+    ClassificationBackendPort,
+    ClassificationDialogKind,
+    ExplorerMode,
+    HierarchyExplorerNode,
+    HierarchyInfo,
+  } from './classificationExplorer';
 
   let {
     project,
     activeSuLabel,
     activeHierarchyLabel,
     activeHierarchy,
+    selectedHierarchyNode = null,
+    availableHierarchies = [],
+    editLocked = false,
+    editLockReason = '',
     mode,
     operationHeld,
     errorMessage,
@@ -29,16 +39,21 @@
     onActivated,
     onReloadSU,
     onReloadHierarchy,
+    onHierarchyMutated,
   }: {
     project: string;
     activeSuLabel: string;
     activeHierarchyLabel: string;
     activeHierarchy: string;
+    selectedHierarchyNode?: HierarchyExplorerNode | null;
+    availableHierarchies?: HierarchyInfo[];
+    editLocked?: boolean;
+    editLockReason?: string;
     mode: ExplorerMode;
     operationHeld: boolean;
     errorMessage: string;
     statusBanner: string;
-    activeDialog: 'none' | 'new_su' | 'save_su_as' | 'su_from_env' | 'new_hierarchy' | 'save_hierarchy_as';
+    activeDialog: ClassificationDialogKind;
     effectiveContextId: string;
     port: ClassificationBackendPort;
     mutating: boolean;
@@ -56,6 +71,7 @@
     onActivated: (cid: string, st: unknown) => void;
     onReloadSU: () => Promise<void>;
     onReloadHierarchy: () => Promise<void>;
+    onHierarchyMutated?: (historyId?: number) => void;
   } = $props();
 </script>
 
@@ -117,6 +133,9 @@
 {#if operationHeld}
   <p role="status" class="vpro-cls-status">Sync/operation in progress — some edits are queued.</p>
 {/if}
+{#if editLocked && editLockReason}
+  <p role="status" class="vpro-cls-status">{editLockReason}</p>
+{/if}
 {#if errorMessage}
   <p role="alert" class="vpro-cls-alert">{errorMessage}</p>
 {/if}
@@ -128,6 +147,9 @@
   {activeDialog}
   {effectiveContextId}
   {activeHierarchy}
+  {selectedHierarchyNode}
+  {availableHierarchies}
+  {editLocked}
   {port}
   {mutating}
   bind:newSUName
@@ -143,4 +165,5 @@
   {onActivated}
   {onReloadSU}
   {onReloadHierarchy}
+  {onHierarchyMutated}
 />

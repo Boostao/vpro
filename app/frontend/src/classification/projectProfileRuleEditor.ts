@@ -25,6 +25,7 @@ export const profileEditableFields = [
   'Operation',
 ] as const;
 export type ProfileField = (typeof profileEditableFields)[number];
+export const profileTableChoices = ['Env', 'Veg', 'Lump', 'Humus', 'Mineral', 'Admin'] as const;
 const profileLayers = ['SumAll', 'SumA', 'SumB', 'Any', '1', '2', '3', '4', '5', '5a', '5b', '5c', '6', '7'];
 export interface ProfileRulesDraft {
   review: ValidatedProjectPlotProfileReview;
@@ -32,6 +33,9 @@ export interface ProfileRulesDraft {
 }
 export interface ProfileRuleChoices {
   envFields: string[];
+  humusFields: string[];
+  mineralFields: string[];
+  adminFields: string[];
   species: ProjectMetadataCell[];
 }
 export interface ProfileRuleCreationDraft {
@@ -65,30 +69,43 @@ export function profileRuleOptions(
   return profileSourceOptions(profileRuleValue(draft, rowId, 'Table').value.text, name, choices, lump);
 }
 
+function normalizeProfileTableKey(tableText: string | null | undefined): string {
+  const lower = tableText?.toLowerCase();
+  if (lower === 'env') return 'env';
+  if (lower === 'veg') return 'veg';
+  if (lower === 'lump') return 'lump';
+  if (lower === 'humus' || lower === 'soilhumus') return 'humus';
+  if (lower === 'mineral' || lower === 'soilmineral') return 'mineral';
+  if (lower === 'admin') return 'admin';
+  return '';
+}
+
 function profileSourceOptions(
   tableText: string | null | undefined,
   name: ProfileField,
   choices?: ProfileRuleChoices | null,
   lump?: ProfileReviewTable | null
 ): string[] {
-  const table = tableText?.toLowerCase();
-  if (name === 'Table') return ['Env', 'Veg', 'Lump'];
+  const table = normalizeProfileTableKey(tableText);
+  const isFieldTable = table === 'env' || table === 'humus' || table === 'mineral' || table === 'admin';
+  if (name === 'Table') return [...profileTableChoices];
   if (name === 'Operation') return ['Add plots', 'Subtract plots', 'Common plots'];
   if (name === 'Operator')
-    return table === 'env'
+    return isFieldTable
       ? ['=', '>', '<', 'Like', 'Not Like']
       : table === 'veg' || table === 'lump'
         ? ['=', '>', '<']
         : [];
   if (name === 'Layer') return table === 'veg' || table === 'lump' ? profileLayers : [];
-  if (name === 'Field')
-    return table === 'veg'
-      ? ['Species']
-      : table === 'lump'
-        ? ['LumpCode']
-        : table === 'env'
-          ? (choices?.envFields ?? [])
-          : [];
+  if (name === 'Field') {
+    if (table === 'veg') return ['Species'];
+    if (table === 'lump') return ['LumpCode'];
+    if (table === 'env') return choices?.envFields ?? [];
+    if (table === 'humus') return choices?.humusFields ?? [];
+    if (table === 'mineral') return choices?.mineralFields ?? [];
+    if (table === 'admin') return choices?.adminFields ?? [];
+    return [];
+  }
   if (name === 'Species') {
     const index = lump?.columns.findIndex((column) => column.name === 'LumpCode') ?? -1;
     const cells =
@@ -191,6 +208,18 @@ export function profileRuleEditRequest(draft: ProfileRulesDraft): ProjectPlotPro
   return { originalRules: draft.review.rules, drafts };
 }
 
+function validateOptionalFieldList(fields: string[] | null | undefined): string[] {
+  if (fields === null || fields === undefined) return [];
+  if (
+    !Array.isArray(fields) ||
+    fields.some((field) => typeof field !== 'string' || !field) ||
+    new Set(fields).size !== fields.length
+  ) {
+    throw new Error('Complete selected-project fields and source species suggestions are required.');
+  }
+  return fields;
+}
+
 export function validateProfileChoices(choices: ProjectPlotProfileChoices): ProfileRuleChoices {
   if (
     !Array.isArray(choices.envFields) ||
@@ -201,8 +230,17 @@ export function validateProfileChoices(choices: ProjectPlotProfileChoices): Prof
   ) {
     throw new Error('Complete selected-project fields and source species suggestions are required.');
   }
+  const humusFields = validateOptionalFieldList(choices.humusFields);
+  const mineralFields = validateOptionalFieldList(choices.mineralFields);
+  const adminFields = validateOptionalFieldList(choices.adminFields);
   choices.species.forEach(profileCellLabel);
-  return { envFields: choices.envFields, species: choices.species };
+  return {
+    envFields: choices.envFields,
+    humusFields,
+    mineralFields,
+    adminFields,
+    species: choices.species,
+  };
 }
 
 export function beginProfileRuleCreation(review: ValidatedProjectPlotProfileReview): ProfileRuleCreationDraft {

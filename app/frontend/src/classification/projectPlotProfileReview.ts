@@ -1,18 +1,42 @@
 import type {
+  ProfileLumpChoice,
   ProjectMetadataCell,
+  ProjectMetadataRow,
   ProjectMetadataTable,
+  ProjectPlotProfileChoices,
+  ProjectPlotProfileCreation,
+  ProjectPlotProfileDeletion,
+  ProjectPlotProfileEdit,
   ProjectPlotProfileReview,
   ProjectPlotProfileResult,
   ProjectPlotProfileFilterRequest,
   ProjectPlotProfileNavigation,
+  ProjectPlotProfileRunRequest,
+  ProjectProfileSpeciesPresencePreview,
   PlotPage,
   PlotProfileSourceInfo,
 } from '../../bindings/github.com/boostao/vpro/app';
+import type { CancellableRead } from '../shared/readRequests';
 import type {
   ProjectMetadataColumn,
   PlotSummary,
 } from '../../bindings/github.com/boostao/vpro/app/internal/vprocore/models';
 import { metadataCellText } from '../admin/projectMetadataEditor';
+
+export interface ProjectPlotProfileClient {
+  ReviewProjectPlotProfile: () => CancellableRead<ProjectPlotProfileReview>;
+  SaveProjectPlotProfile: (request: ProjectPlotProfileEdit) => Promise<void>;
+  CreateProjectPlotProfileRule: (request: ProjectPlotProfileCreation) => Promise<ProjectMetadataRow>;
+  DeleteProjectPlotProfileRule: (request: ProjectPlotProfileDeletion) => Promise<void>;
+  ListProjectPlotProfileChoices: () => CancellableRead<ProjectPlotProfileChoices>;
+  ReviewProjectPlotProfileLump: () => CancellableRead<ProjectMetadataTable>;
+  RunProjectPlotProfile: (request: ProjectPlotProfileRunRequest) => CancellableRead<ProjectPlotProfileResult>;
+  PreviewProjectProfileSpeciesPresence: (
+    request: ProjectPlotProfileRunRequest
+  ) => CancellableRead<ProjectProfileSpeciesPresencePreview | null>;
+  ListProjectPlotProfileLumpTables?: () => Promise<ProfileLumpChoice[] | null>;
+  ReviewProjectPlotProfileLumpTable?: (location: string) => Promise<ProjectMetadataTable>;
+}
 
 export const plotProfileFields = [
   'Order',

@@ -2,6 +2,7 @@
   import { onDestroy, onMount } from 'svelte';
   import { formatError } from '../shared/readRequests';
   import { IS_WEB_READONLY } from '../web/runtimeMode';
+  import LumpEditorAttributesTab from './LumpEditorAttributesTab.svelte';
   import LumpEditorCreatePanel from './LumpEditorCreatePanel.svelte';
   import LumpEditorHeader from './LumpEditorHeader.svelte';
   import LumpEditorPresetsTab from './LumpEditorPresetsTab.svelte';
@@ -9,7 +10,9 @@
   import {
     defaultLumpEditorPort,
     groupLumpRowsByCode,
+    type EditLockState,
     type LumpEditorPort,
+    type LumpEditorTab,
     type LumpImpactPreview,
     type LumpPresetInfo,
     type LumpRow,
@@ -30,10 +33,11 @@
     onChanged?: (tableName: string) => void;
   } = $props();
 
-  let activeTab = $state<'tables' | 'recipes'>('tables');
+  let activeTab = $state<LumpEditorTab>('tables');
   let busy = $state(false);
   let error = $state('');
   let notice = $state('');
+  let editLock = $state.raw<EditLockState | null>(null);
 
   let externalDbInput = $state('');
   let tables = $state.raw<LumpTableSummary[]>([]);
@@ -80,6 +84,8 @@
   const baseLumpDbPath = $derived(
     IS_WEB_READONLY ? '' : selectedSummary && !selectedSummary.isActiveProject ? selectedSummary.databasePath : ''
   );
+  const editLocked = $derived(IS_WEB_READONLY || Boolean(editLock?.locked));
+  const projectTables = $derived(tables.filter((t) => t.isActiveProject));
 
   async function refreshTables() {
     if (busy || operationHeld || !contextId) return;
@@ -95,13 +101,17 @@
             .split(/[,;\n]+/)
             .map((s) => s.trim())
             .filter(Boolean);
-      const [discovered, loadedPresets] = await Promise.all([
+      const [discovered, loadedPresets, lockState] = await Promise.all([
         port.discoverLumpTables(owner, $state.snapshot(extPaths)),
         port.listLumpPresets(),
+        !webReadOnly && port.getEditLockStatus
+          ? port.getEditLockStatus(owner).catch(() => null)
+          : Promise.resolve(null),
       ]);
       if (reqGen !== generation || owner !== contextId) return;
       tables = discovered ?? [];
       presets = loadedPresets ?? [];
+      editLock = lockState;
       if (
         tables.length > 0 &&
         !tables.some((t) => t.tableName === selectedTable && t.databasePath === selectedDbPath)
@@ -404,7 +414,7 @@
         </div>
       </section>
     {/if}
-  {:else}
+  {:else if activeTab === 'recipes'}
     <LumpEditorPresetsTab
       {contextId}
       {busy}
@@ -413,6 +423,28 @@
       {presets}
       baseLumpTable={selectedSummary?.tableName ?? ''}
       {baseLumpDbPath}
+      bumpGeneration={() => ++generation}
+      isCurrent={(reqGen, owner) => reqGen === generation && owner === contextId}
+      onSetBusy={setBusyState}
+      onError={(msg) => (error = msg)}
+      onNotice={(msg) => (notice = msg)}
+      onTableActivated={(t, db) => {
+        selectedTable = t;
+        selectedDbPath = db;
+      }}
+      {onChanged}
+      onRefreshTables={refreshTables}
+    />
+  {:else}
+    <LumpEditorAttributesTab
+      {contextId}
+      {busy}
+      {operationHeld}
+      {editLocked}
+      editLockReason={editLock?.reason ?? ''}
+      {port}
+      {projectTables}
+      {selectedTable}
       bumpGeneration={() => ++generation}
       isCurrent={(reqGen, owner) => reqGen === generation && owner === contextId}
       onSetBusy={setBusyState}
