@@ -20,6 +20,37 @@ type profileRuleDraft = ProjectPlotProfileRuleDraft
 
 var profileRuleColumns = [...]string{"Order", "Table", "Field", "Operator", "Layer", "Species", "Criteria", "Operation", "PlotCount"}
 
+func normalizeProfileTableName(raw string) (string, bool) {
+	if !profileASCII(raw) {
+		return "", false
+	}
+	switch strings.ToLower(raw) {
+	case "env":
+		return "Env", true
+	case "veg":
+		return "Veg", true
+	case "lump":
+		return "Lump", true
+	case "humus", "soilhumus":
+		return "Humus", true
+	case "mineral", "soilmineral":
+		return "Mineral", true
+	case "admin":
+		return "Admin", true
+	default:
+		return "", false
+	}
+}
+
+func isProfileFieldTable(canonical string) bool {
+	switch canonical {
+	case "Env", "Humus", "Mineral", "Admin":
+		return true
+	default:
+		return false
+	}
+}
+
 type profileRuleAssignment struct {
 	rowID  int64
 	column string
@@ -100,9 +131,10 @@ func prepareProfileRuleDrafts(original vprocore.ProjectMetadataTable, drafts []p
 			planned.Rows[index].Cells[column] = change.Value
 		}
 		table := planned.Rows[index].Cells[indices["Table"]]
-		tableName := ""
+		canonicalTable := ""
+		validTable := false
 		if table.Storage == "text" && table.Text != nil {
-			tableName = strings.ToLower(*table.Text)
+			canonicalTable, validTable = normalizeProfileTableName(*table.Text)
 		}
 		for _, name := range []string{"Layer", "Operator"} {
 			cell := planned.Rows[index].Cells[indices[name]]
@@ -113,11 +145,11 @@ func prepareProfileRuleDrafts(original vprocore.ProjectMetadataTable, drafts []p
 			if name == "Layer" {
 				choices = []string{"SumAll", "SumA", "SumB", "Any", "1", "2", "3", "4", "5", "5a", "5b", "5c", "6", "7"}
 			}
-			if !slices.Contains([]string{"env", "veg", "lump"}, tableName) ||
-				name == "Layer" && tableName == "env" {
+			fieldTable := isProfileFieldTable(canonicalTable)
+			if !validTable || (name == "Layer" && fieldTable) {
 				return vprocore.ProjectMetadataTable{}, nil, fmt.Errorf("profile.%s has no source list for the selected Table", name)
 			}
-			if name == "Operator" && tableName == "env" {
+			if name == "Operator" && fieldTable {
 				choices = append(choices, "Like", "Not Like")
 			}
 			if cell.Text == nil || !slices.Contains(choices, *cell.Text) {
@@ -125,9 +157,9 @@ func prepareProfileRuleDrafts(original vprocore.ProjectMetadataTable, drafts []p
 			}
 		}
 		if fields["Table"] && !reflect.DeepEqual(table, original.Rows[index].Cells[indices["Table"]]) &&
-			(tableName == "veg" || tableName == "lump") {
+			(canonicalTable == "Veg" || canonicalTable == "Lump") {
 			expected := "Species"
-			if tableName == "lump" {
+			if canonicalTable == "Lump" {
 				expected = "LumpCode"
 			}
 			field := planned.Rows[index].Cells[indices["Field"]]

@@ -10,8 +10,23 @@ import (
 )
 
 type ProjectPlotProfileChoices struct {
-	EnvFields []string                       `json:"envFields"`
-	Species   []vprocore.ProjectMetadataCell `json:"species"`
+	EnvFields     []string                       `json:"envFields"`
+	HumusFields   []string                       `json:"humusFields"`
+	MineralFields []string                       `json:"mineralFields"`
+	AdminFields   []string                       `json:"adminFields"`
+	Species       []vprocore.ProjectMetadataCell `json:"species"`
+}
+
+func readOptionalProfileTableFields(ctx context.Context, conn *sql.Conn, tableName string) []string {
+	columns, err := vprocore.ReadSQLiteStorageColumns(ctx, conn, "project", tableName)
+	if err != nil {
+		return []string{}
+	}
+	fields := make([]string, 0, len(columns))
+	for _, column := range columns {
+		fields = append(fields, column.Name)
+	}
+	return fields
 }
 
 func ListProjectPlotProfileChoices(s *vprocore.ContextService, ctx context.Context, contextID string) (ProjectPlotProfileChoices, error) {
@@ -29,6 +44,9 @@ func ListProjectPlotProfileChoices(s *vprocore.ContextService, ctx context.Conte
 			for _, column := range columns {
 				result.EnvFields = append(result.EnvFields, column.Name)
 			}
+			result.HumusFields = readOptionalProfileTableFields(ctx, conn, c.Selection.Project+"_Humus")
+			result.MineralFields = readOptionalProfileTableFields(ctx, conn, c.Selection.Project+"_Mineral")
+			result.AdminFields = readOptionalProfileTableFields(ctx, conn, c.Selection.Project+"_Admin")
 			rows, err := conn.QueryContext(ctx, `SELECT typeof(Code),CAST(Code AS BLOB)
 				FROM "VLists"."USysAllSpecs" GROUP BY Code ORDER BY Code COLLATE BINARY`)
 			if err != nil {
