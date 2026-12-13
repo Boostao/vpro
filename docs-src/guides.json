@@ -49,7 +49,7 @@
       {
         "id": "vpro64-locator",
         "heading": "VPro 64 to VPro 2.0 Quick Locator",
-        "body": "Use this quick map when coming from VPro 64 or VProXP: Data Centre -> Work Space (Ctrl+B); VPRO.MDB / Plot.mdb -> self-contained VPro project file (.db); Diagnostic.XLA -> Analysis -> BEC Diagnostic & Pairwise Synthesis; VPro.chm help -> F1 Field & Guide Help (50 LMH25 & VP08 field cards and 8 guided tours); Site Unit (_SU) & Hierarchy (_Hierarchy) -> top-level SU / Hierarchy tab (Dual-Pane Explorer, Hierarchy Bulk & Merge tools, and Flat SU Table); Plot Profiling (_Profile) -> top-level Plot Profiling across all 6 project tables (Env, Veg, Lump, Humus, Mineral, Admin); Combine Species (_Lump) -> Analysis -> Combine Species (including By Species Attribute bulk lumping); Table of SUs with Plots -> Reports -> Environment; VTAB / VENUS / PC-ORD -> Interchange Hub (with VPro64, GeoPackage, CSV wide matrices, TurboVeg 3, KML, and R .rds).",
+        "body": "Use this quick map when coming from VPro 64 or VProXP: Data Centre -> Work Space (Ctrl+B); VPRO.MDB / Plot.mdb -> self-contained VPro project file (.db); Diagnostic.XLA -> Analysis -> BEC Diagnostic & Pairwise Synthesis; VPro.chm help -> F1 Field & Guide Help (50 LMH25 & VP08 field cards and 8 guided tours); Site Unit (_SU) & Hierarchy (_Hierarchy) -> top-level SU / Hierarchy tab (Dual-Pane Explorer, Hierarchy Bulk & Merge tools, and Flat SU Table); Plot Profiling (_Profile) -> top-level Plot Profiling across all 6 project tables (Env, Veg, Lump, Humus, Mineral, Admin); Combine Species (_Lump) -> Project Management -> Combine Species (including By Species Attribute bulk lumping); Table of SUs with Plots -> Reports -> Others; VTAB / VENUS / PC-ORD -> Interchange Hub (with VPro64, GeoPackage, CSV wide matrices, TurboVeg 3, KML, and R .rds).",
         "tourTarget": {
           "tourId": "micro-vpro64-quick-start",
           "stepIndex": 0,
@@ -333,7 +333,7 @@
       {
         "id": "combine-species-lump",
         "heading": "4. Apply Combine Species (Sample_Lump)",
-        "body": "Open Analysis -> Combine Species and inspect the bundled Sample_Lump table, which consolidates genus groups such as ABIESPP, PiceSpp, PINUSPP, and POASPP at report time without changing original plot species codes. Expand a combined group to toggle Active rows, or test a genus wildcard rule (such as CARE*) and the BEC_Provincial_Correlation_2026 preset.",
+        "body": "Open Project Management -> Combine Species and inspect the bundled Sample_Lump table, which consolidates genus groups such as ABIESPP, PiceSpp, PINUSPP, and POASPP at report time without changing original plot species codes. Expand a combined group to toggle Active rows, or test a genus wildcard rule (such as CARE*) and the BEC_Provincial_Correlation_2026 preset.",
         "tourTarget": {
           "tourId": "micro-classification-lumping",
           "stepIndex": 1,

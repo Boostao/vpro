@@ -43,8 +43,7 @@
   } from './webExplorerOps';
   import { DEFAULT_EXTERNAL_LINKS, loadWebMeta, resolveWebPMTilesBaseUrl, type WebMetaResponse } from './webMeta';
 
-  type ReportSubTab =
-    'summary-veg' | 'long-veg' | 'lifeform-summary' | 'summary-env' | 'long-env' | 'subzone-matrix' | 'quarto-unit';
+  type ReportSubTab = keyof typeof STANDARD_REPORTS | 'quarto-unit';
   type AnalysisSubTab = 'synthesis' | 'r-analytics';
   interface StandardReportProps {
     contextId: string;
@@ -55,17 +54,19 @@
     hierarchy: string;
     hierarchyPath: string;
     onBusyChange: (busy: boolean) => void;
+    onOpenPlot?: (plotNumber: string) => void;
   }
   type StandardReportSpec = readonly [label: string, load: () => Promise<{ default: Component<StandardReportProps> }>];
 
-  const STANDARD_REPORTS: Readonly<Record<string, StandardReportSpec>> = {
+  const STANDARD_REPORTS = {
     'summary-veg': ['Summary Vegetation Report', () => import('../reports/SummaryVegetationReport.svelte')],
     'long-veg': ['Long Vegetation Report', () => import('../reports/LongVegetationReport.svelte')],
     'lifeform-summary': ['Lifeform & Species Attributes', () => import('../reports/LifeformSummary.svelte')],
     'summary-env': ['Site Unit Summary', () => import('../reports/SiteUnitSummary.svelte')],
     'long-env': ['Long Environment Report', () => import('../reports/LongEnvironmentReport.svelte')],
     'subzone-matrix': ['Subzone Matrix Report', () => import('../reports/SubzoneMatrixReport.svelte')],
-  };
+    'sus-with-plots': ['Table of SUs with Plots', () => import('../reports/SUsWithPlotsReport.svelte')],
+  } satisfies Readonly<Record<string, StandardReportSpec>>;
 
   let {
     initialMeta = null,
@@ -180,7 +181,9 @@
   const showContextSelectors = $derived(
     availableProjects.length > 1 || availableSUs.length > 0 || availableHierarchies.length > 0
   );
-  const activeReportPane = $derived(STANDARD_REPORTS[reportTab] ?? null);
+  const activeReportPane = $derived<StandardReportSpec | null>(
+    reportTab === 'quarto-unit' ? null : STANDARD_REPORTS[reportTab]
+  );
   const activeReportProps = $derived<StandardReportProps>({
     contextId: ctxState?.contextId ?? '',
     project: ctxState?.activeProject ?? '',
@@ -190,6 +193,7 @@
     hierarchy: ctxState?.activeHierarchy ?? 'None',
     hierarchyPath: ctxState?.hierarchyPath ?? '',
     onBusyChange: noopBusy,
+    onOpenPlot: handleOpenPlot,
   });
 
   function syncUrlNow() {
@@ -679,7 +683,7 @@
           role="tablist"
           aria-label="Read-only BEC reports"
         >
-          {#each [{ id: 'summary-veg', label: 'Summary Vegetation' }, { id: 'long-veg', label: 'Long Vegetation' }, { id: 'lifeform-summary', label: 'Lifeform & Species Attributes' }, { id: 'summary-env', label: 'Site Unit Summary (Env)' }, { id: 'long-env', label: 'Long Environment' }, { id: 'subzone-matrix', label: 'Subzone Matrix' }, { id: 'quarto-unit', label: 'Quarto Unit Report' }] as sub (sub.id)}
+          {#each [{ id: 'summary-veg', label: 'Summary Vegetation' }, { id: 'long-veg', label: 'Long Vegetation' }, { id: 'lifeform-summary', label: 'Lifeform & Species Attributes' }, { id: 'summary-env', label: 'Site Unit Summary (Env)' }, { id: 'long-env', label: 'Long Environment' }, { id: 'subzone-matrix', label: 'Subzone Matrix' }, { id: 'sus-with-plots', label: 'Table of SUs with Plots' }, { id: 'quarto-unit', label: 'Quarto Unit Report' }] as sub (sub.id)}
             <button
               type="button"
               role="tab"

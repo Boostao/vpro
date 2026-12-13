@@ -243,8 +243,10 @@ function defaultHelpTopicForView(view: string, entryForm: 'fs882' | 'sivi' | 'fs
       return 'site.coordinates';
     case 'diagnostic-synthesis':
     case 'classification-explorer':
+    case 'plot-profiling':
     case 'hierarchy':
     case 'subzone-matrix':
+    case 'sus-with-plots':
       return 'site.bgc_zone';
     case 'lump-editor':
     case 'long-vegetation':

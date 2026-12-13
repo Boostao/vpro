@@ -23,6 +23,7 @@
   const DEFERRED_VIEW_SET = new Set<ShellViewId>([
     'datasheet',
     'classification-explorer',
+    'plot-profiling',
     'project-admin',
     'lump-editor',
     'diagnostic-synthesis',
@@ -42,6 +43,7 @@
     'plot-locations',
     'google-earth-review',
     'subzone-matrix',
+    'sus-with-plots',
   ]);
 
   let {
@@ -257,6 +259,7 @@
       mapFocusPlotNumber={ui.mapFocusPlotNumber}
       {stateReads}
       {refresh}
+      onApplyProfileNavigation={ui.applyProfileNavigation}
       onOpenPlot={(plotNumber) => void ui.openPlotInFS882(plotNumber)}
       onOpenKmlFile={IS_WEB_READONLY ? undefined : (path) => LifecycleService.OpenFileInDefaultApp(path)}
     />
@@ -275,6 +278,7 @@
         onrefresh={refresh}
         onloadpage={loadPlots}
         onopenexplorer={() => navigate('classification-explorer')}
+        onopenprofiling={() => navigate('plot-profiling')}
         onselectplot={(plot) => {
           const target = plot?.plotNumber ?? selected?.plotNumber;
           if (target) void ui.openPlotInFS882(target);

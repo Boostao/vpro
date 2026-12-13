@@ -17,6 +17,7 @@ const REPORT_TABS = [
   { id: 'summary-env', contentPattern: /Summary Environment|Site Unit|Sample/i },
   { id: 'long-env', contentPattern: /Long Environment|Plot|Sample/i },
   { id: 'subzone-matrix', contentPattern: /Subzone|Matrix|Hierarchy|Sample/i },
+  { id: 'sus-with-plots', contentPattern: /Site Units with Plots|Site Unit|Sample/i },
 ];
 
 function isLoopbackUrl(rawUrl) {
@@ -543,6 +544,11 @@ test.describe('3. Reports HTML Previews', () => {
     for (const tabSpec of REPORT_TABS) {
       await page.locator(`[data-web-report-tab="${tabSpec.id}"]`).click();
       await expect(page.locator('[data-compact-report-shell]')).toBeVisible();
+
+      if (tabSpec.id === 'sus-with-plots') {
+        await expect(page.locator('[data-sus-with-plots-report]')).toBeVisible();
+        await expect(page.locator('[data-sus-plots-table]')).toBeVisible();
+      }
 
       if (tabSpec.id === 'subzone-matrix') {
         await expect(page.locator('[data-subzone-matrix-report]')).toBeVisible();

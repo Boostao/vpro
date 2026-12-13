@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { ContextService } from '../../bindings/github.com/boostao/vpro/app';
+  import { ContextService, type ProjectPlotProfileFilterRequest } from '../../bindings/github.com/boostao/vpro/app';
   import { formatError, type ReadRequests } from '../shared/readRequests';
   import { projectState, webMeta } from '../shared/state';
   import { IS_WEB_READONLY } from '../web/runtimeMode';
@@ -19,6 +19,7 @@
     mapFocusPlotNumber = null,
     stateReads,
     refresh,
+    onApplyProfileNavigation,
     onOpenPlot,
     onOpenKmlFile,
   }: {
@@ -35,6 +36,7 @@
     mapFocusPlotNumber?: string | null;
     stateReads: ReadRequests;
     refresh: () => Promise<void>;
+    onApplyProfileNavigation?: (proposal: ProjectPlotProfileFilterRequest, origin: string) => Promise<void>;
     onOpenPlot: (plotNumber: string) => void;
     onOpenKmlFile?: (path: string) => Promise<void> | void;
   } = $props();
@@ -69,6 +71,7 @@
       project={$projectState.activeProject}
       su={$projectState.activeSU}
       hierarchy={$projectState.activeHierarchy}
+      availableHierarchies={$projectState.hierarchies ?? []}
       operationHeld={panelHold}
       onBusyChange={(value) => {
         localEditorBusy = value;
@@ -428,5 +431,51 @@
       />{/key}
   {:catch loadError}<p class="error" role="alert">
       Subzone Matrix Report could not load: {formatError(loadError)}
+    </p>{/await}
+{:else if view === 'plot-profiling' && $projectState}
+  {#await import('../classification/ProjectPlotProfileReview.svelte')}
+    <p role="status" class="p-4 text-sm">Loading Plot Profiling...</p>
+  {:then { default: ProjectPlotProfileReview }}
+    {#key $projectState.contextId}<ProjectPlotProfileReview
+        standalone={true}
+        contextId={$projectState.contextId ?? ''}
+        activeSU={$projectState.activeSU}
+        allowRun={true}
+        allowEditing={$projectState.plotProfile?.writable === true}
+        allowCreation={true}
+        allowDeletion={true}
+        allowPresence={Boolean($projectState.activeProject)}
+        allowFiltering={Boolean(onApplyProfileNavigation)}
+        onapply={onApplyProfileNavigation
+          ? async (proposal) => {
+              await onApplyProfileNavigation(proposal, $projectState?.contextId ?? '');
+            }
+          : undefined}
+        onBusyChange={(value) => {
+          localEditorBusy = value;
+        }}
+        onDirtyChange={(dirty) => {
+          workbenchDirtyLabel = dirty ? 'plot-profiling' : '';
+        }}
+      />{/key}
+  {:catch loadError}<p class="error" role="alert">Plot Profiling could not load: {formatError(loadError)}</p>{/await}
+{:else if view === 'sus-with-plots' && $projectState}
+  {#await import('../reports/SUsWithPlotsReport.svelte')}
+    <p role="status" class="p-4 text-sm">Loading Table of SUs with Plots...</p>
+  {:then { default: SUsWithPlotsReport }}
+    {#key $projectState.contextId}<SUsWithPlotsReport
+        contextId={$projectState.contextId ?? ''}
+        project={$projectState.activeProject}
+        projectPath={$projectState.projectPath ?? ''}
+        su={$projectState.activeSU}
+        suPath={$projectState.suPath ?? ''}
+        operationHeld={panelHold}
+        onBusyChange={(value) => {
+          localEditorBusy = value;
+        }}
+        {onOpenPlot}
+      />{/key}
+  {:catch loadError}<p class="error" role="alert">
+      Table of SUs with Plots could not load: {formatError(loadError)}
     </p>{/await}
 {/if}
