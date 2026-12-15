@@ -260,7 +260,7 @@ tasks:
         docker build
         --build-arg CGO_ENABLED={{.CGO_ENABLED | default "1"}}
         {{if .EXTRA_TAGS}}--build-arg EXTRA_TAGS={{.EXTRA_TAGS}}{{end}}
-        --build-arg GO_IMAGE={{.GO_IMAGE | default "golang:1.27.4-trixie"}}
+        --build-arg GO_IMAGE={{.GO_IMAGE | default "golang:1.27.5-trixie"}}
         --build-arg RUNTIME_IMAGE={{.RUNTIME_IMAGE | default "debian:trixie-slim"}}
         -t {{.TAG | default (printf "%s:latest" .APP_NAME)}}
         -f build/docker/Dockerfile.server .

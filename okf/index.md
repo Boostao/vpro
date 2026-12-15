@@ -89,7 +89,7 @@ You are working on VPro 2.0 (Boostao/vpro — B.C. Ministry of Forests BEC Progr
    - Plain CBC-level user copy (`CONTRIBUTING.md` §6); keep `okf/` synced in place.
 3. Validate before finishing:
    - `python3 scripts/check-okf.py && python3 scripts/check-dep-lockstep.py && python3 -m unittest discover -s scripts/tests -p 'test_*.py'`
-   - `(cd app/frontend && npm test && npm run check && npm run build)` and `(cd app && GOTOOLCHAIN=go1.27.4+auto go test ./...)`
+   - `(cd app/frontend && npm test && npm run check && npm run build)` and `(cd app && GOTOOLCHAIN=go1.27.5+auto go test ./...)`
    - `(cd r && Rscript -e "roxygen2::roxygenise()" && Rscript -e "testthat::test_local(stop_on_failure = TRUE)")`
 
 Task: <describe your task here>

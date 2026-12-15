@@ -1131,7 +1131,7 @@ class ReleaseTests(unittest.TestCase):
         self.assertNotIn("macos-14", workflow)
         self.assertIn("runs-on: macos-15-intel", workflow)
         self.assertNotIn("go-version: '1.26'", workflow)
-        self.assertEqual(workflow.count("go-version: '1.27.4'"), 4)
+        self.assertEqual(workflow.count("go-version: '1.27.5'"), 4)
         validate_job = workflow.split("  validate:", 1)[1].split("  build-windows:", 1)[0]
         self.assertIn("python3 scripts/check-dep-lockstep.py --strict-brand", validate_job)
         self.assertIn("python3 scripts/check-okf.py", validate_job)
@@ -1526,7 +1526,7 @@ class ReleaseTests(unittest.TestCase):
         self.assertIn("cron:", dev_wf)
         self.assertIn("workflow_dispatch:", dev_wf)
         self.assertIn("cancel-in-progress: true", dev_wf)
-        self.assertEqual(dev_wf.count("go-version: '1.27.4'"), 2)
+        self.assertEqual(dev_wf.count("go-version: '1.27.5'"), 2)
         self.assertEqual(dev_wf.count("./.github/actions/setup-wails3"), 2)
         wails_action = (ROOT / ".github/actions/setup-wails3/action.yml").read_text(encoding="utf-8")
         self.assertIn("wails3@v3.1.0", wails_action)

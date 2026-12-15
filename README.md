@@ -100,7 +100,7 @@ cloud <- vpro_master_connect()
 (cd app && wails3 dev)                                         # Live native dev window
 (cd app && wails3 generate bindings -ts -i)                    # Regenerate TS interface bindings (-i required)
 (cd app/frontend && npm test && npm run check && npm run build)
-(cd app && GOTOOLCHAIN=go1.27.4+auto go test ./...)
+(cd app && GOTOOLCHAIN=go1.27.5+auto go test ./...)
 (cd app && wails3 task linux:build)
 (cd app && wails3 task windows:build)
 

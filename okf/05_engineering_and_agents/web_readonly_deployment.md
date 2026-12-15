@@ -306,7 +306,7 @@ Snapshots are built **offline** on a custodian workstation or build host from a 
 ### 5.1 Build & Verify Immutable Snapshot (Off-Box)
 ```bash
 # Build headless vpro-snapshot CLI from repo root (or run from container image)
-(cd app && CGO_ENABLED=1 GOTOOLCHAIN=go1.27.4+auto go build -tags vpro_headless -o ../vpro-snapshot ./cmd/vpro-snapshot)
+(cd app && CGO_ENABLED=1 GOTOOLCHAIN=go1.27.5+auto go build -tags vpro_headless -o ../vpro-snapshot ./cmd/vpro-snapshot)
 
 # 1. Build immutable, redacted snapshot bundle (does NOT mutate --source)
 ./vpro-snapshot build \
@@ -445,5 +445,5 @@ docker compose -f /srv/vpro/deploy/docker-compose.yml ps
 docker compose -f /srv/vpro/deploy/docker-compose.yml logs --tail=100 vpro-web caddy
 
 # Local developer smoke test (no external BECMaster snapshot required)
-(cd app && CGO_ENABLED=1 GOTOOLCHAIN=go1.27.4+auto go run -tags vpro_headless ./cmd/vpro-web --dev-sample)
+(cd app && CGO_ENABLED=1 GOTOOLCHAIN=go1.27.5+auto go run -tags vpro_headless ./cmd/vpro-web --dev-sample)
 ```

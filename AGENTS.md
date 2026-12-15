@@ -85,10 +85,10 @@ Go (`app/internal/sqlutil/sqlutil_foundation.go`: `UserDataDir()`, `UserConfigDi
 (cd app/frontend && npm test && npm run check && npm run build)
 
 # 2. Desktop Go Backend & Wails TS bindings
-#    Always export GOTOOLCHAIN=go1.27.4+auto when XDG_CONFIG_HOME is isolated (so distros
-#    defaulting /usr/bin/go to GOTOOLCHAIN=local still switch to go1.27.4 from app/go.mod)
-(cd app && GOTOOLCHAIN=go1.27.4+auto go test ./...)
-(cd app && GOTOOLCHAIN=go1.27.4+auto wails3 generate bindings -ts -i)
+#    Always export GOTOOLCHAIN=go1.27.5+auto when XDG_CONFIG_HOME is isolated (so distros
+#    defaulting /usr/bin/go to GOTOOLCHAIN=local still switch to go1.27.5 from app/go.mod)
+(cd app && GOTOOLCHAIN=go1.27.5+auto go test ./...)
+(cd app && GOTOOLCHAIN=go1.27.5+auto wails3 generate bindings -ts -i)
 
 # 3. Headless R Companion SDK (optional air format, roxygen2, testthat & tarball R CMD check: 0E/0W/0N)
 bash scripts/format-r.sh

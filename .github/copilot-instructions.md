@@ -16,7 +16,7 @@ node scripts/build-docs-src.mjs && node site/build.mjs && node --test scripts/te
 
 # Desktop workstation (app/)
 (cd app/frontend && npm test && npm run check && npm run build)
-(cd app && GOTOOLCHAIN=go1.27.4+auto go test ./...)
+(cd app && GOTOOLCHAIN=go1.27.5+auto go test ./...)
 
 # Headless R Companion SDK (r/)
 bash scripts/format-r.sh

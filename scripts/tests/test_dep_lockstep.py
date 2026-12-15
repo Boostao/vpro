@@ -25,8 +25,8 @@ def make_fixture_repo(
     go_wails="v3.1.0",
     npm_wails="3.1.0",
     wf_wails="v3.1.0",
-    go_toolchain="1.27.4",
-    wf_go="1.27.4",
+    go_toolchain="1.27.5",
+    wf_go="1.27.5",
     extra_deps: dict[str, str] | None = None,
 ) -> Path:
     (tmp / "app" / "frontend").mkdir(parents=True)
@@ -111,7 +111,7 @@ class DepLockstepTests(unittest.TestCase):
             # Updating the composite action pins to match go.mod clears all violations.
             action_yml.write_text(
                 "name: Setup Wails\nruns:\n  using: composite\n  steps:\n"
-                "    - uses: actions/setup-go@v7\n      with:\n        go-version: '1.27.4'\n"
+                "    - uses: actions/setup-go@v7\n      with:\n        go-version: '1.27.5'\n"
                 "    - shell: bash\n      run: go install github.com/wailsapp/wails/v3/cmd/wails3@v3.1.0\n",
                 encoding="utf-8",
             )

@@ -246,7 +246,7 @@ jobs:
       - uses: ./.github/actions/bootstrap-pg-roles
       - uses: actions/setup-go@v7
         with:
-          go-version: '1.27.4'
+          go-version: '1.27.5'
           cache-dependency-path: app/go.sum
       - name: Verify gofmt formatting on non-vendored Go sources
         run: |
@@ -261,10 +261,10 @@ jobs:
         uses: actions/cache@v6
         with:
           path: ~/.cache/go-build
-          key: go-build-${{ runner.os }}-${{ runner.arch }}-go1.27.4-${{ hashFiles('app/go.sum') }}-${{ hashFiles('app/**/*.go', 'app/**/*.c', 'app/**/*.h') }}
+          key: go-build-${{ runner.os }}-${{ runner.arch }}-go1.27.5-${{ hashFiles('app/go.sum') }}-${{ hashFiles('app/**/*.go', 'app/**/*.c', 'app/**/*.h') }}
           restore-keys: |
-            go-build-${{ runner.os }}-${{ runner.arch }}-go1.27.4-${{ hashFiles('app/go.sum') }}-
-            go-build-${{ runner.os }}-${{ runner.arch }}-go1.27.4-
+            go-build-${{ runner.os }}-${{ runner.arch }}-go1.27.5-${{ hashFiles('app/go.sum') }}-
+            go-build-${{ runner.os }}-${{ runner.arch }}-go1.27.5-
       - uses: actions/setup-node@v7
         with:
           node-version: '24'
@@ -407,16 +407,16 @@ jobs:
           cache-dependency-path: app/frontend/package-lock.json
       - uses: actions/setup-go@v7
         with:
-          go-version: '1.27.4'
+          go-version: '1.27.5'
           cache-dependency-path: app/go.sum
       - name: Cache Go build cache (GOCACHE)
         uses: actions/cache@v6
         with:
           path: ~/.cache/go-build
-          key: go-build-web-${{ runner.os }}-${{ runner.arch }}-go1.27.4-${{ hashFiles('app/go.sum') }}-${{ hashFiles('app/cmd/vpro-web/**', 'app/cmd/vpro-sync/**', 'app/cmd/vpro-snapshot/**', 'app/internal/**/*.go') }}
+          key: go-build-web-${{ runner.os }}-${{ runner.arch }}-go1.27.5-${{ hashFiles('app/go.sum') }}-${{ hashFiles('app/cmd/vpro-web/**', 'app/cmd/vpro-sync/**', 'app/cmd/vpro-snapshot/**', 'app/internal/**/*.go') }}
           restore-keys: |
-            go-build-web-${{ runner.os }}-${{ runner.arch }}-go1.27.4-${{ hashFiles('app/go.sum') }}-
-            go-build-web-${{ runner.os }}-${{ runner.arch }}-go1.27.4-
+            go-build-web-${{ runner.os }}-${{ runner.arch }}-go1.27.5-${{ hashFiles('app/go.sum') }}-
+            go-build-web-${{ runner.os }}-${{ runner.arch }}-go1.27.5-
       - name: Install frontend dependencies
         working-directory: app/frontend
         run: npm ci
@@ -496,7 +496,7 @@ jobs:
     timeout-minutes: 20
     env:
       CGO_ENABLED: '1'
-      GOTOOLCHAIN: go1.27.4+auto
+      GOTOOLCHAIN: go1.27.5+auto
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/fix-ubuntu-mirror
@@ -507,16 +507,16 @@ jobs:
           cache-dependency-path: app/frontend/package-lock.json
       - uses: actions/setup-go@v7
         with:
-          go-version: '1.27.4'
+          go-version: '1.27.5'
           cache-dependency-path: app/go.sum
       - name: Cache Go build cache (GOCACHE)
         uses: actions/cache@v6
         with:
           path: ~/.cache/go-build
-          key: go-build-web-${{ runner.os }}-${{ runner.arch }}-go1.27.4-${{ hashFiles('app/go.sum') }}-${{ hashFiles('app/cmd/vpro-web/**', 'app/cmd/vpro-snapshot/**', 'app/internal/**/*.go') }}
+          key: go-build-web-${{ runner.os }}-${{ runner.arch }}-go1.27.5-${{ hashFiles('app/go.sum') }}-${{ hashFiles('app/cmd/vpro-web/**', 'app/cmd/vpro-snapshot/**', 'app/internal/**/*.go') }}
           restore-keys: |
-            go-build-web-${{ runner.os }}-${{ runner.arch }}-go1.27.4-${{ hashFiles('app/go.sum') }}-
-            go-build-web-${{ runner.os }}-${{ runner.arch }}-go1.27.4-
+            go-build-web-${{ runner.os }}-${{ runner.arch }}-go1.27.5-${{ hashFiles('app/go.sum') }}-
+            go-build-web-${{ runner.os }}-${{ runner.arch }}-go1.27.5-
       - name: Install frontend dependencies
         working-directory: app/frontend
         run: npm ci
@@ -715,16 +715,16 @@ jobs:
       - uses: ./.github/actions/fix-ubuntu-mirror
       - uses: actions/setup-go@v7
         with:
-          go-version: '1.27.4'
+          go-version: '1.27.5'
           cache-dependency-path: app/go.sum
       - name: Cache Go build cache (GOCACHE)
         uses: actions/cache@v6
         with:
           path: ~/.cache/go-build
-          key: go-build-rsidecar-${{ runner.os }}-${{ runner.arch }}-go1.27.4-${{ hashFiles('app/go.sum') }}-${{ hashFiles('app/internal/rsidecar/**', 'app/internal/vprocore/**', 'app/internal/sqlutil/**', 'app/internal/listcatalog/**', 'app/internal/references/**') }}
+          key: go-build-rsidecar-${{ runner.os }}-${{ runner.arch }}-go1.27.5-${{ hashFiles('app/go.sum') }}-${{ hashFiles('app/internal/rsidecar/**', 'app/internal/vprocore/**', 'app/internal/sqlutil/**', 'app/internal/listcatalog/**', 'app/internal/references/**') }}
           restore-keys: |
-            go-build-rsidecar-${{ runner.os }}-${{ runner.arch }}-go1.27.4-${{ hashFiles('app/go.sum') }}-
-            go-build-rsidecar-${{ runner.os }}-${{ runner.arch }}-go1.27.4-
+            go-build-rsidecar-${{ runner.os }}-${{ runner.arch }}-go1.27.5-${{ hashFiles('app/go.sum') }}-
+            go-build-rsidecar-${{ runner.os }}-${{ runner.arch }}-go1.27.5-
       - uses: quarto-dev/quarto-actions/setup@v2
       - uses: r-lib/actions/setup-r@v2
         with:

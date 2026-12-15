@@ -44,7 +44,7 @@ FROM golang:1.27-bookworm AS go-builder
 ENV CGO_ENABLED=1 \
     GOOS=linux \
     GOARCH=amd64 \
-    GOTOOLCHAIN=go1.27.4+auto
+    GOTOOLCHAIN=go1.27.5+auto
 
 WORKDIR /src/app
 

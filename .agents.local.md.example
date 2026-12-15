@@ -22,7 +22,7 @@
 
 ## Local Environment & Tooling Notes
 
-- **Go toolchain:** export `GOTOOLCHAIN=go1.27.4+auto` when `XDG_CONFIG_HOME` is isolated so distros defaulting `/usr/bin/go` to `GOTOOLCHAIN=local` still switch to `go1.27.4` from `app/go.mod`.
+- **Go toolchain:** export `GOTOOLCHAIN=go1.27.5+auto` when `XDG_CONFIG_HOME` is isolated so distros defaulting `/usr/bin/go` to `GOTOOLCHAIN=local` still switch to `go1.27.5` from `app/go.mod`.
 - **R toolchain:** R `>= 4.4.0` (`TMPDIR` / `TEMP` / `TMP` must contain no whitespace); optional Posit `air` formatter (`bash scripts/format-r.sh`) and `quarto` CLI.
 - **Optional Spatial Assets:** set `VPRO_SPATIAL_ASSETS_DIR` (or run `python3 scripts/setup-fixtures.py fetch --with-spatial --install-maps`) to serve full-resolution `z3..z10` BC `PMTiles` archives alongside the embedded `z3..z6` overview.
 - **Local PostgreSQL `BECMaster` Tests:** configure connection settings via gitignored `.env` / `becmaster.env` (reference env var names only, never credentials here).

@@ -128,7 +128,7 @@ async function main() {
     const goEnv = {
       ...process.env,
       CGO_ENABLED: '1',
-      GOTOOLCHAIN: process.env.GOTOOLCHAIN || 'go1.27.4+auto',
+      GOTOOLCHAIN: process.env.GOTOOLCHAIN || 'go1.27.5+auto',
     };
 
     const snapshotBin =

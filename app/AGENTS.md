@@ -30,9 +30,9 @@
 
 ```bash
 (cd app/frontend && npm test && npm run check && npm run build)
-# Export GOTOOLCHAIN=go1.27.4+auto whenever XDG_CONFIG_HOME is isolated:
-(cd app && GOTOOLCHAIN=go1.27.4+auto go test ./...)
-(cd app && GOTOOLCHAIN=go1.27.4+auto wails3 generate bindings -ts -i)
+# Export GOTOOLCHAIN=go1.27.5+auto whenever XDG_CONFIG_HOME is isolated:
+(cd app && GOTOOLCHAIN=go1.27.5+auto go test ./...)
+(cd app && GOTOOLCHAIN=go1.27.5+auto wails3 generate bindings -ts -i)
 # Use -a after editing C headers/sources inside app/internal/accessreader:
-(cd app && GOTOOLCHAIN=go1.27.4+auto go test -a ./internal/accessreader/...)
+(cd app && GOTOOLCHAIN=go1.27.5+auto go test -a ./internal/accessreader/...)
 ```

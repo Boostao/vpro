@@ -6,7 +6,7 @@ Thank you for maintaining **VPro 2.0**. Before editing any subsystem, read the m
 
 ## 1. Prerequisites & Local Validation Matrix
 
-- **Desktop (`app/`):** Go `1.27+` (`CGO_ENABLED=1`, `GOTOOLCHAIN=go1.27.4+auto` when running under isolated `XDG_CONFIG_HOME`), Node `24+`, `wails3` CLI matching `app/go.mod` (`v3.1.0`), plus GTK4 & WebKitGTK 6.0 dev headers on Linux (or MinGW/LLVM-MinGW + NSIS on Windows).
+- **Desktop (`app/`):** Go `1.27+` (`CGO_ENABLED=1`, `GOTOOLCHAIN=go1.27.5+auto` when running under isolated `XDG_CONFIG_HOME`), Node `24+`, `wails3` CLI matching `app/go.mod` (`v3.1.0`), plus GTK4 & WebKitGTK 6.0 dev headers on Linux (or MinGW/LLVM-MinGW + NSIS on Windows).
 - **R SDK (`r/`):** R `>= 4.4.0`, `quarto` CLI (optional for guides), Posit `air` formatter (optional; `scripts/format-r.sh` runs `air` when installed and skips cleanly otherwise).
 
 ```bash
@@ -14,8 +14,8 @@ Thank you for maintaining **VPro 2.0**. Before editing any subsystem, read the m
 (cd app/frontend && npm test && npm run check && npm run build)
 
 # Desktop Go backend & TS interface bindings
-(cd app && GOTOOLCHAIN=go1.27.4+auto go test ./...)
-(cd app && GOTOOLCHAIN=go1.27.4+auto wails3 generate bindings -ts -i)
+(cd app && GOTOOLCHAIN=go1.27.5+auto go test ./...)
+(cd app && GOTOOLCHAIN=go1.27.5+auto wails3 generate bindings -ts -i)
 
 # Headless R Companion SDK (zero-note tarball R CMD check)
 bash scripts/format-r.sh
