@@ -19,7 +19,7 @@
     "test:e2e:desktop": "node e2e/run-desktop-e2e.mjs"
   },
   "dependencies": {
-    "@lucide/svelte": "^1.83.0",
+    "@lucide/svelte": "^1.96.0",
     "@wailsio/runtime": "3.1.0",
     "maplibre-gl": "^6.20.0",
     "pmtiles": "^4.5.0",
